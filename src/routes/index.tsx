@@ -9,6 +9,7 @@ import { ImpactBand } from "../components/site/home/ImpactBand";
 import { AdoptionStepsBand } from "../components/site/home/AdoptionStepsBand";
 import { FeaturedStory } from "../components/site/home/FeaturedStory";
 import { HelpCards } from "../components/site/home/HelpCards";
+import { TrustedPartners } from "../components/site/home/PartnerLogos";
 import { TransparencyBand } from "../components/site/home/TransparencyBand";
 import { useRevealOnScroll } from "../components/site/revealOnScroll";
 import { getPublicAnimalListing } from "../lib/animals/publicListing.functions";
@@ -93,6 +94,7 @@ function Index() {
       <AdoptionStepsBand />
       <FeaturedStory story={featuredStory} />
       <HelpCards />
+      <TrustedPartners />
       <TransparencyBand />
     </main>
   );

@@ -1,4 +1,4 @@
-﻿import { searchValidator } from "../lib/searchValidator";
+import { searchValidator } from "../lib/searchValidator";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import {
@@ -6,7 +6,6 @@ import {
   Building,
   Check,
   CreditCard,
-  Download,
   Globe,
   Heart,
   Loader2,
@@ -45,7 +44,9 @@ import {
   type DonationPurpose,
 } from "../lib/donations/domain";
 import { BrandLogo } from "../components/site/BrandLogo";
+import { ManualDonationPage } from "../components/site/ManualDonationPage";
 import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileWidget";
+import { WeddingDonationSection } from "../components/site/WeddingDonationSection";
 
 export const Route = createFileRoute("/donate")({
   validateSearch: searchValidator(donateSearchSchema),
@@ -59,8 +60,8 @@ export const Route = createFileRoute("/donate")({
   head: () =>
     pageHead({
       title: "捐助我們",
-      description: "了解香港拯救貓狗協會的善款用途、收條安排，以及經職員確認的捐款下一步。",
-      shareDescription: "了解善款用途、收條安排及經職員確認的捐款下一步。",
+      description: "了解香港拯救貓狗協會的捐款方式、善款用途及捐款收據申請安排。",
+      shareDescription: "查看捐款方式及捐款收據申請安排。",
       path: "/donate",
     }),
   component: DonateRoute,
@@ -293,13 +294,31 @@ export async function resolveDonationReturn(
 }
 
 function DonateRoute() {
-  const loaderData = Route.useLoaderData();
+  const { slots, checkoutState } = Route.useLoaderData();
+  const search = Route.useSearch();
+  return <DonationContent slots={slots} checkoutState={checkoutState} search={search} />;
+}
+
+export function DonationContent({
+  slots,
+  checkoutState,
+  search,
+}: {
+  slots: DocumentSlot[];
+  checkoutState: PublicCheckoutState;
+  search: DonateSearch;
+}) {
+  const purpose = checkoutPurpose(search.purpose ?? "general");
+  const checkoutEnabled = checkoutState.methods.some((method) => method.purposes.includes(purpose));
+  if (!checkoutEnabled && !search.status) return <ManualDonationPage slots={slots} />;
+
   return (
     <DonatePage
-      initialSlots={loaderData.slots}
-      initialMethods={loaderData.checkoutState.methods}
-      checkoutState={loaderData.checkoutState}
-      initialSearch={Route.useSearch()}
+      initialSlots={slots}
+      initialMethods={checkoutState.methods}
+      checkoutState={checkoutState}
+      checkoutEnabled={checkoutEnabled}
+      initialSearch={search}
     />
   );
 }
@@ -538,13 +557,6 @@ export function DonatePage({
         : isPendingCheckoutReturn(search.status)
           ? donationStatusMessage("pending", language)
           : null;
-
-  const availableWeddingSlots = initialSlots.filter(
-    (slot) => slot.slotKey === "wedding_gift_return_plan" && slot.document.fileUrl,
-  );
-  const primaryWedding =
-    availableWeddingSlots.find((slot) => slot.language === language) ?? availableWeddingSlots[0];
-  const alternateWedding = availableWeddingSlots.find((slot) => slot.id !== primaryWedding?.id);
 
   return (
     <main className="bg-[var(--color-background)]">
@@ -906,43 +918,7 @@ export function DonatePage({
         </div>
       </section>
 
-      <section className="bg-[var(--color-surface)]">
-        <div className="public-container py-10 lg:py-14">
-          <div className="max-w-3xl">
-            <h2 className="font-display text-2xl font-bold text-[var(--color-panel)] lg:text-3xl">
-              💍 Share the Love – 婚宴回禮計劃
-            </h2>
-            <p className="mt-3 max-w-[60ch] text-sm leading-7 text-[var(--color-text-muted)]">
-              以婚禮分享愛心，賓客祝福化作救援能量。填寫表格，我們會與您聯絡安排感謝證書及小卡。
-            </p>
-            {primaryWedding?.document.fileUrl ? (
-              <div className="mt-6 flex flex-wrap items-center gap-4">
-                <a
-                  href={primaryWedding.document.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-primary min-h-11"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  下載表格 / Download Form
-                </a>
-                {alternateWedding?.document.fileUrl ? (
-                  <a
-                    href={alternateWedding.document.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4"
-                  >
-                    {alternateWedding.language === "en" ? "English form" : "中文表格"}
-                  </a>
-                ) : null}
-              </div>
-            ) : (
-              <p className="mt-5 text-sm text-[var(--color-text-muted)]">表格暫時未能提供。</p>
-            )}
-          </div>
-        </div>
-      </section>
+      <WeddingDonationSection slots={initialSlots} language={language} />
     </main>
   );
 }
