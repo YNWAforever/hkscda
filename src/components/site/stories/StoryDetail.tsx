@@ -3,13 +3,16 @@ import { Heart } from "lucide-react";
 
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import type { ContentDetail } from "../../../lib/content/types";
+import type { SocialVideo } from "../../../lib/content/socialVideo";
+import type { StoryAnimalLink } from "../../../lib/content/storyConnections";
 import { PublicPageFrame } from "../PublicPageFrame";
 import { publicContentState } from "../../../lib/content/publicationEligibility";
 import { StoryCard } from "./StoryWall";
+import { StoryVideos } from "./StoryVideos";
 import { animalTypeLabel, publicStatusLabel, storyCta } from "./storyPublicLogic";
 
 type StoryDetailProps = {
-  content: ContentDetail;
+  content: ContentDetail & { animalLinks?: StoryAnimalLink[]; videos?: SocialVideo[] };
   related: PublicStorySummary[];
 };
 
@@ -62,6 +65,12 @@ export function StoryDetail({ content, related }: StoryDetailProps) {
                 ))}
               </div>
             ) : null}
+
+            <StoryVideos
+              videos={content.videos ?? []}
+              storyTitle={content.title}
+              poster={content.coverImageUrl}
+            />
 
             {gallery.length > 0 ? (
               <div>
@@ -126,6 +135,31 @@ export function StoryDetail({ content, related }: StoryDetailProps) {
           </div>
 
           <aside className="space-y-4">
+            {content.animalLinks?.length ? (
+              <section
+                aria-labelledby="linked-animals-heading"
+                className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5"
+              >
+                <h2
+                  id="linked-animals-heading"
+                  className="font-display text-xl font-bold text-[var(--color-panel)]"
+                >
+                  認識牠
+                </h2>
+                <ul className="mt-2 space-y-1">
+                  {content.animalLinks.map((animal) => (
+                    <li key={animal.href}>
+                      <a
+                        href={animal.href}
+                        className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline underline-offset-4"
+                      >
+                        {animal.name}的{animal.sponsorship ? "助養" : "領養"}資料
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {profile ? (
               <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5">
                 <h2 className="font-display text-xl font-bold text-[var(--color-panel)]">

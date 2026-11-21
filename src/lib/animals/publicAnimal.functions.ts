@@ -57,5 +57,14 @@ export const getPublicAnimal = createServerFn({ method: "GET" })
   .inputValidator(publicAnimalInput)
   .handler(async ({ data }) => {
     const { supabase } = await import("../supabase");
-    return resolvePublicAnimal(data, { supabase });
+    const animal = await resolvePublicAnimal(data, { supabase });
+    if (!animal) return null;
+    const relatedStories = await (async () => {
+      const [{ createSupabaseServiceClient }, { listStoriesForAnimal }] = await Promise.all([
+        import("../donations/supabase.server"),
+        import("../content/storyConnections.repository.server"),
+      ]);
+      return listStoriesForAnimal(createSupabaseServiceClient(), animal);
+    })().catch(() => []);
+    return { ...animal, relatedStories };
   });

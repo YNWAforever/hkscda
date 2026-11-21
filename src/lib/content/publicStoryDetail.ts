@@ -1,12 +1,15 @@
 import type { PublicStorySummary } from "./publicStoriesPage.types";
 import type { ContentDetail } from "./types";
 
-type StoryDetailSources = {
-  getStory(slug: string): Promise<ContentDetail | null>;
+type StoryDetailSources<T extends ContentDetail> = {
+  getStory(slug: string): Promise<T | null>;
   getRelated(slug: string): Promise<PublicStorySummary[]>;
 };
 
-export function createStoryDetailReader({ getStory, getRelated }: StoryDetailSources) {
+export function createStoryDetailReader<T extends ContentDetail>({
+  getStory,
+  getRelated,
+}: StoryDetailSources<T>) {
   return async (slug: string) => {
     const content = await getStory(slug);
     if (!content) return null;
