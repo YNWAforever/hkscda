@@ -64,22 +64,16 @@ try {
       posts++;
       await r.fulfill({ status: 503, body: "{}" });
     });
-    const button = page.locator("form button[type=submit]").first();
-    assert.equal(await button.isDisabled(), true);
-    await page.getByLabel("姓名", { exact: true }).fill("Synthetic config check");
-    await page.getByRole("textbox", { name: "電郵", exact: true }).fill("config@example.invalid");
-    await page
-      .locator("form")
-      .first()
-      .evaluate((f) => f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    await page.waitForTimeout(100);
+    const main = page.getByRole("main");
+    assert.equal(await main.locator("form").count(), 0);
+    assert.equal(await main.getByRole("heading", { name: "銀行轉帳" }).isVisible(), true);
+    assert.equal(await main.getByRole("link", { name: "申請退稅收據" }).isVisible(), true);
     assert.equal(posts, 0);
     assert.deepEqual(errors, []);
-    assert.equal(await page.getByRole("button", { name: "PayPal", exact: true }).count(), 0);
     results.push({
       scenario: "donation-config-error",
       status: response.status(),
-      disabled: true,
+      manualOptionsVisible: true,
       posts,
       errors,
     });

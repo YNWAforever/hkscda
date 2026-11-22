@@ -1,29 +1,6 @@
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { Reveal } from "@/lib/reveal";
-import astkatta from "@/assets/partners/astkatta.jpg";
-import brabanconne from "@/assets/partners/brabanconne.png";
-import buddyBites from "@/assets/partners/buddy-bites.png";
-import catPlus from "@/assets/partners/cat-plus.png";
-import mapleVet from "@/assets/partners/maple-vet.png";
-import primeview from "@/assets/partners/primeview.png";
-import strayless from "@/assets/partners/strayless.jpg";
-
-// Mirrors the 鳴謝及信賴伙伴 row on hkscda.com; only partners the association
-// actually credits belong here.
-const partners = [
-  { name: "Maple Vet", logo: mapleVet, width: 106, height: 106 },
-  {
-    name: "景峰動物醫療中心 The Prime View Veterinary Centre",
-    logo: primeview,
-    width: 106,
-    height: 106,
-  },
-  { name: "CAT PLUS", logo: catPlus, width: 106, height: 106 },
-  { name: "Buddy Bites", logo: buddyBites, width: 106, height: 106 },
-  { name: "Brabançonne", logo: brabanconne, width: 230, height: 153 },
-  { name: "ástkatta", logo: astkatta, width: 230, height: 153 },
-  { name: "浪浪 Strayless", logo: strayless, width: 230, height: 153 },
-];
+import { PartnerLogos } from "./home/PartnerLogos";
 
 const testimonials = [
   {
@@ -69,24 +46,7 @@ export function SocialProof() {
           <h3 className="mb-6 text-center text-xs font-semibold text-[var(--color-text-muted)]">
             鳴謝及信賴伙伴
           </h3>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-7">
-            {partners.map((partner) => (
-              <li
-                key={partner.name}
-                className="flex h-24 items-center justify-center border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
-              >
-                <img
-                  src={partner.logo}
-                  alt={partner.name}
-                  width={partner.width}
-                  height={partner.height}
-                  loading="lazy"
-                  decoding="async"
-                  className="max-h-full w-auto max-w-full object-contain"
-                />
-              </li>
-            ))}
-          </ul>
+          <PartnerLogos />
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">

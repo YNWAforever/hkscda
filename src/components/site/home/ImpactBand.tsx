@@ -3,6 +3,11 @@ import { revealOrder } from "../revealOnScroll";
 
 const numberFormat = new Intl.NumberFormat("zh-HK");
 
+const publishedAdoptions = [
+  { label: "已領養貓貓", value: 5356 },
+  { label: "已領養狗狗", value: 1926 },
+] as const;
+
 function formatDate(value: string | null) {
   if (!value) return null;
   try {
@@ -17,13 +22,11 @@ function formatDate(value: string | null) {
   }
 }
 
-/**
- * Ported from hkscdagpt app/page.tsx (impact-section). With no verified figures
- * the band says so explicitly. It never falls back to zero, an old number or an
- * estimate (plan section 10).
- */
 export function ImpactBand({ items, asOf }: { items: PublicImpactItem[]; asOf: string | null }) {
   const asOfLabel = formatDate(asOf);
+  const available = asOfLabel
+    ? items.filter((item) => item.label === "待領養貓貓" || item.label === "待領養狗狗")
+    : [];
 
   return (
     <section className="impact-section" aria-labelledby="impact-title">
@@ -32,29 +35,27 @@ export function ImpactBand({ items, asOf }: { items: PublicImpactItem[]; asOf: s
           <p className="home-kicker home-kicker-inverse">公開數據</p>
           <h2 id="impact-title">看得見的工作，查得到的資料。</h2>
         </div>
-        {items.length && asOfLabel ? (
-          <div className="impact-data">
-            <dl>
-              {items.map((item, index) => (
-                <div key={item.label} data-reveal style={revealOrder(index)}>
-                  <dt>{item.label}</dt>
-                  <dd>
-                    <span className="impact-figure">{numberFormat.format(item.value)}</span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p>
+        <div className="impact-data">
+          <dl>
+            {[...publishedAdoptions, ...available].map((item, index) => (
+              <div key={item.label} data-reveal style={revealOrder(index)}>
+                <dt>{item.label}</dt>
+                <dd>
+                  <span className="impact-figure">{numberFormat.format(item.value)}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p>累計領養數字來自協會原有網站。</p>
+          {available.length > 0 ? (
+            <p className="impact-current-note">
               <span className="impact-live" aria-hidden="true" />
-              資料截至 {asOfLabel}
+              待領養數字截至 {asOfLabel}
             </p>
-          </div>
-        ) : (
-          <div className="impact-unavailable" data-reveal>
-            <strong>暫未發佈</strong>
-            <p>即時數據接駁完成前，不會以零值、舊數字或估算數字代替。</p>
-          </div>
-        )}
+          ) : (
+            <p className="impact-current-note">即時待領養數字暫未發佈。</p>
+          )}
+        </div>
       </div>
     </section>
   );

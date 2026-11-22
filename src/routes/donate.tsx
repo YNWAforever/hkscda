@@ -6,7 +6,6 @@ import {
   Building,
   Check,
   CreditCard,
-  Download,
   Globe,
   Heart,
   Loader2,
@@ -45,7 +44,10 @@ import {
   type DonationPurpose,
 } from "../lib/donations/domain";
 import { BrandLogo } from "../components/site/BrandLogo";
+import { DonationLanguageSwitch } from "../components/site/DonationLanguageSwitch";
+import { ManualDonationPage } from "../components/site/ManualDonationPage";
 import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileWidget";
+import { WeddingDonationSection } from "../components/site/WeddingDonationSection";
 
 export const Route = createFileRoute("/donate")({
   validateSearch: searchValidator(donateSearchSchema),
@@ -59,8 +61,8 @@ export const Route = createFileRoute("/donate")({
   head: () =>
     pageHead({
       title: "捐助我們",
-      description: "了解香港拯救貓狗協會的善款用途、收條安排，以及經職員確認的捐款下一步。",
-      shareDescription: "了解善款用途、收條安排及經職員確認的捐款下一步。",
+      description: "了解香港拯救貓狗協會的捐款方式、善款用途及捐款收據申請安排。",
+      shareDescription: "查看捐款方式及捐款收據申請安排。",
       path: "/donate",
     }),
   component: DonateRoute,
@@ -113,11 +115,6 @@ const copy = {
     intro: "本會為政府認可慈善機構（91/14493），善款用於流浪貓狗糧食、醫療、絕育及領養工作。",
     receiptBadge: "HK$100 或以上可申請 IRD §88 退稅收條",
     receiptHelp: "已捐款並需要收據？請電郵捐款組，註明捐款日期、金額及參考編號（如有）。",
-    weddingTitle: "💍 Share the Love – 婚宴回禮計劃",
-    weddingDescription:
-      "以婚禮分享愛心，賓客祝福化作救援能量。填寫表格，我們會與您聯絡安排感謝證書及小卡。",
-    weddingForm: "下載表格 / Download Form",
-    weddingFormUnavailable: "表格暫時未能提供。",
     amount: "捐款金額",
     customAmount: "自訂金額",
     purpose: "捐款用途",
@@ -164,11 +161,6 @@ const copy = {
     receiptBadge: "HK$100+ gifts can request an IRD Section 88 receipt",
     receiptHelp:
       "Already donated and need a receipt? Email our donations team with the date, amount and payment reference, if available.",
-    weddingTitle: "Share the Love – Wedding Favour Programme",
-    weddingDescription:
-      "Make a donation in celebration of your wedding. Complete the form and our team will contact you to arrange a certificate of appreciation and cards for your guests.",
-    weddingForm: "Download form",
-    weddingFormUnavailable: "The form is currently unavailable.",
     amount: "Donation amount",
     customAmount: "Custom amount",
     purpose: "Purpose",
@@ -306,13 +298,33 @@ export async function resolveDonationReturn(
 }
 
 function DonateRoute() {
-  const loaderData = Route.useLoaderData();
+  const { slots, checkoutState } = Route.useLoaderData();
+  const search = Route.useSearch();
+  return <DonationContent slots={slots} checkoutState={checkoutState} search={search} />;
+}
+
+export function DonationContent({
+  slots,
+  checkoutState,
+  search,
+}: {
+  slots: DocumentSlot[];
+  checkoutState: PublicCheckoutState;
+  search: DonateSearch;
+}) {
+  const purpose = checkoutPurpose(search.purpose ?? "general");
+  const checkoutEnabled = checkoutState.methods.some((method) => method.purposes.includes(purpose));
+  if (!checkoutEnabled && !search.status) {
+    return <ManualDonationPage key={search.lang} slots={slots} initialLanguage={search.lang} />;
+  }
+
   return (
     <DonatePage
-      initialSlots={loaderData.slots}
-      initialMethods={loaderData.checkoutState.methods}
-      checkoutState={loaderData.checkoutState}
-      initialSearch={Route.useSearch()}
+      initialSlots={slots}
+      initialMethods={checkoutState.methods}
+      checkoutState={checkoutState}
+      checkoutEnabled={checkoutEnabled}
+      initialSearch={search}
     />
   );
 }
@@ -552,13 +564,6 @@ export function DonatePage({
           ? donationStatusMessage("pending", language)
           : null;
 
-  const availableWeddingSlots = initialSlots.filter(
-    (slot) => slot.slotKey === "wedding_gift_return_plan" && slot.document.fileUrl,
-  );
-  const primaryWedding =
-    availableWeddingSlots.find((slot) => slot.language === language) ?? availableWeddingSlots[0];
-  const alternateWedding = availableWeddingSlots.find((slot) => slot.id !== primaryWedding?.id);
-
   return (
     <main lang={language} className="bg-[var(--color-background)]">
       <section className="bg-[var(--color-surface-offset)]">
@@ -633,23 +638,7 @@ export function DonatePage({
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-soft lg:p-6"
           >
             <div className="mb-5 flex justify-end">
-              <div className="inline-flex rounded-full border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-1 text-xs font-bold">
-                {(["zh-HK", "en"] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    aria-pressed={language === lang}
-                    onClick={() => setLanguage(lang)}
-                    className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 transition-colors ${
-                      language === lang
-                        ? "bg-[var(--color-primary)] text-white"
-                        : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    }`}
-                  >
-                    {lang === "zh-HK" ? "繁" : "EN"}
-                  </button>
-                ))}
-              </div>
+              <DonationLanguageSwitch language={language} onChange={setLanguage} />
             </div>
 
             {!checkoutEnabled && (
@@ -938,53 +927,7 @@ export function DonatePage({
         </div>
       </section>
 
-      <section className="bg-[var(--color-surface)]">
-        <div className="public-container py-10 lg:py-14">
-          <div className="max-w-3xl">
-            <h2 className="font-display text-2xl font-bold text-[var(--color-panel)] lg:text-3xl">
-              {t.weddingTitle}
-            </h2>
-            <p className="mt-3 max-w-[60ch] text-sm leading-7 text-[var(--color-text-muted)]">
-              {t.weddingDescription}
-            </p>
-            {primaryWedding?.document.fileUrl ? (
-              <div className="mt-6 flex flex-wrap items-center gap-4">
-                <a
-                  href={primaryWedding.document.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-primary min-h-11"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {primaryWedding.language === language
-                    ? t.weddingForm
-                    : primaryWedding.language === "en"
-                      ? "English form"
-                      : "Chinese form"}
-                </a>
-                {alternateWedding?.document.fileUrl ? (
-                  <a
-                    href={alternateWedding.document.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4"
-                  >
-                    {alternateWedding.language === "en"
-                      ? "English form"
-                      : language === "en"
-                        ? "Chinese form"
-                        : "中文表格"}
-                  </a>
-                ) : null}
-              </div>
-            ) : (
-              <p className="mt-5 text-sm text-[var(--color-text-muted)]">
-                {t.weddingFormUnavailable}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
+      <WeddingDonationSection slots={initialSlots} language={language} />
     </main>
   );
 }

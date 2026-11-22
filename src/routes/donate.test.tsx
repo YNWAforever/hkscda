@@ -111,6 +111,94 @@ test("keeps the donation page available when optional documents fail to load", a
   expect(slots).toEqual([]);
 });
 
+describe("Interim donation page", () => {
+  test("renders the six payment methods, receipt application, and wedding form without checkout fields", async () => {
+    const { DonationContent } = await import("./donate");
+    const html = renderToStaticMarkup(
+      <DonationContent
+        slots={[weddingSlot("zh-HK", "https://documents.example/wedding-zh.pdf")]}
+        checkoutState={{ state: "disabled", methods: [] }}
+        search={{}}
+      />,
+    );
+    for (const value of [
+      "91/14493",
+      "ORG-00041",
+      "98641089",
+      "8727588",
+      "info@hkscda.com",
+      "124-511320-838",
+      "012-351-1-025023-2",
+      "HK Saving Cat And Dog Association Limited",
+      "HK$100",
+      "每月 25 日前",
+      "下一個月中發出",
+    ]) {
+      expect(html).toContain(value);
+    }
+    for (const href of [
+      "https://qr.payme.hsbc.com.hk/2/576MK9nacE5bXghZiXijHZ",
+      "https://goo.gl/X2XsY1",
+      "https://hkscda.give.asia",
+      "https://w.alipay.hk/s04/NpIxcmR8KO",
+      "https://forms.gle/XXGagMjsPmWVW2ou7",
+      "https://documents.example/wedding-zh.pdf",
+    ]) {
+      expect(html).toContain(`href="${href}"`);
+    }
+    expect(html).toContain("申請退稅收據");
+    expect(html).not.toContain("<form");
+  });
+
+  test("carries an English receipt deep link into the interim donation journey", async () => {
+    const { DonationContent } = await import("./donate");
+    const html = renderToStaticMarkup(
+      <DonationContent
+        slots={[weddingSlot("en", "https://documents.example/wedding-en.pdf")]}
+        checkoutState={{ state: "disabled", methods: [] }}
+        search={{ lang: "en" }}
+      />,
+    );
+    expect(html).toContain('<main lang="en"');
+    expect(html).toContain('id="receipts"');
+    expect(html).toContain('href="/supporter"');
+    expect(html).toContain('href="https://forms.gle/XXGagMjsPmWVW2ou7"');
+    expect(html).toContain("Share the Love – Wedding Favour Programme");
+    expect(html).not.toContain("婚宴回禮計劃");
+  });
+
+  test("retains the approved checkout and pending payment returns", async () => {
+    const { DonationContent } = await import("./donate");
+    const checkout = renderToStaticMarkup(
+      <DonationContent
+        slots={[]}
+        checkoutState={{
+          state: "ready",
+          methods: [
+            {
+              ...ALL_METHODS[0],
+              configId: "11111111-1111-4111-8111-111111111111",
+              configVersion: 1,
+              purposes: ["donation"],
+            },
+          ],
+        }}
+        search={{}}
+      />,
+    );
+    expect(checkout).toContain("<form");
+    expect(checkout).not.toContain("申請退稅收據");
+    const pending = renderToStaticMarkup(
+      <DonationContent
+        slots={[]}
+        checkoutState={{ state: "disabled", methods: [] }}
+        search={{ status: "pending", donation: "11111111-1111-4111-8111-111111111111" }}
+      />,
+    );
+    expect(pending).toContain('role="status"');
+  });
+});
+
 describe("AlipayHK donation checkout", () => {
   test("reconciles checkout selection to the first published payment method", async () => {
     const { isDonationMethodAvailable, reconcileDonationMethod } = await import("./donate");
