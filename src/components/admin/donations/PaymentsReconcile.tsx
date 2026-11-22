@@ -24,6 +24,7 @@ import { StatusPill } from "../StatusBadge";
 import { BankStatementDryRunPanel } from "./BankStatementDryRunPanel";
 import { paymentsCopy } from "./copy";
 import { DonationDeliveryWorklist } from "./DonationDeliveryWorklist";
+import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
 import { donationFormatCopy } from "./formatCopy";
 import { ReconcileDialog } from "./ReconcileDialog";
 import { sendReceiptVoid } from "./receiptVoid";
@@ -397,6 +398,12 @@ export function PaymentsReconcile() {
           />
         )}
       {(adminRole === "treasurer" || adminRole === "admin") && <DonationDeliveryWorklist />}
+      {(adminRole === "treasurer" || adminRole === "admin") && (
+        <ExternalDonationImportPanel
+          key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
+          actorUserId={identityData?.admin.authUserId}
+        />
+      )}
 
       <section className="flex flex-wrap items-center gap-2">
         <Input

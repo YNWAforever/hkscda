@@ -56,6 +56,9 @@ type PaymentWithDonation = {
     contact_email: string | null;
     contact_phone: string | null;
     contact_language: "zh-HK" | "en" | null;
+    custom_purpose?: string | null;
+    purpose?: string;
+    created_at?: string;
     supporter: {
       id: string;
       name: string;
@@ -74,6 +77,8 @@ type ReceiptPdfGenerator = (input: {
   donorName: string;
   amountCents: number;
   issuedAt: string;
+  donationDate?: string;
+  purposeLabel?: string;
 }) => Promise<Uint8Array>;
 
 // Injectable seams so the receipt path (PDF generation + clock) can be tested
@@ -197,7 +202,7 @@ async function releaseWebhookEventReservation(
 }
 
 const PAYMENT_WITH_DONATION_SELECT =
-  "id,provider,provider_ref,amount_cents,status,donation:donation_id(id,amount_cents,refunded_cents,receipt_requested,status,supporter_id,contact_name,contact_email,contact_phone,contact_language,supporter:supporter_id(id,name,email,language))";
+  "id,provider,provider_ref,amount_cents,status,donation:donation_id(id,amount_cents,refunded_cents,receipt_requested,status,supporter_id,contact_name,contact_email,contact_phone,contact_language,custom_purpose,purpose,created_at,supporter:supporter_id(id,name,email,language))";
 
 async function findPaymentByProvider(
   client: SupabaseClient,
@@ -300,6 +305,8 @@ export async function issueReceiptIfNeeded(
       donorName: donation.contact_name ?? donation.supporter.name,
       amountCents: donation.amount_cents - (donation.refunded_cents ?? 0),
       issuedAt: receipt.issued_at ?? issuedAt,
+      donationDate: donation.created_at,
+      purposeLabel: donation.custom_purpose ?? undefined,
     });
     const { error: uploadError } = await client.storage
       .from(getReceiptBucket())
