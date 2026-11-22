@@ -16,13 +16,9 @@ const STEPS: [string, string, string][] = [
  * the existing site is dropped: the shortlist and the seven-step application are
  * same-origin after the merge.
  *
- * The heading and standfirst no longer say the process is "unchanged". That was
- * reassurance aimed at the people running the migration, not at an adopter, who
- * has no idea there was a migration and cannot act on the fact. What an adopter
- * does need -- that the full application asks for home-visit details, that a
- * draft can be saved partway, and that progress can be checked afterwards --
- * is kept, since simplifying the homepage must not drop information someone
- * needs before applying.
+ * The standfirst is gone too. It repeated what the steps and the instructions
+ * link already say, and the homepage reads better without a second paragraph of
+ * process detail above the steps themselves.
  */
 export function AdoptionStepsBand() {
   return (
@@ -32,7 +28,6 @@ export function AdoptionStepsBand() {
           id="steps-title"
           kicker="領養流程一覽"
           title="由認識牠到接牠回家，四個步驟。"
-          lead="以下為簡要說明。正式申請包括家訪資料、相片上載及身分驗證；申請途中可儲存草稿，提交後亦可隨時查詢進度。"
           action={
             <Link className="button button-primary button-arrow" to="/adoption/instructions">
               了解完整領養流程

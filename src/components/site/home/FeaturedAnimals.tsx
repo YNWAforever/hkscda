@@ -30,7 +30,6 @@ export function FeaturedAnimals({
           id="featured-title"
           kicker="等待一個家"
           title="先了解牠，再開始領養。"
-          lead="每張動物卡只顯示已公開資料；相片、狀態與內容均以協會最新發佈記錄為準。"
         />
 
         {animals.length ? (
