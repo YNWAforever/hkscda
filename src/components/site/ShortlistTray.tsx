@@ -90,7 +90,7 @@ export function ShortlistTray() {
           )}
           {sponsorshipItems.length > 0 && (
             <Link to="/sponsors/pledge" className="btn-primary py-2! px-4! text-xs!">
-              開始助養
+              查看助養安排
             </Link>
           )}
         </div>

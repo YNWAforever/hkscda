@@ -1,4 +1,4 @@
-﻿import { searchValidator } from "../lib/searchValidator";
+import { searchValidator } from "../lib/searchValidator";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import {
@@ -112,6 +112,12 @@ const copy = {
     title: "您的每一份善意，都是生命的希望",
     intro: "本會為政府認可慈善機構（91/14493），善款用於流浪貓狗糧食、醫療、絕育及領養工作。",
     receiptBadge: "HK$100 或以上可申請 IRD §88 退稅收條",
+    receiptHelp: "已捐款並需要收據？請電郵捐款組，註明捐款日期、金額及參考編號（如有）。",
+    weddingTitle: "💍 Share the Love – 婚宴回禮計劃",
+    weddingDescription:
+      "以婚禮分享愛心，賓客祝福化作救援能量。填寫表格，我們會與您聯絡安排感謝證書及小卡。",
+    weddingForm: "下載表格 / Download Form",
+    weddingFormUnavailable: "表格暫時未能提供。",
     amount: "捐款金額",
     customAmount: "自訂金額",
     purpose: "捐款用途",
@@ -156,6 +162,13 @@ const copy = {
     intro:
       "HKSCDA is an approved charitable institution (91/14493). Donations support food, medical care, desexing, and adoption work.",
     receiptBadge: "HK$100+ gifts can request an IRD Section 88 receipt",
+    receiptHelp:
+      "Already donated and need a receipt? Email our donations team with the date, amount and payment reference, if available.",
+    weddingTitle: "Share the Love – Wedding Favour Programme",
+    weddingDescription:
+      "Make a donation in celebration of your wedding. Complete the form and our team will contact you to arrange a certificate of appreciation and cards for your guests.",
+    weddingForm: "Download form",
+    weddingFormUnavailable: "The form is currently unavailable.",
     amount: "Donation amount",
     customAmount: "Custom amount",
     purpose: "Purpose",
@@ -319,7 +332,7 @@ export function DonatePage({
 }) {
   const search = initialSearch;
   const attribution = extractDonationAttribution(search);
-  const [language, setLanguage] = useState<Language>("zh-HK");
+  const [language, setLanguage] = useState<Language>(search.lang ?? "zh-HK");
   const t = copy[language];
   const [selectedAmount, setSelectedAmount] = useState(300);
   const [customAmount, setCustomAmount] = useState("");
@@ -547,7 +560,7 @@ export function DonatePage({
   const alternateWedding = availableWeddingSlots.find((slot) => slot.id !== primaryWedding?.id);
 
   return (
-    <main className="bg-[var(--color-background)]">
+    <main lang={language} className="bg-[var(--color-background)]">
       <section className="bg-[var(--color-surface-offset)]">
         <div className="public-container grid grid-cols-1 gap-8 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:py-14">
           <div className="space-y-6">
@@ -567,8 +580,9 @@ export function DonatePage({
                   <p className="font-bold text-[var(--color-panel)]">{brand.nameZh}</p>
                   <p>{brand.nameEn}</p>
                   <p>
-                    香港註冊慈善機構 {brand.org.charityFileNumber}
-                    。捐款用於糧食、醫療、絕育及領養工作。
+                    {language === "en"
+                      ? `Registered charity ${brand.org.charityFileNumber}. Donations fund food, medical care, desexing and adoption work.`
+                      : `香港註冊慈善機構 ${brand.org.charityFileNumber}。捐款用於糧食、醫療、絕育及領養工作。`}
                   </p>
                   <p>{t.assistedProof}</p>
                   <a
@@ -580,9 +594,27 @@ export function DonatePage({
                 </div>
               </div>
             </div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--color-success-highlight)] px-4 py-2 text-xs font-bold text-[var(--color-success)]">
-              <BadgeCheck className="h-4 w-4" /> {t.receiptBadge}
-            </div>
+            <section
+              id="receipts"
+              aria-labelledby="receipt-eligibility"
+              className="scroll-mt-28 space-y-2"
+            >
+              <h2
+                id="receipt-eligibility"
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--color-success-highlight)] px-4 py-2 text-xs font-bold text-[var(--color-success)]"
+              >
+                <BadgeCheck aria-hidden="true" className="h-4 w-4" /> {t.receiptBadge}
+              </h2>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {t.receiptHelp}{" "}
+                <a className="text-link" href={`mailto:${brand.org.donationEmail}`}>
+                  {brand.org.donationEmail}
+                </a>
+              </p>
+              <a href="/supporter" className="text-link">
+                {language === "en" ? "View issued receipts" : "查閱已發出的收據"}
+              </a>
+            </section>
             {statusMessage && (
               <div
                 role="status"
@@ -910,10 +942,10 @@ export function DonatePage({
         <div className="public-container py-10 lg:py-14">
           <div className="max-w-3xl">
             <h2 className="font-display text-2xl font-bold text-[var(--color-panel)] lg:text-3xl">
-              💍 Share the Love – 婚宴回禮計劃
+              {t.weddingTitle}
             </h2>
             <p className="mt-3 max-w-[60ch] text-sm leading-7 text-[var(--color-text-muted)]">
-              以婚禮分享愛心，賓客祝福化作救援能量。填寫表格，我們會與您聯絡安排感謝證書及小卡。
+              {t.weddingDescription}
             </p>
             {primaryWedding?.document.fileUrl ? (
               <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -924,7 +956,11 @@ export function DonatePage({
                   className="btn-primary min-h-11"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  下載表格 / Download Form
+                  {primaryWedding.language === language
+                    ? t.weddingForm
+                    : primaryWedding.language === "en"
+                      ? "English form"
+                      : "Chinese form"}
                 </a>
                 {alternateWedding?.document.fileUrl ? (
                   <a
@@ -933,12 +969,18 @@ export function DonatePage({
                     rel="noopener noreferrer"
                     className="text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4"
                   >
-                    {alternateWedding.language === "en" ? "English form" : "中文表格"}
+                    {alternateWedding.language === "en"
+                      ? "English form"
+                      : language === "en"
+                        ? "Chinese form"
+                        : "中文表格"}
                   </a>
                 ) : null}
               </div>
             ) : (
-              <p className="mt-5 text-sm text-[var(--color-text-muted)]">表格暫時未能提供。</p>
+              <p className="mt-5 text-sm text-[var(--color-text-muted)]">
+                {t.weddingFormUnavailable}
+              </p>
             )}
           </div>
         </div>

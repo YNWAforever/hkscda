@@ -1,8 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { absolutePublicUrl, PUBLIC_SITE_ORIGIN } from "@/lib/publicOrigin";
 
 import { AnimalDetail } from "../components/site/AnimalDetail";
 import { PublicStateShell } from "../components/site/PublicStateShell";
+import {
+  SponsorshipSelectionContext,
+  sponsorshipSelectionState,
+} from "../components/site/sponsorship/selectionContext";
+import { getPublicSponsorshipTerms } from "../lib/sponsorship/terms.functions";
 import { Skeleton } from "../components/ui/skeleton";
 import { getPublicAnimal } from "../lib/animals/publicAnimal.functions";
 import { loadPublicDetailOrNotFound } from "../lib/animals/publicDetailLoader";
@@ -10,15 +15,23 @@ import { loadPublicDetailOrNotFound } from "../lib/animals/publicDetailLoader";
 const ORIGIN = PUBLIC_SITE_ORIGIN;
 
 export const Route = createFileRoute("/sponsors_/$id")({
-  loader: ({ params }) =>
-    loadPublicDetailOrNotFound(() => getPublicAnimal({ data: { id: params.id, type: "sponsor" } })),
+  loader: async ({ params }) => {
+    const [animal, termsAvailability] = await Promise.all([
+      loadPublicDetailOrNotFound(() =>
+        getPublicAnimal({ data: { id: params.id, type: "sponsor" } }),
+      ),
+      getPublicSponsorshipTerms(),
+    ]);
+    return { animal, termsAvailability };
+  },
   head: ({ loaderData, params }) => {
-    const title = loaderData
-      ? `助養 ${loaderData.name} · 香港拯救貓狗協會 HKSCDA`
+    const animal = loaderData?.animal;
+    const title = animal
+      ? `助養 ${animal.name} · 香港拯救貓狗協會 HKSCDA`
       : "動物助養 · 香港拯救貓狗協會 HKSCDA";
     const description =
-      loaderData?.description ?? "了解香港拯救貓狗協會的動物助養計劃與目前公開助養資料。";
-    const image = absolutePublicUrl(loaderData?.image_url);
+      animal?.description ?? "了解香港拯救貓狗協會的動物助養計劃與目前公開助養資料。";
+    const image = absolutePublicUrl(animal?.image_url);
     const canonical = `${ORIGIN}/sponsors/${encodeURIComponent(params.id)}`;
     return {
       meta: [
@@ -44,17 +57,22 @@ export const Route = createFileRoute("/sponsors_/$id")({
 });
 
 function SponsorDetailPage() {
-  const animal = Route.useLoaderData();
+  const { animal, termsAvailability } = Route.useLoaderData();
+  const router = useRouter();
+  const state = sponsorshipSelectionState(termsAvailability);
+  const retry = () => void router.invalidate();
 
   if (!animal) return <SponsorDetailError />;
 
   return (
-    <AnimalDetail
-      intent="sponsorship"
-      animal={animal}
-      backHref="/sponsors"
-      backLabel="返回助養區"
-    />
+    <SponsorshipSelectionContext.Provider value={{ state, retry }}>
+      <AnimalDetail
+        intent="sponsorship"
+        animal={animal}
+        backHref="/sponsors"
+        backLabel="返回助養區"
+      />
+    </SponsorshipSelectionContext.Provider>
   );
 }
 

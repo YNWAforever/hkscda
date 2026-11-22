@@ -36,6 +36,19 @@ describe("sponsorship published terms", () => {
     });
     expect(selectPublishedSponsorshipTerms([slot], "en")).toBeNull();
   });
+  test("requires the requested language or a bilingual PDF in the published slot", () => {
+    expect(selectPublishedSponsorshipTerms([{ ...slot, language: "en" }], "en")).toBeNull();
+    const bilingual = { ...document, language: "bilingual" as const };
+    const zhSlot = { ...slot, document: bilingual };
+    const enSlot = { ...zhSlot, language: "en" as const };
+    expect(selectPublishedSponsorshipTerms([zhSlot, enSlot], "zh-HK")?.version).toBe(
+      document.checksumSha256,
+    );
+    expect(selectPublishedSponsorshipTerms([zhSlot, enSlot], "en")?.version).toBe(
+      document.checksumSha256,
+    );
+  });
+
   test("rejects a wrong kind, unpublished asset, or missing public file", () => {
     expect(
       selectPublishedSponsorshipTerms(

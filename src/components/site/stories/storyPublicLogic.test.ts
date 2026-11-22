@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ContentSummary } from "../../../lib/content/types";
-import { animalTypeLabel, filterStoryCards, publicStatusLabel, storyCta } from "./storyPublicLogic";
+import {
+  animalTypeLabel,
+  filterStoryCards,
+  publicStatusLabel,
+  reportAction,
+  storyCta,
+} from "./storyPublicLogic";
 
 function makeStory({
   id,
@@ -118,6 +124,18 @@ describe("storyCta", () => {
   test("rejects a protocol-relative url", () => {
     expect(storyCta({ ctaLabel: "x", ctaUrl: "//evil.com" }).href).toBe("/donate?purpose=medical");
   });
+});
+
+describe("reportAction", () => {
+  test.each([null, "/donate?purpose=medical", "javascript:alert(1)"])(
+    "uses the annual report index when the configured destination is %s",
+    (url) => {
+      expect(reportAction(url)).toEqual({
+        href: "/report/audit",
+        label: "查看年度報告列表",
+      });
+    },
+  );
 });
 
 describe("animalTypeLabel", () => {

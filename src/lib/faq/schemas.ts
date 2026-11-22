@@ -33,8 +33,8 @@ export const FAQ_CTA_OPTIONS: Array<{ key: string } & FaqCta> = [
   },
   {
     key: "open_donation_for_receipt",
-    href: "/donate",
-    label: { "zh-HK": "查看捐款收據", en: "Get donation receipt info" },
+    href: "/donate#receipts",
+    label: { "zh-HK": "了解捐款收據安排", en: "Read about donation receipts" },
     analyticsAction: "open_donation_for_receipt",
   },
   {

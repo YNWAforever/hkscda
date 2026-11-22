@@ -37,6 +37,10 @@ export function getFaqText(faq: HelpFaq, language: HelpLanguage) {
     cta: faq.cta
       ? {
           ...faq.cta,
+          href:
+            language === "en"
+              ? faq.cta.href.replace(/^\/donate(?=#|$)/, "/donate?lang=en")
+              : faq.cta.href,
           label: faq.cta.label[language],
         }
       : undefined,

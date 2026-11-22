@@ -57,6 +57,8 @@ test("renders the optional purpose note and language-aware wedding forms", async
 
   expect(html).toContain("其他捐款用途（婚宴／活動／粉絲籌款 等）");
   expect(html).toContain('name="customPurpose"');
+  expect(html).toContain('id="receipts"');
+  expect(html).toContain("已捐款並需要收據");
   expect(html).toMatch(/aria-pressed="true"[^>]*>醫療基金/);
   expect(html).toContain("💍 Share the Love – 婚宴回禮計劃");
   expect(html).toContain(
@@ -75,6 +77,19 @@ test("renders the optional purpose note and language-aware wedding forms", async
   }
   // Every new-tab link must carry the opener guard.
   expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(externalLinks.length);
+
+  const englishHtml = renderToStaticMarkup(
+    <DonatePage
+      initialSlots={[zhWedding, enWedding]}
+      initialMethods={ALL_METHODS}
+      initialSearch={{ lang: "en" }}
+    />,
+  );
+  expect(englishHtml).toContain("Share the Love – Wedding Favour Programme");
+  expect(englishHtml).toContain("cards for your guests");
+  expect(englishHtml).toContain('href="/supporter"');
+  expect(englishHtml).toContain("Already donated and need a receipt?");
+  expect(englishHtml).not.toContain("婚宴回禮計劃");
 
   const singleLanguageHtml = renderToStaticMarkup(
     <DonatePage initialSlots={[enWedding]} initialMethods={ALL_METHODS} initialSearch={{}} />,

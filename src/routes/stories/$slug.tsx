@@ -67,8 +67,9 @@ export const Route = createFileRoute("/stories/$slug")({
 
 function StoryDetailPage() {
   const data = Route.useLoaderData();
+  const search = Route.useSearch();
   if (!data) return <StoryDetailError />;
-  return <StoryDetail content={data.content} related={data.related} />;
+  return <StoryDetail content={data.content} related={data.related} search={search} />;
 }
 
 function StoryDetailPending() {
@@ -88,7 +89,7 @@ function StoryDetailError() {
       title="暫時未能載入故事詳情"
       description="請稍後再試，或返回故事頁瀏覽其他已發布內容。"
       action={
-        <Link to="/stories" className="btn-primary min-h-11 px-5">
+        <Link to="/stories" search={true} className="btn-primary min-h-11 px-5">
           返回故事頁
         </Link>
       }

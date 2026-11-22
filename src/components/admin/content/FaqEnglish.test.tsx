@@ -318,7 +318,7 @@ describe("the FAQ question form in English", () => {
       ">Go to sponsorship form</option>",
       ">Go to adoption application</option>",
       ">Browse adoptable animals</option>",
-      ">Get donation receipt info</option>",
+      ">Read about donation receipts</option>",
       ">View donation arrangements</option>",
       ">Support HKSCDA</option>",
       ">View contact details</option>",

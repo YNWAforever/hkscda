@@ -23,8 +23,8 @@ describe("FaqResultCard", () => {
         en: ["tax", "receipt", "IRD", "Section 88", "charity", "HK$100", "deduction"],
       },
       cta: {
-        href: "/donate",
-        label: { "zh-HK": "查看捐款收據", en: "Get donation receipt info" },
+        href: "/donate#receipts",
+        label: { "zh-HK": "了解捐款收據安排", en: "Read about donation receipts" },
         analyticsAction: "open_donation_for_receipt",
       },
       sensitive: true,
@@ -32,6 +32,7 @@ describe("FaqResultCard", () => {
 
     const markup = renderToStaticMarkup(<FaqResultCard faq={faq} language="en" compact />);
 
+    expect(markup).toContain('href="/donate?lang=en#receipts"');
     expect(markup).toContain("cannot provide personal tax advice");
     expect(markup).not.toContain("line-clamp-4");
   });

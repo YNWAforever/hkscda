@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ShortlistProvider } from "./ShortlistProvider";
+import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
 
 mock.module("@tanstack/react-router", () => ({
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
@@ -55,13 +56,28 @@ test("sponsorship card preserves cat identity and routes canonical id to sponsor
   const { AnimalCard } = await import("./AnimalCard");
   const markup = renderToStaticMarkup(
     <ShortlistProvider>
-      <AnimalCard animal={animal} intent="sponsorship" />
+      <SponsorshipSelectionContext.Provider value={{ state: "available", retry: () => {} }}>
+        <AnimalCard animal={animal} intent="sponsorship" />
+      </SponsorshipSelectionContext.Provider>
     </ShortlistProvider>,
   );
   expect(markup).toContain("/sponsors/animal-1");
   expect(markup).toContain("加入助養清單");
   expect(markup).toContain("貓貓");
   expect(markup).not.toContain("待領養");
+});
+
+test("sponsorship stays browsable while published terms are unavailable", async () => {
+  const { AnimalCard } = await import("./AnimalCard");
+  const markup = renderToStaticMarkup(
+    <ShortlistProvider>
+      <SponsorshipSelectionContext.Provider value={{ state: "unavailable", retry: () => {} }}>
+        <AnimalCard animal={animal} intent="sponsorship" />
+      </SponsorshipSelectionContext.Provider>
+    </ShortlistProvider>,
+  );
+  expect(markup).toContain("/sponsors/animal-1");
+  expect(markup).not.toContain("加入助養清單");
 });
 
 test("empty home animal section preserves the single page heading", async () => {
