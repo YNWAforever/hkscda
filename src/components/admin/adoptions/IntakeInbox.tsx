@@ -15,6 +15,9 @@ import { useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
 import { StatusPill, type StatusTone } from "../StatusBadge";
 import { fetchCoordinatorJson } from "./api";
+import { readJointAdoption } from "../../../lib/adoptions/jointAdoption";
+import { useAdminCopy } from "../i18n/copy";
+import { finalizationCopy } from "./copy";
 import { formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
 import { buildIntakeSearchParams, intakeUrgencyLabel } from "./intakeInboxLogic";
@@ -47,11 +50,27 @@ function laneValue(lane: LaneFilter): AdoptionIntakeLane | undefined {
   return lane === "all" ? undefined : lane;
 }
 
-function summaryLine(item: AdoptionIntakeItem, labels: { rankedAnimals: string; photos: string }) {
+function summaryLine(
+  item: AdoptionIntakeItem,
+  labels: { rankedAnimals: string; photos: string },
+  jointRequest: (names: string) => string,
+) {
   const parts: string[] = [];
   const rankedAnimals = item.summary.rankedAnimals ?? [];
+  const joint = readJointAdoption(item.summary.jointAdoption);
 
-  if (rankedAnimals.length > 0) {
+  if (joint) {
+    const names = joint.animalIds.map(
+      (id) => rankedAnimals.find((animal) => animal.animalId?.toLowerCase() === id)?.animalName,
+    );
+    parts.push(
+      jointRequest(
+        names.every(Boolean)
+          ? names.join(" / ")
+          : item.summary.animalName || joint.animalIds.join(" / "),
+      ),
+    );
+  } else if (rankedAnimals.length > 0) {
     parts.push(
       `${labels.rankedAnimals}: ${rankedAnimals
         .map((animal) => `#${animal.rank} ${animal.animalName}`)
@@ -76,6 +95,7 @@ function visitSummary(visit: Record<string, unknown> | undefined) {
 export function IntakeInbox() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.intakeInbox;
+  const { jointRequest } = useAdminCopy(finalizationCopy);
   const [lane, setLane] = useState<LaneFilter>("all");
   const [openOnly, setOpenOnly] = useState(true);
   const [page, setPage] = useState(1);
@@ -185,7 +205,7 @@ export function IntakeInbox() {
           <div className="divide-y divide-[var(--color-border)]">
             {items.map((item) => {
               const applicantName = item.summary.applicantName ?? item.publicApplicationId;
-              const line = summaryLine(item, copy);
+              const line = summaryLine(item, copy, jointRequest);
               const visit = visitSummary(item.summary.visit);
 
               return (

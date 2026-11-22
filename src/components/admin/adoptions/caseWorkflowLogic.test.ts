@@ -7,6 +7,7 @@ import {
   filterStatusesByCategory,
   findApprovedMatches,
   findDefaultAdoptedOutcomeStatus,
+  findJointApprovedMatches,
   formatFallback,
 } from "./caseWorkflowLogic";
 
@@ -40,6 +41,35 @@ function match(overrides: Partial<AnimalMatchSummary> = {}): AnimalMatchSummary 
 }
 
 describe("case workflow logic", () => {
+  test("joint finalisation uses the approved rank-one anchor and requires one match per animal", () => {
+    const approvedStatus = status({ category: "match", key: "approved", isFinal: true });
+    const first = match({ id: "anchor", animalId: "a", isApproved: true, status: approvedStatus });
+    const second = match({
+      id: "partner",
+      animalId: "b",
+      isApproved: true,
+      status: approvedStatus,
+    });
+    const unrelated = match({
+      id: "unrelated",
+      animalId: "c",
+      isApproved: true,
+      status: approvedStatus,
+    });
+    const pending = { ...second, status: { ...approvedStatus, isActive: false } };
+    expect(
+      findJointApprovedMatches(findApprovedMatches([second, unrelated, first]), ["a", "b"]),
+    ).toEqual([first, second]);
+    expect(
+      findJointApprovedMatches(findApprovedMatches([first, unrelated, pending]), ["a", "b"]),
+    ).toEqual([]);
+    expect(
+      findJointApprovedMatches(
+        findApprovedMatches([first, second, { ...first, id: "duplicate" }]),
+        ["a", "b"],
+      ),
+    ).toEqual([]);
+  });
   test("builds case list search params with trimmed filters and pagination", () => {
     expect(
       buildCaseListSearchParams({

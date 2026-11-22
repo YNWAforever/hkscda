@@ -1448,9 +1448,10 @@ describe("admin animal and adoption RPC regressions", () => {
     const migration = readMigrationBySuffix("_record_adoption_returns.sql");
     expect({
       finalizeFile: finalize.file,
-      // The per-animal refusal counts only adoptions that have not been returned.
+      // Every animal in the placement is checked, and a returned placement permits re-adoption.
       finalizeChecksReturned:
-        /from\s+public\.successful_adoption\s+where\s+animal_id\s*=\s*v_match\.animal_id\s+and\s+returned_at\s+is\s+null/i.test(
+        /foreach\s+v_animal_id\s+in\s+array\s+v_lock_ids\s+loop\b/i.test(finalizeBody) &&
+        /from\s+public\.successful_adoption\s+where\s+animal_id\s*=\s*v_animal_id\s+and\s+returned_at\s+is\s+null\s*\)\s*then\s+raise\s+exception\s+'Animal already has a successful adoption'/i.test(
           finalizeBody,
         ),
       // The per-case guard and the other BUG-02 refusals are unchanged.

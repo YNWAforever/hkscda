@@ -3116,6 +3116,68 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
     });
   });
 
+  test("reads an ordinary placement as both the existing result and one history row", async () => {
+    const { repo } = setupRepository({
+      caseDetailRow: caseDetailRow(),
+      animalRows: [animalRow({ name_en: null })],
+      successRows: [successfulAdoptionRow()],
+    });
+    const detail = await repo.getCaseDetail(adoptionCaseId);
+    expect(detail?.successfulAdoption).toMatchObject({
+      animalName: "Mochi",
+      jointPosition: null,
+      returnedAt: null,
+    });
+    expect(detail?.successfulAdoptions).toHaveLength(1);
+    expect(detail?.successfulAdoptions?.[0]).toEqual(detail?.successfulAdoption ?? undefined);
+  });
+
+  test("reads both named placements and preserves the other animal when one returns", async () => {
+    const partnerId = "44444444-2222-4333-8444-555555555555";
+    const when = "2026-11-22T05:00:00.000Z";
+    const { repo, calls } = setupRepository({
+      caseDetailRow: caseDetailRow(),
+      animalRows: [
+        animalRow({ name_en: null }),
+        animalRow({ id: partnerId, name: "Luna", name_en: null }),
+      ],
+      successRows: [
+        successfulAdoptionRow({ joint_position: 1 }),
+        successfulAdoptionRow({
+          id: "successful-adoption-2",
+          joint_position: 2,
+          animal_id: partnerId,
+          adoption_fee_cents: null,
+          returned_at: when,
+        }),
+      ],
+    });
+    const detail = await repo.getCaseDetail(adoptionCaseId);
+    expect(detail?.successfulAdoptions).toEqual([
+      expect.objectContaining({
+        id: "successful-adoption-1",
+        jointPosition: 1,
+        animalName: "Mochi",
+        returnedAt: null,
+        adoptionFeeCents: 80000,
+      }),
+      expect.objectContaining({
+        id: "successful-adoption-2",
+        jointPosition: 2,
+        animalName: "Luna",
+        returnedAt: when,
+        adoptionFeeCents: null,
+      }),
+    ]);
+    expect(detail?.successfulAdoption).toEqual(detail?.successfulAdoptions?.[0]);
+    expect(callsFor(calls, "successful_adoption", "order")).toEqual([
+      expect.objectContaining({
+        payload: "joint_position",
+        options: { ascending: true, nullsFirst: true },
+      }),
+    ]);
+  });
+
   test("loads public adoption detail for linked public applications", async () => {
     const { repo } = setupRepository({
       caseDetailRow: caseDetailRow(),

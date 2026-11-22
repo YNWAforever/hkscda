@@ -3,6 +3,7 @@ import { CheckCircle2, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { adminErrorMessage } from "../../../lib/admin/session";
+import type { StaffJointAdoption } from "../../../lib/adoptions/jointAdoption";
 import type {
   AnimalMatchSummary,
   CoordinatorStatus,
@@ -30,6 +31,7 @@ import {
   filterStatusesByCategory,
   findApprovedMatches,
   findDefaultAdoptedOutcomeStatus,
+  findJointApprovedMatches,
 } from "./caseWorkflowLogic";
 import type { FinalizationFormState } from "./caseWorkflowLogic";
 import { finalizationCopy } from "./copy";
@@ -40,6 +42,8 @@ type FinalizationPanelProps = {
   matches: AnimalMatchSummary[];
   statuses: CoordinatorStatus[];
   successfulAdoption: SuccessfulAdoption | null;
+  successfulAdoptions?: SuccessfulAdoption[];
+  jointAdoption?: StaffJointAdoption | null;
   onChanged?: () => Promise<void> | void;
 };
 
@@ -75,13 +79,21 @@ export function FinalizationPanel({
   matches,
   statuses,
   successfulAdoption,
+  successfulAdoptions,
+  jointAdoption,
   onChanged,
 }: FinalizationPanelProps) {
   const { language } = useAdminPageCopy();
   const copy = useAdminCopy(finalizationCopy);
   const format = useAdminCopy(adoptionFormatCopy);
   const [form, setForm] = useState<FinalizationFormState>(() => emptyForm());
-  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnId, setReturnId] = useState<string | null>(null);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const placements = successfulAdoptions ?? (successfulAdoption ? [successfulAdoption] : []);
+  const placementToReturn = placements.find((placement) => placement.id === returnId);
+  const jointNames = jointAdoption?.kind === "joint" ? jointAdoption.animalNames.join(" / ") : null;
+  const jointHistory =
+    placements.length > 1 || placements.some((placement) => placement.jointPosition != null);
 
   const approvedMatches = useMemo(() => findApprovedMatches(matches), [matches]);
   const outcomeStatuses = useMemo(
@@ -91,7 +103,16 @@ export function FinalizationPanel({
   const defaultOutcome = useMemo(() => findDefaultAdoptedOutcomeStatus(statuses), [statuses]);
   const selectedOutcome = outcomeStatuses.find((status) => status.id === form.outcomeStatusId);
   const selectedOutcomeIsAdopted = selectedOutcome?.key === "adopted";
-  const payload = useMemo(() => buildFinalizationPayload(form), [form]);
+  const pairMatches =
+    jointAdoption?.kind === "joint"
+      ? findJointApprovedMatches(approvedMatches, jointAdoption.animalIds)
+      : [];
+  const approvedMatchId = jointAdoption
+    ? (pairMatches[0]?.id ?? "")
+    : (approvedMatches.find((match) => match.id === form.matchId)?.id ??
+      approvedMatches[0]?.id ??
+      "");
+  const payload = buildFinalizationPayload({ ...form, matchId: approvedMatchId });
 
   useEffect(() => {
     setForm((currentForm) => {
@@ -120,14 +141,15 @@ export function FinalizationPanel({
 
   const finalizeMutation = useMutation<FinalizeResponse, Error, void>({
     mutationFn: () => {
-      const nextPayload = buildFinalizationPayload(form);
-      if (!nextPayload) throw new Error(copy.completeRequired);
+      if (!payload || placements.length || !selectedOutcomeIsAdopted) {
+        throw new Error(copy.completeRequired);
+      }
 
       return fetchCoordinatorJson<FinalizeResponse>(
         `/api/admin/adoptions/cases/${encodeURIComponent(caseId)}/finalize`,
         {
           method: "POST",
-          body: JSON.stringify(nextPayload),
+          body: JSON.stringify(payload),
         },
       );
     },
@@ -144,12 +166,15 @@ export function FinalizationPanel({
     },
   });
 
-  const missingApprovedMatch = approvedMatches.length === 0;
+  const returnAnimalName = placementToReturn?.animalName || placementToReturn?.animalId;
+  const namedReturn = jointHistory && returnAnimalName ? returnAnimalName : null;
+  const returnAction = namedReturn ? copy.returnAnimal(namedReturn) : copy.recordReturn;
+  const missingApprovedMatch = !approvedMatchId;
   const missingAdoptedOutcome = !defaultOutcome;
   const invalidSelectedOutcome = Boolean(selectedOutcome && !selectedOutcomeIsAdopted);
   const canFinalize =
     Boolean(payload) &&
-    !successfulAdoption &&
+    placements.length === 0 &&
     !missingApprovedMatch &&
     !missingAdoptedOutcome &&
     !invalidSelectedOutcome &&
@@ -164,81 +189,107 @@ export function FinalizationPanel({
         </div>
       </div>
 
-      {successfulAdoption ? (
-        <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
-            <div className="text-xs text-[var(--color-text-muted)]">{copy.caseNumber}</div>
-            <div className="font-semibold text-[var(--color-panel)]">
-              {successfulAdoption.caseNumber}
-            </div>
-          </div>
-          <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
-            <div className="text-xs text-[var(--color-text-muted)]">{copy.approvalDate}</div>
-            <div className="font-semibold text-[var(--color-panel)]">
-              {format.date(successfulAdoption.approvalDate)}
-            </div>
-          </div>
-          <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
-            <div className="text-xs text-[var(--color-text-muted)]">{copy.pickupDate}</div>
-            <div className="font-semibold text-[var(--color-panel)]">
-              {format.date(successfulAdoption.pickupDate)}
-            </div>
-          </div>
-          <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
-            <div className="text-xs text-[var(--color-text-muted)]">{copy.adoptionFee}</div>
-            <div className="font-semibold text-[var(--color-panel)]">
-              {format.money(successfulAdoption.adoptionFeeCents)}
-            </div>
-          </div>
-          {successfulAdoption.returnedAt && (
-            <>
-              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
-                <div className="text-xs text-[var(--color-text-muted)]">{copy.returnedAt}</div>
-                <div className="font-semibold text-[var(--color-panel)]">
-                  {format.date(successfulAdoption.returnedAt)}
-                </div>
-              </div>
-              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3 md:col-span-1 xl:col-span-3">
-                <div className="text-xs text-[var(--color-text-muted)]">{copy.returnReason}</div>
-                <div className="whitespace-pre-wrap font-semibold text-[var(--color-panel)]">
-                  {successfulAdoption.returnReason}
-                </div>
-              </div>
-            </>
-          )}
-          <div className="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-4">
-            <Badge
-              variant="outline"
-              className="border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]"
+      {placements.length ? (
+        <div className="space-y-4 p-4">
+          {jointHistory ? (
+            <h3 className="font-semibold text-[var(--color-panel)]">{copy.jointPlacements}</h3>
+          ) : null}
+          {placements.map((successfulAdoption) => (
+            <article
+              key={successfulAdoption.id}
+              className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
             >
-              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-              {successfulAdoption.returnedAt ? copy.returned : copy.recorded}
-            </Badge>
-            {canRecordAdoptionReturn(successfulAdoption) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setReturnOpen(true)}
-                disabled={returnMutation.isPending}
-              >
-                <Undo2 className="h-4 w-4" />
-                {copy.recordReturn}
-              </Button>
-            )}
-          </div>
+              {jointHistory ? (
+                <h4 className="font-semibold text-[var(--color-panel)] md:col-span-2 xl:col-span-4">
+                  {successfulAdoption.animalName || successfulAdoption.animalId}
+                </h4>
+              ) : null}
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+                <div className="text-xs text-[var(--color-text-muted)]">{copy.caseNumber}</div>
+                <div className="font-semibold text-[var(--color-panel)]">
+                  {successfulAdoption.caseNumber}
+                </div>
+              </div>
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+                <div className="text-xs text-[var(--color-text-muted)]">{copy.approvalDate}</div>
+                <div className="font-semibold text-[var(--color-panel)]">
+                  {format.date(successfulAdoption.approvalDate)}
+                </div>
+              </div>
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+                <div className="text-xs text-[var(--color-text-muted)]">{copy.pickupDate}</div>
+                <div className="font-semibold text-[var(--color-panel)]">
+                  {format.date(successfulAdoption.pickupDate)}
+                </div>
+              </div>
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+                <div className="text-xs text-[var(--color-text-muted)]">{copy.adoptionFee}</div>
+                <div className="font-semibold text-[var(--color-panel)]">
+                  {format.money(successfulAdoption.adoptionFeeCents)}
+                </div>
+              </div>
+              {successfulAdoption.returnedAt && (
+                <>
+                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+                    <div className="text-xs text-[var(--color-text-muted)]">{copy.returnedAt}</div>
+                    <div className="font-semibold text-[var(--color-panel)]">
+                      {format.date(successfulAdoption.returnedAt)}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3 md:col-span-1 xl:col-span-3">
+                    <div className="text-xs text-[var(--color-text-muted)]">
+                      {copy.returnReason}
+                    </div>
+                    <div className="whitespace-pre-wrap font-semibold text-[var(--color-panel)]">
+                      {successfulAdoption.returnReason}
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-4">
+                <Badge
+                  variant="outline"
+                  className="border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]"
+                >
+                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                  {successfulAdoption.returnedAt ? copy.returned : copy.recorded}
+                </Badge>
+                {canRecordAdoptionReturn(successfulAdoption) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setReturnId(successfulAdoption.id)}
+                    disabled={returnMutation.isPending}
+                  >
+                    <Undo2 className="h-4 w-4" />
+                    {jointHistory
+                      ? copy.returnAnimal(
+                          successfulAdoption.animalName || successfulAdoption.animalId,
+                        )
+                      : copy.recordReturn}
+                  </Button>
+                )}
+              </div>
+            </article>
+          ))}
           {/* required-reason: successful_adoption.return */}
           <ConfirmActionDialog
-            open={returnOpen}
-            onOpenChange={setReturnOpen}
-            title={copy.recordReturn}
-            consequence={copy.returnConsequence}
-            confirmLabel={copy.recordReturn}
+            open={Boolean(placementToReturn && canRecordAdoptionReturn(placementToReturn))}
+            onOpenChange={(open) => {
+              if (!open) setReturnId(null);
+            }}
+            title={returnAction}
+            consequence={
+              namedReturn ? copy.returnAnimalConsequence(namedReturn) : copy.returnConsequence
+            }
+            confirmLabel={returnAction}
             destructive
             reason={requiredReasonDialog}
             onConfirm={async (reason) => {
+              if (!placementToReturn || !canRecordAdoptionReturn(placementToReturn)) return;
               const request = adoptionReturnRequest({
-                successfulAdoptionId: successfulAdoption.id,
+                successfulAdoptionId: placementToReturn.id,
                 reason,
               });
               if (request) await returnMutation.mutateAsync(request);
@@ -247,36 +298,50 @@ export function FinalizationPanel({
         </div>
       ) : (
         <div className="space-y-4 p-4">
+          {jointNames ? (
+            <div>
+              <p className="font-semibold text-[var(--color-panel)]">
+                {copy.jointRequest(jointNames)}
+              </p>
+              <p className="text-sm text-[var(--color-text-muted)]">{copy.jointExplanation}</p>
+            </div>
+          ) : null}
           {(missingApprovedMatch || missingAdoptedOutcome || invalidSelectedOutcome) && (
             <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-sm text-[var(--color-panel)]">
-              {missingApprovedMatch
-                ? copy.missingApprovedMatch
-                : missingAdoptedOutcome
-                  ? copy.missingAdoptedOutcome
-                  : copy.invalidOutcome}
+              {jointAdoption?.kind === "invalid"
+                ? copy.jointInvalid
+                : missingApprovedMatch
+                  ? jointAdoption
+                    ? copy.jointMissing
+                    : copy.missingApprovedMatch
+                  : missingAdoptedOutcome
+                    ? copy.missingAdoptedOutcome
+                    : copy.invalidOutcome}
             </div>
           )}
 
           <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="final-match">{copy.approvedMatch}</Label>
-              <Select
-                value={form.matchId}
-                onValueChange={(value) => setForm((current) => ({ ...current, matchId: value }))}
-                disabled={missingApprovedMatch}
-              >
-                <SelectTrigger id="final-match" className="h-9">
-                  <SelectValue placeholder={copy.chooseApprovedMatch} />
-                </SelectTrigger>
-                <SelectContent>
-                  {approvedMatches.map((match) => (
-                    <SelectItem key={match.id} value={match.id}>
-                      {matchLabel(match, language)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {!jointAdoption ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="final-match">{copy.approvedMatch}</Label>
+                <Select
+                  value={form.matchId}
+                  onValueChange={(value) => setForm((current) => ({ ...current, matchId: value }))}
+                  disabled={missingApprovedMatch}
+                >
+                  <SelectTrigger id="final-match" className="h-9">
+                    <SelectValue placeholder={copy.chooseApprovedMatch} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {approvedMatches.map((match) => (
+                      <SelectItem key={match.id} value={match.id}>
+                        {matchLabel(match, language)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             <div className="space-y-1.5">
               <Label htmlFor="final-outcome">{copy.finalOutcome}</Label>
@@ -339,7 +404,9 @@ export function FinalizationPanel({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="final-adoption-fee">{copy.adoptionFeeHkd}</Label>
+              <Label htmlFor="final-adoption-fee">
+                {jointAdoption ? copy.jointFee : copy.adoptionFeeHkd}
+              </Label>
               <Input
                 id="final-adoption-fee"
                 value={form.adoptionFeeHkd}
@@ -360,9 +427,16 @@ export function FinalizationPanel({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" onClick={() => finalizeMutation.mutate()} disabled={!canFinalize}>
+            <Button
+              type="button"
+              onClick={() => {
+                if (jointAdoption) setFinalizeOpen(true);
+                else finalizeMutation.mutate();
+              }}
+              disabled={!canFinalize}
+            >
               <CheckCircle2 className="h-4 w-4" />
-              {copy.finalize}
+              {jointAdoption ? copy.jointFinalize : copy.finalize}
             </Button>
             {!payload && (
               <span className="text-xs text-[var(--color-text-muted)]">{copy.fillRequired}</span>
@@ -373,6 +447,19 @@ export function FinalizationPanel({
               </span>
             )}
           </div>
+          {jointNames ? (
+            <ConfirmActionDialog
+              open={finalizeOpen}
+              onOpenChange={setFinalizeOpen}
+              title={copy.jointFinalize}
+              consequence={copy.jointConfirmation(jointNames)}
+              confirmLabel={copy.jointFinalize}
+              reason="none"
+              onConfirm={async () => {
+                await finalizeMutation.mutateAsync();
+              }}
+            />
+          ) : null}
         </div>
       )}
     </section>

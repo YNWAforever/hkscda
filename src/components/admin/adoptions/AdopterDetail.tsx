@@ -20,6 +20,7 @@ import { DestinationHeading } from "../DestinationHeading";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { adopterDetailCopy } from "./adopterDetailCopy";
+import { finalizationCopy } from "./copy";
 import { fetchCoordinatorJson } from "./api";
 import { formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
@@ -182,6 +183,7 @@ function LoadingState() {
 export function AdopterDetail({ adopterId }: AdopterDetailProps) {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(adopterDetailCopy);
+  const placementCopy = useAdminCopy(finalizationCopy);
   const format = useAdminCopy(adoptionFormatCopy);
   const queryClient = useQueryClient();
   const adopterQueryKey = useMemo(() => ["adopter-profile", adopterId] as const, [adopterId]);
@@ -332,6 +334,11 @@ export function AdopterDetail({ adopterId }: AdopterDetailProps) {
             {formatFallback(a.animalName)}
           </div>
           <div className="break-words text-xs text-[var(--color-text-muted)]">{a.animalId}</div>
+          {a.returnedAt ? (
+            <div className="text-xs text-[var(--color-text-muted)]">
+              {placementCopy.returnedAt}: {format.date(a.returnedAt)}
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -375,6 +382,11 @@ export function AdopterDetail({ adopterId }: AdopterDetailProps) {
           {copy.labels.approval}: {format.date(a.approvalDate)} · {copy.labels.pickup}:{" "}
           {format.date(a.pickupDate)}
         </div>
+        {a.returnedAt ? (
+          <div className="text-xs text-[var(--color-text-muted)]">
+            {placementCopy.returnedAt}: {format.date(a.returnedAt)}
+          </div>
+        ) : null}
       </div>
     );
   }

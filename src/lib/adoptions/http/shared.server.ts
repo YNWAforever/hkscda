@@ -80,6 +80,7 @@ export const badRequestDomainErrors = new Set([
   "Invalid adoption outcome status",
   "Inactive adoption outcome status",
   "Invalid successful adoption outcome status",
+  "Invalid joint adoption request",
   "Adopter filters match too many records",
   "Too many animal pipeline candidates; narrow the search or filters",
   "Invalid manual intake identity",
@@ -104,6 +105,8 @@ export const conflictDomainErrors = new Set([
   // block adoption finalisation or leave a closed case open.
   "System status flags cannot be changed",
   "Match must be approved before finalization",
+  "Joint adoption requires both animals matched and approved",
+  "Match does not belong to this joint adoption",
   "Adoption case is missing adopter profile",
   "Adoption case is missing supporter",
   "Approved match has no animal",

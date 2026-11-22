@@ -228,7 +228,14 @@ export type AdoptionIntakeItem = {
   resolvedAt: string | null;
   summary: {
     applicantName?: string;
-    rankedAnimals?: Array<{ rank: number; animalName: string; animalType: string }>;
+    animalName?: string;
+    jointAdoption?: { animalIds: readonly [string, string] };
+    rankedAnimals?: Array<{
+      rank: number;
+      animalId?: string;
+      animalName: string;
+      animalType: string;
+    }>;
     visit?: Record<string, unknown>;
     photoCount?: number;
   };
@@ -247,6 +254,7 @@ export type AdoptionCaseDetail = AdoptionCaseSummary & {
   matches: AnimalMatchSummary[];
   followups: AdoptionFollowup[];
   successfulAdoption: SuccessfulAdoption | null;
+  successfulAdoptions?: SuccessfulAdoption[];
   publicAdoption: PublicAdoptionDetail | null;
 };
 
@@ -265,6 +273,8 @@ export type SuccessfulAdoption = {
   id: string;
   caseNumber: string;
   animalId: string;
+  animalName?: string | null;
+  jointPosition?: number | null;
   supporterId: string;
   adopterProfileId: string;
   adoptionFeeCents: number | null;
@@ -298,6 +308,7 @@ export type AdopterSuccessfulAdoptionRow = {
   adoptionFeeCents: number | null;
   approvalDate: string;
   pickupDate: string | null;
+  returnedAt?: string | null;
 };
 
 export type AdopterLatestCaseSummary = AdopterCaseHistoryRow;

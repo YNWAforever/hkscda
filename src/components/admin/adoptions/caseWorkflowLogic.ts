@@ -114,6 +114,18 @@ export function findApprovedMatches(matches: AnimalMatchSummary[]) {
   );
 }
 
+export function findJointApprovedMatches(
+  approvedMatches: AnimalMatchSummary[],
+  animalIds: readonly [string, string],
+) {
+  const pairMatches = animalIds.map((id) =>
+    approvedMatches.filter((match) => match.animalId.toLowerCase() === id),
+  );
+  return pairMatches.every((matches) => matches.length === 1)
+    ? pairMatches.map(([match]) => match)
+    : [];
+}
+
 export function findDefaultAdoptedOutcomeStatus(statuses: CoordinatorStatus[]) {
   return (
     statuses.find(
