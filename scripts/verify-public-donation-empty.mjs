@@ -10,7 +10,7 @@ const browser = await chromium.launch(
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
     : {},
 );
-const result = { baseURL, postCount: 0, buttonDisabled: false, providerLabels: [] };
+const result = { baseURL, postCount: 0, checkoutFormCount: 0, receiptLinkVisible: false };
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.route("**/api/donations", async (route) => {
@@ -19,18 +19,10 @@ try {
   });
   const page = await context.newPage();
   await page.goto(new URL("/donate", baseURL).href, { waitUntil: "networkidle" });
-  const submit = page.getByRole("button", { name: "繼續捐款" });
-  result.buttonDisabled = await submit.isDisabled();
-  for (const label of ["信用卡", "AlipayHK", "轉數快 FPS", "PayMe", "PayPal"]) {
-    if (await page.getByRole("button", { name: label, exact: true }).count())
-      result.providerLabels.push(label);
-  }
-  await page
-    .locator("form")
-    .first()
-    .evaluate((form) => form.requestSubmit());
-  await page.waitForTimeout(250);
-  if (!result.buttonDisabled || result.providerLabels.length || result.postCount)
+  const main = page.getByRole("main");
+  result.checkoutFormCount = await main.locator("form").count();
+  result.receiptLinkVisible = await main.getByRole("link", { name: "申請退稅收據" }).isVisible();
+  if (result.checkoutFormCount || !result.receiptLinkVisible || result.postCount)
     process.exitCode = 1;
   await fs.writeFile(
     "docs/evidence/frontend-wave2/browser/donation-empty.json",

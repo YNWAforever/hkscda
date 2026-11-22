@@ -6,8 +6,8 @@ import { describe, expect, test } from "bun:test";
 
 const ROUTES_DIR = dirname(fileURLToPath(import.meta.url));
 
-/** Routes that never render a page of their own (a 301 redirect). */
-const ALLOWLIST = ["about/cccp.tsx"];
+/** Routes that redirect and never render a page of their own. */
+const ALLOWLIST = ["about/cccp.tsx", "donation.tsx"];
 
 /**
  * A route declares its title by calling pageHead(...) or by opening its head

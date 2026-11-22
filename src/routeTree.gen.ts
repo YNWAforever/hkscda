@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DonateRouteImport } from './routes/donate'
+import { Route as DonationRouteImport } from './routes/donation'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as InternshipsRouteImport } from './routes/internships'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
@@ -307,6 +308,11 @@ const IndexRoute = IndexRouteImport.update({
 const DonateRoute = DonateRouteImport.update({
   id: '/donate',
   path: '/donate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DonationRoute = DonationRouteImport.update({
+  id: '/donation',
+  path: '/donation',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HelpRoute = HelpRouteImport.update({
@@ -1898,6 +1904,7 @@ const ApiAdminSponsorshipsPledgesIdAssignmentsAssignmentIdEndRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/donate': typeof DonateRoute
+  '/donation': typeof DonationRoute
   '/help': typeof HelpRoute
   '/internships': typeof InternshipsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -2189,6 +2196,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/donate': typeof DonateRoute
+  '/donation': typeof DonationRoute
   '/help': typeof HelpRoute
   '/internships': typeof InternshipsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -2480,6 +2488,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/donate': typeof DonateRoute
+  '/donation': typeof DonationRoute
   '/help': typeof HelpRoute
   '/internships': typeof InternshipsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -2773,6 +2782,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/donate'
+    | '/donation'
     | '/help'
     | '/internships'
     | '/knowledge'
@@ -3064,6 +3074,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/donate'
+    | '/donation'
     | '/help'
     | '/internships'
     | '/knowledge'
@@ -3354,6 +3365,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/donate'
+    | '/donation'
     | '/help'
     | '/internships'
     | '/knowledge'
@@ -3646,6 +3658,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DonateRoute: typeof DonateRoute
+  DonationRoute: typeof DonationRoute
   HelpRoute: typeof HelpRoute
   InternshipsRoute: typeof InternshipsRoute
   KnowledgeRoute: typeof KnowledgeRoute
@@ -3834,6 +3847,13 @@ declare module '@tanstack/react-router' {
       path: '/donate'
       fullPath: '/donate'
       preLoaderRoute: typeof DonateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/donation': {
+      id: '/donation'
+      path: '/donation'
+      fullPath: '/donation'
+      preLoaderRoute: typeof DonationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/help': {
@@ -6629,6 +6649,7 @@ const ApiAdminAdoptionsReportsExportsRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DonateRoute: DonateRoute,
+  DonationRoute: DonationRoute,
   HelpRoute: HelpRoute,
   InternshipsRoute: InternshipsRoute,
   KnowledgeRoute: KnowledgeRoute,

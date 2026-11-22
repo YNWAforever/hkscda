@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ImpactBand } from "../components/site/home/ImpactBand";
 
 const source = () => readFileSync(join(process.cwd(), "src/routes/index.tsx"), "utf8");
 
@@ -18,6 +21,7 @@ const homeModules = () =>
     "AdoptionStepsBand",
     "FeaturedStory",
     "HelpCards",
+    "PartnerLogos",
     "TransparencyBand",
   ]
     .map((name) =>
@@ -79,13 +83,43 @@ describe("homepage review-safe presentation", () => {
     expect(modules).not.toContain("ORG-00041");
   });
 
-  test("shows an explicit unpublished state instead of a zero figure", () => {
-    // Plan section 10: blank data reads as 暫未發佈, never as 0.
-    const impact = readFileSync(
-      join(process.cwd(), "src/components/site/home/ImpactBand.tsx"),
-      "utf8",
+  test("shows the published adoption totals even when current counts are unavailable", () => {
+    const html = renderToStaticMarkup(createElement(ImpactBand, { items: [], asOf: null }));
+    expect(html).toMatch(/已領養貓貓<\/dt><dd>.*?>5,356<\/span>/);
+    expect(html).toMatch(/已領養狗狗<\/dt><dd>.*?>1,926<\/span>/);
+    expect(html).toContain("累計領養數字來自協會原有網站");
+    expect(html).toContain("即時待領養數字暫未發佈");
+  });
+
+  test("dates the current waiting counts and avoids a duplicate adoption total", () => {
+    const asOf = "2026-11-22T02:00:00+08:00";
+    const html = renderToStaticMarkup(
+      createElement(ImpactBand, {
+        asOf,
+        items: [
+          { label: "待領養貓貓", value: 86, asOf },
+          { label: "已領養貓貓", value: 12, asOf },
+        ],
+      }),
     );
-    expect(impact).toContain("暫未發佈");
-    expect(impact).toContain("不會以零值、舊數字或估算數字代替");
+    expect(html).toMatch(/待領養貓貓<\/dt><dd>.*?>86<\/span>/);
+    expect(html).toContain("待領養數字截至");
+    expect(html.match(/已領養貓貓/g)).toHaveLength(1);
+  });
+
+  test("includes the association’s trusted partner logos", () => {
+    expect(source()).toContain("<TrustedPartners />");
+    expect(homeModules()).toContain("鳴謝及信賴伙伴");
+    for (const asset of [
+      "maple-vet",
+      "primeview",
+      "cat-plus",
+      "buddy-bites",
+      "brabanconne",
+      "astkatta",
+      "strayless",
+    ]) {
+      expect(homeModules()).toContain(`assets/partners/${asset}.`);
+    }
   });
 });
