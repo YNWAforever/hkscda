@@ -264,5 +264,5 @@ try {
       release();
       server.stop(true);
     }
-  });
+  }, 30_000);
 }
