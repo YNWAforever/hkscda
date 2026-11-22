@@ -100,7 +100,7 @@ export function buildContentSecurityPolicy(supabaseUrl?: string, nonce?: string)
     `script-src ${scriptSources.join(" ")}`,
     // Turnstile renders in an iframe. Without this the widget cannot mount and
     // every Turnstile-gated form fails closed.
-    "frame-src 'self' https://challenges.cloudflare.com",
+    "frame-src 'self' https://challenges.cloudflare.com https://www.facebook.com/plugins/video.php https://www.instagram.com/reel/ https://www.instagram.com/p/",
     `connect-src 'self' https://*.supabase.co https://api.stripe.com https://www.google-analytics.com https://*.google-analytics.com https://maps.googleapis.com https://maps.gstatic.com https://challenges.cloudflare.com${configuredSource}`,
     "form-action 'self'",
     // Both spellings on purpose: `report-uri` is deprecated but is what Safari and

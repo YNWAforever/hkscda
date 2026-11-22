@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { animalStoryAnchor, type AnimalStoryCard } from "../../lib/content/storyConnections";
 import { AnimalPhoto } from "./AnimalPhoto";
 import { Cat, CheckCircle2, Dog } from "lucide-react";
 import type { Animal, AgeFilter } from "../../types/animal";
@@ -26,7 +28,7 @@ function formatUpdatedAt(value: string) {
 }
 
 interface AnimalDetailProps {
-  animal: Animal;
+  animal: Animal & { relatedStories?: AnimalStoryCard[] };
   intent?: "adoption" | "sponsorship";
   backHref: string;
   backLabel: string;
@@ -41,6 +43,8 @@ export function AnimalDetail({
   const TypeIcon = animal.type === "dog" ? Dog : Cat;
   const typeLabel = animal.type === "dog" ? "狗狗" : "貓貓";
   const profile = animal.public_profile;
+  const relatedStories = animal.relatedStories ?? [];
+  const introduction = animal.description?.trim() || profile?.story?.trim();
   const updatedAt = formatUpdatedAt(animal.updated_at);
 
   return (
@@ -128,15 +132,34 @@ export function AnimalDetail({
       }
     >
       <AnimalPhoto animal={animal} detail />
-      <div className="detail-story">
+      <section
+        id={animalStoryAnchor}
+        className="detail-story scroll-mt-28"
+        aria-labelledby="animal-story-heading"
+      >
         <p className="eyebrow">認識牠</p>
-        <h2>救援與領養資料</h2>
-        {animal.description ? (
-          <p>{animal.description}</p>
-        ) : (
+        <h2 id="animal-story-heading">救援與領養資料</h2>
+        {introduction ? <p>{introduction}</p> : null}
+        {relatedStories.length > 0 ? (
+          <ul className="mt-4 space-y-4">
+            {relatedStories.map((story) => (
+              <li key={story.slug}>
+                <Link
+                  to="/stories/$slug"
+                  params={{ slug: story.slug }}
+                  className="font-bold text-[var(--color-primary)] underline underline-offset-4"
+                >
+                  {story.title}
+                </Link>
+                <p className="mt-1">{story.summary}</p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {!introduction && !relatedStories.length ? (
           <p className="transparent-empty">暫未有更多公開介紹。</p>
-        )}
-      </div>
+        ) : null}
+      </section>
       {(
         [
           ["性格", profile?.personality],
@@ -147,7 +170,7 @@ export function AnimalDetail({
                 ["近況", profile?.recentProgress],
               ] as const)
             : []),
-          ["牠的故事", profile?.story],
+          ["牠的故事", profile?.story?.trim() === introduction ? null : profile?.story],
         ] as const
       ).map(([title, text]) =>
         text ? (
