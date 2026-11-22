@@ -21,7 +21,7 @@ export function ShortlistActionButton({
   intent?: "adoption" | "sponsorship";
   compact?: boolean;
 }) {
-  const { addItem, findItem, removeItem } = useShortlist();
+  const { addItem, findItem, removeItem, ready } = useShortlist();
   const sponsorship = useContext(SponsorshipSelectionContext);
   const selected = findItem(animal.id);
   const animalType = animal.type;
@@ -62,6 +62,7 @@ export function ShortlistActionButton({
   return (
     <button
       type="button"
+      disabled={ready === false}
       onClick={() =>
         addItem({
           id: animal.id,

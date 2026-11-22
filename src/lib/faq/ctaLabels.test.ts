@@ -22,11 +22,11 @@ const EXPECTED = [
     "了解捐款收據安排",
     "Read about donation receipts",
   ],
-  ["contact_for_receipt", "#contact", "聯絡職員", "Contact staff"],
+  ["contact_for_receipt", "/help#contact", "聯絡職員", "Contact staff"],
   ["view_donation_methods", "/donate", "查看捐款安排", "View donation arrangements"],
   ["donation_purpose_cta", "/donate", "支持 HKSCDA", "Support HKSCDA"],
-  ["open_contact_section", "#contact", "查看聯絡資料", "View contact details"],
-  ["contact_for_private_case", "#contact", "聯絡職員", "Contact staff"],
+  ["open_contact_section", "/help#contact", "查看聯絡資料", "View contact details"],
+  ["contact_for_private_case", "/help#contact", "聯絡職員", "Contact staff"],
 ] as const;
 
 function entry(ctaKey: string | null): FaqEntry {
@@ -78,6 +78,10 @@ describe("the FAQ action buttons", () => {
       // The public page picks the label of the visitor's language.
       expect(getFaqText(help, "zh-HK").cta?.label).toBe(zh);
       expect(getFaqText(help, "en").cta?.label).toBe(en);
+      if (href === "/help#contact") {
+        expect(getFaqText(help, "zh-HK").cta?.href).toBe("/help#contact");
+        expect(getFaqText(help, "en").cta?.href).toBe("/help?lang=en#contact");
+      }
     }
   });
 

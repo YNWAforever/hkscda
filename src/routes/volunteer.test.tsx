@@ -10,7 +10,7 @@ describe("volunteer route copy", () => {
       new URL("../components/site/volunteer/PolicySignup.tsx", import.meta.url),
       "utf8",
     );
-    expect(source).toContain("<PolicySignup />");
+    expect(source).toContain("<PolicySignup tab={tab} setTab={setTab} />");
     expect(source).toContain('href="/volunteer/group"');
     expect(source).not.toContain("buildVolunteerRegistrationPayload");
     expect(signup).toContain("session.policy.eligibility.min_age");
@@ -45,6 +45,10 @@ describe("volunteer route directory wrap", () => {
       );
       expect(markup).not.toContain("detail-breadcrumb");
       expect(markup).toContain("選擇合適的服務時間，一起為等待家的貓狗出一分力。");
+      expect(markup).toContain('href="#volunteer-sessions"');
+      expect(markup).toMatch(
+        /id="volunteer-sessions"[^>]*>[\s\S]*尋找合適的服務時段[\s\S]*搜尋場次/,
+      );
     } finally {
       global.fetch = originalFetch;
     }

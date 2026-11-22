@@ -17,7 +17,9 @@ mock.module("@tanstack/react-router", () => ({
 }));
 
 mock.module("../components/site/sponsorship/PledgeWizard", () => ({
-  PledgeWizard: () => <p>pledge-content</p>,
+  PledgeWizard: ({ initialLanguage }: { initialLanguage?: string }) => (
+    <p data-initial-language={initialLanguage}>pledge-content</p>
+  ),
 }));
 
 afterAll(() => {
@@ -37,5 +39,14 @@ describe("sponsorship pledge route", () => {
     expect(markup).toContain("detail-breadcrumb");
     expect(markup).toContain("trust-cue");
     expect(markup).toContain("你的個人資料只會用於處理助養承諾及聯絡，不會作其他用途。");
+  });
+
+  test("passes the requested English language to the wizard", async () => {
+    const { PledgePage } = await import("./sponsors_.pledge");
+    const markup = renderToStaticMarkup(
+      <PledgePage termsAvailability={{ status: "error" }} initialLanguage="en" />,
+    );
+
+    expect(markup).toContain('data-initial-language="en"');
   });
 });

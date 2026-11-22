@@ -315,7 +315,14 @@ export function DonationContent({
   const purpose = checkoutPurpose(search.purpose ?? "general");
   const checkoutEnabled = checkoutState.methods.some((method) => method.purposes.includes(purpose));
   if (!checkoutEnabled && !search.status) {
-    return <ManualDonationPage key={search.lang} slots={slots} initialLanguage={search.lang} />;
+    return (
+      <ManualDonationPage
+        key={search.lang}
+        slots={slots}
+        initialLanguage={search.lang}
+        purpose={search.purpose}
+      />
+    );
   }
 
   return (

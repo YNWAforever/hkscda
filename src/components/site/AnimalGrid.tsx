@@ -335,7 +335,17 @@ export function AnimalGrid({
       ) : (
         <div className="animal-profile-grid">
           {animals.map((animal, index) => (
-            <AnimalCard intent={intent} key={animal.id} animal={animal} priority={index === 0} />
+            <AnimalCard
+              intent={intent}
+              key={animal.id}
+              animal={animal}
+              priority={index === 0}
+              listingSearch={
+                profileFiltersEnabled
+                  ? { page, filter: ageFilter, gender: activeGender, q, neutered, suitability }
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}

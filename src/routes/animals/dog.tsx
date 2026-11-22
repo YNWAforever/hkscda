@@ -1,6 +1,6 @@
-﻿import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
-import { z } from "zod";
+import { animalListingSearchSchema } from "../../lib/publicAdoption/animalListingSearch";
 import { searchValidator } from "../../lib/searchValidator";
 
 import {
@@ -12,17 +12,8 @@ import { getPublicAnimalListing } from "../../lib/animals/publicListing.function
 
 const PAGE_SIZE = 15;
 
-const searchSchema = z.object({
-  page: z.number().int().positive().catch(1),
-  filter: z.enum(["all", "bb", "adult", "senior"]).catch("all"),
-  gender: z.enum(["all", "female", "male"]).catch("all"),
-  q: z.string().trim().max(80).catch(""),
-  neutered: z.enum(["all", "yes", "no", "unknown"]).catch("all"),
-  suitability: z.enum(["all", "newbie", "experienced", "unknown"]).catch("all"),
-});
-
 export const Route = createFileRoute("/animals/dog")({
-  validateSearch: searchValidator(searchSchema),
+  validateSearch: searchValidator(animalListingSearchSchema),
   // Server-rendered: the listing arrives with the first response instead of
   // after a browser round trip, and the projection filters before it paginates
   // so the total and the page count always agree (defect G-01).

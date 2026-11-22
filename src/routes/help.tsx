@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PublicPageFrame } from "../components/site/PublicPageFrame";
 import { pageHead } from "@/lib/pageHead";
 import { ArrowRight, Mail, MessageCircle } from "lucide-react";
-import { useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { FaqResultCard } from "../components/site/help/FaqResultCard";
@@ -13,10 +13,22 @@ import {
   type HelpFaq,
   type HelpLanguage,
 } from "../lib/help/faq";
-import { publicFaqsQueryOptions } from "../lib/help/usePublicFaqs";
+import { withSponsorshipAvailability } from "../lib/help/sponsorshipFaqs";
+import {
+  helpSponsorshipTermsQueryOptions,
+  publicFaqsQueryOptions,
+} from "../lib/help/usePublicFaqs";
 
 export const Route = createFileRoute("/help")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(publicFaqsQueryOptions()),
+  validateSearch: (search: Record<string, unknown>): { lang?: "en" } =>
+    search.lang === "en" ? { lang: "en" } : {},
+  loader: async ({ context }) => {
+    const [faqs, termsAvailability] = await Promise.all([
+      context.queryClient.ensureQueryData(publicFaqsQueryOptions()),
+      context.queryClient.fetchQuery(helpSponsorshipTermsQueryOptions()),
+    ]);
+    return { faqs, termsAvailability };
+  },
   head: () =>
     pageHead({
       title: "常見問題與客服",
@@ -154,13 +166,22 @@ export function HelpFaqDirectory({ language, faqs }: { language: HelpLanguage; f
 }
 
 function HelpPage() {
-  const [language, setLanguage] = useState<HelpLanguage>("zh-HK");
+  const language: HelpLanguage = Route.useSearch().lang ?? "zh-HK";
+  const navigate = Route.useNavigate();
   const copy = pageCopy[language];
-  const initialFaqs = Route.useLoaderData();
-  const { data: faqs = initialFaqs } = useQuery({
+  const initial = Route.useLoaderData();
+  const { data: publishedFaqs } = useQuery({
     ...publicFaqsQueryOptions(),
-    initialData: initialFaqs,
+    initialData: initial.faqs,
   });
+  const { data: termsAvailability } = useQuery({
+    ...helpSponsorshipTermsQueryOptions(),
+    initialData: initial.termsAvailability,
+  });
+  const faqs = useMemo(
+    () => withSponsorshipAvailability(publishedFaqs, language, termsAvailability),
+    [publishedFaqs, language, termsAvailability],
+  );
 
   return (
     <PublicPageFrame
@@ -184,7 +205,14 @@ function HelpPage() {
                   key={nextLanguage}
                   type="button"
                   aria-pressed={language === nextLanguage}
-                  onClick={() => setLanguage(nextLanguage)}
+                  onClick={() =>
+                    void navigate({
+                      search: nextLanguage === "en" ? { lang: "en" } : {},
+                      hash: true,
+                      resetScroll: false,
+                      hashScrollIntoView: false,
+                    })
+                  }
                   className={`rounded-full px-4 py-2 transition-colors ${
                     language === nextLanguage
                       ? "bg-[var(--color-primary)] text-white"
@@ -249,6 +277,7 @@ function HelpPage() {
 
           <aside
             id="contact"
+            tabIndex={-1}
             className="self-start rounded-lg border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-white shadow-sm lg:sticky lg:top-6"
             aria-labelledby="help-contact-heading"
           >

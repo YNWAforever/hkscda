@@ -11,18 +11,22 @@ import type { ReactNode } from "react";
 export function PublicDetailFrame({
   breadcrumbHref,
   breadcrumbLabel,
+  breadcrumbSearch,
   panel,
   children,
 }: {
   breadcrumbHref: string;
   breadcrumbLabel: string;
+  breadcrumbSearch?: Record<string, string | number | undefined>;
   panel: ReactNode;
   children: ReactNode;
 }) {
   return (
     <main className="detail-page">
       <div className="public-container detail-breadcrumb">
-        <Link to={breadcrumbHref}>← {breadcrumbLabel}</Link>
+        <Link to={breadcrumbHref} search={breadcrumbSearch}>
+          ← {breadcrumbLabel}
+        </Link>
       </div>
       <section className="public-container detail-grid">
         <aside className="detail-panel" aria-label="重點資料及行動">

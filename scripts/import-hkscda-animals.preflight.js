@@ -1,3 +1,11 @@
+export function parseLegacyAnimalGender(raw) {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim().toLowerCase();
+  if (/^(?:m|male|男(?:性)?|公[貓猫狗]?|雄(?:性)?)$/.test(value)) return "male";
+  if (/^(?:f|female|女(?:性)?|母[貓猫狗]?|雌(?:性)?)$/.test(value)) return "female";
+  return null;
+}
+
 /**
  * Validate the full input and its idempotency key before the importer can
  * upload a photo or write a row.

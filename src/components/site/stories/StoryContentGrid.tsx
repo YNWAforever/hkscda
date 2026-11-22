@@ -5,6 +5,7 @@ import { isPubliclyEligibleContent } from "../../../lib/content/publicationEligi
 import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import type { ContentType } from "../../../lib/content/types";
+import { EVENTS_SECTION_ID } from "./storyPublicLogic";
 
 type StoryContentGridProps = {
   items: PublicStorySummary[];
@@ -34,13 +35,21 @@ export function StoryContentGrid({ items, search }: StoryContentGridProps) {
   );
 
   return (
-    <section className="bg-[var(--color-surface)] px-4 py-10 sm:py-12">
+    <section
+      id={EVENTS_SECTION_ID}
+      aria-labelledby="public-events-heading"
+      tabIndex={-1}
+      className="bg-[var(--color-surface)] px-4 py-10 sm:py-12"
+    >
       <div className="container-wide space-y-5">
         <div>
           <div className="text-xs font-bold uppercase tracking-widest text-[var(--color-primary)]">
             最新動態
           </div>
-          <h2 className="mt-2 font-display text-3xl font-bold text-[var(--color-panel)]">
+          <h2
+            id="public-events-heading"
+            className="mt-2 font-display text-3xl font-bold text-[var(--color-panel)]"
+          >
             活動、義賣與報告
           </h2>
         </div>
@@ -80,7 +89,7 @@ export function StoryContentGrid({ items, search }: StoryContentGridProps) {
                     <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--color-text-muted)]">
                       {item.summary}
                     </p>
-                    {item.ctaUrl ? (
+                    {item.type === "report" && item.ctaUrl ? (
                       <a
                         href={item.ctaUrl}
                         className="mt-auto pt-4 text-sm font-bold text-[var(--color-primary)]"

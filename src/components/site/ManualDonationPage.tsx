@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { brand } from "@/lib/brand/brand";
 import type { DocumentSlot } from "@/lib/documents/types";
+import type { DonationPurpose } from "@/lib/donations/contracts";
 import { DonationLanguageSwitch } from "./DonationLanguageSwitch";
 import { WeddingDonationSection } from "./WeddingDonationSection";
 
@@ -36,6 +37,10 @@ const copy = {
     intro:
       "本會為政府認可之慈善機構，請支持我們幫助有需要照顧及救援的毛小孩，所有善款均用於小動物身上。",
     appeal: "請支援我們的拯救行動，改變生命！",
+    medicalTitle: "醫療捐款",
+    medicalInstructions:
+      "如想指定善款作醫療用途，請在付款前電郵本會，確認付款方式及如何註明用途。如為某隻動物捐款，可在電郵內寫上牠的名字。",
+    medicalEmail: "電郵查詢醫療捐款安排",
     charity: "慈善牌照號碼",
     exemption: "漁農署豁免持有動物零售商牌照",
     methods: "捐款方式",
@@ -60,6 +65,10 @@ const copy = {
     intro:
       "HKSCDA is a government-recognised charity. All donations support animals that need rescue and care.",
     appeal: "Support our work to rescue animals and change their lives.",
+    medicalTitle: "Medical donations",
+    medicalInstructions:
+      "To request that your gift goes towards medical care, email us before paying to confirm the payment method and how to specify its purpose. If you have a particular animal in mind, include their name.",
+    medicalEmail: "Email us about a medical donation",
     charity: "Charity registration number",
     exemption: "AFCD Animal Trader Licence exemption",
     methods: "Donation methods",
@@ -84,9 +93,11 @@ const copy = {
 export function ManualDonationPage({
   slots,
   initialLanguage = "zh-HK",
+  purpose = "general",
 }: {
   slots: DocumentSlot[];
   initialLanguage?: Language;
+  purpose?: DonationPurpose;
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const t = copy[language];
@@ -105,7 +116,25 @@ export function ManualDonationPage({
             <DonationLanguageSwitch language={language} onChange={setLanguage} />
           </div>
           <p className="mt-4 max-w-3xl leading-7 text-[var(--color-text)]">{t.intro}</p>
-          <p className="mt-3 font-semibold text-[var(--color-panel)]">{t.appeal}</p>
+          {purpose === "medical" ? (
+            <section aria-labelledby="medical-purpose-title" className="mt-5 max-w-3xl space-y-2">
+              <h2
+                id="medical-purpose-title"
+                className="text-xl font-bold text-[var(--color-panel)]"
+              >
+                {t.medicalTitle}
+              </h2>
+              <p className="leading-7 text-[var(--color-text)]">{t.medicalInstructions}</p>
+              <a
+                className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline"
+                href={`mailto:${brand.org.donationEmail}?subject=${encodeURIComponent(t.medicalTitle)}`}
+              >
+                {t.medicalEmail}
+              </a>
+            </section>
+          ) : (
+            <p className="mt-3 font-semibold text-[var(--color-panel)]">{t.appeal}</p>
+          )}
           <dl className="mt-5 space-y-1 text-sm leading-6 text-[var(--color-text-muted)]">
             <div className="flex flex-wrap gap-x-2">
               <dt>{t.charity}</dt>

@@ -3,6 +3,11 @@ import { join } from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
+import {
+  animalDetailSearchSchema,
+  animalListingSearchSchema,
+} from "../../lib/publicAdoption/animalListingSearch";
+
 const route = (species: "cat" | "dog") =>
   readFileSync(join(process.cwd(), `src/routes/animals/${species}.tsx`), "utf8");
 
@@ -27,11 +32,10 @@ describe("animal listings are server rendered", () => {
     test(`/animals/${species} keeps its search contract`, () => {
       const source = route(species);
 
-      // page and filter are pre-existing; gender is the one addition, approved
-      // as decision D-4 under the PR #60 naming rather than the design source sex.
-      expect(source).toContain("page:");
-      expect(source).toContain("filter:");
-      expect(source).toContain("gender:");
+      expect(source).toContain("validateSearch: searchValidator(animalListingSearchSchema)");
+      expect(source).toContain(
+        "const { filter, gender, q, neutered, suitability } = Route.useSearch()",
+      );
       expect(source).not.toContain("sex:");
     });
 
@@ -41,6 +45,24 @@ describe("animal listings are server rendered", () => {
       expect(source).toContain("errorComponent");
     });
   }
+
+  test("validated detail search can return to the same listing page and filters", () => {
+    const listingSearch = animalListingSearchSchema.parse({
+      page: 2,
+      filter: "adult",
+      gender: "female",
+      q: " 荃灣 ",
+      neutered: "yes",
+      suitability: "newbie",
+    });
+    expect(animalDetailSearchSchema.parse(listingSearch)).toEqual(listingSearch);
+    expect(animalDetailSearchSchema.parse({})).toEqual({});
+    expect(animalDetailSearchSchema.parse({ page: -1, gender: ["female"], q: 42 })).toEqual({
+      page: 1,
+      gender: "all",
+      q: "",
+    });
+  });
 
   test("both species render through the same component, so they cannot drift", () => {
     expect(route("cat")).toContain("AnimalListingPage");

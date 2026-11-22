@@ -1,16 +1,24 @@
 import { ArrowRight, BadgeInfo } from "lucide-react";
+import type { MouseEvent } from "react";
 
-import { getFaqText, type HelpFaq, type HelpLanguage } from "../../../lib/help/faq";
+import {
+  getFaqText,
+  helpContactHref,
+  type HelpFaq,
+  type HelpLanguage,
+} from "../../../lib/help/faq";
 import { trackHelpEvent } from "../../../lib/help/analytics";
 
 export function FaqResultCard({
   faq,
   language,
   compact = false,
+  onContactNavigate,
 }: {
   faq: HelpFaq;
   language: HelpLanguage;
   compact?: boolean;
+  onContactNavigate?: () => void;
 }) {
   const text = getFaqText(faq, language);
   const cta = text.cta;
@@ -18,7 +26,17 @@ export function FaqResultCard({
 
   const ctaClassName = "btn-primary min-h-11 max-w-full whitespace-normal text-center text-xs";
 
-  function handleCtaClick() {
+  function handleCtaClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      cta?.href === helpContactHref(language) &&
+      !event.defaultPrevented &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey
+    ) {
+      onContactNavigate?.();
+    }
     trackHelpEvent("help_cta_click", {
       faqId: faq.id,
       category: faq.category,

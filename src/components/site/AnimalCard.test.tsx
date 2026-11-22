@@ -5,8 +5,17 @@ import { ShortlistProvider } from "./ShortlistProvider";
 import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
-    <a href={to} {...props}>
+  Link: ({
+    children,
+    to,
+    search,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: Record<string, string>;
+  }) => (
+    <a href={search ? `${to}?${new URLSearchParams(search)}` : to} {...props}>
       {children}
     </a>
   ),
@@ -32,6 +41,21 @@ const animal = {
 };
 
 describe("AnimalCard", () => {
+  test("includes the visitor's listing page and filters in the detail link", async () => {
+    const { AnimalCard } = await import("./AnimalCard");
+    const markup = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalCard
+          animal={animal}
+          listingSearch={{ page: 2, filter: "adult", gender: "female", q: "Pocky" }}
+        />
+      </ShortlistProvider>,
+    );
+    expect(markup).toContain(
+      'href="/animals/cat/animal-1?page=2&amp;filter=adult&amp;gender=female&amp;q=Pocky"',
+    );
+  });
+
   test("uses explicit status text and neutral identity treatment", async () => {
     const { AnimalCard } = await import("./AnimalCard");
     const markup = renderToStaticMarkup(

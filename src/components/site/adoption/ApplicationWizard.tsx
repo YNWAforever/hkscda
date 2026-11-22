@@ -9,10 +9,15 @@ import {
   Loader2,
   PawPrint,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors, type FieldPath, type Resolver } from "react-hook-form";
 
 import { useShortlist } from "../ShortlistContext";
+import {
+  initialLinkedAdoptionSelection,
+  type AdoptionEntry,
+} from "../../../lib/publicAdoption/applicationEntry";
+import type { ShortlistItem } from "../../../lib/publicAdoption/shortlist";
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
 import {
   ADOPTION_DRAFT_STORAGE_KEY,
@@ -276,8 +281,55 @@ function hasExpectedSubmissionResult(result: SubmissionResult) {
   return Boolean(result.applicationId && result.reference && result.statusUrl);
 }
 
-export function ApplicationWizard() {
-  const { items, clearIntent, removeItem, reorderAdoptions } = useShortlist();
+function AdoptionEntryPanel({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
+      <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
+        <PawPrint className="mx-auto h-12 w-12 text-[var(--color-primary)]" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-bold text-[var(--color-panel)]">{title}</h1>
+        <p className="mt-2 text-sm text-[var(--color-text-muted)]">{description}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">{children}</div>
+      </section>
+    </main>
+  );
+}
+
+function AdoptionBrowseLinks({ species }: { species?: AdoptionSpecies }) {
+  const dogFirst = species === "dog";
+  return (
+    <>
+      <Link to={dogFirst ? "/animals/dog" : "/animals/cat"} className="btn-primary min-h-11">
+        {dogFirst ? "瀏覽可領養狗隻" : "瀏覽可領養貓隻"}
+      </Link>
+      <Link to={dogFirst ? "/animals/cat" : "/animals/dog"} className="btn-secondary min-h-11">
+        {dogFirst ? "瀏覽可領養貓隻" : "瀏覽可領養狗隻"}
+      </Link>
+    </>
+  );
+}
+
+export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: AdoptionEntry }) {
+  const {
+    items,
+    clearIntent,
+    removeItem,
+    reorderAdoptions,
+    ready: shortlistReady,
+  } = useShortlist();
+  const [selection, setSelection] = useState<"linked" | "shortlist" | null>(null);
+  const [namedShortlist, setNamedShortlist] = useState<
+    (ShortlistItem & { animalType: AdoptionSpecies })[] | null
+  >(null);
+  const [linkedRemoved, setLinkedRemoved] = useState(false);
+  const candidate = entry.kind === "linked" ? entry.candidate : null;
   const defaultValues = useMemo(() => createDefaultValues(), []);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
@@ -287,6 +339,7 @@ export function ApplicationWizard() {
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const [storageReady, setStorageReady] = useState(false);
+  const readyForEntry = storageReady && shortlistReady !== false;
   const [saveOnDevice, setSaveOnDevice] = useState(false);
   const [draftOffer, setDraftOffer] = useState<DraftReadResult<Record<string, unknown>> | null>(
     null,
@@ -328,17 +381,34 @@ export function ApplicationWizard() {
     [items],
   );
 
-  const rankedAnimals = useMemo<RankedAnimalCard[]>(
-    () =>
-      adoptionItems.map((item, index) => ({
-        animalId: item.id,
-        animalName: item.name,
-        animalType: item.animalType,
-        imageUrl: item.imageUrl,
+  const selectionMode =
+    selection ??
+    (candidate ? initialLinkedAdoptionSelection(candidate, adoptionItems) : "shortlist");
+  useEffect(() => {
+    if (!readyForEntry || !candidate || selection !== null || selectionMode === "choice") return;
+    // Another tab may edit the saved shortlist while this application is open.
+    if (selectionMode === "shortlist") setNamedShortlist(adoptionItems);
+    setSelection(selectionMode);
+  }, [adoptionItems, candidate, readyForEntry, selection, selectionMode]);
+
+  const rankedAnimals = useMemo<RankedAnimalCard[]>(() => {
+    const selected =
+      selectionMode === "linked"
+        ? candidate && !linkedRemoved
+          ? [candidate]
+          : []
+        : (namedShortlist ?? adoptionItems);
+    return selected.map((item, index) => {
+      const animal = candidate?.id === item.id ? candidate : item;
+      return {
+        animalId: animal.id,
+        animalName: animal.name,
+        animalType: animal.animalType,
+        imageUrl: animal.imageUrl,
         rank: index + 1,
-      })),
-    [adoptionItems],
-  );
+      };
+    });
+  }, [adoptionItems, candidate, linkedRemoved, namedShortlist, selectionMode]);
 
   const rankedPreferences = useMemo(
     () =>
@@ -465,6 +535,13 @@ export function ApplicationWizard() {
       nextAnimalIds[nextIndex],
       nextAnimalIds[currentIndex],
     ];
+    if (namedShortlist) {
+      setNamedShortlist(
+        [...namedShortlist].sort(
+          (left, right) => nextAnimalIds.indexOf(left.id) - nextAnimalIds.indexOf(right.id),
+        ),
+      );
+    }
     reorderAdoptions(nextAnimalIds);
 
     const nextPreferences = nextAnimalIds
@@ -481,6 +558,17 @@ export function ApplicationWizard() {
       .filter((animal): animal is (typeof rankedPreferences)[number] => Boolean(animal));
 
     setValue("animalPreferences", nextPreferences, { shouldDirty: true, shouldValidate: true });
+  }
+
+  function removeAnimal(animalId: string) {
+    if (selectionMode === "linked") {
+      setLinkedRemoved(true);
+    } else if (namedShortlist) {
+      setNamedShortlist(namedShortlist.filter((animal) => animal.id !== animalId));
+      clearIntent("adoption", [animalId]);
+    } else {
+      removeItem(animalId);
+    }
   }
 
   async function goToNextStep() {
@@ -545,7 +633,12 @@ export function ApplicationWizard() {
     } catch {
       setDraftStatus("unavailable");
     }
-    clearIntent("adoption");
+    if (selectionMode !== "linked") {
+      clearIntent(
+        "adoption",
+        values.animalPreferences.map((animal) => animal.animalId),
+      );
+    }
     setSubmission(result);
   }
 
@@ -553,7 +646,11 @@ export function ApplicationWizard() {
     switch (currentStep.id) {
       case "animals":
         return (
-          <AnimalRankingFields animals={rankedAnimals} onMove={moveAnimal} onRemove={removeItem} />
+          <AnimalRankingFields
+            animals={rankedAnimals}
+            onMove={moveAnimal}
+            onRemove={removeAnimal}
+          />
         );
       case "contact":
         return <ContactFields register={register} errors={errors} />;
@@ -622,7 +719,31 @@ export function ApplicationWizard() {
     );
   }
 
-  if (!storageReady) {
+  if (entry.kind === "unavailable" || entry.kind === "error") {
+    return (
+      <AdoptionEntryPanel
+        title={entry.kind === "error" ? "暫時未能載入動物資料" : "此連結的動物目前未能申請領養"}
+        description={
+          entry.kind === "error"
+            ? "請稍後再試，或查看其他待領養動物。"
+            : "連結可能已失效，請查看目前可申請領養的動物。"
+        }
+      >
+        {entry.kind === "error" ? (
+          <button
+            type="button"
+            className="btn-primary min-h-11"
+            onClick={() => window.location.reload()}
+          >
+            重新載入
+          </button>
+        ) : null}
+        <AdoptionBrowseLinks species={entry.species} />
+      </AdoptionEntryPanel>
+    );
+  }
+
+  if (!readyForEntry) {
     return (
       <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
         <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
@@ -634,23 +755,39 @@ export function ApplicationWizard() {
     );
   }
 
+  if (selectionMode === "choice" && candidate) {
+    return (
+      <AdoptionEntryPanel
+        title="請選擇今次申請的動物"
+        description={`此連結是為${candidate.name}而設。你在此裝置的領養清單首選是${adoptionItems[0].name}。`}
+      >
+        <button
+          type="button"
+          className="btn-primary min-h-11"
+          onClick={() => setSelection("linked")}
+        >
+          只申請領養{candidate.name}
+        </button>
+        <Link to="/adoption/apply" className="btn-secondary min-h-11">
+          使用現有領養清單
+        </Link>
+      </AdoptionEntryPanel>
+    );
+  }
+
   if (rankedAnimals.length === 0) {
     return (
-      <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
-        <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
-          <PawPrint className="mx-auto h-12 w-12 text-[var(--color-primary)]" />
-          <h1 className="mt-4 text-2xl font-bold text-[var(--color-panel)]">
-            請先選擇想領養的動物
-          </h1>
-          <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-            申請表會根據你的領養清單建立動物排序，最多可選三隻。
-          </p>
-          <Link to="/animals/cat" className="btn-primary min-h-11 mt-6">
-            <PawPrint className="h-4 w-4" />
-            瀏覽可領養貓隻
+      <AdoptionEntryPanel
+        title="請先選擇想領養的動物"
+        description="將想領養的動物加入清單後，便可開始申請。最多可選三隻。"
+      >
+        <AdoptionBrowseLinks species={candidate?.animalType} />
+        {candidate && adoptionItems.length > 0 ? (
+          <Link to="/adoption/apply" className="btn-secondary min-h-11">
+            使用現有領養清單
           </Link>
-        </section>
-      </main>
+        ) : null}
+      </AdoptionEntryPanel>
     );
   }
 

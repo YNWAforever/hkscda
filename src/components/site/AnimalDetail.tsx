@@ -3,6 +3,7 @@ import { animalStoryAnchor, type AnimalStoryCard } from "../../lib/content/story
 import { AnimalPhoto } from "./AnimalPhoto";
 import { Cat, CheckCircle2, Dog } from "lucide-react";
 import type { Animal, AgeFilter } from "../../types/animal";
+import type { AnimalDetailSearch } from "../../lib/publicAdoption/animalListingSearch";
 import { parseAgeFilter } from "../../types/animal";
 import { PublicDetailFrame } from "./PublicDetailFrame";
 import { PublicStatusBadge } from "./PublicStatusBadge";
@@ -32,12 +33,14 @@ interface AnimalDetailProps {
   intent?: "adoption" | "sponsorship";
   backHref: string;
   backLabel: string;
+  backSearch?: AnimalDetailSearch;
 }
 
 export function AnimalDetail({
   animal,
   backHref,
   backLabel,
+  backSearch,
   intent = "adoption",
 }: AnimalDetailProps) {
   const TypeIcon = animal.type === "dog" ? Dog : Cat;
@@ -51,6 +54,7 @@ export function AnimalDetail({
     <PublicDetailFrame
       breadcrumbHref={backHref}
       breadcrumbLabel={backLabel}
+      breadcrumbSearch={backSearch}
       panel={
         <>
           <div className="detail-status">

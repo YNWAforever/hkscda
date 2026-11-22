@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
-import type { GroupEnquiryActivityType } from "../../../lib/groupEnquiries/types";
+import {
+  groupEnquiryParticipantRange,
+  type GroupEnquiryActivityType,
+} from "../../../lib/groupEnquiries/types";
 
 export const ACTIVITY_LABELS = {
   group_workshop: "團體義工工作坊",
@@ -75,6 +78,11 @@ export function GroupEnquiryForm() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  const { min: minParticipants, max: maxParticipants } = groupEnquiryParticipantRange;
+  const count = Number(participantCount);
+  const invalidParticipantCount =
+    participantCount !== "" &&
+    (!Number.isInteger(count) || count < minParticipants || count > maxParticipants);
   const canSubmit = !submitting && (!turnstileEnabled || Boolean(turnstileToken));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -191,16 +199,38 @@ export function GroupEnquiryForm() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-semibold">
-          預計參加人數
+        <div>
+          <label htmlFor="group-participant-count" className="text-sm font-semibold">
+            預計參加人數
+          </label>
           <input
+            id="group-participant-count"
             type="number"
-            min={1}
+            min={minParticipants}
+            max={maxParticipants}
+            step={1}
+            aria-invalid={invalidParticipantCount || undefined}
+            aria-describedby={`group-participant-count-hint${invalidParticipantCount ? " group-participant-count-error" : ""}`}
             value={participantCount}
             onChange={(event) => setParticipantCount(event.target.value)}
             className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] px-3 py-2"
           />
-        </label>
+          <p
+            id="group-participant-count-hint"
+            className="mt-1 text-sm text-[var(--color-text-muted)]"
+          >
+            選填，可填 {minParticipants} 至 {maxParticipants} 人。
+          </p>
+          {invalidParticipantCount && (
+            <p
+              id="group-participant-count-error"
+              role="alert"
+              className="mt-1 text-sm text-[var(--color-error)]"
+            >
+              請將預計參加人數改為 {minParticipants} 至 {maxParticipants} 之間的整數。
+            </p>
+          )}
+        </div>
         <label className="text-sm font-semibold">
           參加者年齡層
           <input

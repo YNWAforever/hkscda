@@ -5,8 +5,17 @@ import { ShortlistProvider } from "./ShortlistProvider";
 import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
-    <a href={to} {...props}>
+  Link: ({
+    children,
+    to,
+    search,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: Record<string, string>;
+  }) => (
+    <a href={search ? `${to}?${new URLSearchParams(search)}` : to} {...props}>
       {children}
     </a>
   ),
@@ -31,6 +40,23 @@ const animal = {
 };
 
 describe("AnimalDetail", () => {
+  test("returns to the visitor's listing page and filters", async () => {
+    const { AnimalDetail } = await import("./AnimalDetail");
+    const markup = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalDetail
+          animal={animal}
+          backHref="/animals/cat"
+          backLabel="返回貓貓列表"
+          backSearch={{ page: 2, filter: "adult", gender: "female", q: "Pocky" }}
+        />
+      </ShortlistProvider>,
+    );
+    expect(markup).toContain(
+      'href="/animals/cat?page=2&amp;filter=adult&amp;gender=female&amp;q=Pocky"',
+    );
+  });
+
   test("renders the breadcrumb, fact list, and shortlist action inside the detail panel", async () => {
     const { AnimalDetail } = await import("./AnimalDetail");
     const markup = renderToStaticMarkup(

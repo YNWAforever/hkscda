@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HelpCircle, MessageCircleQuestion, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { trackHelpEvent } from "../../../lib/help/analytics";
 import type { HelpLanguage } from "../../../lib/help/faq";
-import { publicFaqsQueryOptions } from "../../../lib/help/usePublicFaqs";
+import { withSponsorshipAvailability } from "../../../lib/help/sponsorshipFaqs";
+import {
+  helpSponsorshipTermsQueryOptions,
+  publicFaqsQueryOptions,
+} from "../../../lib/help/usePublicFaqs";
 import { usePublicFixedActions } from "../fixedActions/PublicFixedActions";
 import { HelpSearch } from "./HelpSearch";
 
@@ -12,7 +16,15 @@ export function HelpWidget() {
   const { helpOpen: open, setHelpOpen: setOpen } = usePublicFixedActions();
   const [language, setLanguage] = useState<HelpLanguage>("zh-HK");
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const { data: faqs = [] } = useQuery({ ...publicFaqsQueryOptions(), enabled: open });
+  const { data: publishedFaqs } = useQuery({ ...publicFaqsQueryOptions(), enabled: open });
+  const { data: termsAvailability } = useQuery({
+    ...helpSponsorshipTermsQueryOptions(),
+    enabled: open,
+  });
+  const faqs = useMemo(
+    () => withSponsorshipAvailability(publishedFaqs ?? [], language, termsAvailability),
+    [publishedFaqs, language, termsAvailability],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +44,7 @@ export function HelpWidget() {
       window.removeEventListener("keydown", onKeyDown);
       window.cancelAnimationFrame(frame);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   function toggleOpen() {
     setOpen((current) => {
@@ -56,6 +68,7 @@ export function HelpWidget() {
           ref={panelRef}
           id={panelId}
           role="dialog"
+          lang={language}
           aria-label={language === "zh-HK" ? "HKSCDA 小幫手" : "HKSCDA help search"}
           className="mb-3 flex w-[calc(100vw-2rem)] max-w-[24rem] max-h-[calc(100vh-8rem)] flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-panel"
         >
@@ -108,7 +121,13 @@ export function HelpWidget() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <HelpSearch language={language} faqs={faqs} compact surface="widget" />
+            <HelpSearch
+              language={language}
+              faqs={faqs}
+              compact
+              surface="widget"
+              onContactNavigate={() => setOpen(false)}
+            />
           </div>
         </div>
       )}

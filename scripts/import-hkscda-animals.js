@@ -24,7 +24,10 @@ import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
 import { isProductionProjectRef, PRODUCTION_PROJECT_REF } from "./seed-admin.js";
-import { assertAnimalImportReady } from "./import-hkscda-animals.preflight.js";
+import {
+  assertAnimalImportReady,
+  parseLegacyAnimalGender,
+} from "./import-hkscda-animals.preflight.js";
 
 const JSON_FILE = path.join("data", "hkscda-animals.json");
 
@@ -77,12 +80,6 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
 });
 
 // ── Field mapping helpers ────────────────────────────────────────────────────
-
-function parseGender(raw) {
-  if (!raw) return "female";
-  if (/公|male|\bm\b/i.test(raw)) return "male";
-  return "female";
-}
 
 function parseStatus(raw) {
   if (!raw) return "available";
@@ -154,6 +151,13 @@ async function main() {
       continue;
     }
 
+    const gender = parseLegacyAnimalGender(animal.gender);
+    if (gender === null) {
+      console.log("⚠  Skipped — missing or unrecognized gender");
+      skipped++;
+      continue;
+    }
+
     try {
       // Resolve image URL: upload local file to Storage if available, else use external URL
       let image_url = animal.mainPhotoUrl || null;
@@ -167,7 +171,7 @@ async function main() {
         type: animal.animalType, // 'cat' | 'dog'
         name: animal.name || animal.nameEn || "未知",
         name_en: animal.nameEn || null,
-        gender: parseGender(animal.gender), // 'male' | 'female'
+        gender,
         age: animal.age || "不詳",
         description: buildDescription(animal), // 性格 + 健康情況
         notes: buildNotes(animal), // 來源, 晶片, 絕育, 備註, etc.

@@ -9,6 +9,14 @@ import type {
 } from "../../../lib/content/types";
 
 const REPORT_INDEX = "/report/audit";
+export const EVENTS_SECTION_ID = "events";
+export const EVENT_INFORMATION_ID = "event-information";
+
+export function eventTypeLabel(type: ContentType) {
+  if (type === "event") return "活動";
+  if (type === "charity_market") return "慈善市集";
+  return null;
+}
 
 export function publicStatusLabel(status: RescuePublicStatus) {
   const labels: Record<RescuePublicStatus, string> = {
@@ -42,11 +50,17 @@ export function animalTypeLabel(type: AnimalStoryType) {
 
 const DEFAULT_STORY_CTA = { href: "/donate?purpose=medical", label: "支援醫療費用 ｜ 立即捐助" };
 
+export function publishedContentAction(content: {
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+}) {
+  const href = content.ctaUrl?.trim();
+  const label = content.ctaLabel?.trim();
+  return href && label && isSafePublicHref(href) ? { href, label } : null;
+}
+
 export function storyCta(story: { ctaLabel: string | null; ctaUrl: string | null }) {
-  const href = story.ctaUrl?.trim();
-  const label = story.ctaLabel?.trim();
-  if (href && label && isSafePublicHref(href)) return { href, label };
-  return DEFAULT_STORY_CTA;
+  return publishedContentAction(story) ?? DEFAULT_STORY_CTA;
 }
 
 export function reportAction(href: string | null) {

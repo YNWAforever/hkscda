@@ -5,8 +5,20 @@ import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.
 import type { ContentDetail } from "../../../lib/content/types";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
+  Link: ({
+    children,
+    to,
+    search,
+    hash,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    search?: Record<string, string>;
+    hash?: string;
+  }) => (
+    <a href={`${to}${search ? `?${new URLSearchParams(search)}` : ""}${hash ? `#${hash}` : ""}`}>
+      {children}
+    </a>
   ),
 }));
 
@@ -130,24 +142,83 @@ describe("StoryDetail", () => {
     expect(markup).toContain("咪咪已找到家");
   });
 
-  test("marks an expired event as ended without inviting an obsolete action", async () => {
+  test("shows active event arrangements and returns to the activity list without losing filters", async () => {
     const { StoryDetail } = await import("./StoryDetail");
     const markup = renderToStaticMarkup(
       <StoryDetail
         content={{
           ...content,
           type: "event",
-          storyProfile: null,
-          effectiveUntil: "2000-01-01T00:00:00.000Z",
-          ctaLabel: "報名活動",
-          ctaUrl: "/volunteer",
+          title: "狗狗尋家日",
+          body: "下午 1 時至 5 時，D2 Place TWO 三樓 Q-pet。",
+          coverImageUrl: "https://example.org/poster.jpg",
+          effectiveFrom: "2020-01-01T00:00:00.000Z",
+          effectiveUntil: "2999-01-01T00:00:00.000Z",
+        }}
+        related={[]}
+        search={{ animalType: "dog", publicStatus: "rescued" }}
+      />,
+    );
+    expect(markup).toContain('class="eyebrow">活動</p>');
+    expect(markup).toContain("HKSCDA 活動圖片");
+    expect(markup).toContain('href="#event-information">查看活動安排</a>');
+    expect(markup).toContain('id="event-information"');
+    expect(markup).toContain("D2 Place TWO 三樓 Q-pet");
+    expect(markup).toContain('href="/stories?animalType=dog&amp;publicStatus=rescued#events"');
+    expect(markup).not.toContain("救援個案");
+    expect(markup).not.toContain("/donate?purpose=medical");
+  });
+
+  test("uses a published market link and falls back to contacting staff if no details exist", async () => {
+    const { StoryDetail } = await import("./StoryDetail");
+    const market = { ...content, type: "charity_market" as const, body: null };
+    const markup = renderToStaticMarkup(
+      <StoryDetail
+        content={{
+          ...market,
+          ctaLabel: "查看市集主辦方資訊",
+          ctaUrl: "https://example.org/market",
         }}
         related={[]}
       />,
     );
-    expect(markup).toContain("已結束");
-    expect(markup).not.toContain("報名活動");
+    expect(markup).toContain('class="eyebrow">慈善市集</p>');
+    expect(markup).toContain('href="https://example.org/market">查看市集主辦方資訊</a>');
+    expect(markup).not.toContain("/donate?purpose=medical");
+    const fallback = renderToStaticMarkup(
+      <StoryDetail
+        content={{ ...market, ctaLabel: "壞連結", ctaUrl: "//example.org/market" }}
+        related={[]}
+      />,
+    );
+    expect(fallback).toContain('href="/help#contact">向職員查詢慈善市集安排</a>');
+    expect(fallback).not.toContain("壞連結");
   });
+
+  test.each(["event", "charity_market"] as const)(
+    "marks expired %s ended without inviting an obsolete action",
+    async (type) => {
+      const { StoryDetail } = await import("./StoryDetail");
+      const markup = renderToStaticMarkup(
+        <StoryDetail
+          content={{
+            ...content,
+            type,
+            storyProfile: null,
+            effectiveUntil: "2000-01-01T00:00:00.000Z",
+            ctaLabel: "報名活動",
+            ctaUrl: "/volunteer",
+          }}
+          related={[]}
+        />,
+      );
+      expect(markup).toContain("已結束");
+      expect(markup).toContain('href="/stories#events"');
+      expect(markup).toContain("查看最新活動與義賣");
+      expect(markup).not.toContain("報名活動");
+      expect(markup).not.toContain("/donate?purpose=medical");
+    },
+  );
 
   test("uses a published report PDF as the report action", async () => {
     const { StoryDetail } = await import("./StoryDetail");

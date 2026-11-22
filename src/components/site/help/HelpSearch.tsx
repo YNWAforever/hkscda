@@ -21,12 +21,12 @@ const quickTopics: HelpCategory[] = [
   "contact",
 ];
 
-const popularFaqIds = [
-  "sponsorship-start",
-  "adoption-apply",
-  "tax-receipt-eligibility",
-  "donation-methods",
-];
+const popularFaqTopics = [
+  ["sponsorship", "start_sponsorship_pledge"],
+  ["adoption", "start_adoption_application"],
+  ["tax_receipt", "open_donation_for_receipt"],
+  ["donation", "view_donation_methods"],
+] as const;
 
 const topicPrompts: Record<HelpCategory, Record<HelpLanguage, string>> = {
   sponsorship: { "zh-HK": "助養", en: "sponsorship" },
@@ -41,11 +41,13 @@ export function HelpSearch({
   faqs,
   compact = false,
   surface,
+  onContactNavigate,
 }: {
   language: HelpLanguage;
   faqs: HelpFaq[];
   compact?: boolean;
   surface: "widget" | "page";
+  onContactNavigate?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -58,9 +60,12 @@ export function HelpSearch({
 
   const popularFaqs = useMemo(
     () =>
-      popularFaqIds
-        .map((id) => faqs.find((faq) => faq.id === id))
-        .filter((faq): faq is HelpFaq => Boolean(faq)),
+      popularFaqTopics.flatMap(([category, action]) => {
+        const candidates = faqs.filter((faq) => faq.category === category);
+        const selected =
+          candidates.find((faq) => faq.cta?.analyticsAction === action) ?? candidates[0];
+        return selected ? [selected] : [];
+      }),
     [faqs],
   );
 
@@ -143,19 +148,30 @@ export function HelpSearch({
       </form>
 
       <div aria-live="polite" className="space-y-3">
-        {!hasQuery && (
+        {!hasQuery && popularFaqs.length > 0 && (
           <div className="space-y-3">
             <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
               {language === "zh-HK" ? "常見問題" : "Popular questions"}
             </p>
             {popularFaqs.map((faq) => (
-              <FaqResultCard key={faq.id} faq={faq} language={language} compact={compact} />
+              <FaqResultCard
+                key={faq.id}
+                faq={faq}
+                language={language}
+                compact={compact}
+                onContactNavigate={onContactNavigate}
+              />
             ))}
           </div>
         )}
 
         {directResult && (
-          <FaqResultCard faq={directResult.faq} language={language} compact={compact} />
+          <FaqResultCard
+            faq={directResult.faq}
+            language={language}
+            compact={compact}
+            onContactNavigate={onContactNavigate}
+          />
         )}
 
         {showRelated && (
@@ -169,6 +185,7 @@ export function HelpSearch({
                 faq={result.faq}
                 language={language}
                 compact={compact}
+                onContactNavigate={onContactNavigate}
               />
             ))}
           </div>

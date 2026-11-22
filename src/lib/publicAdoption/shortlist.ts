@@ -12,6 +12,7 @@ export type ShortlistItem = {
 
 export type AddShortlistInput = Omit<ShortlistItem, "rank">;
 export type ShortlistResult = { items: ShortlistItem[]; message: string | null };
+export type ShortlistUpdate = (items: ShortlistItem[]) => ShortlistResult;
 
 export const ADOPTION_LIMIT = 3;
 export const SPONSORSHIP_LIMIT = 10;
@@ -107,8 +108,11 @@ export function intentForAnimalType(animalType: ShortlistAnimalType): ShortlistI
 export function removeIntentItems(
   items: ShortlistItem[],
   intent: ShortlistIntent,
+  animalIds?: readonly string[],
 ): ShortlistItem[] {
-  return compactRanks(items.filter((item) => item.intent !== intent));
+  return compactRanks(
+    items.filter((item) => item.intent !== intent || (animalIds && !animalIds.includes(item.id))),
+  );
 }
 
 export function reorderAdoptionItems(items: ShortlistItem[], orderedIds: string[]) {
@@ -128,6 +132,29 @@ export function reorderAdoptionItems(items: ShortlistItem[], orderedIds: string[
 
 export function serializeShortlist(items: ShortlistItem[]) {
   return JSON.stringify(compactRanks(items));
+}
+
+export function updateStoredShortlist(
+  storage: Pick<Storage, "getItem" | "setItem">,
+  inMemory: ShortlistItem[],
+  update: ShortlistUpdate,
+) {
+  let current: ShortlistItem[];
+  try {
+    current = parseShortlist(storage.getItem(SHORTLIST_STORAGE_KEY));
+  } catch {
+    return { ...update(inMemory), persisted: false };
+  }
+
+  const result = update(current);
+  try {
+    if (result.items !== current) {
+      storage.setItem(SHORTLIST_STORAGE_KEY, serializeShortlist(result.items));
+    }
+    return { ...result, persisted: true };
+  } catch {
+    return { ...result, persisted: false };
+  }
 }
 
 export function parseShortlist(value: string | null): ShortlistItem[] {

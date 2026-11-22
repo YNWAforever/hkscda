@@ -150,6 +150,28 @@ describe("Interim donation page", () => {
     expect(html).not.toContain("<form");
   });
 
+  test.each([
+    ["zh-HK", "醫療捐款", "請在付款前電郵本會"],
+    ["en", "Medical donations", "email us before paying"],
+  ] as const)(
+    "preserves the medical purpose before manual payment in %s",
+    async (lang, title, instruction) => {
+      const { DonationContent } = await import("./donate");
+      const html = renderToStaticMarkup(
+        <DonationContent
+          slots={[]}
+          checkoutState={{ state: "disabled", methods: [] }}
+          search={{ purpose: "medical", lang }}
+        />,
+      );
+      const contactLink = `mailto:donation@hkscda.com?subject=${encodeURIComponent(title)}`;
+      expect(html).toContain(`>${title}</h2>`);
+      expect(html).toContain(instruction);
+      expect(html).toContain(`href="${contactLink}"`);
+      expect(html.indexOf(contactLink)).toBeLessThan(html.indexOf('id="donation-methods-title"'));
+    },
+  );
+
   test("carries an English receipt deep link into the interim donation journey", async () => {
     const { DonationContent } = await import("./donate");
     const html = renderToStaticMarkup(

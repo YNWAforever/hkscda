@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import type { Animal } from "../../types/animal";
+import type { AnimalDetailSearch } from "../../lib/publicAdoption/animalListingSearch";
 import { PublicStatusBadge } from "./PublicStatusBadge";
 import { ShortlistActionButton } from "./ShortlistActionButton";
 import { AnimalPhoto } from "./AnimalPhoto";
@@ -9,12 +10,14 @@ interface AnimalCardProps {
   animal: Animal;
   intent?: "adoption" | "sponsorship";
   priority?: boolean;
+  listingSearch?: AnimalDetailSearch;
 }
 
 export function AnimalCard({
   animal,
   intent = animal.type === "sponsor" ? "sponsorship" : "adoption",
   priority = false,
+  listingSearch,
 }: AnimalCardProps) {
   const detailHref =
     intent === "sponsorship"
@@ -25,6 +28,7 @@ export function AnimalCard({
     <article className="public-animal-card animal-profile-card">
       <Link
         to={detailHref}
+        search={listingSearch}
         className="animal-profile-card-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-inset"
       >
         {/* The photograph leads the card. It used to sit inside the identity

@@ -6,10 +6,13 @@ import { PublicStateShell } from "../../components/site/PublicStateShell";
 import { Skeleton } from "../../components/ui/skeleton";
 import { getPublicAnimal } from "../../lib/animals/publicAnimal.functions";
 import { loadPublicDetailOrNotFound } from "../../lib/animals/publicDetailLoader";
+import { animalDetailSearchSchema } from "../../lib/publicAdoption/animalListingSearch";
+import { searchValidator } from "../../lib/searchValidator";
 
 const ORIGIN = PUBLIC_SITE_ORIGIN;
 
 export const Route = createFileRoute("/animals/cat_/$id")({
+  validateSearch: searchValidator(animalDetailSearchSchema),
   loader: ({ params }) =>
     loadPublicDetailOrNotFound(() => getPublicAnimal({ data: { id: params.id, type: "cat" } })),
   head: ({ loaderData, params }) => {
@@ -45,10 +48,18 @@ export const Route = createFileRoute("/animals/cat_/$id")({
 
 function CatDetailPage() {
   const animal = Route.useLoaderData();
+  const search = Route.useSearch();
 
   if (!animal) return <CatDetailError />;
 
-  return <AnimalDetail animal={animal} backHref="/animals/cat" backLabel="返回貓貓列表" />;
+  return (
+    <AnimalDetail
+      animal={animal}
+      backHref="/animals/cat"
+      backLabel="返回貓貓列表"
+      backSearch={search}
+    />
+  );
 }
 
 function CatDetailNotFound() {
@@ -58,7 +69,7 @@ function CatDetailNotFound() {
         title="這隻動物目前不在公開領養名單"
         description="公開名單會隨照護和領養進度更新，請查看其他正在等待家庭的貓貓。"
         action={
-          <Link to="/animals/cat" className="btn-secondary min-h-11 px-5">
+          <Link to="/animals/cat" search={true} className="btn-secondary min-h-11 px-5">
             查看貓貓列表
           </Link>
         }
@@ -89,7 +100,7 @@ function CatDetailError() {
         title="暫時未能載入貓貓資料"
         description="系統未能取得這隻貓貓的資料，請稍後再試。"
         action={
-          <Link to="/animals/cat" className="btn-primary min-h-11 px-5">
+          <Link to="/animals/cat" search={true} className="btn-primary min-h-11 px-5">
             返回貓貓列表
           </Link>
         }

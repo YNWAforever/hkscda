@@ -6,6 +6,7 @@ export const groupEnquiryActivityTypes = [
 ] as const;
 export const groupEnquiryStatuses = ["new", "in_progress", "resolved", "closed"] as const;
 export const groupEnquiryNotificationStatuses = ["pending", "sent", "failed"] as const;
+export const groupEnquiryParticipantRange = { min: 1, max: 500 } as const;
 
 export type GroupEnquiryActivityType = (typeof groupEnquiryActivityTypes)[number];
 export type GroupEnquiryStatus = (typeof groupEnquiryStatuses)[number];
