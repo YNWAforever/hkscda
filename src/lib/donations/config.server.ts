@@ -100,7 +100,7 @@ export function getReceiptConfig() {
   return {
     charityName: process.env.RECEIPT_CHARITY_NAME ?? "香港拯救貓狗協會有限公司",
     fileNo: process.env.RECEIPT_FILE_NO ?? "91/14493",
-    signatoryName: process.env.RECEIPT_SIGNATORY_NAME ?? "HKSCDA",
+    signatoryName: process.env.RECEIPT_SIGNATORY_NAME ?? "Linda Tse",
   };
 }
 

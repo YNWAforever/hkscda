@@ -3,8 +3,11 @@ import { expect, test } from "bun:test";
 test("receipt helpers defer PDF engines until concurrent first generation", async () => {
   const helperUrl = new URL("./receipt-pdf.server.ts", import.meta.url).href;
   const fontUrl = new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url).href;
+  const logoUrl = new URL("../../assets/receipt/logo.jpg", import.meta.url).href;
+  const sealUrl = new URL("../../assets/receipt/seal.png", import.meta.url).href;
   const script = `
     import { readFileSync } from "node:fs";
+    import { fileURLToPath } from "node:url";
     process.env.APP_URL = "http://127.0.0.1:1";
     const helper = await import(${JSON.stringify(helperUrl)});
     const loaded = () => ({
@@ -13,14 +16,25 @@ test("receipt helpers defer PDF engines until concurrent first generation", asyn
     });
     const before = loaded();
     const date = helper.formatReceiptDate("2026-12-31T16:30:00Z");
-    const font = new Uint8Array(readFileSync(new URL(${JSON.stringify(fontUrl)})));
-    globalThis.fetch = async () => new Response(font);
+    const assets = {
+      font: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(fontUrl)}))),
+      logo: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(logoUrl)}))),
+      seal: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(sealUrl)}))),
+    };
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("logo")) return new Response(assets.logo);
+      if (url.includes("seal")) return new Response(assets.seal);
+      return new Response(assets.font);
+    };
     const receipts = await Promise.all(["A", "B"].map((suffix) =>
       helper.generateReceiptPdf({
         receiptNo: "R-FIXTURE-" + suffix,
         donorName: "Fixture donor " + suffix,
         amountCents: 30000,
         issuedAt: "2026-09-26T00:00:00Z",
+        donationDate: "2026-09-12T00:00:00Z",
+        purposeLabel: "General Donation",
       }),
     ));
     const after = loaded();

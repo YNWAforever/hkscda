@@ -79,6 +79,7 @@ type ReceiptPdfGenerator = (input: {
   issuedAt: string;
   donationDate?: string;
   purposeLabel?: string;
+  purpose?: string;
 }) => Promise<Uint8Array>;
 
 // Injectable seams so the receipt path (PDF generation + clock) can be tested
@@ -307,6 +308,7 @@ export async function issueReceiptIfNeeded(
       issuedAt: receipt.issued_at ?? issuedAt,
       donationDate: donation.created_at,
       purposeLabel: donation.custom_purpose ?? undefined,
+      purpose: donation.purpose,
     });
     const { error: uploadError } = await client.storage
       .from(getReceiptBucket())
