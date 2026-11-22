@@ -42,8 +42,6 @@ export type ExternalDonationImportViewProps = {
   onIssueReceipts: () => void;
 };
 
-
-
 export function ExternalDonationImportView(props: ExternalDonationImportViewProps) {
   const copy = useAdminCopy(donationImportCopy);
   const language = useAdminLanguageOrDefault();
@@ -158,7 +156,9 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                 {props.preview.rows.map((row) => (
                   <tr key={row.ordinal} className="border-t border-[var(--color-border)]">
                     <td className="p-2">{row.ordinal}</td>
-                    <td className="p-2 whitespace-nowrap">{formatAdminDateTimeOrNull(row.donationAt, language)}</td>
+                    <td className="p-2 whitespace-nowrap">
+                      {formatAdminDateTimeOrNull(row.donationAt, language)}
+                    </td>
                     <td className="p-2">{row.donorName ?? row.donorEmail ?? "—"}</td>
                     <td className="p-2 whitespace-nowrap">
                       {row.amountCents === null
