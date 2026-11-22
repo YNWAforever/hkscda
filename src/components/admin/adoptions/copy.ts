@@ -159,6 +159,18 @@ export const finalizationCopy = defineAdminCopy({
     returned: "已退回",
     returnedAt: "退回日期",
     returnReason: "退回原因",
+    jointAdoption: "一起領養",
+    jointRequest: (names: string) => `一起領養：${names}`,
+    jointExplanation: "必須為兩隻動物分別批核配對，才能一併完成領養。",
+    jointMissing: "兩隻動物各須有一個已批核配對。請核對下方動物的配對。",
+    jointInvalid: "一起領養的動物資料有誤。請先核對申請，再完成領養。",
+    jointFinalize: "一併完成兩隻動物的領養",
+    jointConfirmation: (names: string) => `此操作會在同一個案為 ${names} 記錄兩宗領養。`,
+    jointPlacements: "一起領養的紀錄",
+    jointFee: "合計領養費 HKD",
+    returnAnimal: (name: string) => `記錄 ${name} 退回`,
+    returnAnimalConsequence: (name: string) =>
+      `只有 ${name} 會回復為可領養。另一隻動物的領養紀錄不受影響。`,
   },
   en: {
     title: "Finalisation",
@@ -188,5 +200,19 @@ export const finalizationCopy = defineAdminCopy({
     returned: "Returned",
     returnedAt: "Return date",
     returnReason: "Return reason",
+    jointAdoption: "Joint adoption",
+    jointRequest: (names: string) => `Joint adoption: ${names}`,
+    jointExplanation: "Approve a separate match for each animal before finalising both together.",
+    jointMissing: "Each animal needs one approved match. Check both animals’ matches below.",
+    jointInvalid:
+      "The animals in this joint adoption could not be verified. Check the application before finalising.",
+    jointFinalize: "Finalise both animals’ adoption",
+    jointConfirmation: (names: string) =>
+      `This records two placements on the same case for ${names}.`,
+    jointPlacements: "Joint adoption placements",
+    jointFee: "Total adoption fee (HK$)",
+    returnAnimal: (name: string) => `Record ${name}’s return`,
+    returnAnimalConsequence: (name: string) =>
+      `Only ${name} becomes available again. The other animal’s placement stays as recorded.`,
   },
 });

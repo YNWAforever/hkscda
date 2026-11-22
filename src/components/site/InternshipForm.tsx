@@ -1,6 +1,10 @@
 import { TaskPageHeader } from "./TaskPageHeader";
 import { useCallback, useEffect, useState } from "react";
-import { parseInternshipIntake } from "./internshipIntake";
+import {
+  internshipIntakeWindow,
+  parseInternshipIntake,
+  type InternshipIntake,
+} from "./internshipIntake";
 import { resolveAvailableShelter } from "./resolveInternshipShelter";
 import {
   VerifiedEmailSignIn,
@@ -40,7 +44,8 @@ const field = "block w-full rounded border border-[var(--color-border)] p-2";
 export function InternshipForm() {
   const token = useVerifiedSession(),
     commandKey = useCommandKey();
-  const [intake, setIntake] = useState<{ version: string; settings: IntakeBody }>();
+  const [intake, setIntake] = useState<InternshipIntake | null>();
+  const [clock, setClock] = useState(0);
   const [applications, setApplications] = useState<InternshipApplication[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,6 +58,9 @@ export function InternshipForm() {
   const [shelter, setShelter] = useState("cat");
   const [statement, setStatement] = useState("");
   const [supplement, setSupplement] = useState("");
+  const intakeWindow = intake ? internshipIntakeWindow(intake.settings, clock) : null;
+  const intakeOpen = intakeWindow?.status === "open";
+  const nextIntakeChange = intakeWindow?.nextChange;
   const availableShelter = resolveAvailableShelter(shelter, intake?.settings.shelters ?? []);
   const post = useCallback(
     async (body: object) => {
@@ -76,14 +84,25 @@ export function InternshipForm() {
   );
   const refresh = async () => setApplications((await post({ action: "mine" })).applications);
   useEffect(() => {
-    void fetch("/api/internships")
+    const controller = new AbortController();
+    void fetch("/api/internships", { signal: controller.signal })
       .then(async (response) => {
         const parsed = response.ok ? parseInternshipIntake(await response.json()) : null;
-        if (!parsed) throw new Error("Unexpected internship intake");
+        if (controller.signal.aborted) return;
+        setClock(Date.now());
         setIntake(parsed);
       })
-      .catch(() => setError("未能載入實習安排"));
+      .catch(() => {
+        if (!controller.signal.aborted) setIntake(null);
+      });
+    return () => controller.abort();
   }, []);
+  useEffect(() => {
+    if (nextIntakeChange == null || !Number.isFinite(nextIntakeChange)) return;
+    const timeout = Math.min(2_147_483_647, Math.max(0, nextIntakeChange - Date.now()));
+    const timer = window.setTimeout(() => setClock(Date.now()), timeout);
+    return () => window.clearTimeout(timer);
+  }, [clock, nextIntakeChange]);
   useEffect(() => {
     if (token)
       void post({ action: "mine" })
@@ -108,12 +127,34 @@ export function InternshipForm() {
     <main className="mx-auto max-w-3xl space-y-5 p-5">
       <TaskPageHeader kicker="獸醫學生實習" title={intake?.settings.name ?? "獸醫學生實習申請"}>
         <p>實習由職員獨立審核院校及課程證據，不按一般義工級別或出席次數批准。</p>
-        {intake?.settings.instructions ? (
-          <p className="whitespace-pre-wrap">{intake.settings.instructions}</p>
-        ) : null}
       </TaskPageHeader>
+      <div aria-live="polite" className="space-y-2">
+        {intake === undefined && <p>正在確認實習收生安排…</p>}
+        {intake === null && <p>暫時未能確認實習收生安排，請稍後重新載入此頁。</p>}
+        {intakeWindow?.status === "closed" && <p>目前未開放新申請。</p>}
+        {intakeWindow?.status === "scheduled" && (
+          <p>新申請將於 {intakeWindow.opening}（香港時間）開放。</p>
+        )}
+        {intakeOpen && <p>現正接受新申請。</p>}
+      </div>
+      {intakeOpen && intake?.settings.instructions && (
+        <p className="whitespace-pre-wrap">{intake.settings.instructions}</p>
+      )}
       {!token ? (
-        <VerifiedEmailSignIn />
+        intake !== undefined && (
+          <details className="space-y-3" open={intakeOpen}>
+            <summary className="min-h-11 cursor-pointer font-semibold">
+              {intakeOpen ? "登入以提交或查看申請" : "已有實習申請？登入查看紀錄"}
+            </summary>
+            <VerifiedEmailSignIn
+              description={
+                intakeOpen
+                  ? "請使用電郵登入，提交新申請或查看之前的實習申請。"
+                  : "請使用提交申請時的電郵登入，查看紀錄或按要求補交資料。"
+              }
+            />
+          </details>
+        )
       ) : (
         <>
           <h2 className="text-xl font-semibold">我的實習申請</h2>
@@ -244,16 +285,21 @@ export function InternshipForm() {
               )}
             </article>
           ))}
-          {!intake?.settings.enabled ? (
-            <p>目前未開放新申請；已有申請仍可查看及按要求補交資料。</p>
-          ) : applications.some((a) =>
-              ["submitted", "needs_information", "approved"].includes(a.status),
-            ) ? null : (
+          {intake &&
+          intakeOpen &&
+          !applications.some((a) =>
+            ["submitted", "needs_information", "approved"].includes(a.status),
+          ) ? (
             <form
               className="space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!availableShelter) return;
+                const now = Date.now();
+                if (internshipIntakeWindow(intake.settings, now).status !== "open") {
+                  setClock(now);
+                  return;
+                }
                 void act({
                   action: "submit",
                   intake_version_id: intake.version,
@@ -320,7 +366,7 @@ export function InternshipForm() {
                 提交獨立實習申請
               </button>
             </form>
-          )}
+          ) : null}
         </>
       )}
       {error && (

@@ -3,6 +3,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { PublicAdoptionPageData } from "../../lib/adoptionInformation/publicPage.server";
+import type { DocumentSlot } from "../../lib/documents/types";
 import { createAdoptionInstructionsLoader } from "../../lib/adoptionInformation/publicPage.loader";
 import { initialAdoptionInstructionContent } from "../../lib/adoptionInstructions/content";
 
@@ -188,10 +189,7 @@ describe("adoption instructions route", () => {
     const { AdoptionInstructionsContent } = await import("./instructions");
     const guideSlots = (
       data as unknown as {
-        guides: [
-          PublicAdoptionPageData["guideGroups"][number]["zhHk"],
-          PublicAdoptionPageData["guideGroups"][number]["en"],
-        ];
+        guides: [DocumentSlot, DocumentSlot];
       }
     ).guides;
     const markup = renderToStaticMarkup(
@@ -199,11 +197,11 @@ describe("adoption instructions route", () => {
         data={{
           ...data,
           guideGroups: [
-            { species: "cat", zhHk: guideSlots[0], en: guideSlots[1] },
+            { species: "cat", documents: guideSlots.map((slot) => slot.document) },
+            { species: "dog", documents: [guideSlots[0].document] },
             {
-              species: "dog",
-              zhHk: { ...guideSlots[0], id: "slot-dog-zh" },
-              en: { ...guideSlots[1], id: "slot-dog-en" },
+              species: "general",
+              documents: [{ ...guideSlots[0].document, id: "bilingual", language: "bilingual" }],
             },
           ],
         }}
@@ -212,8 +210,11 @@ describe("adoption instructions route", () => {
 
     expect(markup).toContain("貓隻領養後指南");
     expect(markup).toContain("狗隻領養後指南");
+    expect(markup.match(/hreflang="zh-HK"/gi)).toHaveLength(2);
+    expect(markup.match(/hreflang="en"/gi)).toHaveLength(1);
     expect(markup).toContain(">中文版<");
     expect(markup).toContain(">English<");
+    expect(markup).toContain(">中英雙語<");
   });
 
   test("keeps an empty-estate contact path", async () => {
@@ -223,6 +224,12 @@ describe("adoption instructions route", () => {
     );
     expect(markup).toContain("暫時未有屋苑資料");
     expect(markup).toContain('href="/help#contact"');
+
+    const english = renderToStaticMarkup(
+      <AdoptionInstructionsContent data={{ ...data, estates: [] }} initialLanguage="en" />,
+    );
+    expect(english).toContain('href="/help?lang=en#contact"');
+    expect(english).toContain(">contact us<");
   });
 
   test("renders zh-HK bilingual rule and care topic content by default", async () => {

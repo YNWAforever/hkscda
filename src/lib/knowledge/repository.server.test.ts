@@ -33,6 +33,7 @@ const pairedRow = {
     id: zhId,
     bucket_name: "site-documents",
     object_path: "knowledge/guide-zh.pdf",
+    language: "zh-HK",
     mime_type: "application/pdf",
     is_published: true,
   },
@@ -40,6 +41,7 @@ const pairedRow = {
     id: enId,
     bucket_name: "site-documents",
     object_path: "knowledge/guide-en.pdf",
+    language: "en",
     mime_type: "application/pdf",
     is_published: true,
   },
@@ -108,6 +110,27 @@ function createClient(data?: RowSource, serverRowCap?: number) {
 }
 
 describe("Supabase knowledge repository", () => {
+  test("identifies a single guide's language and rejects a mislabeled pair", async () => {
+    const client = createClient([
+      {
+        ...row,
+        id: "single-guide",
+        external_url: null,
+        document_asset_id: zhId,
+        document_assets: pairedRow.zh_hk_document_assets,
+      },
+      {
+        ...pairedRow,
+        en_document_assets: { ...pairedRow.en_document_assets, language: "zh-HK" },
+      },
+    ]);
+    const repo = createSupabaseKnowledgeRepository(client as never);
+
+    expect((await repo.listPublished()).map((post) => post.destination)).toEqual([
+      { kind: "document", assetId: zhId, url: `/api/documents/${zhId}`, language: "zh-HK" },
+    ]);
+  });
+
   test("lists published posts with SQL filter, stable sort, and mapper defense", async () => {
     const client = createClient([
       row,

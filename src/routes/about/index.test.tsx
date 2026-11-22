@@ -112,6 +112,28 @@ describe("AboutContent", () => {
     expect(markup).not.toContain("6,800");
   });
 
+  test("current care shows only animals awaiting adoption and links to scoped adoption results", () => {
+    const asOf = "2026年11月22日";
+    const markup = renderToStaticMarkup(
+      <AboutContent
+        impact={[
+          { label: "待領養貓貓", value: 86, asOf },
+          { label: "待領養狗狗", value: 103, asOf },
+          { label: "已領養狗狗", value: 1, asOf },
+        ]}
+      />,
+    );
+    expect(markup).toContain("待領養貓貓");
+    expect(markup).toContain("待領養狗狗");
+    expect(markup).not.toContain("已領養狗狗");
+    expect(markup).toContain('href="/report/adoption"');
+    const adoptionOnly = renderToStaticMarkup(
+      <AboutContent impact={[{ label: "已領養貓貓", value: 1, asOf }]} />,
+    );
+    expect(adoptionOnly).toContain("暫無可核實數據");
+    expect(adoptionOnly).not.toContain("已領養貓貓");
+  });
+
   test("falls back to the default content when no content prop is given", () => {
     const markup = renderToStaticMarkup(<AboutContent impact={[]} />);
     expect(markup).toContain("讓每一個生命都有重新開始的機會");

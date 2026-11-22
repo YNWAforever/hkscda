@@ -26,6 +26,8 @@ export function isTokenExpired(expiresAt: string, now = new Date()) {
   return !Number.isFinite(expiry) || expiry <= now.getTime();
 }
 
+type AdoptionDetailRow = { questionnaire?: { jointAdoption?: unknown } };
+
 type PublicStatusSummaryInput = {
   progress?: PublicAdoptionProgress;
   application: {
@@ -34,6 +36,7 @@ type PublicStatusSummaryInput = {
     applicant_name: string;
     email: string | null;
     phone: string | null;
+    adoption_application_detail?: AdoptionDetailRow | AdoptionDetailRow[] | null;
   };
   preferences: Array<{
     rank: number;
@@ -54,12 +57,15 @@ export function applicationReference(id: string) {
 }
 
 export function buildPublicStatusSummary(input: PublicStatusSummaryInput) {
+  const relation = input.application.adoption_application_detail;
+  const detail = Array.isArray(relation) ? relation[0] : relation;
   return {
     progress: input.progress ?? "received",
     reference: applicationReference(input.application.id),
     submittedAt: input.application.created_at,
     applicantName: input.application.applicant_name,
     contactSummary: [input.application.email, input.application.phone].filter(Boolean).join(" · "),
+    ...(Boolean(detail?.questionnaire?.jointAdoption) && { jointAdoption: true }),
     rankedAnimals: [...input.preferences]
       .sort((left, right) => left.rank - right.rank)
       .map((preference) => ({

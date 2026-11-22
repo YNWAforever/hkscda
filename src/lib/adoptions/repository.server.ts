@@ -224,6 +224,7 @@ type SuccessfulAdoptionRow = {
   adoption_fee_cents: number | null;
   approval_date: string;
   pickup_date: string | null;
+  joint_position?: number | null;
   returned_at?: string | null;
   return_reason?: string | null;
 };
@@ -589,12 +590,16 @@ function mapCoordinatorTask(
   };
 }
 
-function mapSuccessfulAdoption(row: SuccessfulAdoptionRow | null): SuccessfulAdoption | null {
-  if (!row) return null;
+function mapSuccessfulAdoption(
+  row: SuccessfulAdoptionRow,
+  animals: Map<string, AnimalRow>,
+): SuccessfulAdoption {
   return {
     id: row.id,
     caseNumber: row.case_number,
     animalId: row.animal_id,
+    animalName: animalName(animals.get(row.animal_id)),
+    jointPosition: row.joint_position ?? null,
     supporterId: row.supporter_id,
     adopterProfileId: row.adopter_profile_id,
     adoptionFeeCents: row.adoption_fee_cents,
@@ -2035,7 +2040,11 @@ export function createSupabaseAdoptionCoordinatorRepository(
           .select(taskSelectColumns)
           .eq("adoption_case_id", id)
           .order("scheduled_at", { ascending: false }),
-        client.from("successful_adoption").select("*").eq("adoption_case_id", id).maybeSingle(),
+        client
+          .from("successful_adoption")
+          .select("*")
+          .eq("adoption_case_id", id)
+          .order("joint_position", { ascending: true, nullsFirst: true }),
         loadPublicAdoptionDetail(client, row.public_application_id),
       ]);
       if (matchesResult.error) throw matchesResult.error;
@@ -2044,7 +2053,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
       const matchRows = (matchesResult.data ?? []) as AnimalMatchRow[];
       const followupRows = (followupsResult.data ?? []) as unknown as FollowupRow[];
-      const successRow = (successResult.data ?? null) as SuccessfulAdoptionRow | null;
+      const successRows = (successResult.data ?? []) as SuccessfulAdoptionRow[];
 
       const [statuses, animals, taskLinks] = await Promise.all([
         loadStatusesByIds(client, [
@@ -2055,9 +2064,11 @@ export function createSupabaseAdoptionCoordinatorRepository(
         loadAnimalsByIds(client, [
           row.requested_animal_id ?? "",
           ...matchRows.map((match) => match.animal_id),
+          ...successRows.map((placement) => placement.animal_id),
         ]),
         loadTaskLinks(client, followupRows),
       ]);
+      const placements = successRows.map((placement) => mapSuccessfulAdoption(placement, animals));
 
       return {
         ...mapCaseSummary(row, statuses, animals),
@@ -2074,7 +2085,8 @@ export function createSupabaseAdoptionCoordinatorRepository(
         followups: followupRows.map((followup) =>
           mapCoordinatorTask(followup, statuses, taskLinks),
         ),
-        successfulAdoption: mapSuccessfulAdoption(successRow),
+        successfulAdoption: placements[0] ?? null,
+        successfulAdoptions: placements,
         publicAdoption,
       } satisfies AdoptionCaseDetail;
     },
@@ -2206,6 +2218,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
           adoptionFeeCents: successRow.adoption_fee_cents,
           approvalDate: successRow.approval_date,
           pickupDate: successRow.pickup_date,
+          returnedAt: successRow.returned_at ?? null,
         })),
         tasks: taskRows.map((taskRow) => mapCoordinatorTask(taskRow, statuses, taskLinks)),
       };

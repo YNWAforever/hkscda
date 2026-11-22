@@ -5,6 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
 import { adminErrorMessage } from "../../../lib/admin/session";
+import {
+  readStaffJointAdoption,
+  type StaffJointAdoption,
+} from "../../../lib/adoptions/jointAdoption";
 import type {
   AdoptionCaseDetail,
   CoordinatorStatus,
@@ -42,6 +46,7 @@ import { openPendingPhotoWindow, openSignedPhotoUrl } from "./caseDetailPhotoWin
 import { caseDetailCopy } from "./caseDetailCopy";
 import { filterStatusesByCategory, findApprovedMatches, formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
+import { finalizationCopy } from "./copy";
 import { FinalizationPanel } from "./FinalizationPanel";
 import { MatchPanel } from "./MatchPanel";
 import { TaskPanel } from "./TaskPanel";
@@ -233,9 +238,16 @@ function PublicPhotoButton({ photo }: { photo: PublicAdoptionPhoto }) {
   );
 }
 
-function PublicAdoptionSections({ adoptionCase }: { adoptionCase: AdoptionCaseDetail }) {
+function PublicAdoptionSections({
+  adoptionCase,
+  jointAdoption,
+}: {
+  adoptionCase: AdoptionCaseDetail;
+  jointAdoption: StaffJointAdoption | null;
+}) {
   const { pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(caseDetailCopy);
+  const jointCopy = useAdminCopy(finalizationCopy);
   const format = useAdminCopy(adoptionFormatCopy);
   const publicAdoption = adoptionCase.publicAdoption;
 
@@ -245,7 +257,18 @@ function PublicAdoptionSections({ adoptionCase }: { adoptionCase: AdoptionCaseDe
 
   return (
     <>
-      <Section title={copy.sections.rankedAnimalPreferences}>
+      <Section
+        title={jointAdoption ? jointCopy.jointAdoption : copy.sections.rankedAnimalPreferences}
+      >
+        {jointAdoption?.kind === "joint" ? (
+          <p className="px-4 py-3 text-sm font-semibold text-[var(--color-panel)]">
+            {jointCopy.jointRequest(jointAdoption.animalNames.join(" / "))}
+          </p>
+        ) : jointAdoption?.kind === "invalid" ? (
+          <p role="alert" className="px-4 py-3 text-sm text-[var(--color-error)]">
+            {jointCopy.jointInvalid}
+          </p>
+        ) : null}
         {publicAdoption.animalPreferences.length === 0 ? (
           <div className="px-4 py-4 text-sm text-[var(--color-text-muted)]">
             {copy.noPublicDetail}
@@ -257,10 +280,14 @@ function PublicAdoptionSections({ adoptionCase }: { adoptionCase: AdoptionCaseDe
                 key={preference.id}
                 className="grid gap-3 px-4 py-3 text-sm md:grid-cols-[80px_1fr_120px]"
               >
-                <div>
-                  <div className="text-xs text-[var(--color-text-muted)]">{copy.labels.rank}</div>
-                  <div className="font-semibold text-[var(--color-panel)]">#{preference.rank}</div>
-                </div>
+                {!jointAdoption ? (
+                  <div>
+                    <div className="text-xs text-[var(--color-text-muted)]">{copy.labels.rank}</div>
+                    <div className="font-semibold text-[var(--color-panel)]">
+                      #{preference.rank}
+                    </div>
+                  </div>
+                ) : null}
                 <div>
                   <div className="text-xs text-[var(--color-text-muted)]">{copy.labels.animal}</div>
                   <div className="font-medium text-[var(--color-panel)]">
@@ -519,7 +546,14 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
   const closing = isClosingStatusChoice(statuses, selectedStatusId);
   // BUG-34: reopening a closed case needs a reason too, and a finalised case cannot change.
   const reopening = isReopeningStatusChoice(statuses, adoptionCase?.status.id, selectedStatusId);
-  const statusLocked = Boolean(adoptionCase?.successfulAdoption);
+  const statusLocked = Boolean(
+    adoptionCase?.successfulAdoptions?.length || adoptionCase?.successfulAdoption,
+  );
+  const jointAdoption = readStaffJointAdoption(
+    adoptionCase?.preferences,
+    adoptionCase?.publicAdoption?.animalPreferences,
+    adoptionCase?.publicAdoption?.questionnaire,
+  );
   // A failed closing change or reopen shows in its dialog only, not a second time under the form.
   const inlineFailure = inlineCaseStatusFailure(
     statuses,
@@ -691,7 +725,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         </div>
       </Section>
 
-      <PublicAdoptionSections adoptionCase={adoptionCase} />
+      <PublicAdoptionSections adoptionCase={adoptionCase} jointAdoption={jointAdoption} />
 
       <Section title={copy.sections.assessmentPreferences}>
         <RecordSummary title={copy.labels.assessment} record={adoptionCase.assessment} />
@@ -796,6 +830,8 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         matches={adoptionCase.matches}
         statuses={statuses}
         successfulAdoption={adoptionCase.successfulAdoption}
+        successfulAdoptions={adoptionCase.successfulAdoptions}
+        jointAdoption={jointAdoption}
         onChanged={invalidateCase}
       />
 

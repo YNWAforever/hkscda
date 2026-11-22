@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HelpCircle, MessageCircleQuestion, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { trackHelpEvent } from "../../../lib/help/analytics";
 import type { HelpLanguage } from "../../../lib/help/faq";
-import { publicFaqsQueryOptions } from "../../../lib/help/usePublicFaqs";
+import { withSponsorshipAvailability } from "../../../lib/help/sponsorshipFaqs";
+import {
+  helpSponsorshipTermsQueryOptions,
+  publicFaqsQueryOptions,
+} from "../../../lib/help/usePublicFaqs";
 import { usePublicFixedActions } from "../fixedActions/PublicFixedActions";
 import { HelpSearch } from "./HelpSearch";
 
@@ -12,13 +16,30 @@ export function HelpWidget() {
   const { helpOpen: open, setHelpOpen: setOpen } = usePublicFixedActions();
   const [language, setLanguage] = useState<HelpLanguage>("zh-HK");
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const { data: faqs = [] } = useQuery({ ...publicFaqsQueryOptions(), enabled: open });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { data: publishedFaqs } = useQuery({ ...publicFaqsQueryOptions(), enabled: open });
+  const { data: termsAvailability } = useQuery({
+    ...helpSponsorshipTermsQueryOptions(),
+    enabled: open,
+  });
+  const faqs = useMemo(
+    () => withSponsorshipAvailability(publishedFaqs ?? [], language, termsAvailability),
+    [publishedFaqs, language, termsAvailability],
+  );
+
+  const closeAndRestoreFocus = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }, [setOpen]);
 
   useEffect(() => {
     if (!open) return;
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (panelRef.current?.contains(document.activeElement)) {
+        closeAndRestoreFocus();
+      } else {
         setOpen(false);
       }
     }
@@ -32,16 +53,15 @@ export function HelpWidget() {
       window.removeEventListener("keydown", onKeyDown);
       window.cancelAnimationFrame(frame);
     };
-  }, [open]);
+  }, [closeAndRestoreFocus, open, setOpen]);
 
   function toggleOpen() {
-    setOpen((current) => {
-      const next = !current;
-      if (next) {
-        trackHelpEvent("help_widget_open", { language });
-      }
-      return next;
-    });
+    if (open) {
+      closeAndRestoreFocus();
+      return;
+    }
+    trackHelpEvent("help_widget_open", { language });
+    setOpen(true);
   }
 
   const panelId = "help-widget-panel";
@@ -56,6 +76,7 @@ export function HelpWidget() {
           ref={panelRef}
           id={panelId}
           role="dialog"
+          lang={language}
           aria-label={language === "zh-HK" ? "HKSCDA 小幫手" : "HKSCDA help search"}
           className="mb-3 flex w-[calc(100vw-2rem)] max-w-[24rem] max-h-[calc(100vh-8rem)] flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-panel"
         >
@@ -79,7 +100,7 @@ export function HelpWidget() {
 
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closeAndRestoreFocus}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               aria-label={language === "zh-HK" ? "關閉客服" : "Close help panel"}
             >
@@ -108,12 +129,19 @@ export function HelpWidget() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <HelpSearch language={language} faqs={faqs} compact surface="widget" />
+            <HelpSearch
+              language={language}
+              faqs={faqs}
+              compact
+              surface="widget"
+              onContactNavigate={() => setOpen(false)}
+            />
           </div>
         </div>
       )}
 
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggleOpen}
         className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-primary)] text-white shadow-panel transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-panel)]"

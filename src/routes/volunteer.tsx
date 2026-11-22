@@ -1,6 +1,11 @@
 import "../components/site/volunteer/volunteer-centre.css";
 import { PolicySignup } from "../components/site/volunteer/PolicySignup";
+import {
+  VOLUNTEER_SESSIONS_ID,
+  type VolunteerCentreTab,
+} from "../components/site/volunteer/centreModel";
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ownPageHead, pageHead, type HeadMatchContext } from "@/lib/pageHead";
 import {
   CalendarDays,
@@ -84,6 +89,16 @@ export function VolunteerPage() {
 }
 
 function VolunteerDirectoryPage() {
+  const [tab, setTab] = useState<VolunteerCentreTab>("sessions");
+
+  useEffect(() => {
+    function showSessionsFromHash() {
+      if (window.location.hash === `#${VOLUNTEER_SESSIONS_ID}`) setTab("sessions");
+    }
+    window.addEventListener("hashchange", showSessionsFromHash);
+    return () => window.removeEventListener("hashchange", showSessionsFromHash);
+  }, []);
+
   return (
     <>
       <section className="page-hero" aria-labelledby="volunteer-title">
@@ -93,7 +108,11 @@ function VolunteerDirectoryPage() {
             <h1 id="volunteer-title">加入義工團隊</h1>
             <p>選擇合適的服務時間，一起為等待家的貓狗出一分力。</p>
             <div className="hero-actions">
-              <a className="button button-primary" href="#volunteer-centre">
+              <a
+                className="button button-primary"
+                href={`#${VOLUNTEER_SESSIONS_ID}`}
+                onClick={() => setTab("sessions")}
+              >
                 <CalendarDays size={18} aria-hidden="true" />
                 瀏覽服務場次
               </a>
@@ -114,7 +133,7 @@ function VolunteerDirectoryPage() {
         </div>
       </section>
       <div className="public-container">
-        <PolicySignup />
+        <PolicySignup tab={tab} setTab={setTab} />
       </div>
       <details className="public-container volunteer-roles">
         <summary>

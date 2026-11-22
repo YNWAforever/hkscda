@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { HelpFaq } from "./faq";
 import { describeHelpOutcome } from "./outcome";
 import { searchHelpFaqs } from "./search";
+import { withSponsorshipAvailability } from "./sponsorshipFaqs";
 
 const faqs: HelpFaq[] = [
   {
@@ -86,6 +87,44 @@ describe("describeHelpOutcome", () => {
 
     expect(outcome.direct).toBe(response.results[0]);
     expect(outcome.showFallback).toBe(true);
+  });
+
+  test("prioritizes staff for cancellation with or without published signup terms", () => {
+    const startSponsorship: HelpFaq = {
+      id: "sponsor-start",
+      category: "sponsorship",
+      question: { "zh-HK": "如何開始每月捐款助養？", en: "How do I start a monthly donation?" },
+      answer: { "zh-HK": "請填寫助養表格。", en: "Use the sponsorship form." },
+      keywords: { "zh-HK": ["每月捐款", "助養"], en: ["monthly donation", "sponsorship"] },
+      cta: {
+        href: "/sponsors/pledge",
+        label: { "zh-HK": "前往助養申請", en: "Go to sponsorship form" },
+        analyticsAction: "start_sponsorship_pledge",
+      },
+    };
+    const publishedTerms = {
+      version: "fixture-version",
+      title: "Sponsorship terms",
+      documentUrl: "/api/documents/fixture-id",
+      documentDate: "2026-11-22",
+    };
+    for (const [query, language] of [
+      ["如何取消每月捐款", "zh-HK"],
+      ["How to cancel a monthly donation?", "en"],
+    ] as const) {
+      for (const terms of [publishedTerms, null]) {
+        const availableFaqs = withSponsorshipAvailability([startSponsorship], language, {
+          status: "loaded",
+          terms: { "zh-HK": terms, en: terms },
+        });
+        const response = searchHelpFaqs(query, availableFaqs, { language });
+        expect(describeHelpOutcome(response, query)).toEqual({
+          direct: undefined,
+          related: [],
+          showFallback: true,
+        });
+      }
+    }
   });
 
   test("an empty submitted query shows nothing", () => {

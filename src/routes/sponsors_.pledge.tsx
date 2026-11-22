@@ -6,6 +6,8 @@ import { PledgeWizard } from "../components/site/sponsorship/PledgeWizard";
 import { getPublicSponsorshipTerms } from "../lib/sponsorship/terms.functions";
 
 export const Route = createFileRoute("/sponsors_/pledge")({
+  validateSearch: (search: Record<string, unknown>): { lang?: "en" } =>
+    search.lang === "en" ? { lang: "en" } : {},
   loader: () => getPublicSponsorshipTerms(),
   head: () =>
     pageHead({
@@ -17,13 +19,20 @@ export const Route = createFileRoute("/sponsors_/pledge")({
 });
 
 function PledgeRouteComponent() {
-  return <PledgePage termsAvailability={Route.useLoaderData()} />;
+  return (
+    <PledgePage
+      termsAvailability={Route.useLoaderData()}
+      initialLanguage={Route.useSearch().lang}
+    />
+  );
 }
 
 export function PledgePage({
   termsAvailability,
+  initialLanguage,
 }: {
   termsAvailability: Awaited<ReturnType<typeof getPublicSponsorshipTerms>>;
+  initialLanguage?: "en";
 }) {
   return (
     <PublicFormFrame
@@ -34,6 +43,7 @@ export function PledgePage({
       <PledgeWizard
         initialAvailability={termsAvailability}
         loadAvailability={getPublicSponsorshipTerms}
+        initialLanguage={initialLanguage}
       />
     </PublicFormFrame>
   );

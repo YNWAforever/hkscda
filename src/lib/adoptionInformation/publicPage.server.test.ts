@@ -85,8 +85,10 @@ describe("public adoption information page reader", () => {
     expect(result.guideGroups).toEqual([
       {
         species: "cat",
-        zhHk: expect.objectContaining({ language: "zh-HK" }),
-        en: expect.objectContaining({ language: "en" }),
+        documents: [
+          expect.objectContaining({ language: "zh-HK" }),
+          expect.objectContaining({ language: "en" }),
+        ],
       },
     ]);
     expect(calls).toEqual([
@@ -115,15 +117,19 @@ describe("public adoption information page reader", () => {
     expect((await read()).guideGroups).toEqual([
       {
         species: "general",
-        zhHk: expect.objectContaining({ slotKey: POST_ADOPTION_GUIDE_SLOT_KEY }),
-        en: expect.objectContaining({ slotKey: POST_ADOPTION_GUIDE_SLOT_KEY }),
+        documents: [
+          expect.objectContaining({ id: "guide-zh", language: "zh-HK" }),
+          expect.objectContaining({ id: "guide-en", language: "en" }),
+        ],
       },
     ]);
   });
 
-  test("does not expose an incomplete or unpublished pair", async () => {
+  test("shows each published guide without an unpublished or wrongly slotted translation", async () => {
     const unpublished = guide("en", "guide-en", "post_adoption_guide_dog");
     unpublished.document.isPublished = false;
+    const wrongLanguage = guide("en", "wrong-en", "post_adoption_guide_cat");
+    wrongLanguage.document.language = "zh-HK";
     const read = createPublicAdoptionPageReader({
       loadCopy: async () => initialAdoptionInstructionContent,
       adoptionRepository: {
@@ -132,11 +138,47 @@ describe("public adoption information page reader", () => {
         },
       },
       async loadGuides() {
-        return [guide("zh-HK", "guide-zh", "post_adoption_guide_dog"), unpublished];
+        return [
+          guide("zh-HK", "guide-dog", "post_adoption_guide_dog"),
+          guide("zh-HK", "guide-cat", "post_adoption_guide_cat"),
+          unpublished,
+          wrongLanguage,
+        ];
       },
     });
 
-    expect((await read()).guideGroups).toEqual([]);
+    const { guideGroups } = await read();
+    expect(
+      guideGroups.map(({ species, documents }) => [species, documents.map(({ id }) => id)]),
+    ).toEqual([
+      ["cat", ["guide-cat"]],
+      ["dog", ["guide-dog"]],
+    ]);
+  });
+
+  test("keeps a genuine generic bilingual document alongside a species-specific guide", async () => {
+    const bilingual = guide("zh-HK", "general-bilingual");
+    bilingual.document.language = "bilingual";
+    const read = createPublicAdoptionPageReader({
+      loadCopy: async () => initialAdoptionInstructionContent,
+      adoptionRepository: {
+        async listPublic() {
+          return { fees: [], estates: [], rules: [], careTopics: [] };
+        },
+      },
+      async loadGuides() {
+        return [
+          bilingual,
+          { ...bilingual, id: "second-slot", language: "en" },
+          guide("zh-HK", "guide-cat", "post_adoption_guide_cat"),
+        ];
+      },
+    });
+
+    expect((await read()).guideGroups).toEqual([
+      { species: "cat", documents: [expect.objectContaining({ id: "guide-cat" })] },
+      { species: "general", documents: [expect.objectContaining({ id: "general-bilingual" })] },
+    ]);
   });
 
   test("includes only published rules and care topics, sorted by sortOrder and grouped by species", async () => {

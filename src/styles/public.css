@@ -2359,6 +2359,16 @@
     font-size: 0.8rem;
   }
 
+  @media (1120px <= width <= 1200px) {
+    .header-shell {
+      gap: 12px;
+    }
+
+    .nav-group-trigger {
+      padding-inline: 6px;
+    }
+  }
+
   @media (max-width: 1119px) {
     .desktop-nav,
     .desktop-donate {
@@ -2528,23 +2538,50 @@
 
     .header-shell {
       min-height: 68px;
+      gap: 12px;
+      padding-block: 8px;
     }
 
     .brand-lockup {
       min-width: 0;
+      flex: 1 1 0;
+      gap: 8px;
     }
 
     .brand-lockup img {
       width: 44px;
       height: 44px;
+      flex-shrink: 0;
+    }
+
+    .brand-lockup span {
+      min-width: 0;
     }
 
     .brand-lockup strong {
       font-size: 0.82rem;
+      overflow-wrap: anywhere;
     }
 
     .brand-lockup small {
       font-size: 0.7rem;
+    }
+
+    .header-actions {
+      gap: 8px;
+    }
+
+    .desktop-adopt {
+      min-height: 44px;
+      padding-inline: 12px;
+      font-size: 0.875rem;
+      white-space: nowrap;
+    }
+
+    .menu-trigger {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
     }
 
     .home-hero {
@@ -2728,11 +2765,6 @@
   @media (max-width: 390px) {
     .brand-lockup strong {
       max-width: 130px;
-    }
-
-    .menu-trigger {
-      width: 44px;
-      height: 44px;
     }
 
     .mobile-drawer {

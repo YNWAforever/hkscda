@@ -1,8 +1,33 @@
 import { describe, expect, test } from "bun:test";
 
-import { assertAnimalImportReady } from "./import-hkscda-animals.preflight.js";
+import {
+  assertAnimalImportReady,
+  parseLegacyAnimalGender,
+} from "./import-hkscda-animals.preflight.js";
 
 const animals = [{ sourceUrl: "https://example.test/cat-1", animalType: "cat" }];
+
+describe("legacy animal gender", () => {
+  test("recognizes the labels used by the BONGBONG and BINGBING adoption profiles", () => {
+    expect(parseLegacyAnimalGender("男")).toBe("male");
+    expect(parseLegacyAnimalGender("女")).toBe("female");
+  });
+
+  test("parses explicit aliases without treating female as male", () => {
+    for (const label of ["公", "公狗", "Male", " M "]) {
+      expect(parseLegacyAnimalGender(label)).toBe("male");
+    }
+    for (const label of ["母", "母貓", "FEmaLe", " f "]) {
+      expect(parseLegacyAnimalGender(label)).toBe("female");
+    }
+  });
+
+  test("does not assign a gender when the source is blank or unrecognized", () => {
+    for (const label of [null, undefined, "", "不詳", "male/female", "suitable for all"]) {
+      expect(parseLegacyAnimalGender(label)).toBeNull();
+    }
+  });
+});
 
 function probe(error: { message: string } | null = null) {
   let queries = 0;

@@ -46,11 +46,12 @@ describe("BUG-33: recording an adoption return", () => {
   test("BUG-33: the panel asks for the reason in a dialog and shows a recorded return", async () => {
     const source = await Bun.file(SOURCE).text();
     expect(source).toContain("required-reason: successful_adoption.return");
-    const from = source.indexOf("open={returnOpen}");
+    const from = source.indexOf("open={Boolean(placementToReturn");
     expect(from).toBeGreaterThan(0);
     const dialog = source.slice(from, source.indexOf("/>", from));
     expect(dialog).toContain("reason={requiredReasonDialog}");
     expect(dialog).toContain("await returnMutation.mutateAsync(request)");
+    expect(dialog).toContain("successfulAdoptionId: placementToReturn.id");
     expect(source).toContain("canRecordAdoptionReturn(successfulAdoption)");
     expect(source).toContain("successfulAdoption.returnReason");
     expect(source).toContain("format.date(successfulAdoption.returnedAt)");

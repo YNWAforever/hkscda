@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AdminLanguage } from "../admin/language";
 import { requiredReasonSchema } from "../admin/requiredReason";
+import { HELP_CONTACT_HREF } from "../help/faq";
 import type { FaqCta } from "./types";
 
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -39,7 +40,7 @@ export const FAQ_CTA_OPTIONS: Array<{ key: string } & FaqCta> = [
   },
   {
     key: "contact_for_receipt",
-    href: "#contact",
+    href: HELP_CONTACT_HREF,
     label: { "zh-HK": "聯絡職員", en: "Contact staff" },
     analyticsAction: "contact_for_receipt",
   },
@@ -57,13 +58,13 @@ export const FAQ_CTA_OPTIONS: Array<{ key: string } & FaqCta> = [
   },
   {
     key: "open_contact_section",
-    href: "#contact",
+    href: HELP_CONTACT_HREF,
     label: { "zh-HK": "查看聯絡資料", en: "View contact details" },
     analyticsAction: "open_contact_section",
   },
   {
     key: "contact_for_private_case",
-    href: "#contact",
+    href: HELP_CONTACT_HREF,
     label: { "zh-HK": "聯絡職員", en: "Contact staff" },
     analyticsAction: "contact_for_private_case",
   },

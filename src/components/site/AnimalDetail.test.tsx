@@ -3,10 +3,28 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ShortlistProvider } from "./ShortlistProvider";
 import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
+import { jointAdoptionAnimalIds } from "../../lib/publicAdoption/jointAdoption";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
-    <a href={to} {...props}>
+  Link: ({
+    children,
+    to,
+    search,
+    params,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: Record<string, string>;
+    params?: { id: string };
+  }) => (
+    <a
+      href={
+        (params ? to.replace("$id", params.id) : to) +
+        (search ? `?${new URLSearchParams(search)}` : "")
+      }
+      {...props}
+    >
       {children}
     </a>
   ),
@@ -31,6 +49,63 @@ const animal = {
 };
 
 describe("AnimalDetail", () => {
+  test("links the opposite public profile only when it was resolved", async () => {
+    const { AnimalDetail } = await import("./AnimalDetail");
+    const render = (intent: "adoption" | "sponsorship", oppositeProfile?: "cat" | "sponsor") =>
+      renderToStaticMarkup(
+        <ShortlistProvider>
+          <AnimalDetail
+            animal={{ ...animal, oppositeProfile }}
+            intent={intent}
+            backHref={intent === "adoption" ? "/animals/cat" : "/sponsors"}
+            backLabel="返回"
+          />
+        </ShortlistProvider>,
+      );
+    expect(render("adoption", "sponsor")).toContain('href="/sponsors/animal-1"');
+    expect(render("sponsorship", "cat")).toContain('href="/animals/cat/animal-1"');
+    expect(render("adoption")).not.toContain('href="/sponsors/animal-1"');
+  });
+
+  test("exposes the partner only when publicly available", async () => {
+    const { AnimalDetail } = await import("./AnimalDetail");
+    const [moon, star] = jointAdoptionAnimalIds;
+    const render = (jointAdoptionPartner: { id: string; name: string } | null) =>
+      renderToStaticMarkup(
+        <ShortlistProvider>
+          <AnimalDetail
+            animal={{ ...animal, id: moon, jointAdoptionPartner }}
+            backHref="/animals/cat"
+            backLabel="返回"
+          />
+        </ShortlistProvider>,
+      );
+    const available = render({ id: star, name: "追星" });
+    expect(available).toContain(`href="/animals/cat/${star}"`);
+    expect(available).toContain("追星");
+    const unavailable = render(null);
+    expect(unavailable).toContain("這對貓貓目前未能一起申請領養");
+    expect(unavailable).not.toContain(star);
+    expect(unavailable).not.toContain("追星");
+    expect(unavailable).not.toContain("加入領養清單");
+  });
+  test("returns to the visitor's listing page and filters", async () => {
+    const { AnimalDetail } = await import("./AnimalDetail");
+    const markup = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalDetail
+          animal={animal}
+          backHref="/animals/cat"
+          backLabel="返回貓貓列表"
+          backSearch={{ page: 2, filter: "adult", gender: "female", q: "Pocky" }}
+        />
+      </ShortlistProvider>,
+    );
+    expect(markup).toContain(
+      'href="/animals/cat?page=2&amp;filter=adult&amp;gender=female&amp;q=Pocky"',
+    );
+  });
+
   test("renders the breadcrumb, fact list, and shortlist action inside the detail panel", async () => {
     const { AnimalDetail } = await import("./AnimalDetail");
     const markup = renderToStaticMarkup(

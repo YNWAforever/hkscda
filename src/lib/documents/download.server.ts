@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { annualReportErratum, hasAnnualReportErratum } from "./annualReportErratum";
 
 /** How long the storage redirect target stays valid. The browser follows it at once. */
 export const PUBLIC_DOCUMENT_SIGNED_URL_TTL_SECONDS = 60;
@@ -10,6 +11,7 @@ export type PublicDocumentAsset = {
   bucketName: string;
   objectPath: string;
   mimeType: string;
+  checksumSha256?: string | null;
 };
 
 /**
@@ -77,7 +79,20 @@ export function createPublicDocumentDownloadHandler(deps: PublicDocumentDeps) {
       const asset = servableAsset(await deps.findEligibleAsset(params.assetId));
       if (!asset) return Response.json({ error: "Document not found" }, { status: 404, headers });
       const signedUrl = await deps.sign(asset.bucketName, asset.objectPath);
-      return new Response(null, { status: 302, headers: { ...headers, location: signedUrl } });
+      const responseHeaders = new Headers({ ...headers, location: signedUrl });
+      if (
+        hasAnnualReportErratum({
+          id: params.assetId,
+          objectPath: asset.objectPath,
+          checksumSha256: asset.checksumSha256 ?? null,
+        })
+      ) {
+        responseHeaders.set(
+          "link",
+          `<${annualReportErratum.downloadPath}>; rel="describedby"; type="application/pdf"`,
+        );
+      }
+      return new Response(null, { status: 302, headers: responseHeaders });
     } catch (error) {
       console.error("Public document download failed", error);
       return Response.json({ error: "Document temporarily unavailable" }, { status: 503, headers });

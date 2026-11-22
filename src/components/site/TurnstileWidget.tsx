@@ -104,12 +104,21 @@ export function TurnstileWidget({
   }, [language, resetKey, scriptAttempt]);
 
   if (!SITE_KEY) return null;
+  const english = language === "en";
   return (
     <div className={className}>
-      <div ref={containerRef} role="group" aria-label="人機驗證" />
+      <div
+        ref={containerRef}
+        role="group"
+        aria-label={english ? "Human verification" : "人機驗證"}
+      />
       {scriptFailed && (
         <div role="alert" className="space-y-2 text-sm text-[var(--color-error)]">
-          <p>人機驗證暫時未能載入，請重試。</p>
+          <p>
+            {english
+              ? "Human verification could not load. Please try again."
+              : "人機驗證暫時未能載入，請重試。"}
+          </p>
           <button
             type="button"
             className="btn-secondary min-h-11 px-4"
@@ -119,7 +128,7 @@ export function TurnstileWidget({
               setScriptAttempt((attempt) => attempt + 1);
             }}
           >
-            重新載入人機驗證
+            {english ? "Reload human verification" : "重新載入人機驗證"}
           </button>
         </div>
       )}

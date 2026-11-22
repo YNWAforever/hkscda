@@ -7,10 +7,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Animal } from "../../types/animal";
 import { PUBLIC_VISIBLE_ANIMAL_STATUSES } from "../../types/animal";
 import { isPublicAnimalId } from "./publicAnimal";
+import { jointAdoptionPartnerId } from "../publicAdoption/jointAdoption";
 
 const publicAnimalInput = z.object({
   id: z.string(),
   type: z.enum(["cat", "dog", "sponsor"]).optional(),
+  includeProfileLinks: z.boolean().optional(),
 });
 
 // Extracted so it's directly callable in tests -- createServerFn's wrapped
@@ -59,12 +61,40 @@ export const getPublicAnimal = createServerFn({ method: "GET" })
     const { supabase } = await import("../supabase");
     const animal = await resolvePublicAnimal(data, { supabase });
     if (!animal) return null;
-    const relatedStories = await (async () => {
-      const [{ createSupabaseServiceClient }, { listStoriesForAnimal }] = await Promise.all([
-        import("../donations/supabase.server"),
-        import("../content/storyConnections.repository.server"),
-      ]);
-      return listStoriesForAnimal(createSupabaseServiceClient(), animal);
-    })().catch(() => []);
-    return { ...animal, relatedStories };
+    const relatedStories = data.includeProfileLinks
+      ? await (async () => {
+          const [{ createSupabaseServiceClient }, { listStoriesForAnimal }] = await Promise.all([
+            import("../donations/supabase.server"),
+            import("../content/storyConnections.repository.server"),
+          ]);
+          return listStoriesForAnimal(createSupabaseServiceClient(), animal);
+        })().catch(() => [])
+      : [];
+    const partnerId = data.type === "cat" ? jointAdoptionPartnerId(animal.id) : undefined;
+    const oppositeType =
+      data.type === "cat" || data.type === "dog"
+        ? animal.sponsorship_eligible
+          ? "sponsor"
+          : undefined
+        : animal.adoption_eligible && (animal.type === "cat" || animal.type === "dog")
+          ? animal.type
+          : undefined;
+    const [partner, opposite] = data.includeProfileLinks
+      ? await Promise.all([
+          partnerId
+            ? resolvePublicAnimal({ id: partnerId, type: "cat" }, { supabase }).catch(() => null)
+            : null,
+          oppositeType
+            ? resolvePublicAnimal({ id: animal.id, type: oppositeType }, { supabase }).catch(
+                () => null,
+              )
+            : null,
+        ])
+      : [null, null];
+    return {
+      ...animal,
+      relatedStories,
+      jointAdoptionPartner: partner ? { id: partner.id, name: partner.name } : null,
+      oppositeProfile: opposite ? oppositeType : undefined,
+    };
   });

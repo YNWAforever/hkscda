@@ -40,6 +40,9 @@ test("missing-row RPC errors return 404", async () => {
 test("plain PostgREST domain refusals return safe 4xx responses", async () => {
   for (const [message, status] of [
     ["Match must be approved before finalization", 409],
+    ["Invalid joint adoption request", 400],
+    ["Joint adoption requires both animals matched and approved", 409],
+    ["Match does not belong to this joint adoption", 409],
     ["Adoption case not found", 404],
     ["Invalid successful adoption outcome status", 400],
   ] as const) {

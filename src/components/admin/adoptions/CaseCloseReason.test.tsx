@@ -297,7 +297,9 @@ describe("BUG-34: reopening a closed case asks for a reason; a finalised case ca
 
   test("BUG-34: a finalised case's status control is locked with a note", async () => {
     const source = await Bun.file(SOURCE).text();
-    expect(source).toContain("const statusLocked = Boolean(adoptionCase?.successfulAdoption)");
+    expect(source).toMatch(
+      /const statusLocked = Boolean\(\s*adoptionCase\?\.successfulAdoptions\?\.length \|\| adoptionCase\?\.successfulAdoption/,
+    );
     const from = source.indexOf('type="submit"');
     expect(from).toBeGreaterThan(0);
     expect(source.slice(from, source.indexOf(">", from))).toContain("statusLocked");

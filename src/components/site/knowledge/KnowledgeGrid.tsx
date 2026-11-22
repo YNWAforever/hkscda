@@ -1,14 +1,28 @@
-﻿import type { KnowledgePost } from "../../../lib/knowledge/types";
+import { publicDocumentDownloadPath } from "../../../lib/documents/downloadPath";
+import type { DocumentLanguage } from "../../../lib/documents/types";
+import type { KnowledgePost } from "../../../lib/knowledge/types";
 
-function hasSafePairUrls(post: KnowledgePost) {
-  if (post.destination.kind !== "document_pair") return true;
+const downloadLabels: Record<DocumentLanguage, string> = {
+  "zh-HK": "下載繁體中文 PDF",
+  en: "Download English PDF",
+  bilingual: "下載中英雙語 PDF",
+};
+
+function isSafeDocumentUrl(url: string | undefined, assetId: string) {
+  if (url === publicDocumentDownloadPath(assetId)) return true;
   try {
-    const zhHkUrl = new URL(post.destination.zhHkUrl ?? "");
-    const enUrl = new URL(post.destination.enUrl ?? "");
-    return zhHkUrl.protocol === "https:" && enUrl.protocol === "https:";
+    return new URL(url ?? "").protocol === "https:";
   } catch {
     return false;
   }
+}
+
+function hasSafePairUrls({ destination }: KnowledgePost) {
+  return (
+    destination.kind !== "document_pair" ||
+    (isSafeDocumentUrl(destination.zhHkUrl, destination.zhHkAssetId) &&
+      isSafeDocumentUrl(destination.enUrl, destination.enAssetId))
+  );
 }
 
 export function KnowledgeGrid({ posts }: { posts: KnowledgePost[] }) {
@@ -62,18 +76,21 @@ export function KnowledgeGrid({ posts }: { posts: KnowledgePost[] }) {
               </div>
             ) : (
               <a
-                href={
-                  post.destination.kind === "external"
-                    ? post.destination.url
-                    : (post.destination.url ?? "#")
+                href={post.destination.url}
+                hrefLang={
+                  post.destination.kind === "document" && post.destination.language !== "bilingual"
+                    ? post.destination.language
+                    : undefined
                 }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-primary inline-flex w-full justify-center"
               >
-                {post.destination.kind === "document"
-                  ? "下載 PDF / Download PDF"
-                  : "了解更多 / Read More"}
+                {post.destination.kind === "external"
+                  ? "了解更多 / Read More"
+                  : post.destination.language
+                    ? downloadLabels[post.destination.language]
+                    : "下載 PDF / Download PDF"}
               </a>
             )}
           </div>

@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { annualReportErratum } from "../../../lib/documents/annualReportErratum";
 
 import {
   createPublicDocumentDownloadHandler,
@@ -38,6 +39,46 @@ describe("public document download route", () => {
     expect(sign).toHaveBeenCalledWith("site-documents", "annual-reports/2025-26.pdf");
     // The signed URL is a header only: no body echoes a Storage URL.
     expect(await response.text()).toBe("");
+  });
+
+  test("the exact original adds an erratum link while keeping the PDF redirect", async () => {
+    const { handle } = setup({
+      findEligibleAsset: async () => ({
+        ...eligible,
+        checksumSha256: annualReportErratum.checksumSha256,
+      }),
+    });
+    const direct = new Request(
+      `https://example.test/api/documents/${annualReportErratum.assetId}#page=3`,
+    );
+    const response = await handle({
+      request: direct,
+      params: { assetId: annualReportErratum.assetId },
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://storage.test/signed");
+    expect(response.headers.get("link")).toBe(
+      `<${annualReportErratum.downloadPath}>; rel="describedby"; type="application/pdf"`,
+    );
+    expect(await response.text()).toBe("");
+  });
+
+  test.each([
+    { patch: { checksumSha256: null }, id: annualReportErratum.assetId },
+    { patch: { checksumSha256: "f".repeat(64) }, id: annualReportErratum.assetId },
+    { patch: { objectPath: "annual-reports/reissued.pdf" }, id: annualReportErratum.assetId },
+    { patch: {}, id: assetId },
+  ])("omits the erratum for an unconfirmed or replacement edition", async ({ patch, id }) => {
+    const { handle } = setup({
+      findEligibleAsset: async () => ({
+        ...eligible,
+        checksumSha256: annualReportErratum.checksumSha256,
+        ...patch,
+      }),
+    });
+    const response = await handle({ request: new Request(url), params: { assetId: id } });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("link")).toBeNull();
   });
 
   test("a malformed asset id is a 404 and never reaches the database", async () => {

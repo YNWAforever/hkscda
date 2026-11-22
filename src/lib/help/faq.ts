@@ -29,6 +29,20 @@ export const helpCategoryLabels: Record<HelpCategory, BilingualText> = {
   contact: { "zh-HK": "聯絡職員", en: "Contact staff" },
 };
 
+export const HELP_CONTACT_HREF = "/help#contact";
+
+export function helpContactHref(language: HelpLanguage) {
+  return language === "en" ? "/help?lang=en#contact" : HELP_CONTACT_HREF;
+}
+
+function localizedFaqHref(href: string, language: HelpLanguage) {
+  if (href === HELP_CONTACT_HREF) return helpContactHref(language);
+  if (language === "en") {
+    return href.replace(/^\/(donate|sponsors\/pledge)(?=#|$)/, "/$1?lang=en");
+  }
+  return href;
+}
+
 export function getFaqText(faq: HelpFaq, language: HelpLanguage) {
   return {
     question: faq.question[language],
@@ -37,10 +51,7 @@ export function getFaqText(faq: HelpFaq, language: HelpLanguage) {
     cta: faq.cta
       ? {
           ...faq.cta,
-          href:
-            language === "en"
-              ? faq.cta.href.replace(/^\/donate(?=#|$)/, "/donate?lang=en")
-              : faq.cta.href,
+          href: localizedFaqHref(faq.cta.href, language),
           label: faq.cta.label[language],
         }
       : undefined,

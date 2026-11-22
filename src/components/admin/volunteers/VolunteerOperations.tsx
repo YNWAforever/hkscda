@@ -93,7 +93,13 @@ export function OperationsSignInGate({
     <div className="space-y-4 p-4">
       <h1 className="text-2xl font-bold">{copy.title}</h1>
       {publicMode ? (
-        <VerifiedEmailSignIn />
+        <>
+          <p>{copy.publicSignIn.newGroup}</p>
+          <a href="/volunteer/group" className="btn-secondary min-h-11">
+            {copy.publicSignIn.enquiry}
+          </a>
+          <VerifiedEmailSignIn description={copy.publicSignIn.followUp} />
+        </>
       ) : (
         <StaffSignInStatus checking={checking} language={language} />
       )}

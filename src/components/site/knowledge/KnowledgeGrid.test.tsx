@@ -79,6 +79,28 @@ describe("KnowledgeGrid", () => {
     expect(html).toContain(enUrl);
   });
 
+  test("renders localized labels on individual downloads and keeps valid controlled pairs", () => {
+    const html = renderToStaticMarkup(
+      <KnowledgeGrid
+        posts={[
+          { ...pdf, destination: { ...pdf.destination, language: "zh-HK" } },
+          {
+            ...pairedPost,
+            destination: {
+              ...pairedPost.destination,
+              zhHkUrl: "/api/documents/zh-1",
+              enUrl: "/api/documents/en-1",
+            },
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain('hrefLang="zh-HK"');
+    expect(html).toContain("下載繁體中文 PDF");
+    expect(html).toContain('href="/api/documents/zh-1"');
+    expect(html).toContain('href="/api/documents/en-1"');
+  });
+
   test("does not render an incomplete document pair", () => {
     const html = renderToStaticMarkup(
       <KnowledgeGrid

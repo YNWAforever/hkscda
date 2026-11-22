@@ -4,8 +4,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, params }: { children: React.ReactNode; params: { slug: string } }) => (
-    <a href={"/stories/" + params.slug}>{children}</a>
+  Link: ({
+    children,
+    params,
+    search,
+  }: {
+    children: React.ReactNode;
+    params: { slug: string };
+    search?: Record<string, string>;
+  }) => (
+    <a href={`/stories/${params.slug}${search ? `?${new URLSearchParams(search)}` : ""}`}>
+      {children}
+    </a>
   ),
 }));
 
@@ -38,6 +48,23 @@ test("ended event remains in archive without an active signup action", async () 
   expect(markup).not.toContain("立即報名");
   expect(markup).not.toContain("https://example.org/register");
 });
+
+test.each(["event", "charity_market"] as const)(
+  "active %s links to the detail and preserves the list's filters",
+  async (type) => {
+    const { StoryContentGrid } = await import("./StoryContentGrid");
+    const markup = renderToStaticMarkup(
+      <StoryContentGrid
+        items={[{ ...endedEvent, type, effectiveUntil: null }]}
+        search={{ animalType: "dog" }}
+      />,
+    );
+    expect(markup).toContain('id="events"');
+    expect(markup).toContain('href="/stories/old-event?animalType=dog"');
+    expect(markup).toContain("閱讀詳情");
+    expect(markup).not.toContain("https://example.org/register");
+  },
+);
 
 test.each([
   { name: "demo", patch: { contentClass: "demo" as const } },

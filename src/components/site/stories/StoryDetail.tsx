@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FileText, Heart } from "lucide-react";
+import { CalendarDays, FileText, Heart } from "lucide-react";
 
 import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
@@ -10,7 +10,16 @@ import { PublicPageFrame } from "../PublicPageFrame";
 import { publicContentState } from "../../../lib/content/publicationEligibility";
 import { StoryCard } from "./StoryWall";
 import { StoryVideos } from "./StoryVideos";
-import { animalTypeLabel, publicStatusLabel, reportAction, storyCta } from "./storyPublicLogic";
+import {
+  animalTypeLabel,
+  eventTypeLabel,
+  EVENTS_SECTION_ID,
+  EVENT_INFORMATION_ID,
+  publishedContentAction,
+  publicStatusLabel,
+  reportAction,
+  storyCta,
+} from "./storyPublicLogic";
 
 type StoryDetailProps = {
   content: ContentDetail & { animalLinks?: StoryAnimalLink[]; videos?: SocialVideo[] };
@@ -28,22 +37,31 @@ type StoryDetailProps = {
  */
 export function StoryDetail({ content, related, search }: StoryDetailProps) {
   const isReport = content.type === "report";
-  const profile = content.storyProfile;
+  const eventLabel = eventTypeLabel(content.type);
+  const endedEvent = !!eventLabel && publicContentState(content, new Date()) === "ended";
+  const profile = content.type === "rescue_story" ? content.storyProfile : null;
   const publicUpdates = content.updates.filter((update) => update.visibility === "public");
   const gallery = content.media.filter((media) => !media.isCover).slice(0, 6);
   const cta = isReport ? reportAction(content.ctaUrl) : storyCta(content);
   const hasCustomCta = cta.href !== "/donate?purpose=medical";
-  const endedEvent =
-    (content.type === "event" || content.type === "charity_market") &&
-    publicContentState(content, new Date()) === "ended";
-  const eyebrow = isReport
-    ? "報告"
-    : profile
-      ? [publicStatusLabel(profile.publicStatus), profile.publicMapLabel ?? profile.rescueRegion]
-          .filter(Boolean)
-          .join(" · ")
-      : endedEvent
-        ? "活動已結束"
+  const hasAside = !eventLabel || endedEvent || Boolean(content.animalLinks?.length);
+  const eventAction =
+    eventLabel && !endedEvent
+      ? (publishedContentAction(content) ??
+        (content.body?.trim()
+          ? { href: `#${EVENT_INFORMATION_ID}`, label: `查看${eventLabel}安排` }
+          : { href: "/help#contact", label: `向職員查詢${eventLabel}安排` }))
+      : null;
+  const eyebrow = eventLabel
+    ? endedEvent
+      ? `${eventLabel}已結束`
+      : eventLabel
+    : isReport
+      ? "報告"
+      : profile
+        ? [publicStatusLabel(profile.publicStatus), profile.publicMapLabel ?? profile.rescueRegion]
+            .filter(Boolean)
+            .join(" · ")
         : "救援個案";
 
   return (
@@ -51,20 +69,35 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
       eyebrow={eyebrow}
       title={content.title}
       description={content.subtitle ? `${content.subtitle} — ${content.summary}` : content.summary}
+      actions={eventAction ? [eventAction] : undefined}
       image={content.coverImageUrl ?? undefined}
-      imageAlt={content.title}
+      imageAlt={content.media.find((media) => media.isCover)?.altText || content.title}
+      imageCaption={
+        eventLabel ? `HKSCDA ${eventLabel}圖片` : isReport ? "HKSCDA 報告圖片" : undefined
+      }
     >
       <div className="public-container detail-breadcrumb">
-        <Link to="/stories" search={search}>
-          {isReport ? "← 返回故事與報告" : "← 返回救援個案"}
+        <Link to="/stories" search={search} hash={eventLabel ? EVENTS_SECTION_ID : undefined}>
+          {eventLabel ? "← 返回活動與義賣" : isReport ? "← 返回故事與報告" : "← 返回救援個案"}
         </Link>
       </div>
 
       <section className="section">
-        <div className="public-container grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div
+          className={`public-container grid gap-8${hasAside ? " lg:grid-cols-[minmax(0,1fr)_320px]" : ""}`}
+        >
           <div className="space-y-8">
             {content.body ? (
-              <div className="prose prose-neutral max-w-none rounded-md bg-[var(--color-surface-offset)] p-6 text-[var(--color-text)]">
+              <div
+                id={eventLabel ? EVENT_INFORMATION_ID : undefined}
+                tabIndex={eventLabel ? -1 : undefined}
+                className="prose prose-neutral max-w-none scroll-mt-4 rounded-md bg-[var(--color-surface-offset)] p-6 text-[var(--color-text)]"
+              >
+                {eventLabel ? (
+                  <h2 className="font-display text-2xl font-bold text-[var(--color-panel)]">
+                    {endedEvent ? `${eventLabel}記錄` : `${eventLabel}安排`}
+                  </h2>
+                ) : null}
                 {content.body.split(/\n{2,}/).map((paragraph) => (
                   <p key={paragraph} className="leading-8">
                     {paragraph}
@@ -82,7 +115,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
             {gallery.length > 0 ? (
               <div>
                 <h2 className="font-display text-2xl font-bold text-[var(--color-panel)]">
-                  相片記錄
+                  {eventLabel ? `${eventLabel}相片` : "相片記錄"}
                 </h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {gallery.map((media) => (
@@ -141,7 +174,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
             </div>
           </div>
 
-          <aside className="space-y-4">
+          <aside className="space-y-4" hidden={!hasAside}>
             {content.animalLinks?.length ? (
               <section
                 aria-labelledby="linked-animals-heading"
@@ -211,16 +244,24 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
                   {cta.label}
                 </a>
               </div>
-            ) : endedEvent ? (
-              <div
-                role="status"
-                className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5 text-[var(--color-panel)]"
-              >
-                <h2 className="text-xl font-bold">已結束</h2>
-                <p className="mt-2 text-sm">
-                  這項活動已結束。歷史記錄仍可閱讀；請查閱最新活動安排。
-                </p>
-              </div>
+            ) : eventLabel ? (
+              endedEvent ? (
+                <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5 text-[var(--color-panel)]">
+                  <CalendarDays
+                    className="h-6 w-6 text-[var(--color-primary)]"
+                    aria-hidden="true"
+                  />
+                  <h2 className="mt-3 text-xl font-bold">已結束</h2>
+                  <Link
+                    to="/stories"
+                    search={search}
+                    hash={EVENTS_SECTION_ID}
+                    className="btn-primary mt-4 min-h-11 w-full text-sm!"
+                  >
+                    查看最新活動與義賣
+                  </Link>
+                </div>
+              ) : null
             ) : (
               <div className="rounded-md bg-[var(--color-panel)] p-5 text-white shadow-soft">
                 <Heart className="h-6 w-6 text-[var(--color-secondary)]" aria-hidden="true" />

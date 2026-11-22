@@ -1,19 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderAdminInChinese } from "../i18n/testing";
 
 const realReactRouter = await import("@tanstack/react-router");
 const realReactQuery = await import("@tanstack/react-query");
-const realAdminPageCopy = await import("../adminPageCopy");
-
-// mock.module patches the shared module registry for the whole process, not
-// just this file, so the language is pinned here explicitly rather than left
-// to whatever AdminLanguageProvider default happens to be live relative to
-// other test files' mocks.
-mock.module("../adminPageCopy", () => ({
-  ...realAdminPageCopy,
-  useAdminPageCopy: () => ({ language: "zh", pageCopy: realAdminPageCopy.adminPageCopy.zh }),
-}));
 
 type MockLinkProps = {
   children: ReactNode;
@@ -51,7 +41,7 @@ mock.module("@tanstack/react-query", () => ({
 
 const { IntakeInbox } = await import("./IntakeInbox");
 
-const render = () => renderToStaticMarkup(<IntakeInbox />);
+const render = () => renderAdminInChinese(<IntakeInbox />);
 
 describe("IntakeInbox", () => {
   test("renders the inbox", () => {

@@ -48,8 +48,28 @@ const GUIDANCE_COPY: Record<
   },
 };
 
-export function GuidancePanel({ stepId }: { stepId: GuidanceStepId }) {
-  const copy = GUIDANCE_COPY[stepId];
+const JOINT_ADOPTION_GUIDANCE = {
+  animals: {
+    zh: "協會會以一對領養跟進這兩隻貓貓，並聯絡你安排下一步。",
+    en: "We will review the two cats together and contact you about the next step.",
+  },
+  review: {
+    zh: "提交前請確認這對貓貓、聯絡資料和探望日期。",
+    en: "Before submitting, confirm the pair, your contact details, and your visit dates.",
+  },
+};
+
+export function GuidancePanel({
+  stepId,
+  jointAdoption = false,
+}: {
+  stepId: GuidanceStepId;
+  jointAdoption?: boolean;
+}) {
+  const copy =
+    jointAdoption && (stepId === "animals" || stepId === "review")
+      ? { ...GUIDANCE_COPY[stepId], ...JOINT_ADOPTION_GUIDANCE[stepId] }
+      : GUIDANCE_COPY[stepId];
   const iconClass = "mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]";
 
   return (

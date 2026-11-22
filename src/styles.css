@@ -1096,39 +1096,3 @@
     padding-block: 24px;
   }
 }
-
-/* Keep the adoption action and menu inside narrow mobile headers. */
-@media (max-width: 640px) {
-  .site-header .header-shell {
-    gap: 12px;
-    padding-block: 8px;
-  }
-  .site-header .brand-lockup {
-    flex: 1 1 0;
-    min-width: 0;
-    gap: 8px;
-  }
-  .site-header .brand-lockup img {
-    flex-shrink: 0;
-  }
-  .site-header .brand-lockup span {
-    min-width: 0;
-  }
-  .site-header .brand-lockup strong {
-    overflow-wrap: anywhere;
-  }
-  .site-header .header-actions {
-    gap: 8px;
-  }
-  .site-header .desktop-adopt {
-    min-height: 44px;
-    padding-inline: 12px;
-    font-size: 0.875rem;
-    white-space: nowrap;
-  }
-  .site-header .menu-trigger {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
-  }
-}

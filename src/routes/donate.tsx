@@ -315,7 +315,14 @@ export function DonationContent({
   const purpose = checkoutPurpose(search.purpose ?? "general");
   const checkoutEnabled = checkoutState.methods.some((method) => method.purposes.includes(purpose));
   if (!checkoutEnabled && !search.status) {
-    return <ManualDonationPage key={search.lang} slots={slots} initialLanguage={search.lang} />;
+    return (
+      <ManualDonationPage
+        key={search.lang}
+        slots={slots}
+        initialLanguage={search.lang}
+        purpose={search.purpose}
+      />
+    );
   }
 
   return (
@@ -616,7 +623,10 @@ export function DonatePage({
                   {brand.org.donationEmail}
                 </a>
               </p>
-              <a href="/supporter" className="text-link">
+              <a
+                href={language === "en" ? "/supporter?lang=en" : "/supporter"}
+                className="text-link"
+              >
                 {language === "en" ? "View issued receipts" : "查閱已發出的收據"}
               </a>
             </section>

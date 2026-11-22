@@ -2,6 +2,7 @@ import { expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import type { AnnualReport } from "@/lib/documents/types";
+import { annualReportErratum } from "@/lib/documents/annualReportErratum";
 
 const realReactRouter = await import("@tanstack/react-router");
 
@@ -73,10 +74,9 @@ test("renders annual reports and removes all sensitive audit summaries", async (
     />,
   );
 
-  expect(html).toContain("年度報告 Annual Report");
-  // The page description now travels in the route's JSON-LD head script (which TanStack Router
-  // stamps with the request CSP nonce) instead of inside the rendered body.
-  expect(html).not.toContain("我們每年發表協會年度報告電子書，分享救援成果與資金運用摘要。");
+  expect(html).toContain("年報及審計報告 Annual and Audit Reports");
+  expect(html).toContain("年度報告");
+  expect(html).toContain("Auditor’s Reports");
   expect(html).toContain("2025-2026 Annual Report");
   expect(html).toContain("2024-2025 Year-End Review Winter Edition");
   expect(html).not.toContain("Unavailable report");
@@ -89,8 +89,56 @@ test("renders annual reports and removes all sensitive audit summaries", async (
   expect(html).toContain(
     'aria-label="查看 2025-2026 Annual Report（在新分頁開啟） / View report in a new tab"',
   );
-  expect(html.match(/target="_blank"/g)).toHaveLength(2);
-  expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
+  expect(html.match(/target="_blank"/g)).toHaveLength(5);
+  expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(5);
+});
+
+test("verified audit downloads remain available when the annual-report query fails", async () => {
+  const { AnnualReportLoadError } = await import("./audit");
+  const html = renderToString(<AnnualReportLoadError />);
+  expect(html).toContain('role="alert"');
+  expect(html).toContain("暫時未能載入年度報告");
+  expect(html).toContain('href="https://hkscda.com/report/audit"');
+  for (const year of [2019, 2018, 2017]) {
+    expect(html).toContain(
+      `href="https://hkscda.com/storage/audit_reports/HKSCDA_Audit_Report_${year}.pdf"`,
+    );
+    expect(html).toContain(`${year} 年核數報告`);
+  }
+});
+
+test("places the bilingual correction before the original PDF action", async () => {
+  const { AnnualReportPage } = await import("./audit");
+  const original = {
+    ...report2526,
+    document: {
+      ...report2526.document,
+      id: annualReportErratum.assetId,
+      checksumSha256: annualReportErratum.checksumSha256,
+      fileUrl: `/api/documents/${annualReportErratum.assetId}`,
+    },
+  };
+  const html = renderToString(<AnnualReportPage reports={[original, report2425]} />);
+  expect(html).toContain("2026 年 3 月 31 日");
+  expect(html).toContain("31 March 2026 was 7,072 animals");
+  expect(html).toContain("PDF pages 3 and 4");
+  expect(html).toContain(`href="${annualReportErratum.downloadPath}" download`);
+  expect(html.indexOf(annualReportErratum.downloadPath)).toBeLessThan(
+    html.indexOf(`/api/documents/${annualReportErratum.assetId}`),
+  );
+  expect(html.match(/id="annual-report-erratum"/g)).toHaveLength(1);
+  for (const change of [
+    { id: report2526.document.id },
+    { checksumSha256: "a".repeat(64) },
+    { checksumSha256: null },
+    { objectPath: "annual-reports/reissued.pdf" },
+    { fileUrl: null },
+  ]) {
+    const replacement = { ...original, document: { ...original.document, ...change } };
+    expect(renderToString(<AnnualReportPage reports={[replacement]} />)).not.toContain(
+      annualReportErratum.downloadPath,
+    );
+  }
 });
 
 test("the route head carries the JSON-LD data block for nonce-stamped rendering", async () => {

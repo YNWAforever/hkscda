@@ -7,7 +7,10 @@ import { useFixedActionRegistration } from "./fixedActions/PublicFixedActions";
 export function ShortlistTray() {
   const { items, message, persistenceWarning, clearMessage, removeItem } = useShortlist();
   const shortlistRef = useFixedActionRegistration("shortlist", items.length > 0);
-  const adoptionItems = items.filter((item) => item.intent === "adoption");
+  const adoptionItems = items.filter(
+    (item): item is typeof item & { animalType: "cat" | "dog" } =>
+      item.intent === "adoption" && (item.animalType === "cat" || item.animalType === "dog"),
+  );
   const sponsorshipItems = items.filter((item) => item.intent === "sponsorship");
   const firstRankedAdoptionItem = [...adoptionItems].sort(
     (left, right) => left.rank - right.rank,
@@ -80,7 +83,6 @@ export function ShortlistTray() {
               to="/adoption/apply"
               search={{
                 animalId: firstRankedAdoptionItem.id,
-                animalName: firstRankedAdoptionItem.name,
                 type: firstRankedAdoptionItem.animalType,
               }}
               className="btn-primary py-2! px-4! text-xs!"

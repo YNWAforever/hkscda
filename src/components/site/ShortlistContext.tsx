@@ -8,13 +8,14 @@ import type {
 
 export type ShortlistContextValue = {
   items: ShortlistItem[];
+  ready?: boolean;
   persistenceWarning: string | null;
   message: string | null;
   addItem: (item: AddShortlistInput) => void;
   removeItem: (animalId: string) => void;
   clearMessage: () => void;
   clear: () => void;
-  clearIntent: (intent: ShortlistIntent) => void;
+  clearIntent: (intent: ShortlistIntent, animalIds?: readonly string[]) => void;
   reorderAdoptions: (animalIds: string[]) => void;
   findItem: (animalId: string) => ShortlistItem | undefined;
 };

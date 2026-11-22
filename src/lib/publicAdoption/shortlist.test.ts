@@ -7,6 +7,8 @@ import {
   removeIntentItems,
   removeShortlistItem,
   reorderAdoptionItems,
+  serializeShortlist,
+  updateStoredShortlist,
 } from "./shortlist";
 import type { ShortlistItem } from "./shortlist";
 
@@ -127,6 +129,50 @@ describe("shortlist reducer helpers", () => {
   });
 });
 
+describe("cross-tab shortlist storage", () => {
+  test("edits from stale tabs preserve stored additions, removals and adoption order", () => {
+    let encoded: string | null = null;
+    const storage = {
+      getItem: () => encoded,
+      setItem: (_key: string, next: string) => {
+        encoded = next;
+      },
+    };
+    const add = (id: string) => (current: ShortlistItem[]) =>
+      addShortlistItem(current, { ...baseAnimal, id, intent: "adoption" });
+
+    const first = updateStoredShortlist(storage, [], add("pocky"));
+    const second = updateStoredShortlist(storage, [], add("miso"));
+    expect(second.items.map(({ id }) => id)).toEqual(["pocky", "miso"]);
+
+    updateStoredShortlist(storage, first.items, (current) => ({
+      items: reorderAdoptionItems(current, ["miso", "pocky"]),
+      message: null,
+    }));
+    const removed = updateStoredShortlist(storage, second.items, (current) => ({
+      items: removeShortlistItem(current, "pocky"),
+      message: null,
+    }));
+    expect(removed.items.map(({ id, rank }) => [id, rank])).toEqual([["miso", 1]]);
+    expect(parseShortlist(encoded)).toEqual(removed.items);
+  });
+
+  test("keeps the visitor's edit usable when local storage fails", () => {
+    const original = [item("pocky", 1)];
+    const storage = {
+      getItem: () => serializeShortlist(original),
+      setItem: () => {
+        throw new Error("unavailable");
+      },
+    };
+    const result = updateStoredShortlist(storage, original, (current) =>
+      addShortlistItem(current, { ...baseAnimal, id: "miso", intent: "adoption" }),
+    );
+    expect(result.persisted).toBe(false);
+    expect(result.items.map(({ id }) => id)).toEqual(["pocky", "miso"]);
+  });
+});
+
 describe("intentForAnimalType", () => {
   test("maps sponsor to sponsorship", () => {
     expect(intentForAnimalType("sponsor")).toBe("sponsorship");
@@ -149,6 +195,14 @@ describe("removeIntentItems", () => {
     expect(removeIntentItems(items, "sponsorship")).toEqual([
       { ...item("a", 2), rank: 1 },
       { ...item("b", 3), rank: 2 },
+    ]);
+  });
+
+  test("clears submitted adoption candidates without losing a new pick from another tab", () => {
+    const items = [item("applied", 1), item("new", 2), sponsor("s1", 1)];
+    expect(removeIntentItems(items, "adoption", ["applied"])).toEqual([
+      { ...item("new", 2), rank: 1 },
+      sponsor("s1", 1),
     ]);
   });
 

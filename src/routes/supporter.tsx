@@ -15,18 +15,43 @@ import {
 } from "../lib/supporters/recoverySession";
 import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileWidget";
 import { SupporterPortal } from "../components/site/supporter/SupporterPortal";
+import { recoveryCopy, type SupporterLanguage } from "../components/site/supporter/copy";
+import { DonationLanguageSwitch } from "../components/site/DonationLanguageSwitch";
+
+type RecoveryError = keyof (typeof recoveryCopy)["en"]["errors"];
 
 export const Route = createFileRoute("/supporter")({
-  head: () =>
-    pageHead({
-      title: "找回支持者紀錄",
-      description: "使用電郵驗證身份，以找回領養、助養及收條紀錄。",
-      path: "/supporter",
-    }),
-  component: SupporterPage,
+  validateSearch: (search: Record<string, unknown>): { lang?: "en" } =>
+    search.lang === "en" ? { lang: "en" } : {},
+  head: ({ match }) => {
+    const copy = recoveryCopy[match.search.lang ?? "zh-HK"];
+    return pageHead({ title: copy.title, description: copy.description, path: "/supporter" });
+  },
+  component: SupporterRoute,
 });
 
-export function SupporterPage() {
+function SupporterRoute() {
+  const language = Route.useSearch().lang ?? "zh-HK";
+  const navigate = Route.useNavigate();
+  return (
+    <SupporterPage
+      language={language}
+      onLanguageChange={(next) =>
+        void navigate({ search: next === "en" ? { lang: "en" } : {}, resetScroll: false })
+      }
+    />
+  );
+}
+
+export function SupporterPage({
+  language = "zh-HK",
+  onLanguageChange,
+}: {
+  language?: SupporterLanguage;
+  onLanguageChange?: (language: SupporterLanguage) => void;
+} = {}) {
+  const copy = recoveryCopy[language];
+  const introduction = `${copy.description} ${copy.privacy}`;
   const [email, setEmail] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [challengeId, setChallengeId] = useState("");
@@ -35,7 +60,7 @@ export function SupporterPage() {
   const [challengeKey, setChallengeKey] = useState(0);
   const [stage, setStage] = useState<"request" | "code" | "verified">("request");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<RecoveryError | "">("");
   const [accessToken, setAccessToken] = useState("");
   const currentAccessToken = useRef(accessToken);
   currentAccessToken.current = accessToken;
@@ -143,10 +168,10 @@ export function SupporterPage() {
       if (!currentAttempt()) return;
       setError(
         failure instanceof RecoverySessionUnavailableError
-          ? "驗證服務暫時無法使用，請聯絡職員協助。"
+          ? "unavailable"
           : stage === "request"
-            ? "暫時無法處理，請稍後再試或聯絡職員。"
-            : "驗證碼無效或已過期，請重新取得登入電郵。",
+            ? "request"
+            : "verify",
       );
     } finally {
       if (mounted.current) {
@@ -159,27 +184,28 @@ export function SupporterPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-12">
-      <TaskPageHeader kicker="支持者紀錄" title="找回支持者紀錄">
-        <p>
-          {keepTail(
-            "使用電郵驗證身份，以找回領養、助養及收條紀錄。如該電郵有關聯紀錄，請查看收件匣及垃圾郵件；我們不會在此頁確認帳戶是否存在。",
-          )}
-        </p>
+    <main lang={language} className="mx-auto max-w-2xl px-5 py-12">
+      <TaskPageHeader kicker={copy.kicker} title={copy.title}>
+        <p>{language === "zh-HK" ? keepTail(introduction) : introduction}</p>
       </TaskPageHeader>
+      {onLanguageChange && (
+        <div className="mt-4">
+          <DonationLanguageSwitch language={language} onChange={onLanguageChange} />
+        </div>
+      )}
       {stage === "verified" ? (
         accessToken ? (
-          <SupporterPortal accessToken={accessToken} />
+          <SupporterPortal accessToken={accessToken} language={language} />
         ) : (
           <p role="status" className="mt-8">
-            正在驗證登入狀態…
+            {copy.sessionChecking}
           </p>
         )
       ) : (
         <form className="mt-8 space-y-5" onSubmit={(event) => void submit(event)}>
           {stage === "request" ? (
             <label className="block">
-              電郵地址
+              {copy.email}
               <input
                 className="mt-2 block min-h-11 w-full rounded-lg border px-3"
                 type="email"
@@ -192,9 +218,9 @@ export function SupporterPage() {
             </label>
           ) : (
             <>
-              <p role="status">如該電郵可用，登入電郵會寄往 {verifiedEmail}。</p>
+              <p role="status">{copy.codeSent(verifiedEmail)}</p>
               <label className="block">
-                電郵驗證碼
+                {copy.code}
                 <input
                   className="mt-2 block min-h-11 w-full rounded-lg border px-3"
                   required
@@ -208,10 +234,11 @@ export function SupporterPage() {
             </>
           )}
           <div>
-            <p className="mb-2 text-sm text-[var(--color-text-muted)]">繼續前需完成人機驗證。</p>
+            <p className="mb-2 text-sm text-[var(--color-text-muted)]">{copy.captcha}</p>
             {turnstileEnabled && (
               <TurnstileWidget
                 key={challengeKey}
+                language={language}
                 onVerify={setChallengeToken}
                 onExpire={() => setChallengeToken("")}
               />
@@ -222,7 +249,7 @@ export function SupporterPage() {
             type="submit"
             disabled={busy || (turnstileEnabled && !challengeToken)}
           >
-            {busy ? "處理中…" : stage === "request" ? "取得登入電郵" : "驗證並繼續"}
+            {busy ? copy.working : stage === "request" ? copy.request : copy.verify}
           </button>
           {stage === "code" && (
             <button
@@ -237,12 +264,12 @@ export function SupporterPage() {
                 setError("");
               }}
             >
-              重新取得連結
+              {copy.startOver}
             </button>
           )}
           {error && (
             <p role="alert" className="text-[var(--color-error)]">
-              {error}
+              {copy.errors[error]}
             </p>
           )}
         </form>

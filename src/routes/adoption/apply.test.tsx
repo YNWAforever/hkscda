@@ -15,6 +15,10 @@ mock.module("../../components/site/adoption/ApplicationWizard", () => ({
   ApplicationWizard: () => <p>wizard-content</p>,
 }));
 
+mock.module("../../lib/animals/publicAnimal.functions", () => ({
+  getPublicAnimal: async () => null,
+}));
+
 describe("adoption apply route", () => {
   test("wraps ApplicationWizard with a breadcrumb and trust note", async () => {
     const { ApplyPage } = await import("./apply");

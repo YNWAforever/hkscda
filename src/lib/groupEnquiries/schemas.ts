@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   groupEnquiryActivityTypes,
   groupEnquiryNotificationStatuses,
+  groupEnquiryParticipantRange,
   groupEnquiryStatuses,
 } from "./types";
 
@@ -30,7 +31,7 @@ const optionalPositiveCount = z.preprocess((value) => {
   if (value === "" || value === null || value === undefined) return null;
   if (typeof value === "string") return Number(value);
   return value;
-}, z.number().int().positive().max(500).nullable().default(null));
+}, z.number().int().min(groupEnquiryParticipantRange.min).max(groupEnquiryParticipantRange.max).nullable().default(null));
 
 function requireOtherDescription(
   value: { activityType: string; otherActivityDescription?: string | null },

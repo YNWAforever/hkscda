@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { brand } from "@/lib/brand/brand";
 import type { DocumentSlot } from "@/lib/documents/types";
+import type { DonationPurpose } from "@/lib/donations/contracts";
 import { DonationLanguageSwitch } from "./DonationLanguageSwitch";
 import { WeddingDonationSection } from "./WeddingDonationSection";
 
@@ -36,6 +37,10 @@ const copy = {
     intro:
       "本會為政府認可之慈善機構，請支持我們幫助有需要照顧及救援的毛小孩，所有善款均用於小動物身上。",
     appeal: "請支援我們的拯救行動，改變生命！",
+    medicalTitle: "醫療捐款",
+    medicalInstructions:
+      "如想指定善款作醫療用途，請在付款前電郵本會，確認付款方式及如何註明用途。如為某隻動物捐款，可在電郵內寫上牠的名字。",
+    medicalEmail: "電郵查詢醫療捐款安排",
     charity: "慈善牌照號碼",
     exemption: "漁農署豁免持有動物零售商牌照",
     methods: "捐款方式",
@@ -52,14 +57,19 @@ const copy = {
       "有關捐款將於月尾處理（適用於每月 25 日前收到的捐款資料），而正式收據將於下一個月中發出。",
     requestReceipt: "申請退稅收據",
     issuedReceipts: "查閱已發出的收據",
-    emailFallback: "如未能開啟表格，請電郵至",
-    emailPunctuation: "。",
+    receiptFormRequirement: "網上表格須登入 Google 帳戶。",
+    emailAlternative: "沒有 Google 帳戶？你也可以電郵申請收據。",
+    emailReceipt: "電郵申請收據",
   },
   en: {
     title: "Donate",
     intro:
       "HKSCDA is a government-recognised charity. All donations support animals that need rescue and care.",
     appeal: "Support our work to rescue animals and change their lives.",
+    medicalTitle: "Medical donations",
+    medicalInstructions:
+      "To request that your gift goes towards medical care, email us before paying to confirm the payment method and how to specify its purpose. If you have a particular animal in mind, include their name.",
+    medicalEmail: "Email us about a medical donation",
     charity: "Charity registration number",
     exemption: "AFCD Animal Trader Licence exemption",
     methods: "Donation methods",
@@ -76,17 +86,20 @@ const copy = {
       "Donation details received before the 25th of each month are processed at the end of that month. Official receipts are issued in the middle of the following month.",
     requestReceipt: "Request a tax receipt",
     issuedReceipts: "View issued receipts",
-    emailFallback: "If you cannot open the form, please email",
-    emailPunctuation: ".",
+    receiptFormRequirement: "The online form requires a Google account.",
+    emailAlternative: "You can also request a receipt by email without a Google account.",
+    emailReceipt: "Request a receipt by email",
   },
 };
 
 export function ManualDonationPage({
   slots,
   initialLanguage = "zh-HK",
+  purpose = "general",
 }: {
   slots: DocumentSlot[];
   initialLanguage?: Language;
+  purpose?: DonationPurpose;
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const t = copy[language];
@@ -105,7 +118,25 @@ export function ManualDonationPage({
             <DonationLanguageSwitch language={language} onChange={setLanguage} />
           </div>
           <p className="mt-4 max-w-3xl leading-7 text-[var(--color-text)]">{t.intro}</p>
-          <p className="mt-3 font-semibold text-[var(--color-panel)]">{t.appeal}</p>
+          {purpose === "medical" ? (
+            <section aria-labelledby="medical-purpose-title" className="mt-5 max-w-3xl space-y-2">
+              <h2
+                id="medical-purpose-title"
+                className="text-xl font-bold text-[var(--color-panel)]"
+              >
+                {t.medicalTitle}
+              </h2>
+              <p className="leading-7 text-[var(--color-text)]">{t.medicalInstructions}</p>
+              <a
+                className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline"
+                href={`mailto:${brand.org.donationEmail}?subject=${encodeURIComponent(t.medicalTitle)}`}
+              >
+                {t.medicalEmail}
+              </a>
+            </section>
+          ) : (
+            <p className="mt-3 font-semibold text-[var(--color-panel)]">{t.appeal}</p>
+          )}
           <dl className="mt-5 space-y-1 text-sm leading-6 text-[var(--color-text-muted)]">
             <div className="flex flex-wrap gap-x-2">
               <dt>{t.charity}</dt>
@@ -194,9 +225,13 @@ export function ManualDonationPage({
           <p className="mt-2 max-w-3xl leading-7 text-[var(--color-text-muted)]">
             {t.receiptSchedule}
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <p id="receipt-form-requirement" className="mt-4 text-sm">
+            {t.receiptFormRequirement}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <a
               href="https://forms.gle/XXGagMjsPmWVW2ou7"
+              aria-describedby="receipt-form-requirement"
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary min-h-11"
@@ -204,20 +239,23 @@ export function ManualDonationPage({
               <ReceiptText className="h-4 w-4" aria-hidden="true" />
               {t.requestReceipt}
             </a>
-            <a href="/supporter" className="btn-secondary min-h-11">
-              {t.issuedReceipts}
+            <a
+              href={`mailto:${brand.org.donationEmail}`}
+              className="btn-secondary min-h-11"
+              aria-describedby="receipt-email-alternative"
+            >
+              {t.emailReceipt}
             </a>
           </div>
-          <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]">
-            {t.emailFallback}{" "}
-            <a
-              className="font-semibold underline underline-offset-4"
-              href={`mailto:${brand.org.donationEmail}`}
-            >
-              {brand.org.donationEmail}
-            </a>
-            {t.emailPunctuation}
+          <p id="receipt-email-alternative" className="mt-2 text-sm text-[var(--color-text-muted)]">
+            {t.emailAlternative} {brand.org.donationEmail}
           </p>
+          <a
+            href={language === "en" ? "/supporter?lang=en" : "/supporter"}
+            className="text-link mt-3 inline-flex min-h-11 items-center"
+          >
+            {t.issuedReceipts}
+          </a>
         </div>
       </section>
 

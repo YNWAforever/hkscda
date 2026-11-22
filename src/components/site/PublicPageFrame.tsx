@@ -61,6 +61,7 @@ export function PublicPageFrame({
   image,
   imageSrcSet,
   imageAlt,
+  imageCaption = "HKSCDA 救援相片",
   highlights = [],
   chapters = [],
   cta,
@@ -75,6 +76,7 @@ export function PublicPageFrame({
   /** Width-described variants of `image`; the hero photo is at most 620px wide. */
   imageSrcSet?: string;
   imageAlt?: string;
+  imageCaption?: string;
   highlights?: PublicPageHighlight[];
   chapters?: PublicPageChapter[];
   cta?: PublicPageCta;
@@ -123,7 +125,7 @@ export function PublicPageFrame({
                 }
                 alt={imageAlt ?? ""}
               />
-              <figcaption>HKSCDA 救援相片</figcaption>
+              <figcaption>{imageCaption}</figcaption>
             </figure>
           ) : null}
         </div>

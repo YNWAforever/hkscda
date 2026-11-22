@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  expandedAdoptionApplicationSchema,
+  createAdoptionApplicationSchema,
   photoCategorySchema,
   toAdoptionApplicationSummaryInsert,
   toDetailInsert,
@@ -9,6 +9,12 @@ import {
   toVisitPreferenceInsert,
   validatePhotoDescriptor,
 } from "./schemas";
+
+import { jointAdoptionAnimalIds } from "./jointAdoption";
+
+const expandedAdoptionApplicationSchema = createAdoptionApplicationSchema(
+  () => new Date("2026-07-01T00:00:00Z"),
+);
 
 const applicationId = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
 const catId = "77777777-8888-4333-8444-555555555555";
@@ -64,10 +70,105 @@ function validPayload(overrides: Record<string, unknown> = {}) {
 }
 
 describe("expandedAdoptionApplicationSchema", () => {
+  test("accepts its normalized payload on submission when optional text is blank", () => {
+    const ordinary = validPayload();
+    const parsed = expandedAdoptionApplicationSchema.parse({
+      ...ordinary,
+      home: { ...ordinary.home, indoorSpaceNotes: "" },
+      readiness: { ...ordinary.readiness, currentPets: undefined, petCareExperience: "   " },
+      visit: { ...ordinary.visit, notes: null },
+    });
+    expect(parsed.home.indoorSpaceNotes).toBeNull();
+    expect(parsed.readiness.currentPets).toBeNull();
+    expect(parsed.readiness.petCareExperience).toBeNull();
+    expect(parsed.visit.notes).toBeNull();
+    expect(expandedAdoptionApplicationSchema.parse(parsed)).toEqual(parsed);
+    expect(
+      expandedAdoptionApplicationSchema.safeParse({
+        ...parsed,
+        visit: { ...parsed.visit, notes: 7 },
+      }).success,
+    ).toBe(false);
+  });
+  test("validates dialable numbers and preserves local and international formatting", () => {
+    const base = validPayload();
+    const withPhone = (phone: string) =>
+      expandedAdoptionApplicationSchema.safeParse({
+        ...base,
+        contact: { ...base.contact, phone },
+      });
+    for (const phone of ["9123 4567", "+852 9123 4567", "+1 (415) 555-0182"]) {
+      expect(withPhone(phone).data?.contact.phone).toBe(phone);
+    }
+    for (const phone of ["ABCDEFGH", "1234-abcd", "(123) 4567", "12345678+9", "1234567890123456"]) {
+      expect(withPhone(phone).success).toBe(false);
+    }
+  });
+
+  test("rejects an expired or reversed range before consent and accepts today in HK", () => {
+    const base = validPayload();
+    const schema = createAdoptionApplicationSchema(() => new Date("2026-07-01T16:00:00Z"));
+    for (const [start, end] of [
+      ["2026-06-30", "2026-07-01"],
+      ["2026-07-03", "2026-07-02"],
+    ]) {
+      const result = schema.safeParse({
+        ...base,
+        terms: { agreed: false },
+        visit: {
+          ...base.visit,
+          dateRangeStart: start,
+          dateRangeEnd: end,
+        },
+      });
+      expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain(
+        "visit.dateRangeEnd",
+      );
+    }
+    const sameDay = {
+      ...base,
+      visit: { ...base.visit, dateRangeStart: "2026-07-02", dateRangeEnd: "2026-07-02" },
+    };
+    expect(schema.safeParse(sameDay).success).toBe(true);
+  });
+
   test("accepts the full guided adoption payload", () => {
     const parsed = expandedAdoptionApplicationSchema.parse(validPayload());
     expect(parsed.animalPreferences.map((animal) => animal.rank)).toEqual([1, 2]);
     expect(parsed.contact.email).toBe("ada@example.com");
+  });
+
+  test("requires explicit joint confirmation and persists both cats as one application", () => {
+    const pair = jointAdoptionAnimalIds.map((animalId, index) => ({
+      rank: index + 1,
+      animalId,
+      animalName: ["追月", "追星"][index],
+      animalType: "cat",
+    }));
+    const input = validPayload({
+      visit: { ...validPayload().visit, dogTimeWindows: [] },
+      animalPreferences: pair,
+      jointAdoption: { animalIds: jointAdoptionAnimalIds },
+    });
+    const parsed = expandedAdoptionApplicationSchema.parse(input);
+    expect(toDetailInsert(applicationId, parsed).questionnaire.jointAdoption?.animalIds).toEqual([
+      ...jointAdoptionAnimalIds,
+    ]);
+    expect(toAdoptionApplicationSummaryInsert(parsed)).toMatchObject({
+      animal_id: null,
+      animal_name: "追月、追星",
+    });
+    expect(toPreferenceInserts(applicationId, parsed).map((row) => row.animal_id)).toEqual([
+      ...jointAdoptionAnimalIds,
+    ]);
+    for (const incompatible of [
+      { ...input, jointAdoption: undefined },
+      { ...input, animalPreferences: pair.slice(0, 1) },
+      { ...input, animalPreferences: [...pair, { ...pair[0], animalId: catId, rank: 3 }] },
+      { ...input, animalPreferences: [pair[0], { ...pair[1], animalType: "dog" }] },
+    ]) {
+      expect(expandedAdoptionApplicationSchema.safeParse(incompatible).success).toBe(false);
+    }
   });
 
   test("rejects duplicate ranks and more than three animal preferences", () => {

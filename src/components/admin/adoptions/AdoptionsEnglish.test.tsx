@@ -1,7 +1,11 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 
-import type { CoordinatorStatus, CoordinatorTask } from "../../../lib/adoptions/types";
+import type {
+  CoordinatorStatus,
+  CoordinatorTask,
+  SuccessfulAdoption,
+} from "../../../lib/adoptions/types";
 import {
   expectNoChineseInCopy,
   expectNoChineseText,
@@ -918,6 +922,47 @@ describe("finalisation panel in English", () => {
     expect(noOutcome).toContain(
       "Create an active final outcome status with the key adopted before finalising.",
     );
+  });
+
+  test("lists both members when one joint placement has returned", () => {
+    const first = {
+      ...caseDetail.successfulAdoption,
+      animalName: "Mochi",
+      jointPosition: 1,
+      returnedAt: null,
+      returnReason: null,
+    };
+    const second = {
+      ...first,
+      id: "sa-2",
+      animalId: "a-2",
+      animalName: "Luna",
+      jointPosition: 2,
+      adoptionFeeCents: null,
+      returnedAt: "2026-11-22T05:00:00.000Z",
+      returnReason: "Household circumstances changed",
+    };
+    const view = (successfulAdoptions: SuccessfulAdoption[]) =>
+      renderAdminInEnglish(
+        <FinalizationPanel
+          caseId="c-1"
+          matches={[]}
+          statuses={[]}
+          successfulAdoption={first}
+          successfulAdoptions={successfulAdoptions}
+        />,
+      );
+    const both = view([first, { ...second, returnedAt: null, returnReason: null }]);
+    expect(both).toContain("Record Mochi’s return");
+    expect(both).toContain("Record Luna’s return");
+    const partial = view([first, second]);
+    expect(partial).toContain("Joint adoption placements");
+    expect(partial).toContain("Mochi");
+    expect(partial).toContain("Luna");
+    expect(partial).toContain("Record Mochi’s return");
+    expect(partial).not.toContain("Record Luna’s return");
+    expect(partial).toContain("Household circumstances changed");
+    expect(partial.match(/HK\$500\.50/g)).toHaveLength(1);
   });
 
   test("shows a finalised adoption with English dates and the fee with two decimals", () => {

@@ -1,6 +1,8 @@
+import type { DocumentLanguage } from "../documents/types";
+
 export type KnowledgeDestination =
   | { kind: "external"; url: string }
-  | { kind: "document"; assetId: string; url?: string }
+  | { kind: "document"; assetId: string; url?: string; language?: DocumentLanguage }
   | {
       kind: "document_pair";
       zhHkAssetId: string;

@@ -1,4 +1,8 @@
 import type { PolicySession } from "../../../lib/volunteers/policy/booking";
+
+export const VOLUNTEER_SESSIONS_ID = "volunteer-sessions";
+export type VolunteerCentreTab = "sessions" | "bookings" | "record";
+
 export const tierLabels: Record<string, string> = {
   newcomer: "新手義工",
   regular: "恆常義工",

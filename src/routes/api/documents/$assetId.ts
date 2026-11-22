@@ -8,6 +8,7 @@ import {
   type PublicDocumentAsset,
 } from "../../../lib/documents/download.server";
 import { createSupabaseServiceClient } from "../../../lib/supabase.server";
+import { annualReportErratum } from "../../../lib/documents/annualReportErratum";
 
 const eligibleAssetSchema = z.object({
   bucket_name: z.literal(PUBLIC_DOCUMENT_BUCKET),
@@ -30,11 +31,30 @@ function liveHandler() {
       if (error) throw error;
       const parsed = eligibleAssetSchema.safeParse(data);
       if (!parsed.success) return null;
-      return {
-        bucketName: parsed.data.bucket_name,
-        objectPath: parsed.data.object_path,
-        mimeType: parsed.data.mime_type,
-      };
+      const { bucket_name: bucketName, object_path: objectPath, mime_type: mimeType } = parsed.data;
+      const asset: PublicDocumentAsset = { bucketName, objectPath, mimeType };
+      if (
+        assetId === annualReportErratum.assetId &&
+        objectPath === annualReportErratum.objectPath
+      ) {
+        // Eligibility is established by the RPC. This lookup only annotates the redirect.
+        try {
+          const { data: metadata, error: metadataError } = await client
+            .from("document_assets")
+            .select("checksum_sha256")
+            .eq("id", assetId)
+            .eq("bucket_name", bucketName)
+            .eq("object_path", objectPath)
+            .eq("is_published", true)
+            .maybeSingle();
+          if (!metadataError && typeof metadata?.checksum_sha256 === "string") {
+            asset.checksumSha256 = metadata.checksum_sha256;
+          }
+        } catch {
+          // The original PDF is still available when the optional metadata read fails.
+        }
+      }
+      return asset;
     },
     async sign(bucketName, objectPath) {
       const { data, error } = await client.storage

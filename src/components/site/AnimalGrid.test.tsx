@@ -35,6 +35,23 @@ describe("AnimalGrid", () => {
   });
 });
 
+test("describes empty sponsorship searches in terms of sponsorship", async () => {
+  const { AnimalGrid } = await import("./AnimalGrid");
+  const markup = renderToStaticMarkup(
+    <AnimalGrid
+      intent="sponsorship"
+      animals={[]}
+      total={0}
+      page={1}
+      ageFilter="bb"
+      animalLabel="助養動物"
+    />,
+  );
+  expect(markup).toContain("查看其他待助養動物");
+  expect(markup).toContain("清除篩選");
+  expect(markup).not.toContain("申請領養");
+});
+
 test("exposes labelled profile controls, active filters and empty recovery", async () => {
   const { AnimalGrid } = await import("./AnimalGrid");
   const markup = renderToStaticMarkup(

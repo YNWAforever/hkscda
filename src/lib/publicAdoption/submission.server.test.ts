@@ -10,6 +10,8 @@ import {
   type PublicAdoptionSupabaseClient,
 } from "./submission.server";
 
+import { jointAdoptionAnimalIds } from "./jointAdoption";
+
 const applicationId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const caseId = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
 const primaryAnimalId = "11111111-2222-4333-8444-555555555555";
@@ -34,6 +36,7 @@ type FakeClientOptions = {
   failInsertTable?: string;
   failUpdateTable?: string;
   supporterId?: string | null;
+  publicAnimals?: Array<{ id: string; name: string }>;
   storageObjects?: Array<{ fileName: string; sizeBytes: number; mimeType: string }>;
 };
 
@@ -49,6 +52,7 @@ class FakeQuery {
       failInsertTable?: string;
       failUpdateTable?: string;
       supporterId: string | null;
+      publicAnimals: Array<{ id: string; name: string }>;
     },
     private readonly table: string,
   ) {}
@@ -93,6 +97,16 @@ class FakeQuery {
     return this;
   }
 
+  in(column: string, value: unknown) {
+    this.state.calls.push({ table: this.table, method: "in", payload: { column, value } });
+    return this;
+  }
+
+  is(column: string, value: unknown) {
+    this.state.calls.push({ table: this.table, method: "is", payload: { column, value } });
+    return this;
+  }
+
   async single() {
     this.state.calls.push({ table: this.table, method: "single" });
     if (this.action === "insert" && this.state.failInsertTable === this.table) {
@@ -120,7 +134,10 @@ class FakeQuery {
         ? { data: null, error: new Error(`insert failed: ${this.table}`) }
         : this.action === "update" && this.state.failUpdateTable === this.table
           ? { data: null, error: new Error(`update failed: ${this.table}`) }
-          : { data: this.mutationPayload, error: null };
+          : {
+              data: this.table === "animals" ? this.state.publicAnimals : this.mutationPayload,
+              error: null,
+            };
     return Promise.resolve(result).then(onfulfilled, onrejected);
   }
 }
@@ -135,6 +152,7 @@ function createFakeClient(options: FakeClientOptions = {}) {
     failUpdateTable: options.failUpdateTable,
     supporterId: options.supporterId === undefined ? "supporter-1" : options.supporterId,
     storageObjects: options.storageObjects ?? DEFAULT_STORAGE_OBJECTS,
+    publicAnimals: options.publicAnimals ?? [],
   };
 
   const client = {
@@ -466,6 +484,108 @@ describe("resumePublicAdoptionCase", () => {
 });
 
 describe("persistPublicAdoptionJourney", () => {
+  test("rejects new invalid or expired submissions before any storage or database write", async () => {
+    const original = parsedSubmission();
+    for (const parsed of [
+      original,
+      {
+        ...original,
+        payload: {
+          ...original.payload,
+          contact: { ...original.payload.contact, phone: "ABCDEFGH" },
+          visit: { ...original.payload.visit, dateRangeEnd: "2026-07-15" },
+        },
+      },
+    ]) {
+      const { client, state } = createFakeClient();
+      await expect(
+        persistPublicAdoptionJourney({
+          client,
+          parsed,
+          coordinatorService: coordinatorService().service,
+          now: () => new Date("2026-07-12T16:00:00Z"),
+          appUrl: "https://example.test",
+        }),
+      ).rejects.toThrow();
+      expect(state.calls).toEqual([]);
+      expect(state.storageCalls).toEqual([]);
+    }
+  });
+
+  test("checks both public profiles before saving and gives the coordinator one joint request", async () => {
+    const publicAnimals = jointAdoptionAnimalIds.map((id, index) => ({
+      id,
+      name: ["追月", "追星"][index],
+    }));
+    const ordinary = parsedSubmission();
+    const parsed = {
+      ...ordinary,
+      payload: {
+        ...ordinary.payload,
+        jointAdoption: {
+          animalIds: [...jointAdoptionAnimalIds] as [...typeof jointAdoptionAnimalIds],
+        },
+        animalPreferences: publicAnimals.map(({ id, name }, index) => ({
+          rank: index + 1,
+          animalId: id,
+          animalName: name,
+          animalType: "cat" as const,
+        })),
+      },
+    };
+    const missing = createFakeClient({ publicAnimals: publicAnimals.slice(0, 1) });
+    const missingCoordinator = coordinatorService();
+    await expect(
+      persistPublicAdoptionJourney({
+        client: missing.client,
+        parsed,
+        coordinatorService: missingCoordinator.service,
+        now: () => new Date("2026-07-02T00:00:00Z"),
+        appUrl: "https://example.test",
+      }),
+    ).rejects.toBeInstanceOf(SubmissionValidationError);
+    expect(missing.state.calls.some((call) => call.method === "insert")).toBe(false);
+    expect(missing.state.storageCalls).toHaveLength(0);
+    expect(missingCoordinator.calls).toHaveLength(0);
+
+    const eligible = createFakeClient({ publicAnimals });
+    const coordinator = coordinatorService();
+    await persistPublicAdoptionJourney({
+      client: eligible.client,
+      parsed,
+      now: () => new Date("2026-07-02T00:00:00Z"),
+      coordinatorService: coordinator.service,
+      appUrl: "https://example.test",
+    });
+    expect(coordinator.calls[0]).toMatchObject({
+      input: {
+        animal_id: null,
+        animal_name: "追月、追星",
+        preferences: { jointAdoption: { animalIds: jointAdoptionAnimalIds } },
+      },
+    });
+    expect(
+      callsFor(eligible.state.calls, "adoption_intake_item", "insert")[0]?.payload,
+    ).toMatchObject({
+      summary: {
+        animalName: "追月、追星",
+        jointAdoption: parsed.payload.jointAdoption,
+        rankedAnimals: parsed.payload.animalPreferences,
+      },
+    });
+    expect(
+      callsFor(eligible.state.calls, "adoption_application_animal_preference", "insert")[0]
+        ?.payload,
+    ).toEqual(
+      publicAnimals.map(({ id, name }, index) => ({
+        public_application_id: applicationId,
+        rank: index + 1,
+        animal_id: id,
+        animal_name_snapshot: name,
+        animal_type_snapshot: "cat",
+      })),
+    );
+  });
   test("persists the expanded journey, private photos, status token, and coordinator case", async () => {
     const { client, state } = createFakeClient();
     const coordinator = coordinatorService(state.calls);

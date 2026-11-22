@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jointAdoptionAnimalIds, jointAdoptionPartnerId } from "./jointAdoption";
 
 import {
   CAT_VISIT_WINDOWS,
@@ -16,7 +17,7 @@ const trimmed = z.string().trim();
 const optionalTrimmed = z
   .string()
   .trim()
-  .optional()
+  .nullish()
   .transform((value) => value || null);
 
 export const languageSchema = z.enum(["zh-HK", "en"]);
@@ -34,7 +35,36 @@ function isIsoDate(value: string) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-const isoDate = trimmed.refine(isIsoDate, "Invalid date");
+const isoDate = trimmed.refine(isIsoDate, "請輸入有效日期 / Enter a valid date.");
+const hongKongCalendar = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Hong_Kong",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function hongKongVisitDate(date: Date) {
+  return hongKongCalendar.format(date);
+}
+
+// These checks apply to new applications. An already saved submission may still
+// be retried after its visit window or after the accepted phone formats change.
+export function newAdoptionDetailsSchema(now = () => new Date()) {
+  return z.object({
+    contact: z.object({
+      phone: trimmed.refine((phone) => {
+        const digits = phone.replace(/[\s().-]/g, "");
+        return /^\+?\d{8,15}$/.test(digits);
+      }, "請輸入 8 至 15 位數字，可加國際區號 / Enter 8–15 digits, including the country code if applicable."),
+    }),
+    visit: z.object({
+      dateRangeEnd: isoDate.refine(
+        (end) => !isIsoDate(end) || end >= hongKongVisitDate(now()),
+        "最遲可探望日期須為香港今日或之後 / Choose today or a later end date (HK time).",
+      ),
+    }),
+  });
+}
 
 export const animalPreferenceSchema = z.object({
   rank: z.number().int().min(1).max(MAX_ADOPTION_PREFERENCES),
@@ -43,10 +73,18 @@ export const animalPreferenceSchema = z.object({
   animalType: adoptionAnimalTypeSchema,
 });
 
-export const expandedAdoptionApplicationSchema = z
+export const storedAdoptionApplicationSchema = z
   .object({
     language: languageSchema,
     animalPreferences: z.array(animalPreferenceSchema).min(1).max(MAX_ADOPTION_PREFERENCES),
+    jointAdoption: z
+      .object({
+        animalIds: z.tuple([
+          z.literal(jointAdoptionAnimalIds[0]),
+          z.literal(jointAdoptionAnimalIds[1]),
+        ]),
+      })
+      .optional(),
     contact: z.object({
       applicantName: trimmed.min(1),
       phone: trimmed.min(8),
@@ -71,13 +109,18 @@ export const expandedAdoptionApplicationSchema = z
       emergencyCarePlan: trimmed.min(1),
       reason: trimmed.min(10),
     }),
-    visit: z.object({
-      dateRangeStart: isoDate,
-      dateRangeEnd: isoDate,
-      dogTimeWindows: z.array(dogVisitWindowSchema),
-      catTimeWindows: z.array(catVisitWindowSchema),
-      notes: optionalTrimmed,
-    }),
+    visit: z
+      .object({
+        dateRangeStart: isoDate,
+        dateRangeEnd: isoDate,
+        dogTimeWindows: z.array(dogVisitWindowSchema),
+        catTimeWindows: z.array(catVisitWindowSchema),
+        notes: optionalTrimmed,
+      })
+      .refine(({ dateRangeStart, dateRangeEnd }) => dateRangeEnd >= dateRangeStart, {
+        path: ["dateRangeEnd"],
+        message: "最遲日期不可早於最早日期 / Visit end date must be on or after the start date.",
+      }),
     terms: z.object({
       agreed: z.literal(true),
       version: z.string().min(1).default(ADOPTION_TERMS_VERSION),
@@ -103,6 +146,26 @@ export const expandedAdoptionApplicationSchema = z
       });
     }
 
+    if (
+      value.jointAdoption ||
+      value.animalPreferences.some((animal) => jointAdoptionPartnerId(animal.animalId))
+    ) {
+      const agreedPair =
+        value.jointAdoption &&
+        value.animalPreferences.length === 2 &&
+        value.jointAdoption.animalIds.every((id) =>
+          value.animalPreferences.some(
+            (animal) => animal.animalId.toLowerCase() === id && animal.animalType === "cat",
+          ),
+        );
+      if (!agreedPair)
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["animalPreferences"],
+          message: "請確認同時申請一對貓貓。",
+        });
+    }
+
     const selectedSpecies = new Set(value.animalPreferences.map((animal) => animal.animalType));
     const groupedWindows = [
       { species: "dog", key: "dogTimeWindows" },
@@ -126,19 +189,16 @@ export const expandedAdoptionApplicationSchema = z
         });
       }
     }
-
-    if (value.visit.dateRangeEnd < value.visit.dateRangeStart) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["visit", "dateRangeEnd"],
-        message: "Visit end date must be on or after the start date",
-      });
-    }
   })
   .transform((value) => ({
     ...value,
     animalPreferences: [...value.animalPreferences].sort((left, right) => left.rank - right.rank),
   }));
+
+export function createAdoptionApplicationSchema(now = () => new Date()) {
+  return newAdoptionDetailsSchema(now).and(storedAdoptionApplicationSchema);
+}
+export const expandedAdoptionApplicationSchema = createAdoptionApplicationSchema();
 
 export type ExpandedAdoptionApplication = z.infer<typeof expandedAdoptionApplicationSchema>;
 export type AdoptionPhotoCategory = z.infer<typeof photoCategorySchema>;
@@ -169,8 +229,10 @@ export function validatePhotoDescriptor(input: {
 export function toAdoptionApplicationSummaryInsert(input: ExpandedAdoptionApplication) {
   const firstAnimal = input.animalPreferences[0]!;
   return {
-    animal_id: firstAnimal.animalId,
-    animal_name: firstAnimal.animalName,
+    animal_id: input.jointAdoption ? null : firstAnimal.animalId,
+    animal_name: input.jointAdoption
+      ? input.animalPreferences.map((animal) => animal.animalName).join("、")
+      : firstAnimal.animalName,
     animal_type: firstAnimal.animalType,
     applicant_name: input.contact.applicantName,
     phone: input.contact.phone,
@@ -205,6 +267,7 @@ export function toDetailInsert(publicApplicationId: string, input: ExpandedAdopt
       contact: input.contact,
       home: input.home,
       readiness: input.readiness,
+      ...(input.jointAdoption && { jointAdoption: input.jointAdoption }),
     },
   };
 }

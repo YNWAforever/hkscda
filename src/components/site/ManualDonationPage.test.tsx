@@ -49,6 +49,9 @@ test.each([
     receipts: "捐款收據",
     application: "申請退稅收據",
     issued: "查閱已發出的收據",
+    issuedHref: "/supporter",
+    googleRequirement: "網上表格須登入 Google 帳戶。",
+    emailAlternative: "電郵申請收據",
     cutoff: "每月 25 日前",
     processing: "月尾處理",
     issuance: "下一個月中發出",
@@ -60,6 +63,9 @@ test.each([
     receipts: "Donation receipts",
     application: "Request a tax receipt",
     issued: "View issued receipts",
+    issuedHref: "/supporter?lang=en",
+    googleRequirement: "The online form requires a Google account.",
+    emailAlternative: "Request a receipt by email",
     cutoff: "before the 25th of each month",
     processing: "at the end of that month",
     issuance: "in the middle of the following month",
@@ -83,7 +89,10 @@ test.each([
   expect(markup).toContain('href="https://forms.gle/XXGagMjsPmWVW2ou7"');
   expect(markup).toContain(expected.application);
   expect(markup).toContain(`>${expected.issued}</a>`);
-  expect(markup).toContain('href="/supporter"');
+  expect(markup).toContain(`href="${expected.issuedHref}"`);
+  expect(markup).toContain(expected.googleRequirement);
+  expect(markup).toContain('aria-describedby="receipt-form-requirement"');
+  expect(markup).toContain(expected.emailAlternative);
   expect(markup).toContain('href="mailto:donation@hkscda.com"');
   expect(markup).toContain('aria-pressed="true"');
   for (const fact of paymentFacts) expect(markup).toContain(fact);

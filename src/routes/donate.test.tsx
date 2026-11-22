@@ -87,7 +87,7 @@ test("renders the optional purpose note and language-aware wedding forms", async
   );
   expect(englishHtml).toContain("Share the Love – Wedding Favour Programme");
   expect(englishHtml).toContain("cards for your guests");
-  expect(englishHtml).toContain('href="/supporter"');
+  expect(englishHtml).toContain('href="/supporter?lang=en"');
   expect(englishHtml).toContain("Already donated and need a receipt?");
   expect(englishHtml).not.toContain("婚宴回禮計劃");
 
@@ -150,6 +150,28 @@ describe("Interim donation page", () => {
     expect(html).not.toContain("<form");
   });
 
+  test.each([
+    ["zh-HK", "醫療捐款", "請在付款前電郵本會"],
+    ["en", "Medical donations", "email us before paying"],
+  ] as const)(
+    "preserves the medical purpose before manual payment in %s",
+    async (lang, title, instruction) => {
+      const { DonationContent } = await import("./donate");
+      const html = renderToStaticMarkup(
+        <DonationContent
+          slots={[]}
+          checkoutState={{ state: "disabled", methods: [] }}
+          search={{ purpose: "medical", lang }}
+        />,
+      );
+      const contactLink = `mailto:donation@hkscda.com?subject=${encodeURIComponent(title)}`;
+      expect(html).toContain(`>${title}</h2>`);
+      expect(html).toContain(instruction);
+      expect(html).toContain(`href="${contactLink}"`);
+      expect(html.indexOf(contactLink)).toBeLessThan(html.indexOf('id="donation-methods-title"'));
+    },
+  );
+
   test("carries an English receipt deep link into the interim donation journey", async () => {
     const { DonationContent } = await import("./donate");
     const html = renderToStaticMarkup(
@@ -161,7 +183,7 @@ describe("Interim donation page", () => {
     );
     expect(html).toContain('<main lang="en"');
     expect(html).toContain('id="receipts"');
-    expect(html).toContain('href="/supporter"');
+    expect(html).toContain('href="/supporter?lang=en"');
     expect(html).toContain('href="https://forms.gle/XXGagMjsPmWVW2ou7"');
     expect(html).toContain("Share the Love – Wedding Favour Programme");
     expect(html).not.toContain("婚宴回禮計劃");
@@ -183,11 +205,12 @@ describe("Interim donation page", () => {
             },
           ],
         }}
-        search={{}}
+        search={{ lang: "en" }}
       />,
     );
     expect(checkout).toContain("<form");
-    expect(checkout).not.toContain("申請退稅收據");
+    expect(checkout).toContain('href="/supporter?lang=en"');
+    expect(checkout).not.toContain("Request a tax receipt");
     const pending = renderToStaticMarkup(
       <DonationContent
         slots={[]}

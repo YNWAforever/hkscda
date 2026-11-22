@@ -9,10 +9,22 @@ import {
   Loader2,
   PawPrint,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors, type FieldPath, type Resolver } from "react-hook-form";
 
 import { useShortlist } from "../ShortlistContext";
+import { getPublicAnimal } from "../../../lib/animals/publicAnimal.functions";
+import {
+  initialLinkedAdoptionSelection,
+  loadJointPair,
+  type AdoptionEntry,
+  type JointCandidatePair,
+} from "../../../lib/publicAdoption/applicationEntry";
+import type { ShortlistItem } from "../../../lib/publicAdoption/shortlist";
+import {
+  jointAdoptionAnimalIds,
+  jointAdoptionPartnerId,
+} from "../../../lib/publicAdoption/jointAdoption";
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
 import {
   ADOPTION_DRAFT_STORAGE_KEY,
@@ -27,6 +39,7 @@ import {
 import {
   ADOPTION_TERMS_VERSION,
   expandedAdoptionApplicationSchema,
+  hongKongVisitDate,
   MAX_ADOPTION_PREFERENCES,
   type ExpandedAdoptionApplication,
 } from "../../../lib/publicAdoption/schemas";
@@ -71,7 +84,7 @@ export function restoredAdoptionStep(step: number): number {
 type WizardStepId = (typeof WIZARD_STEPS)[number]["id"];
 
 const STEP_FIELDS: Record<WizardStepId, FieldPath<ApplicationFormValues>[]> = {
-  animals: ["animalPreferences"],
+  animals: ["animalPreferences", "jointAdoption"],
   contact: [
     "language",
     "contact.applicantName",
@@ -140,13 +153,10 @@ async function submitAdoptionApplication(payload: unknown, photoUpload: Complete
   return result as { applicationId: string; reference: string; statusUrl: string };
 }
 
-function datePlusDays(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
-
-export function createDefaultValues(): ApplicationFormValues {
+export function createDefaultValues(now = () => new Date()): ApplicationFormValues {
+  const today = now();
+  const datePlusDays = (days: number) =>
+    hongKongVisitDate(new Date(today.getTime() + days * 86_400_000));
   return {
     language: "zh-HK",
     animalPreferences: [],
@@ -276,10 +286,72 @@ function hasExpectedSubmissionResult(result: SubmissionResult) {
   return Boolean(result.applicationId && result.reference && result.statusUrl);
 }
 
-export function ApplicationWizard() {
-  const { items, clearIntent, removeItem, reorderAdoptions } = useShortlist();
+function AdoptionEntryPanel({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
+      <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
+        <PawPrint className="mx-auto h-12 w-12 text-[var(--color-primary)]" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-bold text-[var(--color-panel)]">{title}</h1>
+        <p className="mt-2 text-sm text-[var(--color-text-muted)]">{description}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">{children}</div>
+      </section>
+    </main>
+  );
+}
+
+function AdoptionBrowseLinks({ species }: { species?: AdoptionSpecies }) {
+  const dogFirst = species === "dog";
+  return (
+    <>
+      <Link to={dogFirst ? "/animals/dog" : "/animals/cat"} className="btn-primary min-h-11">
+        {dogFirst ? "瀏覽可領養狗隻" : "瀏覽可領養貓隻"}
+      </Link>
+      <Link to={dogFirst ? "/animals/cat" : "/animals/dog"} className="btn-secondary min-h-11">
+        {dogFirst ? "瀏覽可領養貓隻" : "瀏覽可領養狗隻"}
+      </Link>
+    </>
+  );
+}
+
+export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: AdoptionEntry }) {
+  const {
+    items,
+    clearIntent,
+    removeItem,
+    reorderAdoptions,
+    ready: shortlistReady,
+  } = useShortlist();
+  const [selection, setSelection] = useState<"linked" | "shortlist" | null>(null);
+  const [namedShortlist, setNamedShortlist] = useState<
+    (ShortlistItem & { animalType: AdoptionSpecies })[] | null
+  >(null);
+  const [linkedRemoved, setLinkedRemoved] = useState(false);
+  const [jointChoice, setJointChoice] = useState<"pair" | "other" | null>(null);
+  const candidate = entry.kind === "linked" ? entry.candidate : null;
+  const [isCheckingPair, setIsCheckingPair] = useState(false);
+  const [latestJointPair, setLatestJointPair] = useState<JointCandidatePair | null>();
+  const jointPair =
+    latestJointPair === undefined
+      ? "jointPair" in entry
+        ? entry.jointPair
+        : undefined
+      : latestJointPair;
   const defaultValues = useMemo(() => createDefaultValues(), []);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(currentStepIndex);
+  useEffect(() => {
+    if (previousStep.current !== currentStepIndex) stepHeading.current?.focus();
+    previousStep.current = currentStepIndex;
+  }, [currentStepIndex]);
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const uploadSession = useMemo(() => createReusablePhotoUpload(), []);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -287,6 +359,7 @@ export function ApplicationWizard() {
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const [storageReady, setStorageReady] = useState(false);
+  const readyForEntry = storageReady && shortlistReady !== false;
   const [saveOnDevice, setSaveOnDevice] = useState(false);
   const [draftOffer, setDraftOffer] = useState<DraftReadResult<Record<string, unknown>> | null>(
     null,
@@ -328,17 +401,45 @@ export function ApplicationWizard() {
     [items],
   );
 
-  const rankedAnimals = useMemo<RankedAnimalCard[]>(
+  const selectionMode =
+    selection ??
+    (candidate ? initialLinkedAdoptionSelection(candidate, adoptionItems) : "shortlist");
+  useEffect(() => {
+    if (!readyForEntry || !candidate || selection !== null || selectionMode === "choice") return;
+    // Another tab may edit the saved shortlist while this application is open.
+    if (selectionMode === "shortlist") setNamedShortlist(adoptionItems);
+    setSelection(selectionMode);
+  }, [adoptionItems, candidate, readyForEntry, selection, selectionMode]);
+
+  const selected = useMemo(
     () =>
-      adoptionItems.map((item, index) => ({
-        animalId: item.id,
-        animalName: item.name,
-        animalType: item.animalType,
-        imageUrl: item.imageUrl,
-        rank: index + 1,
-      })),
-    [adoptionItems],
+      selectionMode === "linked"
+        ? candidate && !linkedRemoved
+          ? [candidate]
+          : []
+        : (namedShortlist ?? adoptionItems),
+    [adoptionItems, candidate, linkedRemoved, namedShortlist, selectionMode],
   );
+  const hasPairMember = selected.some((item) => jointAdoptionPartnerId(item.id));
+  const jointPending = jointChoice === null && hasPairMember;
+  const jointConfirmed = jointChoice === "pair" && Boolean(jointPair);
+  const otherChoices = selected.some((item) => !jointAdoptionPartnerId(item.id));
+  const rankedAnimals = useMemo<RankedAnimalCard[]>(() => {
+    const choices =
+      jointConfirmed && jointPair
+        ? jointPair
+        : selected.filter((item) => !jointAdoptionPartnerId(item.id));
+    return choices.map((item, index) => {
+      const animal = !jointConfirmed && candidate?.id === item.id ? candidate : item;
+      return {
+        animalId: animal.id,
+        animalName: animal.name,
+        animalType: animal.animalType,
+        imageUrl: animal.imageUrl,
+        rank: index + 1,
+      };
+    });
+  }, [candidate, jointConfirmed, jointPair, selected]);
 
   const rankedPreferences = useMemo(
     () =>
@@ -385,6 +486,16 @@ export function ApplicationWizard() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  async function confirmJointAdoption() {
+    setIsCheckingPair(true);
+    const pair = await loadJointPair((input) => getPublicAnimal({ data: input })).catch(
+      () => undefined,
+    );
+    setLatestJointPair(pair ?? null);
+    setIsCheckingPair(false);
+    if (pair) setJointChoice("pair");
+  }
+
   function clearSavedDraft() {
     try {
       clearDraft(window.localStorage, ADOPTION_DRAFT_STORAGE_KEY);
@@ -396,18 +507,41 @@ export function ApplicationWizard() {
     setDraftStatus("idle");
   }
 
+  // A saved draft can outlive its visit dates or predate the phone validation.
+  // Check previously completed questions before resuming or opening the review.
+  function goToCheckedStep(destination: number, values: ApplicationFormValues) {
+    const result = expandedAdoptionApplicationSchema.safeParse(values);
+    if (!result.success) {
+      const invalidFields = new Set(result.error.issues.map((issue) => issue.path.join(".")));
+      const firstInvalid = WIZARD_STEPS.findIndex(
+        (step, index) =>
+          index > 0 &&
+          index < destination &&
+          STEP_FIELDS[step.id].some((name) => invalidFields.has(name)),
+      );
+      if (firstInvalid >= 0) {
+        setCurrentStepIndex(firstInvalid);
+        void trigger(STEP_FIELDS[WIZARD_STEPS[firstInvalid]!.id]);
+        return;
+      }
+    }
+    setCurrentStepIndex(destination);
+  }
+
   function restoreSavedDraft() {
     if (draftOffer?.state !== "available") return;
     const safe = pickAdoptionDraftData(draftOffer.draft.data);
     setDraftNeedsUpdate(draftHasRetiredAnswers(safe));
-    reset(
-      mergeDraftValues(
-        defaultValues,
-        safe,
-        rankedPreferences.map((animal) => animal.animalType),
-      ),
+    const restored = mergeDraftValues(
+      defaultValues,
+      safe,
+      rankedPreferences.map((animal) => animal.animalType),
     );
-    setCurrentStepIndex(restoredAdoptionStep(draftOffer.draft.step));
+    reset(restored);
+    goToCheckedStep(
+      jointPending || jointConfirmed ? 0 : restoredAdoptionStep(draftOffer.draft.step),
+      restored,
+    );
     setDraftOffer(null);
     setSaveOnDevice(true);
     setDraftStatus("restored");
@@ -421,6 +555,10 @@ export function ApplicationWizard() {
       cat: getValues("visit.catTimeWindows"),
     });
 
+    setValue(
+      "jointAdoption",
+      jointConfirmed ? { animalIds: [...jointAdoptionAnimalIds] } : undefined,
+    );
     setValue("animalPreferences", rankedPreferences, {
       shouldDirty: true,
       shouldValidate: currentStep.id === "animals",
@@ -433,7 +571,7 @@ export function ApplicationWizard() {
       shouldDirty: true,
       shouldValidate: currentStep.id === "visit",
     });
-  }, [currentStep.id, getValues, rankedPreferences, setValue, storageReady]);
+  }, [currentStep.id, getValues, jointConfirmed, rankedPreferences, setValue, storageReady]);
 
   useEffect(() => {
     if (!storageReady || !saveOnDevice || submission || draftOffer) return;
@@ -451,8 +589,8 @@ export function ApplicationWizard() {
   }, [draftOffer, saveDraft, saveOnDevice, storageReady, submission, watch]);
 
   useEffect(() => {
-    if (rankedAnimals.length === 0) setCurrentStepIndex(0);
-  }, [rankedAnimals.length]);
+    if (jointPending || rankedAnimals.length === 0) setCurrentStepIndex(0);
+  }, [jointPending, rankedAnimals.length]);
 
   function moveAnimal(animalId: string, direction: "up" | "down") {
     const animalIds = rankedAnimals.map((animal) => animal.animalId);
@@ -465,6 +603,13 @@ export function ApplicationWizard() {
       nextAnimalIds[nextIndex],
       nextAnimalIds[currentIndex],
     ];
+    if (namedShortlist) {
+      setNamedShortlist(
+        [...namedShortlist].sort(
+          (left, right) => nextAnimalIds.indexOf(left.id) - nextAnimalIds.indexOf(right.id),
+        ),
+      );
+    }
     reorderAdoptions(nextAnimalIds);
 
     const nextPreferences = nextAnimalIds
@@ -483,8 +628,20 @@ export function ApplicationWizard() {
     setValue("animalPreferences", nextPreferences, { shouldDirty: true, shouldValidate: true });
   }
 
+  function removeAnimal(animalId: string) {
+    if (selectionMode === "linked") {
+      setLinkedRemoved(true);
+    } else if (namedShortlist) {
+      setNamedShortlist(namedShortlist.filter((animal) => animal.id !== animalId));
+      clearIntent("adoption", [animalId]);
+    } else {
+      removeItem(animalId);
+    }
+  }
+
   async function goToNextStep() {
     setServerError(null);
+    if (jointPending) return;
     if (currentStep.id === "photos" && photos.length === 0) {
       setServerError("請上載至少一張家居或窗門相片。");
       return;
@@ -492,7 +649,9 @@ export function ApplicationWizard() {
     const fields = STEP_FIELDS[currentStep.id];
     const valid = fields.length === 0 ? true : await trigger(fields, { shouldFocus: true });
     if (!valid) return;
-    setCurrentStepIndex((index) => Math.min(index + 1, WIZARD_STEPS.length - 1));
+    const nextIndex = Math.min(currentStepIndex + 1, WIZARD_STEPS.length - 1);
+    if (currentStep.id === "photos") goToCheckedStep(nextIndex, getValues());
+    else setCurrentStepIndex(nextIndex);
   }
 
   function goToPreviousStep() {
@@ -510,6 +669,10 @@ export function ApplicationWizard() {
 
   async function onSubmit(values: ApplicationFormValues) {
     setServerError(null);
+    if (jointPending) {
+      setCurrentStepIndex(0);
+      return;
+    }
     if (photos.length === 0) {
       setCurrentStepIndex(WIZARD_STEPS.findIndex((step) => step.id === "photos"));
       setServerError("請上載至少一張家居或窗門相片。");
@@ -545,15 +708,37 @@ export function ApplicationWizard() {
     } catch {
       setDraftStatus("unavailable");
     }
-    clearIntent("adoption");
+    if (selectionMode !== "linked") {
+      clearIntent(
+        "adoption",
+        values.animalPreferences.map((animal) => animal.animalId),
+      );
+    }
     setSubmission(result);
   }
 
   function renderStep() {
     switch (currentStep.id) {
       case "animals":
+        if (jointConfirmed) {
+          return (
+            <section className="space-y-3">
+              <p className="font-semibold">
+                {rankedAnimals.map((animal) => animal.animalName).join("、")}
+              </p>
+              <p>兩隻貓貓會一併申請領養。</p>
+              <button type="button" className="btn-secondary" onClick={() => setJointChoice(null)}>
+                更改選擇
+              </button>
+            </section>
+          );
+        }
         return (
-          <AnimalRankingFields animals={rankedAnimals} onMove={moveAnimal} onRemove={removeItem} />
+          <AnimalRankingFields
+            animals={rankedAnimals}
+            onMove={moveAnimal}
+            onRemove={removeAnimal}
+          />
         );
       case "contact":
         return <ContactFields register={register} errors={errors} />;
@@ -622,7 +807,31 @@ export function ApplicationWizard() {
     );
   }
 
-  if (!storageReady) {
+  if (entry.kind === "unavailable" || entry.kind === "error") {
+    return (
+      <AdoptionEntryPanel
+        title={entry.kind === "error" ? "暫時未能載入動物資料" : "此連結的動物目前未能申請領養"}
+        description={
+          entry.kind === "error"
+            ? "請稍後再試，或查看其他待領養動物。"
+            : "連結可能已失效，請查看目前可申請領養的動物。"
+        }
+      >
+        {entry.kind === "error" ? (
+          <button
+            type="button"
+            className="btn-primary min-h-11"
+            onClick={() => window.location.reload()}
+          >
+            重新載入
+          </button>
+        ) : null}
+        <AdoptionBrowseLinks species={entry.species} />
+      </AdoptionEntryPanel>
+    );
+  }
+
+  if (!readyForEntry) {
     return (
       <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
         <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
@@ -634,23 +843,93 @@ export function ApplicationWizard() {
     );
   }
 
+  if (selectionMode === "choice" && candidate) {
+    return (
+      <AdoptionEntryPanel
+        title="請選擇今次申請的動物"
+        description={`此連結是為${candidate.name}而設。你在此裝置的領養清單首選是${adoptionItems[0].name}。`}
+      >
+        <button
+          type="button"
+          className="btn-primary min-h-11"
+          onClick={() => setSelection("linked")}
+        >
+          {jointAdoptionPartnerId(candidate.id)
+            ? `查看${candidate.name}的一對領養要求`
+            : `只申請領養${candidate.name}`}
+        </button>
+        <Link to="/adoption/apply" className="btn-secondary min-h-11">
+          使用現有領養清單
+        </Link>
+      </AdoptionEntryPanel>
+    );
+  }
+
+  if (jointPending || (jointChoice === "pair" && !jointPair)) {
+    return (
+      <AdoptionEntryPanel
+        title="一對領養"
+        description={
+          jointPair
+            ? `${jointPair.map((animal) => animal.name).join("和")}須一同領養。確認後，今次申請只會包括這對貓貓。`
+            : "這對貓貓目前未能一起申請領養。你可以稍後再試，或瀏覽其他待領養動物。"
+        }
+      >
+        {jointPair && (
+          <>
+            <button
+              type="button"
+              className="btn-primary min-h-11"
+              onClick={confirmJointAdoption}
+              disabled={isCheckingPair}
+            >
+              {isCheckingPair ? "正在確認領養資料…" : "確認一對領養"}
+            </button>
+            {jointPair.map((animal) => (
+              <Link
+                key={animal.id}
+                to="/animals/cat/$id"
+                params={{ id: animal.id }}
+                className="btn-secondary min-h-11"
+              >
+                查看{animal.name}的資料
+              </Link>
+            ))}
+          </>
+        )}
+        {otherChoices && (
+          <button
+            type="button"
+            className="btn-secondary min-h-11"
+            onClick={() => setJointChoice("other")}
+            disabled={isCheckingPair}
+          >
+            申請其他已選動物
+          </button>
+        )}
+        {selectionMode === "linked" && adoptionItems.length > 0 && (
+          <Link to="/adoption/apply" className="btn-secondary min-h-11">
+            使用現有領養清單
+          </Link>
+        )}
+        <AdoptionBrowseLinks species="cat" />
+      </AdoptionEntryPanel>
+    );
+  }
+
   if (rankedAnimals.length === 0) {
     return (
-      <main className="container-wide py-10" style={{ minHeight: "85vh" }}>
-        <section className="mx-auto max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-soft">
-          <PawPrint className="mx-auto h-12 w-12 text-[var(--color-primary)]" />
-          <h1 className="mt-4 text-2xl font-bold text-[var(--color-panel)]">
-            請先選擇想領養的動物
-          </h1>
-          <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-            申請表會根據你的領養清單建立動物排序，最多可選三隻。
-          </p>
-          <Link to="/animals/cat" className="btn-primary min-h-11 mt-6">
-            <PawPrint className="h-4 w-4" />
-            瀏覽可領養貓隻
+      <AdoptionEntryPanel
+        title="請先選擇想領養的動物"
+        description="將想領養的動物加入清單後，便可開始申請。最多可選三隻。"
+      >
+        <AdoptionBrowseLinks species={candidate?.animalType} />
+        {candidate && adoptionItems.length > 0 ? (
+          <Link to="/adoption/apply" className="btn-secondary min-h-11">
+            使用現有領養清單
           </Link>
-        </section>
-      </main>
+        ) : null}
+      </AdoptionEntryPanel>
     );
   }
 
@@ -757,9 +1036,13 @@ export function ApplicationWizard() {
                     >
                       <span className="block font-semibold">
                         {index + 1}
-                        <span className="sr-only sm:not-sr-only">. {step.zh}</span>
+                        <span className="sr-only sm:not-sr-only">
+                          . {jointConfirmed && step.id === "animals" ? "一對領養" : step.zh}
+                        </span>
                       </span>
-                      <span className="sr-only sm:not-sr-only">{step.en}</span>
+                      <span className="sr-only sm:not-sr-only">
+                        {jointConfirmed && step.id === "animals" ? "Joint adoption" : step.en}
+                      </span>
                     </li>
                   );
                 })}
@@ -771,10 +1054,18 @@ export function ApplicationWizard() {
                 <p className="text-sm font-semibold text-[var(--color-primary)]">
                   Step {currentStepIndex + 1} of {WIZARD_STEPS.length}
                 </p>
-                <h2 className="mt-1 text-2xl font-bold text-[var(--color-panel)]">
-                  {currentStep.zh}
+                <h2
+                  ref={stepHeading}
+                  tabIndex={-1}
+                  className="mt-1 scroll-mt-28 text-2xl font-bold text-[var(--color-panel)]"
+                >
+                  {jointConfirmed && currentStep.id === "animals" ? "一對領養" : currentStep.zh}
                 </h2>
-                <p className="text-sm text-[var(--color-text-muted)]">{currentStep.en}</p>
+                <p className="text-sm text-[var(--color-text-muted)]">
+                  {jointConfirmed && currentStep.id === "animals"
+                    ? "Joint adoption"
+                    : currentStep.en}
+                </p>
               </div>
 
               {renderStep()}
@@ -825,7 +1116,7 @@ export function ApplicationWizard() {
             </div>
           </section>
 
-          <GuidancePanel stepId={currentStep.id} />
+          <GuidancePanel stepId={currentStep.id} jointAdoption={jointConfirmed} />
         </form>
       </div>
     </main>

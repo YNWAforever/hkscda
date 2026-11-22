@@ -2,7 +2,13 @@ import { volunteerErrorMessage } from "../../../lib/volunteers/apiResult";
 import { VerifiedEmailSignIn } from "./VerifiedEmailSignIn";
 import { VolunteerSessionBrowser } from "./VolunteerSessionBrowser";
 import { VolunteerRecords } from "./VolunteerRecords";
-import { tierLabels, formatSessionRange, registrationSection } from "./centreModel";
+import {
+  VOLUNTEER_SESSIONS_ID,
+  tierLabels,
+  formatSessionRange,
+  registrationSection,
+  type VolunteerCentreTab,
+} from "./centreModel";
 import { CalendarDays, ClipboardList, HeartHandshake, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -23,8 +29,13 @@ async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(volunteerErrorMessage(body, response.status));
   return body as T;
 }
-export function PolicySignup() {
-  const [tab, setTab] = useState<"sessions" | "bookings" | "record">("sessions");
+export function PolicySignup({
+  tab,
+  setTab,
+}: {
+  tab: VolunteerCentreTab;
+  setTab: (tab: VolunteerCentreTab) => void;
+}) {
   const [sessionError, setSessionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(true);
@@ -55,6 +66,15 @@ export function PolicySignup() {
   const [challenge, setChallenge] = useState("");
   const [challengeReset, setChallengeReset] = useState(0);
   const retry = useRef<{ fingerprint: string; key: string } | null>(null);
+  const sessionsPanel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // The sign-in panel above the results changes height after the session check.
+    if (!authLoading && window.location.hash === `#${VOLUNTEER_SESSIONS_ID}`) {
+      sessionsPanel.current?.scrollIntoView({ behavior: "instant" });
+    }
+  }, [authLoading]);
+
   const upcomingCount =
     me?.upcoming_total ??
     me?.registrations.filter((entry) => registrationSection(entry, new Date()) === "upcoming")
@@ -443,7 +463,7 @@ export function PolicySignup() {
           服務紀錄
         </button>
       </nav>
-      <div className="volunteer-panel">
+      <div id={VOLUNTEER_SESSIONS_ID} ref={sessionsPanel} tabIndex={-1} className="volunteer-panel">
         {tab === "sessions" ? (
           <>
             <VolunteerSessionBrowser
