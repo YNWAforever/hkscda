@@ -9,14 +9,29 @@ type ReceiptPdfInput = {
   donorName: string;
   amountCents: number;
   issuedAt: string;
+  /** The date the gift was received; printed when the caller knows it (imported gifts). */
+  donationDate?: string;
+  /** Donor-facing purpose, e.g. the campaign named in an external export. */
+  purposeLabel?: string;
+  /** Donor address as supplied by the platform, printed under the donor name. */
+  donorAddress?: string;
 };
 
 export function wrapReceiptDonorText(name: string, font: PDFFont, maxWidth: number): string[] {
-  const text = "Donor: " + name.replace(/\s+/gu, " ").trim();
+  return wrapReceiptText("Donor: " + name.replace(/\s+/gu, " ").trim(), font, 12, maxWidth);
+}
+
+/** Greedy wrap by character so a CJK purpose or a long address never overflows the page. */
+export function wrapReceiptText(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+): string[] {
   const lines: string[] = [];
   let line = "";
-  for (const character of text) {
-    if (line && font.widthOfTextAtSize(line + character, 12) > maxWidth) {
+  for (const character of text.replace(/\s+/gu, " ").trim()) {
+    if (line && font.widthOfTextAtSize(line + character, size) > maxWidth) {
       lines.push(line);
       line = character;
     } else {
@@ -97,16 +112,42 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     font: latinFont,
     color: black,
   });
+  if (input.donationDate) {
+    page.drawText(`Date of Donation: ${formatReceiptDate(input.donationDate)}`, {
+      x: 72,
+      y: 548 - donorOffset,
+      size: 11,
+      font: latinFont,
+      color: black,
+    });
+  }
+  if (input.purposeLabel) {
+    const purposeLines = wrapReceiptText(
+      `Donation Purposes: ${input.purposeLabel}`,
+      font,
+      11,
+      page.getWidth() - 144,
+    ).slice(0, 2);
+    purposeLines.forEach((line, index) => {
+      page.drawText(line, {
+        x: 72,
+        y: 528 - donorOffset - index * 16,
+        size: 11,
+        font,
+        color: black,
+      });
+    });
+  }
   page.drawText("This receipt is issued for a donation to HKSCDA.", {
     x: 72,
-    y: 525 - donorOffset,
+    y: 484 - donorOffset,
     size: 11,
     font: latinFont,
     color: black,
   });
   page.drawText("HK$100 or above may be tax deductible under IRD Section 88.", {
     x: 72,
-    y: 505 - donorOffset,
+    y: 466 - donorOffset,
     size: 11,
     font: latinFont,
     color: black,
