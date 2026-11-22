@@ -623,7 +623,10 @@ export function DonatePage({
                   {brand.org.donationEmail}
                 </a>
               </p>
-              <a href="/supporter" className="text-link">
+              <a
+                href={language === "en" ? "/supporter?lang=en" : "/supporter"}
+                className="text-link"
+              >
                 {language === "en" ? "View issued receipts" : "查閱已發出的收據"}
               </a>
             </section>

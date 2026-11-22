@@ -316,6 +316,13 @@ describe("the group requests and rescheduling screen in English", () => {
         <OperationsSignInGate publicMode checking={isChecking} />,
       );
       expect(publicGate).toContain("團體申請及義工改期");
+      expect(publicGate).toContain("請先提交團體查詢");
+      expect(publicGate).toContain('href="/volunteer/group"');
+      expect(publicGate).toContain("請使用查詢時填寫的聯絡電郵登入");
+      expect(publicGate).toContain("個人義工改期請使用原有預約的電郵登入");
+      expect(publicGate.indexOf('href="/volunteer/group"')).toBeLessThan(
+        publicGate.indexOf('type="email"'),
+      );
       expect(publicGate).not.toContain("/admin/login");
       expect(publicGate).not.toContain("Not signed in");
     }

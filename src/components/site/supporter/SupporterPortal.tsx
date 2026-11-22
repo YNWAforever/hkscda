@@ -4,22 +4,28 @@ import { useEffect, useRef, useState } from "react";
 import { signOutCurrentSession } from "../../../lib/supabase";
 import { sameBrowserSession } from "../../../lib/supporters/recoverySession";
 import type { PortalRecords } from "../../../lib/supporters/portal.server";
+import { portalCopy, type SupporterLanguage } from "./copy";
 
-function money(cents: number) {
-  return new Intl.NumberFormat("zh-HK", { style: "currency", currency: "HKD" }).format(cents / 100);
-}
+type PortalError = keyof (typeof portalCopy)["en"]["errors"];
 
 export function SupporterRecordSummary({
   records,
   onReceipt,
   onPreference,
   preferenceSaving,
+  language = "zh-HK",
 }: {
   records: PortalRecords;
   onReceipt: (receiptId: string) => void;
   onPreference: (status: "opt_in" | "opt_out") => void;
   preferenceSaving: boolean;
+  language?: SupporterLanguage;
 }) {
+  const copy = portalCopy[language];
+  const locale = language === "en" ? "en-HK" : language;
+  const currency = new Intl.NumberFormat(locale, { style: "currency", currency: "HKD" });
+  const money = (cents: number) => currency.format(cents / 100);
+  const date = (value: string) => new Date(value).toLocaleDateString(locale);
   const empty =
     !records.adoption.length &&
     !records.sponsorship.length &&
@@ -27,76 +33,69 @@ export function SupporterRecordSummary({
     !records.receipts.length;
   return (
     <div className="mt-6 space-y-7">
-      {empty && (
-        <p role="status">
-          未找到可安全關聯的紀錄。如曾提交申請或付款，請保留原有狀態連結並聯絡職員協助核對。
-        </p>
-      )}
+      {empty && <p role="status">{copy.empty}</p>}
       <section aria-labelledby="supporter-adoption">
         <h2 id="supporter-adoption" className="text-xl font-semibold">
-          領養申請
+          {copy.adoption}
         </h2>
         {records.adoption.length ? (
           <ul className="mt-3 space-y-2">
             {records.adoption.map((row) => (
               <li key={row.id} className="rounded-lg border p-3">
-                個案建立於 {new Date(row.createdAt).toLocaleDateString("zh-HK")}
-                。詳情請使用原有狀態連結。
+                {copy.adoptionEntry(date(row.createdAt))}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2">沒有可顯示的領養個案。</p>
+          <p className="mt-2">{copy.adoptionEmpty}</p>
         )}
       </section>
       <section aria-labelledby="supporter-sponsor">
         <h2 id="supporter-sponsor" className="text-xl font-semibold">
-          助養
+          {copy.sponsorship}
         </h2>
         {records.sponsorship.length ? (
           <ul className="mt-3 space-y-2">
             {records.sponsorship.map((row) => (
               <li key={row.id} className="rounded-lg border p-3">
-                {new Date(row.createdAt).toLocaleDateString("zh-HK")} · {money(row.amountCents)} ·{" "}
-                {row.status}
+                {date(row.createdAt)} · {money(row.amountCents)} · {row.status}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2">沒有可顯示的助養紀錄。</p>
+          <p className="mt-2">{copy.sponsorshipEmpty}</p>
         )}
       </section>
       <section aria-labelledby="supporter-donations">
         <h2 id="supporter-donations" className="text-xl font-semibold">
-          捐款與收條
+          {copy.donations}
         </h2>
         {records.donations.length ? (
           <ul className="mt-3 space-y-2">
             {records.donations.map((row) => (
               <li key={row.id} className="rounded-lg border p-3">
-                {new Date(row.createdAt).toLocaleDateString("zh-HK")} · {money(row.amountCents)} ·{" "}
-                {row.status}
+                {date(row.createdAt)} · {money(row.amountCents)} · {row.status}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2">沒有可顯示的捐款紀錄。</p>
+          <p className="mt-2">{copy.donationsEmpty}</p>
         )}
         {records.receipts.length > 0 && (
           <ul className="mt-3 space-y-2">
             {records.receipts.map((row) => (
               <li key={row.id} className="rounded-lg border p-3">
-                收條 {row.receiptNo} · {money(row.totalAmountCents)}
+                {copy.receipt(row.receiptNo)} · {money(row.totalAmountCents)}
                 {row.downloadable ? (
                   <button
                     type="button"
                     className="btn-secondary ml-3 min-h-11"
                     onClick={() => onReceipt(row.id)}
                   >
-                    下載收條
+                    {copy.download}
                   </button>
                 ) : (
-                  <span className="ml-3">PDF 準備中，請聯絡職員。</span>
+                  <span className="ml-3">{copy.preparing}</span>
                 )}
               </li>
             ))}
@@ -105,18 +104,14 @@ export function SupporterRecordSummary({
       </section>
       <section aria-labelledby="supporter-preferences">
         <h2 id="supporter-preferences" className="text-xl font-semibold">
-          通訊偏好
+          {copy.preferences}
         </h2>
         <p className="mt-2">
-          推廣電郵：
-          {records.marketingEmail === "opt_in"
-            ? "已同意"
-            : records.marketingEmail === "opt_out"
-              ? "已退出"
-              : "未確認"}
-          。 交易收據及個案通知不受此推廣偏好控制。
+          {copy.marketing}
+          {copy.marketingStatus[records.marketingEmail ?? "unknown"]}
+          {copy.transactionMessages}
         </p>
-        <p className="mt-2">不會因登入而自動加入推廣名單。</p>
+        <p className="mt-2">{copy.preferenceConsent}</p>
         <div className="mt-3 flex flex-wrap gap-3">
           {records.marketingEmail !== "opt_in" && (
             <button
@@ -125,7 +120,7 @@ export function SupporterRecordSummary({
               disabled={preferenceSaving}
               onClick={() => onPreference("opt_in")}
             >
-              同意接收推廣電郵
+              {copy.optIn}
             </button>
           )}
           {records.marketingEmail !== "opt_out" && (
@@ -135,7 +130,7 @@ export function SupporterRecordSummary({
               disabled={preferenceSaving}
               onClick={() => onPreference("opt_out")}
             >
-              停止接收推廣電郵
+              {copy.optOut}
             </button>
           )}
         </div>
@@ -144,7 +139,14 @@ export function SupporterRecordSummary({
   );
 }
 
-export function SupporterPortal({ accessToken }: { accessToken: string }) {
+export function SupporterPortal({
+  accessToken,
+  language = "zh-HK",
+}: {
+  accessToken: string;
+  language?: SupporterLanguage;
+}) {
+  const copy = portalCopy[language];
   const queryClient = useQueryClient();
   const currentToken = useRef(accessToken);
   const observedToken = useRef(accessToken);
@@ -153,10 +155,8 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
     currentToken.current = accessToken;
   }
   const [loaded, setLoaded] = useState<{ token: string; records: PortalRecords } | null>(null);
-  const [error, setError] = useState("");
-  const [logoutFailure, setLogoutFailure] = useState<{ token: string; message: string } | null>(
-    null,
-  );
+  const [error, setError] = useState<PortalError | "">("");
+  const [logoutFailureToken, setLogoutFailureToken] = useState<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -165,9 +165,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
     };
   }, []);
   const visibleError =
-    logoutFailure && sameBrowserSession(logoutFailure.token, accessToken)
-      ? logoutFailure.message
-      : error;
+    logoutFailureToken && sameBrowserSession(logoutFailureToken, accessToken) ? "signOut" : error;
   const [preferenceSaving, setPreferenceSaving] = useState(false);
   const records = loaded?.token === accessToken ? loaded.records : null;
 
@@ -197,8 +195,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
           setLoaded({ token: accessToken, records: data });
       })
       .catch(() => {
-        if (!controller.signal.aborted && currentToken.current === accessToken)
-          setError("暫時無法載入紀錄，請稍後再試。");
+        if (!controller.signal.aborted && currentToken.current === accessToken) setError("records");
       });
     return () => {
       if (currentToken.current === accessToken) currentToken.current = "";
@@ -222,7 +219,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
       window.location.assign(target.toString());
     } catch {
       if (currentToken.current === accessToken) {
-        setError("收條暫時無法下載，請稍後再試或聯絡職員。");
+        setError("receipt");
       }
     }
   }
@@ -245,7 +242,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
       const result = (await response.json()) as { status?: string };
       if (currentToken.current !== accessToken) return;
       if (result.status === "unlinked") {
-        setError("未找到可安全關聯的支持者紀錄，請聯絡職員核對通訊偏好。");
+        setError("unlinked");
         return;
       }
       if (result.status !== status) throw new Error("preference");
@@ -256,7 +253,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
       );
     } catch {
       if (currentToken.current === accessToken) {
-        setError("暫時無法更新通訊偏好，請稍後再試。");
+        setError("preference");
       }
     } finally {
       if (currentToken.current === accessToken) setPreferenceSaving(false);
@@ -264,37 +261,33 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
   }
 
   async function signOut() {
-    setLogoutFailure(null);
+    setLogoutFailureToken(null);
     currentToken.current = "";
     setLoaded(null);
     queryClient.clear();
     try {
       const { error: signOutError } = await signOutCurrentSession(accessToken);
       if (signOutError) throw signOutError;
-      if (mounted.current) setLogoutFailure(null);
+      if (mounted.current) setLogoutFailureToken(null);
     } catch {
-      if (mounted.current)
-        setLogoutFailure({
-          token: accessToken,
-          message: "暫時未能退出，登入仍然有效。請重試或聯絡職員協助。",
-        });
+      if (mounted.current) setLogoutFailureToken(accessToken);
     }
   }
 
   return (
     <section className="mt-8" aria-busy={!records && !visibleError}>
-      <h2 className="text-2xl font-semibold">我的紀錄</h2>
+      <h2 className="text-2xl font-semibold">{copy.title}</h2>
       <button type="button" className="btn-secondary mt-4 min-h-11" onClick={() => void signOut()}>
-        退出
+        {copy.signOut}
       </button>
       {!records && !visibleError && (
         <p role="status" className="mt-4">
-          載入中…
+          {copy.loading}
         </p>
       )}
       {visibleError && (
         <p role="alert" className="mt-4 text-[var(--color-error)]">
-          {visibleError}
+          {copy.errors[visibleError]}
         </p>
       )}
       {records && (
@@ -303,6 +296,7 @@ export function SupporterPortal({ accessToken }: { accessToken: string }) {
           onReceipt={(id) => void downloadReceipt(id)}
           onPreference={(status) => void updatePreference(status)}
           preferenceSaving={preferenceSaving}
+          language={language}
         />
       )}
     </section>

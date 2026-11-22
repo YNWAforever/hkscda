@@ -9,7 +9,7 @@ import {
   Loader2,
   PawPrint,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors, type FieldPath, type Resolver } from "react-hook-form";
 
 import { useShortlist } from "../ShortlistContext";
@@ -39,6 +39,7 @@ import {
 import {
   ADOPTION_TERMS_VERSION,
   expandedAdoptionApplicationSchema,
+  hongKongVisitDate,
   MAX_ADOPTION_PREFERENCES,
   type ExpandedAdoptionApplication,
 } from "../../../lib/publicAdoption/schemas";
@@ -152,13 +153,10 @@ async function submitAdoptionApplication(payload: unknown, photoUpload: Complete
   return result as { applicationId: string; reference: string; statusUrl: string };
 }
 
-function datePlusDays(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
-
-export function createDefaultValues(): ApplicationFormValues {
+export function createDefaultValues(now = () => new Date()): ApplicationFormValues {
+  const today = now();
+  const datePlusDays = (days: number) =>
+    hongKongVisitDate(new Date(today.getTime() + days * 86_400_000));
   return {
     language: "zh-HK",
     animalPreferences: [],
@@ -348,6 +346,12 @@ export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: A
       : latestJointPair;
   const defaultValues = useMemo(() => createDefaultValues(), []);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(currentStepIndex);
+  useEffect(() => {
+    if (previousStep.current !== currentStepIndex) stepHeading.current?.focus();
+    previousStep.current = currentStepIndex;
+  }, [currentStepIndex]);
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const uploadSession = useMemo(() => createReusablePhotoUpload(), []);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -503,19 +507,40 @@ export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: A
     setDraftStatus("idle");
   }
 
+  // A saved draft can outlive its visit dates or predate the phone validation.
+  // Check previously completed questions before resuming or opening the review.
+  function goToCheckedStep(destination: number, values: ApplicationFormValues) {
+    const result = expandedAdoptionApplicationSchema.safeParse(values);
+    if (!result.success) {
+      const invalidFields = new Set(result.error.issues.map((issue) => issue.path.join(".")));
+      const firstInvalid = WIZARD_STEPS.findIndex(
+        (step, index) =>
+          index > 0 &&
+          index < destination &&
+          STEP_FIELDS[step.id].some((name) => invalidFields.has(name)),
+      );
+      if (firstInvalid >= 0) {
+        setCurrentStepIndex(firstInvalid);
+        void trigger(STEP_FIELDS[WIZARD_STEPS[firstInvalid]!.id]);
+        return;
+      }
+    }
+    setCurrentStepIndex(destination);
+  }
+
   function restoreSavedDraft() {
     if (draftOffer?.state !== "available") return;
     const safe = pickAdoptionDraftData(draftOffer.draft.data);
     setDraftNeedsUpdate(draftHasRetiredAnswers(safe));
-    reset(
-      mergeDraftValues(
-        defaultValues,
-        safe,
-        rankedPreferences.map((animal) => animal.animalType),
-      ),
+    const restored = mergeDraftValues(
+      defaultValues,
+      safe,
+      rankedPreferences.map((animal) => animal.animalType),
     );
-    setCurrentStepIndex(
+    reset(restored);
+    goToCheckedStep(
       jointPending || jointConfirmed ? 0 : restoredAdoptionStep(draftOffer.draft.step),
+      restored,
     );
     setDraftOffer(null);
     setSaveOnDevice(true);
@@ -624,7 +649,9 @@ export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: A
     const fields = STEP_FIELDS[currentStep.id];
     const valid = fields.length === 0 ? true : await trigger(fields, { shouldFocus: true });
     if (!valid) return;
-    setCurrentStepIndex((index) => Math.min(index + 1, WIZARD_STEPS.length - 1));
+    const nextIndex = Math.min(currentStepIndex + 1, WIZARD_STEPS.length - 1);
+    if (currentStep.id === "photos") goToCheckedStep(nextIndex, getValues());
+    else setCurrentStepIndex(nextIndex);
   }
 
   function goToPreviousStep() {
@@ -1027,7 +1054,11 @@ export function ApplicationWizard({ entry = { kind: "shortlist" } }: { entry?: A
                 <p className="text-sm font-semibold text-[var(--color-primary)]">
                   Step {currentStepIndex + 1} of {WIZARD_STEPS.length}
                 </p>
-                <h2 className="mt-1 text-2xl font-bold text-[var(--color-panel)]">
+                <h2
+                  ref={stepHeading}
+                  tabIndex={-1}
+                  className="mt-1 scroll-mt-28 text-2xl font-bold text-[var(--color-panel)]"
+                >
                   {jointConfirmed && currentStep.id === "animals" ? "一對領養" : currentStep.zh}
                 </h2>
                 <p className="text-sm text-[var(--color-text-muted)]">

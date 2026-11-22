@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HelpCircle, MessageCircleQuestion, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -16,6 +16,7 @@ export function HelpWidget() {
   const { helpOpen: open, setHelpOpen: setOpen } = usePublicFixedActions();
   const [language, setLanguage] = useState<HelpLanguage>("zh-HK");
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const { data: publishedFaqs } = useQuery({ ...publicFaqsQueryOptions(), enabled: open });
   const { data: termsAvailability } = useQuery({
     ...helpSponsorshipTermsQueryOptions(),
@@ -26,11 +27,19 @@ export function HelpWidget() {
     [publishedFaqs, language, termsAvailability],
   );
 
+  const closeAndRestoreFocus = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }, [setOpen]);
+
   useEffect(() => {
     if (!open) return;
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (panelRef.current?.contains(document.activeElement)) {
+        closeAndRestoreFocus();
+      } else {
         setOpen(false);
       }
     }
@@ -44,16 +53,15 @@ export function HelpWidget() {
       window.removeEventListener("keydown", onKeyDown);
       window.cancelAnimationFrame(frame);
     };
-  }, [open, setOpen]);
+  }, [closeAndRestoreFocus, open, setOpen]);
 
   function toggleOpen() {
-    setOpen((current) => {
-      const next = !current;
-      if (next) {
-        trackHelpEvent("help_widget_open", { language });
-      }
-      return next;
-    });
+    if (open) {
+      closeAndRestoreFocus();
+      return;
+    }
+    trackHelpEvent("help_widget_open", { language });
+    setOpen(true);
   }
 
   const panelId = "help-widget-panel";
@@ -92,7 +100,7 @@ export function HelpWidget() {
 
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closeAndRestoreFocus}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               aria-label={language === "zh-HK" ? "關閉客服" : "Close help panel"}
             >
@@ -133,6 +141,7 @@ export function HelpWidget() {
       )}
 
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggleOpen}
         className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-primary)] text-white shadow-panel transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-panel)]"

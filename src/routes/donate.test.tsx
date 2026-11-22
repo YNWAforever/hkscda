@@ -87,7 +87,7 @@ test("renders the optional purpose note and language-aware wedding forms", async
   );
   expect(englishHtml).toContain("Share the Love – Wedding Favour Programme");
   expect(englishHtml).toContain("cards for your guests");
-  expect(englishHtml).toContain('href="/supporter"');
+  expect(englishHtml).toContain('href="/supporter?lang=en"');
   expect(englishHtml).toContain("Already donated and need a receipt?");
   expect(englishHtml).not.toContain("婚宴回禮計劃");
 
@@ -183,7 +183,7 @@ describe("Interim donation page", () => {
     );
     expect(html).toContain('<main lang="en"');
     expect(html).toContain('id="receipts"');
-    expect(html).toContain('href="/supporter"');
+    expect(html).toContain('href="/supporter?lang=en"');
     expect(html).toContain('href="https://forms.gle/XXGagMjsPmWVW2ou7"');
     expect(html).toContain("Share the Love – Wedding Favour Programme");
     expect(html).not.toContain("婚宴回禮計劃");
@@ -205,11 +205,12 @@ describe("Interim donation page", () => {
             },
           ],
         }}
-        search={{}}
+        search={{ lang: "en" }}
       />,
     );
     expect(checkout).toContain("<form");
-    expect(checkout).not.toContain("申請退稅收據");
+    expect(checkout).toContain('href="/supporter?lang=en"');
+    expect(checkout).not.toContain("Request a tax receipt");
     const pending = renderToStaticMarkup(
       <DonationContent
         slots={[]}

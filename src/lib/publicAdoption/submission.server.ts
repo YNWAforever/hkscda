@@ -6,7 +6,8 @@ import { renderAdoptionConfirmationEmail } from "./emailTemplates.server";
 import {
   type AdoptionPhotoDescriptor,
   type ExpandedAdoptionApplication,
-  expandedAdoptionApplicationSchema,
+  storedAdoptionApplicationSchema,
+  newAdoptionDetailsSchema,
   toAdoptionApplicationSummaryInsert,
   toDetailInsert,
   toPreferenceInserts,
@@ -202,7 +203,7 @@ export function parseAdoptionSubmission(
   if (typeof raw.statusToken !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(raw.statusToken)) {
     throw new SubmissionValidationError("Missing adoption upload token");
   }
-  const parsed = expandedAdoptionApplicationSchema.parse(raw.payload);
+  const parsed = storedAdoptionApplicationSchema.parse(raw.payload);
   const turnstileToken = typeof raw.turnstileToken === "string" ? raw.turnstileToken : undefined;
 
   if (!Array.isArray(raw.photos) || raw.photos.length === 0) {
@@ -293,6 +294,7 @@ export async function persistPublicAdoptionJourney({
   appUrl = getAppUrl(),
   logger = console,
 }: PersistPublicAdoptionJourneyInput): Promise<PublicAdoptionPersistResult> {
+  newAdoptionDetailsSchema(now).parse(parsed.payload);
   if (parsed.payload.jointAdoption) {
     const { data: available, error } = await client
       .from("animals")

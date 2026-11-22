@@ -57,8 +57,9 @@ const copy = {
       "有關捐款將於月尾處理（適用於每月 25 日前收到的捐款資料），而正式收據將於下一個月中發出。",
     requestReceipt: "申請退稅收據",
     issuedReceipts: "查閱已發出的收據",
-    emailFallback: "如未能開啟表格，請電郵至",
-    emailPunctuation: "。",
+    receiptFormRequirement: "網上表格須登入 Google 帳戶。",
+    emailAlternative: "沒有 Google 帳戶？你也可以電郵申請收據。",
+    emailReceipt: "電郵申請收據",
   },
   en: {
     title: "Donate",
@@ -85,8 +86,9 @@ const copy = {
       "Donation details received before the 25th of each month are processed at the end of that month. Official receipts are issued in the middle of the following month.",
     requestReceipt: "Request a tax receipt",
     issuedReceipts: "View issued receipts",
-    emailFallback: "If you cannot open the form, please email",
-    emailPunctuation: ".",
+    receiptFormRequirement: "The online form requires a Google account.",
+    emailAlternative: "You can also request a receipt by email without a Google account.",
+    emailReceipt: "Request a receipt by email",
   },
 };
 
@@ -223,9 +225,13 @@ export function ManualDonationPage({
           <p className="mt-2 max-w-3xl leading-7 text-[var(--color-text-muted)]">
             {t.receiptSchedule}
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <p id="receipt-form-requirement" className="mt-4 text-sm">
+            {t.receiptFormRequirement}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <a
               href="https://forms.gle/XXGagMjsPmWVW2ou7"
+              aria-describedby="receipt-form-requirement"
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary min-h-11"
@@ -233,20 +239,23 @@ export function ManualDonationPage({
               <ReceiptText className="h-4 w-4" aria-hidden="true" />
               {t.requestReceipt}
             </a>
-            <a href="/supporter" className="btn-secondary min-h-11">
-              {t.issuedReceipts}
+            <a
+              href={`mailto:${brand.org.donationEmail}`}
+              className="btn-secondary min-h-11"
+              aria-describedby="receipt-email-alternative"
+            >
+              {t.emailReceipt}
             </a>
           </div>
-          <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]">
-            {t.emailFallback}{" "}
-            <a
-              className="font-semibold underline underline-offset-4"
-              href={`mailto:${brand.org.donationEmail}`}
-            >
-              {brand.org.donationEmail}
-            </a>
-            {t.emailPunctuation}
+          <p id="receipt-email-alternative" className="mt-2 text-sm text-[var(--color-text-muted)]">
+            {t.emailAlternative} {brand.org.donationEmail}
           </p>
+          <a
+            href={language === "en" ? "/supporter?lang=en" : "/supporter"}
+            className="text-link mt-3 inline-flex min-h-11 items-center"
+          >
+            {t.issuedReceipts}
+          </a>
         </div>
       </section>
 

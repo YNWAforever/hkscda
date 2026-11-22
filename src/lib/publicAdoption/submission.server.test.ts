@@ -484,6 +484,34 @@ describe("resumePublicAdoptionCase", () => {
 });
 
 describe("persistPublicAdoptionJourney", () => {
+  test("rejects new invalid or expired submissions before any storage or database write", async () => {
+    const original = parsedSubmission();
+    for (const parsed of [
+      original,
+      {
+        ...original,
+        payload: {
+          ...original.payload,
+          contact: { ...original.payload.contact, phone: "ABCDEFGH" },
+          visit: { ...original.payload.visit, dateRangeEnd: "2026-07-15" },
+        },
+      },
+    ]) {
+      const { client, state } = createFakeClient();
+      await expect(
+        persistPublicAdoptionJourney({
+          client,
+          parsed,
+          coordinatorService: coordinatorService().service,
+          now: () => new Date("2026-07-12T16:00:00Z"),
+          appUrl: "https://example.test",
+        }),
+      ).rejects.toThrow();
+      expect(state.calls).toEqual([]);
+      expect(state.storageCalls).toEqual([]);
+    }
+  });
+
   test("checks both public profiles before saving and gives the coordinator one joint request", async () => {
     const publicAnimals = jointAdoptionAnimalIds.map((id, index) => ({
       id,
@@ -512,6 +540,7 @@ describe("persistPublicAdoptionJourney", () => {
         client: missing.client,
         parsed,
         coordinatorService: missingCoordinator.service,
+        now: () => new Date("2026-07-02T00:00:00Z"),
         appUrl: "https://example.test",
       }),
     ).rejects.toBeInstanceOf(SubmissionValidationError);
@@ -524,6 +553,7 @@ describe("persistPublicAdoptionJourney", () => {
     await persistPublicAdoptionJourney({
       client: eligible.client,
       parsed,
+      now: () => new Date("2026-07-02T00:00:00Z"),
       coordinatorService: coordinator.service,
       appUrl: "https://example.test",
     });

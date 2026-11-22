@@ -53,11 +53,25 @@ export function isVolunteerHelpQuery(query: string): boolean {
   );
 }
 
+const cancellationAction =
+  /\b(?:cancel(?:led|ed|ling|ing|lation)?|stop(?:ping|ped)?|terminate(?:d)?|termination|discontinue(?:d)?|pause(?:d)?)\b|\bend\s+(?:my|our|the|a)\b|取消|停止|終止|暫停|中止|停扣|停咗|唔續|不再/u;
+const donationOrSponsorship =
+  /\b(?:donat(?:e|ed|ing|ions?)|sponsor(?:ing|ships?)?|(?:recurring|monthly|regular|automatic)\s+(?:gifts?|payments?|support|debits?|charges?)|direct debit|standing order)\b|捐[款助贈]|助養|定期付款|每月扣款|自動扣款|自動轉[帳賬]/u;
+
+function matchesDonationCancellation(normalizedQuery: string): boolean {
+  return cancellationAction.test(normalizedQuery) && donationOrSponsorship.test(normalizedQuery);
+}
+
+export function isDonationCancellationQuery(query: string): boolean {
+  return matchesDonationCancellation(normalizeHelpQuery(query));
+}
+
 export function requiresStaffContact(query: string): boolean {
   const normalizedQuery = normalizeHelpQuery(query);
-  if (!normalizedQuery) return false;
-
-  return staffContactPatterns.some((pattern) => pattern.test(normalizedQuery));
+  return (
+    matchesDonationCancellation(normalizedQuery) ||
+    staffContactPatterns.some((pattern) => pattern.test(normalizedQuery))
+  );
 }
 
 function tokenize(normalizedQuery: string): string[] {
@@ -162,9 +176,8 @@ export function searchHelpFaqs(
   { language = "zh-HK", limit = 3, category }: HelpSearchOptions = {},
 ): HelpSearchResponse {
   const normalizedQuery = normalizeHelpQuery(query);
-  const tokens = tokenize(normalizedQuery);
-
-  if (!normalizedQuery) {
+  // Staff handle cancellations. A signup or payment link is not a cancellation answer.
+  if (!normalizedQuery || matchesDonationCancellation(normalizedQuery)) {
     return {
       query,
       normalizedQuery,
@@ -173,6 +186,7 @@ export function searchHelpFaqs(
     };
   }
 
+  const tokens = tokenize(normalizedQuery);
   const volunteerQuery = isVolunteerHelpQuery(query);
   const candidates = faqs.filter((faq) => {
     if (category && faq.category !== category) return false;

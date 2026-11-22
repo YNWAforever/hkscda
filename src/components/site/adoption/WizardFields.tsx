@@ -5,7 +5,10 @@ import type { FieldErrors, UseFormRegister, UseFormSetValue, UseFormWatch } from
 import { z } from "zod";
 
 import { cn } from "../../../lib/utils";
-import { expandedAdoptionApplicationSchema } from "../../../lib/publicAdoption/schemas";
+import {
+  expandedAdoptionApplicationSchema,
+  hongKongVisitDate,
+} from "../../../lib/publicAdoption/schemas";
 import {
   CAT_VISIT_WINDOWS,
   DOG_VISIT_WINDOWS,
@@ -242,6 +245,7 @@ export function ContactFields({ register, errors }: BaseFieldsProps) {
         id="contact-phone"
         label="聯絡電話"
         labelEn="Phone"
+        hint="例如 / e.g. 9123 4567、+852 9123 4567"
         error={errors.contact?.phone?.message}
       >
         <Input
@@ -544,6 +548,8 @@ export function VisitFields({ register, errors, setValue, watch }: ControlledFie
   const selectedSpecies = new Set(animalPreferences.map((animal) => animal.animalType));
   const dogWindows = watch("visit.dogTimeWindows") ?? [];
   const catWindows = watch("visit.catTimeWindows") ?? [];
+  const today = hongKongVisitDate(new Date());
+  const start = watch("visit.dateRangeStart");
   const dogError = errors.visit?.dogTimeWindows?.message;
   const catError = errors.visit?.catTimeWindows?.message;
 
@@ -572,7 +578,7 @@ export function VisitFields({ register, errors, setValue, watch }: ControlledFie
         error={errors.visit?.dateRangeStart?.message}
       >
         <Input
-          {...register("visit.dateRangeStart")}
+          {...register("visit.dateRangeStart", { deps: "visit.dateRangeEnd" })}
           id="visit-dateRangeStart"
           type="date"
           className={fieldClass}
@@ -588,6 +594,7 @@ export function VisitFields({ register, errors, setValue, watch }: ControlledFie
           {...register("visit.dateRangeEnd")}
           id="visit-dateRangeEnd"
           type="date"
+          min={start > today ? start : today}
           className={fieldClass}
         />
       </FormField>

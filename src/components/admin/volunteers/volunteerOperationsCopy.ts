@@ -15,6 +15,12 @@ export const volunteerOperationsCopy = defineAdminCopy({
     title: "團體申請及義工改期",
     /** Shown to staff while the browser checks who is signed in (the wording of the supporter page). */
     checkingSignIn: "正在驗證登入狀態…",
+    publicSignIn: {
+      newGroup: "首次安排團體活動？請先提交團體查詢。",
+      enquiry: "前往團體查詢表格",
+      followUp:
+        "已有團體查詢？請使用查詢時填寫的聯絡電郵登入。個人義工改期請使用原有預約的電郵登入。",
+    },
     intro: "所有時間為香港時間。團體查詢不等於已確認團體；確認及改期均重新檢查當前政策和名單。",
     backPublic: "返回義工服務",
     backAdmin: "返回義工月曆",
@@ -88,6 +94,12 @@ export const volunteerOperationsCopy = defineAdminCopy({
   en: {
     title: volunteerWorkspaceCopy.en.pages.operations.label,
     checkingSignIn: "Checking your sign-in…",
+    publicSignIn: {
+      newGroup: "Arranging a group activity for the first time? Send a group enquiry first.",
+      enquiry: "Go to the group enquiry form",
+      followUp:
+        "Already sent a group enquiry? Sign in with the email address you gave us. To reschedule an individual booking, use the email address from that booking.",
+    },
     intro:
       "All times are Hong Kong time. A group enquiry is not a confirmed group. Confirming and rescheduling both check the current policy and list again.",
     backPublic: "Back to volunteer services",

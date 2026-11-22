@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { normalizeHelpQuery, requiresStaffContact, searchHelpFaqs } from "./search";
+import {
+  isDonationCancellationQuery,
+  normalizeHelpQuery,
+  requiresStaffContact,
+  searchHelpFaqs,
+} from "./search";
 import type { HelpFaq } from "./faq";
 
 const testFaqs: HelpFaq[] = [
@@ -157,6 +162,31 @@ describe("help FAQ search", () => {
     const result = searchHelpFaqs("助養", [], { language: "zh-HK" });
     expect(result.confidence).toBe("none");
     expect(result.results).toEqual([]);
+  });
+
+  test("sends cancellation questions to staff without ranking signup or payment answers", () => {
+    for (const [query, language] of [
+      ["如何取消每月捐款", "zh-HK"],
+      ["想停咗每月助養", "zh-HK"],
+      ["定期付款如何終止？", "zh-HK"],
+      ["How to cancel a monthly donation?", "en"],
+      ["How do I stop sponsoring?", "en"],
+      ["I want to pause automatic payments", "en"],
+    ] as const) {
+      expect(requiresStaffContact(query)).toBe(true);
+      const result = searchHelpFaqs(query, testFaqs, { language });
+      expect(result.confidence).toBe("none");
+      expect(result.results).toEqual([]);
+    }
+
+    for (const query of [
+      "我要開始每月捐款",
+      "如何取消領養申請",
+      "How do I start sponsoring?",
+      "How do I cancel an adoption visit?",
+    ]) {
+      expect(isDonationCancellationQuery(query)).toBe(false);
+    }
   });
 
   test("detects private status queries that should offer staff contact", () => {
