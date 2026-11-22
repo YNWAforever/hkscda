@@ -76,7 +76,10 @@ export const animalPreferenceSchema = z.object({
 export const storedAdoptionApplicationSchema = z
   .object({
     language: languageSchema,
-    animalPreferences: z.array(animalPreferenceSchema).min(1).max(MAX_ADOPTION_PREFERENCES),
+    animalPreferences: z
+      .array(animalPreferenceSchema)
+      .min(1, "請至少選擇一隻動物 / Select at least one animal")
+      .max(MAX_ADOPTION_PREFERENCES),
     jointAdoption: z
       .object({
         animalIds: z.tuple([
@@ -86,28 +89,51 @@ export const storedAdoptionApplicationSchema = z
       })
       .optional(),
     contact: z.object({
-      applicantName: trimmed.min(1),
-      phone: trimmed.min(8),
-      email: trimmed.email(),
-      address: trimmed.min(5),
+      applicantName: trimmed.min(1, "請輸入申請人姓名 / Enter the applicant's name"),
+      phone: trimmed.min(8, "請輸入有效的聯絡電話 / Enter a valid phone number"),
+      email: trimmed.email("請輸入有效的電郵地址 / Enter a valid email address"),
+      address: trimmed.min(
+        5,
+        "請輸入完整住址（至少 5 個字元） / Enter the full address (at least 5 characters)",
+      ),
       preferredContactMethod: preferredContactMethodSchema,
-      householdSize: z.number().int().positive().optional(),
+      householdSize: z
+        .number()
+        .int()
+        .positive("家庭成員人數須為 1 或以上 / Household size must be 1 or more")
+        .optional(),
     }),
     home: z.object({
       housingType: housingTypeSchema,
-      landlordRestrictions: trimmed.min(1),
-      windowDoorSafety: trimmed.min(1),
+      landlordRestrictions: trimmed.min(
+        1,
+        "如沒有大廈或業主限制，請寫「沒有」。 / Write “none” when there are no building restrictions.",
+      ),
+      windowDoorSafety: trimmed.min(
+        1,
+        "請輸入窗門及防走失措施 / Describe your window and door safety measures",
+      ),
       indoorSpaceNotes: optionalTrimmed,
-      homeModificationsPossible: z.boolean(),
+      homeModificationsPossible: z.boolean({
+        error: "請選擇可否加裝安全設備 / Choose whether safety modifications are possible",
+      }),
     }),
     readiness: z.object({
       currentPets: optionalTrimmed,
       petCareExperience: optionalTrimmed,
-      householdAgreement: z.enum(["yes", "no"]),
-      dailySchedule: trimmed.min(1),
+      householdAgreement: z.enum(["yes", "no"], {
+        error: "請選擇家庭成員是否同意 / Confirm whether all household members agree",
+      }),
+      dailySchedule: trimmed.min(1, "請輸入日常照顧時間表 / Describe the daily care routine"),
       monthlyBudgetHkd: z.number().int().min(0).optional(),
-      emergencyCarePlan: trimmed.min(1),
-      reason: trimmed.min(10),
+      emergencyCarePlan: trimmed.min(
+        1,
+        "請輸入突發照顧或醫療安排 / Describe the emergency care or medical plan",
+      ),
+      reason: trimmed.min(
+        10,
+        "請簡述領養原因（至少 10 個字元） / Describe your reason in at least 10 characters",
+      ),
     }),
     visit: z
       .object({
@@ -178,14 +204,14 @@ export const storedAdoptionApplicationSchema = z
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["visit", group.key],
-          message: `Select at least one ${group.species} visit window`,
+          message: `請至少選擇一個${group.species === "dog" ? "狗狗" : "貓貓"}探望時段 / Select at least one ${group.species} visit window`,
         });
       }
       if (!selectedSpecies.has(group.species) && windows.length > 0) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["visit", group.key],
-          message: `Remove ${group.species} visit windows when that species is not selected`,
+          message: `未選擇${group.species === "dog" ? "狗狗" : "貓貓"}領養時，請清除該物種的探望時段 / Remove ${group.species} visit windows when that species is not selected`,
         });
       }
     }

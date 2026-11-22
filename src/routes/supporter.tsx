@@ -17,6 +17,7 @@ import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileW
 import { SupporterPortal } from "../components/site/supporter/SupporterPortal";
 import { recoveryCopy, type SupporterLanguage } from "../components/site/supporter/copy";
 import { DonationLanguageSwitch } from "../components/site/DonationLanguageSwitch";
+import { useDocumentLanguage } from "../components/site/useDocumentLanguage";
 
 type RecoveryError = keyof (typeof recoveryCopy)["en"]["errors"];
 
@@ -51,6 +52,7 @@ export function SupporterPage({
   onLanguageChange?: (language: SupporterLanguage) => void;
 } = {}) {
   const copy = recoveryCopy[language];
+  useDocumentLanguage(language);
   const introduction = `${copy.description} ${copy.privacy}`;
   const [email, setEmail] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");

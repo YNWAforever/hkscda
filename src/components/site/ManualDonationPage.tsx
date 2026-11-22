@@ -6,6 +6,7 @@ import type { DocumentSlot } from "@/lib/documents/types";
 import type { DonationPurpose } from "@/lib/donations/contracts";
 import { DonationLanguageSwitch } from "./DonationLanguageSwitch";
 import { WeddingDonationSection } from "./WeddingDonationSection";
+import { useDocumentLanguage } from "./useDocumentLanguage";
 
 type Language = "zh-HK" | "en";
 
@@ -102,6 +103,7 @@ export function ManualDonationPage({
   purpose?: DonationPurpose;
 }) {
   const [language, setLanguage] = useState(initialLanguage);
+  useDocumentLanguage(language);
   const t = copy[language];
 
   return (
