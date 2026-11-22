@@ -75,17 +75,33 @@ and audit count at 128. Inserting a second batch with the same `file_sha256` fai
 | Check | Result |
 | --- | --- |
 | `bun test src/lib/supabaseMigrations.test.ts` | 73 tests (with the manifest test), 0 failures |
+| `bun test src/lib/operations/releaseManifest.test.ts` | guard updated to 30 tables and the two new RPCs, 0 failures |
 | `bunx tsc --noEmit` | 0 |
 | `bun run lint` | 0 errors |
 | CI `rls-matrix` job on PR #255 | success |
+
+### Release schema check against a migrated catalog
+
+A third disposable container (`hkscda-import-manifest-1`) applied the stand-in schema, the
+migration and a `supabase_migrations.schema_migrations` row, then ran
+`checkReleaseSchema` with the manifest filtered to `finance-external-donation-import`:
+
+```json
+{ "requirements": 4, "state": "compatible", "issues": [] }
+```
+
+That is the four manifest entries (two tables, two functions) verified against real
+`pg_catalog` output: columns and types, RLS enabled, `service_role` grants, function
+identity arguments, return types and `EXECUTE` roles. The full manifest against production
+still belongs to the DB owner's run.
 
 ## 5. Not covered
 
 - Full migration-history replay on a Supabase stack; the migration was applied to a
   stand-in catalog, not to the real 140+ file history.
-- `scripts/check-release-schema.ts` has not been run against a database for these four new
-  requirements, because that needs a database URL; the manifest entries are in place so the
-  check will cover them once a DB owner runs it.
+- The complete `releaseManifest` (120+ requirements) has not been checked against a
+  database, because only the four import requirements can pass on a stand-in catalog. The
+  DB owner's post-apply run covers the rest.
 - Receipt PDF issuance against real storage (the `issue_receipt` RPC and bucket exist only in
   the project). Covered instead by unit tests with an injected issuer, and by a local PDF
   render that shows `Date of Donation` and `Donation Purposes`.

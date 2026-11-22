@@ -5,21 +5,109 @@
   "pullRequest": 255,
   "productionSchemaApplied": false,
   "objects": [
-    { "kind": "constraint", "table": "public.donation", "name": "donation_method_check", "change": "re-added with give_asia", "backfillsRows": false },
-    { "kind": "constraint", "table": "public.payment", "name": "payment_provider_check", "change": "re-added with give_asia and alipayhk", "backfillsRows": false },
-    { "kind": "table", "schema": "public", "name": "donation_import_batch", "rls": true, "grants": { "service_role": ["SELECT", "INSERT", "UPDATE"] } },
-    { "kind": "table", "schema": "public", "name": "donation_import_row", "rls": true, "grants": { "service_role": ["SELECT", "INSERT", "UPDATE"] } },
-    { "kind": "index", "table": "public.donation_import_row", "name": "donation_import_row_fingerprint_idx" },
-    { "kind": "index", "table": "public.donation_import_row", "name": "donation_import_row_batch_status_idx" },
-    { "kind": "index", "table": "public.donation_import_row", "name": "donation_import_row_donation_idx" },
-    { "kind": "function", "schema": "public", "name": "record_imported_donation_with_audit", "arguments": "p_row_id uuid, p_actor uuid", "returns": "jsonb", "securityDefiner": true, "searchPath": "", "executeRoles": ["service_role"] },
-    { "kind": "function", "schema": "public", "name": "mark_donation_import_row", "arguments": "p_row_id uuid, p_actor uuid, p_status text, p_error_code text", "returns": "void", "securityDefiner": true, "searchPath": "", "executeRoles": ["service_role"] }
+    {
+      "kind": "constraint",
+      "table": "public.donation",
+      "name": "donation_method_check",
+      "change": "re-added with give_asia",
+      "backfillsRows": false
+    },
+    {
+      "kind": "constraint",
+      "table": "public.payment",
+      "name": "payment_provider_check",
+      "change": "re-added with give_asia and alipayhk",
+      "backfillsRows": false
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "name": "donation_import_batch",
+      "rls": true,
+      "grants": {
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ]
+      }
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "name": "donation_import_row",
+      "rls": true,
+      "grants": {
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ]
+      }
+    },
+    {
+      "kind": "index",
+      "table": "public.donation_import_row",
+      "name": "donation_import_row_fingerprint_idx"
+    },
+    {
+      "kind": "index",
+      "table": "public.donation_import_row",
+      "name": "donation_import_row_batch_status_idx"
+    },
+    {
+      "kind": "index",
+      "table": "public.donation_import_row",
+      "name": "donation_import_row_donation_idx"
+    },
+    {
+      "kind": "function",
+      "schema": "public",
+      "name": "record_imported_donation_with_audit",
+      "arguments": "p_row_id uuid, p_actor uuid",
+      "returns": "jsonb",
+      "securityDefiner": true,
+      "searchPath": "",
+      "executeRoles": [
+        "service_role"
+      ]
+    },
+    {
+      "kind": "function",
+      "schema": "public",
+      "name": "mark_donation_import_row",
+      "arguments": "p_row_id uuid, p_actor uuid, p_status text, p_error_code text",
+      "returns": "void",
+      "securityDefiner": true,
+      "searchPath": "",
+      "executeRoles": [
+        "service_role"
+      ]
+    }
   ],
   "manifestRequirements": [
-    { "kind": "table", "name": "donation_import_batch", "columns": 11 },
-    { "kind": "table", "name": "donation_import_row", "columns": 19 },
-    { "kind": "function", "name": "record_imported_donation_with_audit", "arguments": "p_row_id uuid, p_actor uuid", "returns": "jsonb" },
-    { "kind": "function", "name": "mark_donation_import_row", "arguments": "p_row_id uuid, p_actor uuid, p_status text, p_error_code text", "returns": "void" }
+    {
+      "kind": "table",
+      "name": "donation_import_batch",
+      "columns": 11
+    },
+    {
+      "kind": "table",
+      "name": "donation_import_row",
+      "columns": 19
+    },
+    {
+      "kind": "function",
+      "name": "record_imported_donation_with_audit",
+      "arguments": "p_row_id uuid, p_actor uuid",
+      "returns": "jsonb"
+    },
+    {
+      "kind": "function",
+      "name": "mark_donation_import_row",
+      "arguments": "p_row_id uuid, p_actor uuid, p_status text, p_error_code text",
+      "returns": "void"
+    }
   ],
   "dataSafety": {
     "destructiveStatements": false,
@@ -42,12 +130,18 @@
     },
     "fullHistoryReplay": "not performed",
     "productionCatalogCapture": "not performed",
-    "productionBackup": "not performed"
+    "productionBackup": "not performed",
+    "releaseSchemaCheck": {
+      "requirements": 4,
+      "state": "compatible",
+      "issues": 0
+    }
   },
   "staticChecks": {
     "supabaseMigrationsTest": "pass",
     "typescript": "pass",
     "eslint": "pass",
-    "ciRlsMatrix": "success"
+    "ciRlsMatrix": "success",
+    "releaseSchemaFilteredCheck": "compatible (4 requirements, 0 issues)"
   }
 }
