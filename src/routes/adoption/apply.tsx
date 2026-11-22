@@ -14,7 +14,10 @@ import { searchValidator } from "../../lib/searchValidator";
 export const Route = createFileRoute("/adoption/apply")({
   validateSearch: searchValidator(adoptionEntrySearchSchema),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadAdoptionEntry(deps, (input) => getPublicAnimal({ data: input })),
+  loader: ({ deps }) =>
+    loadAdoptionEntry(deps, (input) => getPublicAnimal({ data: input }), {
+      includeShortlistPair: true,
+    }),
   component: ApplyRoute,
   head: () =>
     pageHead({

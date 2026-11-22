@@ -23,6 +23,7 @@ type PublicStatusSummary = {
   submittedAt: string;
   applicantName: string;
   contactSummary: string;
+  jointAdoption?: boolean;
   rankedAnimals: Array<{
     rank: number;
     name: string;
@@ -269,29 +270,37 @@ function StatusContent({ status }: { status: PublicStatusSummary }) {
             </article>
 
             <article className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-soft">
-              <h2 className="text-xl font-bold text-[var(--color-panel)]">動物排序</h2>
+              <h2 className="text-xl font-bold text-[var(--color-panel)]">
+                {status.jointAdoption ? "一對領養" : "動物排序"}
+              </h2>
               <div className="mt-4 divide-y divide-[var(--color-divider)]">
-                {status.rankedAnimals.map((animal) => (
-                  <div
-                    key={`${animal.rank}-${animal.name}`}
-                    className="flex items-center gap-3 py-3"
-                  >
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary-highlight)] text-sm font-bold text-[var(--color-primary)]">
-                      {animal.rank}
+                {status.jointAdoption ? (
+                  <p className="py-3 font-semibold">
+                    {status.rankedAnimals.map((animal) => animal.name).join("、")}
+                  </p>
+                ) : (
+                  status.rankedAnimals.map((animal) => (
+                    <div
+                      key={`${animal.rank}-${animal.name}`}
+                      className="flex items-center gap-3 py-3"
+                    >
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary-highlight)] text-sm font-bold text-[var(--color-primary)]">
+                        {animal.rank}
+                      </div>
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--color-surface-offset-2)] text-[var(--color-panel)]">
+                        <AnimalIcon type={animal.type} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--color-panel)]">
+                          {animal.name}
+                        </p>
+                        <p className="text-xs text-[var(--color-text-muted)]">
+                          {animal.type === "dog" ? "狗隻 Dog" : "貓隻 Cat"}
+                        </p>
+                      </div>
                     </div>
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--color-surface-offset-2)] text-[var(--color-panel)]">
-                      <AnimalIcon type={animal.type} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-[var(--color-panel)]">
-                        {animal.name}
-                      </p>
-                      <p className="text-xs text-[var(--color-text-muted)]">
-                        {animal.type === "dog" ? "狗隻 Dog" : "貓隻 Cat"}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
                 {status.rankedAnimals.length === 0 ? (
                   <p className="py-3 text-sm text-[var(--color-text-muted)]">未有動物排序資料。</p>
                 ) : null}

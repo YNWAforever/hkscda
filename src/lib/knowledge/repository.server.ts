@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 const SITE_DOCUMENTS_BUCKET = "site-documents";
-const ASSET_COLUMNS = "id,bucket_name,object_path,mime_type,is_published";
+const ASSET_COLUMNS = "id,bucket_name,object_path,mime_type,is_published,language";
 const POST_BASE_COLUMNS =
   "id,title,topic,short_intro,external_url,document_asset_id,zh_hk_document_asset_id,en_document_asset_id,source_name,is_published,sort_order,revision,created_at,updated_at";
 const ZH_HK_ASSET_RELATION = `zh_hk_document_assets:document_assets!knowledge_posts_zh_hk_document_asset_id_fkey(${ASSET_COLUMNS})`;
@@ -95,13 +95,24 @@ function mapPost(raw: Row, publicOnly = false): KnowledgePost | null {
   const assetUrl = publicAssetUrl(raw.document_assets);
   const zhHkAssetUrl = publicAssetUrl(raw.zh_hk_document_assets);
   const enAssetUrl = publicAssetUrl(raw.en_document_assets);
+  const documentLanguage = relatedRow(raw.document_assets)?.language;
+  const zhHkAssetLanguage = relatedRow(raw.zh_hk_document_assets)?.language;
+  const enAssetLanguage = relatedRow(raw.en_document_assets)?.language;
   const hasZhHkAssetId = Boolean(parsed.data.zh_hk_document_asset_id);
   const hasEnAssetId = Boolean(parsed.data.en_document_asset_id);
   if (hasZhHkAssetId !== hasEnAssetId) return null;
 
   const hasExternal = Boolean(externalUrl);
   const hasDocument = Boolean(parsed.data.document_asset_id && (!publicOnly || assetUrl));
-  const hasPair = hasZhHkAssetId && (!publicOnly || Boolean(zhHkAssetUrl && enAssetUrl));
+  const hasPair =
+    hasZhHkAssetId &&
+    (!publicOnly ||
+      Boolean(
+        zhHkAssetUrl &&
+        enAssetUrl &&
+        (zhHkAssetLanguage === "zh-HK" || zhHkAssetLanguage === "bilingual") &&
+        (enAssetLanguage === "en" || enAssetLanguage === "bilingual"),
+      ));
   if (Number(hasExternal) + Number(hasDocument) + Number(hasPair) !== 1) return null;
 
   return {
@@ -113,7 +124,17 @@ function mapPost(raw: Row, publicOnly = false): KnowledgePost | null {
     destination: hasExternal
       ? { kind: "external", url: externalUrl! }
       : hasDocument
-        ? { kind: "document", assetId: parsed.data.document_asset_id!, url: assetUrl ?? undefined }
+        ? {
+            kind: "document",
+            assetId: parsed.data.document_asset_id!,
+            url: assetUrl ?? undefined,
+            ...(publicOnly &&
+            (documentLanguage === "zh-HK" ||
+              documentLanguage === "en" ||
+              documentLanguage === "bilingual")
+              ? { language: documentLanguage }
+              : {}),
+          }
         : {
             kind: "document_pair",
             zhHkAssetId: parsed.data.zh_hk_document_asset_id!,

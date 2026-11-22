@@ -319,9 +319,13 @@ export function AnimalGrid({
           <ListingState
             title={"暫時沒有符合條件的" + animalLabel}
             description={
-              hasFilters
-                ? "嘗試清除部分篩選，查看其他目前可申請領養的動物。"
-                : "目前未有可公開申請領養的動物，請稍後再來查看。"
+              intent === "sponsorship"
+                ? hasFilters
+                  ? "嘗試清除部分篩選，查看其他待助養動物。"
+                  : "目前未有公開的待助養動物資料，請稍後再來查看。"
+                : hasFilters
+                  ? "嘗試清除部分篩選，查看其他目前可申請領養的動物。"
+                  : "目前未有可公開申請領養的動物，請稍後再來查看。"
             }
             action={
               hasFilters ? (

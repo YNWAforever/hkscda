@@ -9,6 +9,7 @@ import { getPublicAdoptionPageResult } from "../../lib/adoptionInformation/publi
 import type { PublicAdoptionPageData } from "../../lib/adoptionInformation/publicPage.server";
 import { createAdoptionInstructionsLoader } from "../../lib/adoptionInformation/publicPage.loader";
 import type { AdoptionFee, AdoptionLanguage } from "../../lib/adoptionInformation/types";
+import { helpContactHref } from "../../lib/help/faq";
 
 const loadAdoptionInstructions = createAdoptionInstructionsLoader(() =>
   getPublicAdoptionPageResult(),
@@ -52,6 +53,7 @@ const pageCopy: Record<
     generalGuideTitle: string;
     zhVersion: string;
     enVersion: string;
+    bilingualVersion: string;
     languageToggleLabel: string;
   }
 > = {
@@ -76,6 +78,7 @@ const pageCopy: Record<
     generalGuideTitle: "領養後指南",
     zhVersion: "中文版",
     enVersion: "English",
+    bilingualVersion: "中英雙語",
     languageToggleLabel: "語言",
   },
   en: {
@@ -97,8 +100,9 @@ const pageCopy: Record<
     catGuideTitle: "Post-Adoption Guide (Cats)",
     dogGuideTitle: "Post-Adoption Guide (Dogs)",
     generalGuideTitle: "Post-Adoption Guide",
-    zhVersion: "中文版",
+    zhVersion: "Traditional Chinese",
     enVersion: "English",
+    bilingualVersion: "Traditional Chinese and English",
     languageToggleLabel: "Language",
   },
 };
@@ -135,8 +139,14 @@ function InstructionsPage() {
   return <AdoptionInstructionsContent data={result.data} />;
 }
 
-export function AdoptionInstructionsContent({ data }: { data: PublicAdoptionPageData }) {
-  const [language, setLanguage] = useState<AdoptionLanguage>("zh-HK");
+export function AdoptionInstructionsContent({
+  data,
+  initialLanguage = "zh-HK",
+}: {
+  data: PublicAdoptionPageData;
+  initialLanguage?: AdoptionLanguage;
+}) {
+  const [language, setLanguage] = useState(initialLanguage);
   const copy =
     language === "en"
       ? pageCopy.en
@@ -333,7 +343,10 @@ function AdoptionInformationSections({
         ) : (
           <p className="text-sm text-[var(--color-text-muted)]">
             {copy.estatesEmpty}
-            <a href="/help#contact" className="font-bold text-[var(--color-primary)] underline">
+            <a
+              href={helpContactHref(language)}
+              className="font-bold text-[var(--color-primary)] underline"
+            >
               {copy.contactLink}
             </a>
             {language === "zh-HK" ? "。" : "."}
@@ -356,24 +369,22 @@ function AdoptionInformationSections({
                     : copy.generalGuideTitle}
               </h3>
               <div className="flex flex-wrap gap-3">
-                <a
-                  key={group.zhHk.id}
-                  href={group.zhHk.document.fileUrl ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-secondary min-h-11"
-                >
-                  {copy.zhVersion}
-                </a>
-                <a
-                  key={group.en.id}
-                  href={group.en.document.fileUrl ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-secondary min-h-11"
-                >
-                  {copy.enVersion}
-                </a>
+                {group.documents.map((document) => (
+                  <a
+                    key={document.id}
+                    href={document.fileUrl ?? undefined}
+                    hrefLang={document.language === "bilingual" ? undefined : document.language}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary min-h-11"
+                  >
+                    {document.language === "zh-HK"
+                      ? copy.zhVersion
+                      : document.language === "en"
+                        ? copy.enVersion
+                        : copy.bilingualVersion}
+                  </a>
+                ))}
               </div>
             </article>
           ))}

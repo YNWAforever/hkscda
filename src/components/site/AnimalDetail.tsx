@@ -5,6 +5,7 @@ import { Cat, CheckCircle2, Dog } from "lucide-react";
 import type { Animal, AgeFilter } from "../../types/animal";
 import type { AnimalDetailSearch } from "../../lib/publicAdoption/animalListingSearch";
 import { parseAgeFilter } from "../../types/animal";
+import { jointAdoptionPartnerId } from "../../lib/publicAdoption/jointAdoption";
 import { PublicDetailFrame } from "./PublicDetailFrame";
 import { PublicStatusBadge } from "./PublicStatusBadge";
 import { ShortlistActionButton } from "./ShortlistActionButton";
@@ -29,7 +30,11 @@ function formatUpdatedAt(value: string) {
 }
 
 interface AnimalDetailProps {
-  animal: Animal & { relatedStories?: AnimalStoryCard[] };
+  animal: Animal & {
+    relatedStories?: AnimalStoryCard[];
+    jointAdoptionPartner?: { id: string; name: string } | null;
+    oppositeProfile?: "cat" | "dog" | "sponsor";
+  };
   intent?: "adoption" | "sponsorship";
   backHref: string;
   backLabel: string;
@@ -131,7 +136,48 @@ export function AnimalDetail({
               </div>
             ) : null}
           </dl>
-          <ShortlistActionButton intent={intent} animal={animal} />
+          {intent === "adoption" && animal.type === "cat" && jointAdoptionPartnerId(animal.id) ? (
+            animal.jointAdoptionPartner ? (
+              <p className="mt-4">
+                須與{" "}
+                <Link
+                  to="/animals/cat/$id"
+                  params={{ id: animal.jointAdoptionPartner.id }}
+                  search={backSearch}
+                  className="font-bold underline"
+                >
+                  {animal.jointAdoptionPartner.name}
+                </Link>
+                一對領養。
+              </p>
+            ) : (
+              <p className="mt-4">須一對領養。這對貓貓目前未能一起申請領養。</p>
+            )
+          ) : null}
+          {intent !== "adoption" ||
+          !jointAdoptionPartnerId(animal.id) ||
+          animal.jointAdoptionPartner ? (
+            <ShortlistActionButton intent={intent} animal={animal} />
+          ) : null}
+          {animal.oppositeProfile && (
+            <div className="mt-3">
+              <Link
+                to={
+                  animal.oppositeProfile === "sponsor"
+                    ? "/sponsors/$id"
+                    : animal.oppositeProfile === "dog"
+                      ? "/animals/dog/$id"
+                      : "/animals/cat/$id"
+                }
+                params={{ id: animal.id }}
+                className="btn-secondary min-h-11"
+              >
+                {animal.oppositeProfile === "sponsor"
+                  ? `查看${animal.name}的助養資料`
+                  : `查看${animal.name}的領養資料`}
+              </Link>
+            </div>
+          )}
         </>
       }
     >

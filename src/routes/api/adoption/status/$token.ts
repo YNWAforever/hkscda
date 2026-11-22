@@ -61,7 +61,9 @@ async function loadPublicAdoptionStatus({ params }: HandlerContext) {
     const [applicationResult, preferencesResult, visitResult, progress] = await Promise.all([
       client
         .from("adoption_applications")
-        .select("id,created_at,applicant_name,email,phone")
+        .select(
+          "id,created_at,applicant_name,email,phone,adoption_application_detail(questionnaire)",
+        )
         .eq("id", tokenRow.entity_id)
         .maybeSingle(),
       client

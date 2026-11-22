@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseInternshipIntake } from "./internshipIntake";
+import { internshipIntakeWindow, parseInternshipIntake } from "./internshipIntake";
 
 const valid = {
   version: "3",
@@ -29,6 +29,21 @@ describe("internship intake parsing", () => {
     ).toBeNull();
   });
 
+  test("rejects dates without a time zone and inconsistent application windows", () => {
+    const settings = { ...valid.settings, opens_at: "2026-12-01T08:00:00+08:00" };
+    expect(parseInternshipIntake({ ...valid, settings })).not.toBeNull();
+    expect(
+      parseInternshipIntake({
+        ...valid,
+        settings: { ...settings, opens_at: "2026-12-01T08:00:00" },
+      }),
+    ).toBeNull();
+    expect(
+      parseInternshipIntake({ ...valid, settings: { ...settings, closes_at: settings.opens_at } }),
+    ).toBeNull();
+    expect(parseInternshipIntake({ ...valid, settings: { ...settings, shelters: [] } })).toBeNull();
+  });
+
   test("fills optional fields it cannot read with safe defaults", () => {
     const parsed = parseInternshipIntake({
       version: "1",
@@ -36,5 +51,27 @@ describe("internship intake parsing", () => {
     });
     expect(parsed?.settings.instructions).toBe("");
     expect(parsed?.settings.closes_at).toBeNull();
+  });
+});
+
+describe("published intake window", () => {
+  const settings = { ...valid.settings, opens_at: "2026-12-01T08:00:00+08:00" };
+  const opens = Date.parse(settings.opens_at);
+  const closes = Date.parse(settings.closes_at);
+
+  test("disabled intake stays closed even when the schedule has a future opening", () => {
+    expect(internshipIntakeWindow({ ...settings, enabled: false }, opens - 1).status).toBe(
+      "closed",
+    );
+  });
+
+  test("opening is inclusive and closing is exclusive", () => {
+    expect(internshipIntakeWindow(settings, opens - 1)).toMatchObject({
+      status: "scheduled",
+      nextChange: opens,
+    });
+    expect(internshipIntakeWindow(settings, opens)).toEqual({ status: "open", nextChange: closes });
+    expect(internshipIntakeWindow(settings, closes - 1).status).toBe("open");
+    expect(internshipIntakeWindow(settings, closes).status).toBe("closed");
   });
 });

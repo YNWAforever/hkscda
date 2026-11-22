@@ -147,7 +147,12 @@ describe("public adoption page reader client wiring", () => {
     expect(calls).toContain("dog_friendly_estates");
     expect(calls).toContain("site_document_slots");
     expect(result.feesBySpecies.dog.map((fee) => fee.itemName)).toEqual(["Dog adoption fee"]);
-    expect(result.guideGroups).toEqual([]);
+    expect(result.guideGroups).toEqual([
+      {
+        species: "general",
+        documents: [expect.objectContaining({ language: "en", isPublished: true })],
+      },
+    ]);
     expect(result.copy.hero.title).toBe("領養需知");
   });
 

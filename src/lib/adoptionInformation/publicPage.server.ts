@@ -33,8 +33,7 @@ const postAdoptionGuideSpecies = [
 
 export type PublicAdoptionGuideGroup = {
   species: "cat" | "dog" | "general";
-  zhHk: DocumentSlot;
-  en: DocumentSlot;
+  documents: Array<DocumentSlot["document"]>;
 };
 
 export type PublicAdoptionPageData = {
@@ -50,15 +49,12 @@ type PublicRepository = Pick<AdoptionInformationRepository, "listPublic">;
 type GuideLoader = (slotKeys: string[]) => Promise<DocumentSlot[]>;
 type CopyLoader = () => Promise<AdoptionInstructionContent>;
 
-function completeGuideGroup(
-  slots: DocumentSlot[],
-  species: PublicAdoptionGuideGroup["species"],
-  slotKey: string,
-): PublicAdoptionGuideGroup | null {
-  const zhHk = slots.find((slot) => slot.slotKey === slotKey && slot.language === "zh-HK");
-  const en = slots.find((slot) => slot.slotKey === slotKey && slot.language === "en");
-
-  return zhHk && en ? { species, zhHk, en } : null;
+function guideDocuments(slots: DocumentSlot[], slotKey: string) {
+  const variants = (["zh-HK", "en"] as const).flatMap((language) => {
+    const slot = slots.find((entry) => entry.slotKey === slotKey && entry.language === language);
+    return slot ? [[slot.document.id, slot.document] as const] : [];
+  });
+  return [...new Map(variants).values()];
 }
 
 export function createPublicAdoptionPageReader({
@@ -85,17 +81,23 @@ export function createPublicAdoptionPageReader({
           slot.slotKey as (typeof POST_ADOPTION_GUIDE_SLOT_KEYS)[number],
         ) &&
         slot.isPublished &&
+        slot.document.kind === "adoption_guide" &&
         slot.document.isPublished &&
+        (slot.document.language === slot.language || slot.document.language === "bilingual") &&
         Boolean(slot.document.fileUrl),
     );
     const guideGroups = postAdoptionGuideSpecies
-      .map(({ species, slotKey }) => completeGuideGroup(publishedGuides, species, slotKey))
-      .filter((group): group is PublicAdoptionGuideGroup => group !== null);
-    const legacyGuideGroup = completeGuideGroup(
-      publishedGuides,
-      "general",
-      POST_ADOPTION_GUIDE_SLOT_KEY,
-    );
+      .map(({ species, slotKey }) => {
+        const documents = guideDocuments(publishedGuides, slotKey);
+        return {
+          species,
+          documents:
+            species === "general" && documents.length === 0
+              ? guideDocuments(publishedGuides, POST_ADOPTION_GUIDE_SLOT_KEY)
+              : documents,
+        };
+      })
+      .filter((group) => group.documents.length > 0);
 
     const rules = information.rules
       .filter((rule) => rule.isPublished)
@@ -117,7 +119,7 @@ export function createPublicAdoptionPageReader({
             left.sortOrder - right.sortOrder ||
             left.estateName.localeCompare(right.estateName, "zh-HK"),
         ),
-      guideGroups: guideGroups.length ? guideGroups : legacyGuideGroup ? [legacyGuideGroup] : [],
+      guideGroups,
       rules,
       careTopics: {
         cat: careTopics.filter((topic) => topic.animalType === "cat"),

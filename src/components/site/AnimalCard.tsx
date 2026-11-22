@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import type { Animal } from "../../types/animal";
 import type { AnimalDetailSearch } from "../../lib/publicAdoption/animalListingSearch";
+import { jointAdoptionPartnerId } from "../../lib/publicAdoption/jointAdoption";
 import { PublicStatusBadge } from "./PublicStatusBadge";
 import { ShortlistActionButton } from "./ShortlistActionButton";
 import { AnimalPhoto } from "./AnimalPhoto";
@@ -51,6 +52,9 @@ export function AnimalCard({
           </PublicStatusBadge>
           {intent === "adoption" && animal.sponsorship_eligible ? (
             <PublicStatusBadge tone="info">可助養</PublicStatusBadge>
+          ) : null}
+          {intent === "adoption" && animal.type === "cat" && jointAdoptionPartnerId(animal.id) ? (
+            <PublicStatusBadge tone="info">須一對領養</PublicStatusBadge>
           ) : null}
           {intent === "sponsorship" && animal.adoption_eligible ? (
             <PublicStatusBadge tone="info">可領養</PublicStatusBadge>

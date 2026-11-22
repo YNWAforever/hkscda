@@ -724,15 +724,22 @@ export function ReviewFields({
   return (
     <section className="space-y-4">
       <div className="grid gap-3 md:grid-cols-2">
-        <SummaryBlock title="動物排序" titleEn="Animal ranking">
-          <ol className="space-y-1">
-            {values.animalPreferences.map((animal) => (
-              <li key={animal.animalId}>
-                {animal.rank}. {animal.animalName} ({animal.animalType})
-              </li>
-            ))}
-          </ol>
-        </SummaryBlock>
+        {values.jointAdoption ? (
+          <SummaryBlock title="一對領養" titleEn="Joint adoption">
+            <p>{values.animalPreferences.map((animal) => animal.animalName).join("、")}</p>
+            <p>兩隻貓貓會一併申請領養。</p>
+          </SummaryBlock>
+        ) : (
+          <SummaryBlock title="動物排序" titleEn="Animal ranking">
+            <ol className="space-y-1">
+              {values.animalPreferences.map((animal) => (
+                <li key={animal.animalId}>
+                  {animal.rank}. {animal.animalName} ({animal.animalType})
+                </li>
+              ))}
+            </ol>
+          </SummaryBlock>
+        )}
         <SummaryBlock title="聯絡資料" titleEn="Contact">
           <p>{optionalText(values.contact.applicantName)}</p>
           <p>{optionalText(values.contact.phone)}</p>

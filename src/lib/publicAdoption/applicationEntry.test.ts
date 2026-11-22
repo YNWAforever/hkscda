@@ -8,6 +8,8 @@ import {
   type LinkedAdoptionCandidate,
 } from "./applicationEntry";
 
+import { jointAdoptionAnimalIds } from "./jointAdoption";
+
 const animal: Animal = {
   id: "f00bc5d8-5fb4-4749-b9e8-dd51ff7f94be",
   type: "dog",
@@ -67,6 +69,32 @@ test("handles malformed, stale and wrong-species links without replacing the sho
       throw new Error("unavailable");
     }),
   ).toEqual({ kind: "error", species: "dog" });
+});
+
+test("resolves both pair members for either named entry and the generic shortlist", async () => {
+  const [moon, star] = jointAdoptionAnimalIds;
+  const read: Parameters<typeof loadAdoptionEntry>[1] = async ({ id }) => ({
+    ...animal,
+    id,
+    type: "cat",
+    name: id === moon ? "追月" : "追星",
+  });
+  for (const search of [
+    { animalId: moon, type: "cat" as const },
+    { animalId: star, type: "cat" as const },
+    {},
+  ]) {
+    const entry = await loadAdoptionEntry(search, read, { includeShortlistPair: true });
+    expect("jointPair" in entry && entry.jointPair?.map((cat) => cat.name)).toEqual([
+      "追月",
+      "追星",
+    ]);
+  }
+  const missingPartner = await loadAdoptionEntry({ animalId: moon, type: "cat" }, (request) =>
+    request.id === star ? Promise.resolve(null) : read(request),
+  );
+  expect(missingPartner.kind).toBe("linked");
+  expect("jointPair" in missingPartner).toBe(false);
 });
 
 test("preserves a matching full shortlist and requires choice when the first candidate differs", () => {

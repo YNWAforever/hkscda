@@ -85,9 +85,47 @@ describe("help FAQ search", () => {
   });
 
   test("finds adoption questions in English", () => {
-    const result = searchHelpFaqs("how do I apply to adopt a dog", testFaqs, { language: "en" });
+    for (const query of [
+      "how do I apply to adopt a dog",
+      "Do volunteers review adoption applications?",
+      "Can I apply to adopt a dog if a volunteer can help?",
+    ]) {
+      const result = searchHelpFaqs(query, testFaqs, { language: "en" });
+      expect(result.confidence).toBe("high");
+      expect(result.results[0]?.faq.id).toBe("adoption-apply");
+    }
+  });
+
+  test("requires a volunteering question or keyword for volunteering searches", () => {
+    const faqs = testFaqs.map((faq) =>
+      faq.id === "adoption-apply"
+        ? { ...faq, answer: { ...faq.answer, en: "Volunteers review the adoption application." } }
+        : faq,
+    );
+    for (const [query, language] of [
+      ["How do I become a volunteer?", "en"],
+      ["Where can I volunteer?", "en"],
+      ["點樣做義工？", "zh-HK"],
+    ] as const) {
+      const response = searchHelpFaqs(query, faqs, { language });
+      expect(response.confidence).toBe("none");
+      expect(response.results).toEqual([]);
+    }
+  });
+
+  test("prefers a published volunteering answer when one exists", () => {
+    const faq: HelpFaq = {
+      id: "volunteer-signup",
+      category: "contact",
+      question: { "zh-HK": "如何成為義工？", en: "How do I become a volunteer?" },
+      answer: { "zh-HK": "請先瀏覽義工頁。", en: "Start on the volunteer page." },
+      keywords: { "zh-HK": ["義工"], en: ["volunteering"] },
+    };
+    const result = searchHelpFaqs("How do I become a volunteer?", [...testFaqs, faq], {
+      language: "en",
+    });
     expect(result.confidence).toBe("high");
-    expect(result.results[0]?.faq.id).toBe("adoption-apply");
+    expect(result.results.map(({ faq }) => faq.id)).toEqual(["volunteer-signup"]);
   });
 
   test("finds tax receipt questions and keeps them sensitive", () => {

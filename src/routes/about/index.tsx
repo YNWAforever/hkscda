@@ -60,7 +60,7 @@ const DEFAULT_ABOUT_CONTENT: AboutPageContent = {
   impact: {
     eyebrow: "可核實的公開資料",
     title: "目前照護中的動物",
-    description: "數字只在資料庫成功回傳並大於零時顯示，並標示資料日期。",
+    description: "以下是目前公開待領養的貓狗數目。",
   },
   journey: {
     eyebrow: "我們如何工作",
@@ -128,8 +128,18 @@ export function AboutContent({
   content?: AboutPageContent | null;
 }) {
   const source = content ?? DEFAULT_ABOUT_CONTENT;
+  const availableAnimals = impact.filter(
+    (item) => item.label === "待領養貓貓" || item.label === "待領養狗狗",
+  );
   const page = {
     ...source,
+    impact: {
+      ...source.impact,
+      description:
+        source.impact.description === "數字只在資料庫成功回傳並大於零時顯示，並標示資料日期。"
+          ? DEFAULT_ABOUT_CONTENT.impact.description
+          : source.impact.description,
+    },
     communityBand: {
       ...source.communityBand,
       title: source.communityBand.title.includes("CCCP")
@@ -189,9 +199,9 @@ export function AboutContent({
             title={page.impact.title}
             description={page.impact.description}
           />
-          {impact.length > 0 ? (
-            <dl className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {impact.map((item) => (
+          {availableAnimals.length > 0 ? (
+            <dl className="mt-10 grid gap-6 sm:grid-cols-2">
+              {availableAnimals.map((item) => (
                 <div key={item.label} className="border-t-4 border-[var(--color-primary)] pt-4">
                   <dt className="text-sm font-bold text-[var(--color-text-muted)]">{item.label}</dt>
                   <dd className="mt-2 text-4xl font-bold text-[var(--color-primary)]">
@@ -210,6 +220,9 @@ export function AboutContent({
               </PublicStatusBadge>
             </div>
           )}
+          <a href="/report/adoption" className="text-link mt-6 inline-flex min-h-11 items-center">
+            查看領養工作成效及統計口徑
+          </a>
         </div>
       </section>
 

@@ -17,6 +17,7 @@ import { getAppUrl } from "../appUrl.server";
 import { getEmailConfig } from "../donations/config.server";
 import { verifyUploadedObjects } from "../publicUploads/signedUpload.server";
 import { submissionFingerprint } from "../publicUploads/submissionFingerprint.server";
+import { PUBLIC_VISIBLE_ANIMAL_STATUSES } from "../../types/animal";
 
 export const ADOPTION_PHOTO_BUCKET = "adoption-application-photos";
 export const MAX_ADOPTION_PHOTOS = 6;
@@ -124,6 +125,7 @@ function coordinatorPreferences(input: ExpandedAdoptionApplication) {
   return {
     language: input.language,
     rankedAnimals: input.animalPreferences,
+    ...(input.jointAdoption && { jointAdoption: input.jointAdoption }),
     visit: input.visit,
   };
 }
@@ -258,7 +260,11 @@ export async function resumePublicAdoptionCase({
         summary: {
           reference: referenceForApplication(parsed.applicationId),
           applicantName: parsed.payload.contact.applicantName,
-          animalName: parsed.payload.animalPreferences[0]?.animalName ?? null,
+          animalName: toAdoptionApplicationSummaryInsert(parsed.payload).animal_name,
+          ...(parsed.payload.jointAdoption && {
+            jointAdoption: parsed.payload.jointAdoption,
+            rankedAnimals: parsed.payload.animalPreferences,
+          }),
           photoCount: parsed.photos.length,
           preferredContactMethod: parsed.payload.contact.preferredContactMethod,
         },
@@ -287,6 +293,30 @@ export async function persistPublicAdoptionJourney({
   appUrl = getAppUrl(),
   logger = console,
 }: PersistPublicAdoptionJourneyInput): Promise<PublicAdoptionPersistResult> {
+  if (parsed.payload.jointAdoption) {
+    const { data: available, error } = await client
+      .from("animals")
+      .select("id,name")
+      .in("id", parsed.payload.jointAdoption.animalIds)
+      .eq("type", "cat")
+      .eq("publication_state", "published")
+      .eq("adoption_eligible", true)
+      .is("retired_at", null)
+      .in("status", PUBLIC_VISIBLE_ANIMAL_STATUSES);
+    if (error) throw error;
+    if (
+      !parsed.payload.animalPreferences.every((preference) =>
+        available?.some(
+          (animal) =>
+            animal.id === preference.animalId.toLowerCase() &&
+            animal.name.trim() === preference.animalName,
+        ),
+      )
+    ) {
+      throw new SubmissionValidationError("這對貓貓的領養資料已更新，請重新開啟申請頁面。");
+    }
+  }
+
   // Verify every referenced upload exists in Storage *before* touching the
   // database, and outside the try/catch below: that catch wraps every
   // subsequent failure into a generic "Failed to save adoption application"
@@ -385,7 +415,11 @@ export async function persistPublicAdoptionJourney({
           summary: {
             reference,
             applicantName: parsed.payload.contact.applicantName,
-            animalName: parsed.payload.animalPreferences[0]?.animalName ?? null,
+            animalName: toAdoptionApplicationSummaryInsert(parsed.payload).animal_name,
+            ...(parsed.payload.jointAdoption && {
+              jointAdoption: parsed.payload.jointAdoption,
+              rankedAnimals: parsed.payload.animalPreferences,
+            }),
             photoCount: parsed.photos.length,
             preferredContactMethod: parsed.payload.contact.preferredContactMethod,
           },
@@ -432,6 +466,19 @@ export async function persistPublicAdoptionJourney({
   } catch (error) {
     if (!caseCreationStarted) {
       await cleanupFailedPersistence({ client, applicationId, uploadedPaths, logger });
+    }
+    if (
+      parsed.payload.jointAdoption &&
+      error &&
+      typeof error === "object" &&
+      "message" in error &&
+      [
+        "bonded_adoption_pair_unavailable",
+        "animal_not_currently_public",
+        "animal_not_adoption_eligible",
+      ].includes(String(error.message))
+    ) {
+      throw new SubmissionValidationError("這對貓貓的領養資料已更新，請重新開啟申請頁面。");
     }
     logger.error("Failed to save public adoption application", error);
     throw new Error("Failed to save adoption application");

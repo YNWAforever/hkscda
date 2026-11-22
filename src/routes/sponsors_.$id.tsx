@@ -18,7 +18,7 @@ export const Route = createFileRoute("/sponsors_/$id")({
   loader: async ({ params }) => {
     const [animal, termsAvailability] = await Promise.all([
       loadPublicDetailOrNotFound(() =>
-        getPublicAnimal({ data: { id: params.id, type: "sponsor" } }),
+        getPublicAnimal({ data: { id: params.id, type: "sponsor", includeProfileLinks: true } }),
       ),
       getPublicSponsorshipTerms(),
     ]);

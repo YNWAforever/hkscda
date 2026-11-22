@@ -40,6 +40,19 @@ export function normalizeHelpQuery(query: string): string {
     .trim();
 }
 
+const volunteerTopic = /\bvolunteer(?:s|ing)?\b|義工|志工|志願服務/u;
+const volunteerSignup =
+  /\b(?:become|be|join|apply|register|sign up)\s+(?:(?:as|to|for|be|become|a|an|the|our|your|hkscda)\s+)*volunteer(?:s|ing)?\b|(?:做|成為|加入|申請|報名)(?:做|做為|當|個|成為|協會)?(?:義工|志工)/u;
+const otherTopic = /\b(?:adopt\w*|sponsor\w*|donat\w*|receipts?)\b|領養|助養|捐款|收據/u;
+
+export function isVolunteerHelpQuery(query: string): boolean {
+  const normalizedQuery = normalizeHelpQuery(query);
+  return (
+    volunteerTopic.test(normalizedQuery) &&
+    (volunteerSignup.test(normalizedQuery) || !otherTopic.test(normalizedQuery))
+  );
+}
+
 export function requiresStaffContact(query: string): boolean {
   const normalizedQuery = normalizeHelpQuery(query);
   if (!normalizedQuery) return false;
@@ -160,7 +173,18 @@ export function searchHelpFaqs(
     };
   }
 
-  const candidates = category ? faqs.filter((faq) => faq.category === category) : faqs;
+  const volunteerQuery = isVolunteerHelpQuery(query);
+  const candidates = faqs.filter((faq) => {
+    if (category && faq.category !== category) return false;
+    // A mention in an unrelated answer (for example, who reviews adoption
+    // applications) is insufficient evidence that the FAQ is about volunteering.
+    return (
+      !volunteerQuery ||
+      [...Object.values(faq.question), ...Object.values(faq.keywords).flat()].some((text) =>
+        volunteerTopic.test(normalizeHelpQuery(text)),
+      )
+    );
+  });
 
   const results = candidates
     .map((faq) => {

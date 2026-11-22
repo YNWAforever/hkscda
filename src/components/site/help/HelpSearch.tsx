@@ -9,7 +9,11 @@ import {
 } from "../../../lib/help/faq";
 import { describeHelpOutcome } from "../../../lib/help/outcome";
 import { recordHelpSearch } from "../../../lib/help/recordSearch";
-import { searchHelpFaqs } from "../../../lib/help/search";
+import {
+  isVolunteerHelpQuery,
+  requiresStaffContact,
+  searchHelpFaqs,
+} from "../../../lib/help/search";
 import { ContactFallback } from "./ContactFallback";
 import { FaqResultCard } from "./FaqResultCard";
 
@@ -191,7 +195,17 @@ export function HelpSearch({
           </div>
         )}
 
-        {showFallback && <ContactFallback language={language} query={submittedQuery} />}
+        {showFallback && (
+          <ContactFallback
+            language={language}
+            query={submittedQuery}
+            volunteerLink={
+              response.results.length === 0 &&
+              isVolunteerHelpQuery(submittedQuery) &&
+              !requiresStaffContact(submittedQuery)
+            }
+          />
+        )}
       </div>
 
       <p className="rounded-lg bg-[var(--color-surface-offset)] px-3 py-2 text-xs leading-5 text-[var(--color-text-muted)]">

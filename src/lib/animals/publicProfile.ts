@@ -1,4 +1,9 @@
 import type { Animal, AnimalPublicProfile } from "../../types/animal";
+import { jointAdoptionPartnerId } from "../publicAdoption/jointAdoption";
+
+function removeLegacyJointAdoptionText(text: string | null | undefined) {
+  return text?.replace(/\s*[，,；;。]?\s*需與[^，,；;。\n]+一對領養[。]?/g, "").trim() || null;
+}
 
 function validDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -55,6 +60,12 @@ const hongKongDate = new Intl.DateTimeFormat("en-CA", {
 
 export function projectPublicAnimal(animal: Animal, now = () => new Date()): Animal {
   const profile = parsePublicAnimalProfile(animal.public_profile);
+  const requiresJointAdoption = animal.type === "cat" && Boolean(jointAdoptionPartnerId(animal.id));
+  if (requiresJointAdoption) {
+    profile.personality = removeLegacyJointAdoptionText(profile.personality);
+    profile.health = removeLegacyJointAdoptionText(profile.health);
+    profile.story = removeLegacyJointAdoptionText(profile.story);
+  }
   const todayParts = hongKongDate.formatToParts(now());
   const part = (type: string) => Number(todayParts.find((item) => item.type === type)?.value);
   const year = part("year"),
@@ -82,7 +93,9 @@ export function projectPublicAnimal(animal: Animal, now = () => new Date()): Ani
     gender: animal.gender,
     age,
     age_en: profile.birthday ? null : animal.age_en,
-    description: animal.description,
+    description: requiresJointAdoption
+      ? removeLegacyJointAdoptionText(animal.description)
+      : animal.description,
     description_en: animal.description_en,
     notes: null,
     notes_en: null,

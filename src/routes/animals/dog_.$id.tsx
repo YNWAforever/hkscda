@@ -14,7 +14,9 @@ const ORIGIN = PUBLIC_SITE_ORIGIN;
 export const Route = createFileRoute("/animals/dog_/$id")({
   validateSearch: searchValidator(animalDetailSearchSchema),
   loader: ({ params }) =>
-    loadPublicDetailOrNotFound(() => getPublicAnimal({ data: { id: params.id, type: "dog" } })),
+    loadPublicDetailOrNotFound(() =>
+      getPublicAnimal({ data: { id: params.id, type: "dog", includeProfileLinks: true } }),
+    ),
   head: ({ loaderData, params }) => {
     const title = loaderData
       ? `${loaderData.name} · 待領養狗狗 · 香港拯救貓狗協會 HKSCDA`

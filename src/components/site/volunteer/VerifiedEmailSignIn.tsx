@@ -10,10 +10,12 @@ import {
 } from "./emailSignInState";
 
 type VerifiedEmailSignInProps = {
+  description?: string;
   emailRedirectTo?: string;
   onSignedIn?: () => void;
 };
 export function VerifiedEmailSignIn({
+  description = "使用電郵登入，儲存報名及查看義工或實習申請紀錄。",
   emailRedirectTo,
   onSignedIn,
 }: VerifiedEmailSignInProps = {}) {
@@ -124,9 +126,7 @@ export function VerifiedEmailSignIn({
         void (sent ? verifyCode() : sendCode());
       }}
     >
-      <p className="text-[var(--color-text-muted)]">
-        使用電郵登入，儲存報名及查看義工或實習申請紀錄。
-      </p>
+      <p className="text-[var(--color-text-muted)]">{description}</p>
       {sent ? (
         <div className="volunteer-auth__sent">
           <p role="status">
