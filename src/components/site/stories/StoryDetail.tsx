@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Heart } from "lucide-react";
+import { FileText, Heart } from "lucide-react";
 
+import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import type { ContentDetail } from "../../../lib/content/types";
 import type { SocialVideo } from "../../../lib/content/socialVideo";
@@ -9,11 +10,12 @@ import { PublicPageFrame } from "../PublicPageFrame";
 import { publicContentState } from "../../../lib/content/publicationEligibility";
 import { StoryCard } from "./StoryWall";
 import { StoryVideos } from "./StoryVideos";
-import { animalTypeLabel, publicStatusLabel, storyCta } from "./storyPublicLogic";
+import { animalTypeLabel, publicStatusLabel, reportAction, storyCta } from "./storyPublicLogic";
 
 type StoryDetailProps = {
   content: ContentDetail & { animalLinks?: StoryAnimalLink[]; videos?: SocialVideo[] };
   related: PublicStorySummary[];
+  search?: PublicStorySearch;
 };
 
 /**
@@ -24,22 +26,25 @@ type StoryDetailProps = {
  * consistency with the animal/sponsor detail pages, even though the rest of
  * the frame is PublicPageFrame's.
  */
-export function StoryDetail({ content, related }: StoryDetailProps) {
+export function StoryDetail({ content, related, search }: StoryDetailProps) {
+  const isReport = content.type === "report";
   const profile = content.storyProfile;
   const publicUpdates = content.updates.filter((update) => update.visibility === "public");
   const gallery = content.media.filter((media) => !media.isCover).slice(0, 6);
-  const cta = storyCta(content);
+  const cta = isReport ? reportAction(content.ctaUrl) : storyCta(content);
   const hasCustomCta = cta.href !== "/donate?purpose=medical";
   const endedEvent =
     (content.type === "event" || content.type === "charity_market") &&
     publicContentState(content, new Date()) === "ended";
-  const eyebrow = profile
-    ? [publicStatusLabel(profile.publicStatus), profile.publicMapLabel ?? profile.rescueRegion]
-        .filter(Boolean)
-        .join(" · ")
-    : endedEvent
-      ? "活動已結束"
-      : "救援個案";
+  const eyebrow = isReport
+    ? "報告"
+    : profile
+      ? [publicStatusLabel(profile.publicStatus), profile.publicMapLabel ?? profile.rescueRegion]
+          .filter(Boolean)
+          .join(" · ")
+      : endedEvent
+        ? "活動已結束"
+        : "救援個案";
 
   return (
     <PublicPageFrame
@@ -50,7 +55,9 @@ export function StoryDetail({ content, related }: StoryDetailProps) {
       imageAlt={content.title}
     >
       <div className="public-container detail-breadcrumb">
-        <Link to="/stories">← 返回救援個案</Link>
+        <Link to="/stories" search={search}>
+          {isReport ? "← 返回故事與報告" : "← 返回救援個案"}
+        </Link>
       </div>
 
       <section className="section">
@@ -194,7 +201,17 @@ export function StoryDetail({ content, related }: StoryDetailProps) {
               </div>
             ) : null}
 
-            {endedEvent ? (
+            {isReport ? (
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5">
+                <FileText className="h-6 w-6 text-[var(--color-primary)]" aria-hidden="true" />
+                <h2 className="mt-3 font-display text-2xl font-bold text-[var(--color-panel)]">
+                  報告資料
+                </h2>
+                <a href={cta.href} className="btn-primary mt-4 min-h-11 w-full text-sm!">
+                  {cta.label}
+                </a>
+              </div>
+            ) : endedEvent ? (
               <div
                 role="status"
                 className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5 text-[var(--color-panel)]"
@@ -238,7 +255,7 @@ export function StoryDetail({ content, related }: StoryDetailProps) {
             </h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {related.map((story) => (
-                <StoryCard key={story.id} story={story} />
+                <StoryCard key={story.id} story={story} search={search} />
               ))}
             </div>
           </div>

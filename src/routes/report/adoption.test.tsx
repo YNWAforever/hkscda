@@ -40,6 +40,9 @@ test("renders the lifetime total and all 12 months", async () => {
   const html = renderToString(<AdoptionImpactReportPage report={report} />);
 
   expect(html).toContain("342");
+  expect(html).toContain("本站系統已記錄的成功領養宗數");
+  expect(html.replace(/<[^>]+>/g, "")).toContain("協會自創會以來的領養成效載於年度報告");
+  expect(html).toContain('href="/report/audit"');
   expect(html).toContain("2025年9月");
   expect(html).toContain("2026年8月");
   expect(html).not.toContain("暫未發佈");

@@ -94,7 +94,10 @@ try {
           waitUntil: "domcontentloaded",
         });
         await page.locator('aside[aria-live="polite"]').waitFor();
-        assert.equal(await page.getByRole("link", { name: "開始助養", exact: true }).count(), 1);
+        assert.equal(
+          await page.getByRole("link", { name: "查看助養安排", exact: true }).count(),
+          1,
+        );
       } else {
         assert.equal(tray, 1);
         assert.equal(removeCount, 0);

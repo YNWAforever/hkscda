@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import { InternshipForm } from "../components/site/InternshipForm";
 export const Route = createFileRoute("/internships")({
-  ssr: false,
   head: () =>
     pageHead({
       title: "獸醫學生實習申請",

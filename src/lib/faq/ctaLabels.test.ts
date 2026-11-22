@@ -16,7 +16,12 @@ const EXPECTED = [
   ["start_sponsorship_pledge", "/sponsors/pledge", "前往助養申請", "Go to sponsorship form"],
   ["start_adoption_application", "/adoption/apply", "前往領養申請", "Go to adoption application"],
   ["browse_adoption_animals", "/animals/cat", "瀏覽可領養動物", "Browse adoptable animals"],
-  ["open_donation_for_receipt", "/donate", "查看捐款收據", "Get donation receipt info"],
+  [
+    "open_donation_for_receipt",
+    "/donate#receipts",
+    "了解捐款收據安排",
+    "Read about donation receipts",
+  ],
   ["contact_for_receipt", "#contact", "聯絡職員", "Contact staff"],
   ["view_donation_methods", "/donate", "查看捐款安排", "View donation arrangements"],
   ["donation_purpose_cta", "/donate", "支持 HKSCDA", "Support HKSCDA"],

@@ -15,8 +15,8 @@ export default function PublicSiteShell({
   children: ReactNode;
 }) {
   const isAdoptionWizard = /^\/adoption\/apply\/?$/.test(pathname);
-  // The pledge form lists the selection itself; the tray's 開始助養 would only
-  // repeat it and cover the form's own submit button on a phone.
+  // The pledge page has its own selection and payment actions. The tray would
+  // duplicate those actions and could obscure the submit button on a phone.
   const isSponsorPledge = /^\/sponsors\/pledge\/?$/.test(pathname);
   // Task pages keep footer links but drop its closing statement and calls to action, which would
   // pull someone away from a form they are part-way through.

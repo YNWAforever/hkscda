@@ -44,6 +44,7 @@ import {
   type DonationPurpose,
 } from "../lib/donations/domain";
 import { BrandLogo } from "../components/site/BrandLogo";
+import { DonationLanguageSwitch } from "../components/site/DonationLanguageSwitch";
 import { ManualDonationPage } from "../components/site/ManualDonationPage";
 import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileWidget";
 import { WeddingDonationSection } from "../components/site/WeddingDonationSection";
@@ -113,6 +114,7 @@ const copy = {
     title: "您的每一份善意，都是生命的希望",
     intro: "本會為政府認可慈善機構（91/14493），善款用於流浪貓狗糧食、醫療、絕育及領養工作。",
     receiptBadge: "HK$100 或以上可申請 IRD §88 退稅收條",
+    receiptHelp: "已捐款並需要收據？請電郵捐款組，註明捐款日期、金額及參考編號（如有）。",
     amount: "捐款金額",
     customAmount: "自訂金額",
     purpose: "捐款用途",
@@ -157,6 +159,8 @@ const copy = {
     intro:
       "HKSCDA is an approved charitable institution (91/14493). Donations support food, medical care, desexing, and adoption work.",
     receiptBadge: "HK$100+ gifts can request an IRD Section 88 receipt",
+    receiptHelp:
+      "Already donated and need a receipt? Email our donations team with the date, amount and payment reference, if available.",
     amount: "Donation amount",
     customAmount: "Custom amount",
     purpose: "Purpose",
@@ -310,7 +314,9 @@ export function DonationContent({
 }) {
   const purpose = checkoutPurpose(search.purpose ?? "general");
   const checkoutEnabled = checkoutState.methods.some((method) => method.purposes.includes(purpose));
-  if (!checkoutEnabled && !search.status) return <ManualDonationPage slots={slots} />;
+  if (!checkoutEnabled && !search.status) {
+    return <ManualDonationPage key={search.lang} slots={slots} initialLanguage={search.lang} />;
+  }
 
   return (
     <DonatePage
@@ -338,7 +344,7 @@ export function DonatePage({
 }) {
   const search = initialSearch;
   const attribution = extractDonationAttribution(search);
-  const [language, setLanguage] = useState<Language>("zh-HK");
+  const [language, setLanguage] = useState<Language>(search.lang ?? "zh-HK");
   const t = copy[language];
   const [selectedAmount, setSelectedAmount] = useState(300);
   const [customAmount, setCustomAmount] = useState("");
@@ -559,7 +565,7 @@ export function DonatePage({
           : null;
 
   return (
-    <main className="bg-[var(--color-background)]">
+    <main lang={language} className="bg-[var(--color-background)]">
       <section className="bg-[var(--color-surface-offset)]">
         <div className="public-container grid grid-cols-1 gap-8 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:py-14">
           <div className="space-y-6">
@@ -579,8 +585,9 @@ export function DonatePage({
                   <p className="font-bold text-[var(--color-panel)]">{brand.nameZh}</p>
                   <p>{brand.nameEn}</p>
                   <p>
-                    香港註冊慈善機構 {brand.org.charityFileNumber}
-                    。捐款用於糧食、醫療、絕育及領養工作。
+                    {language === "en"
+                      ? `Registered charity ${brand.org.charityFileNumber}. Donations fund food, medical care, desexing and adoption work.`
+                      : `香港註冊慈善機構 ${brand.org.charityFileNumber}。捐款用於糧食、醫療、絕育及領養工作。`}
                   </p>
                   <p>{t.assistedProof}</p>
                   <a
@@ -592,9 +599,27 @@ export function DonatePage({
                 </div>
               </div>
             </div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--color-success-highlight)] px-4 py-2 text-xs font-bold text-[var(--color-success)]">
-              <BadgeCheck className="h-4 w-4" /> {t.receiptBadge}
-            </div>
+            <section
+              id="receipts"
+              aria-labelledby="receipt-eligibility"
+              className="scroll-mt-28 space-y-2"
+            >
+              <h2
+                id="receipt-eligibility"
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--color-success-highlight)] px-4 py-2 text-xs font-bold text-[var(--color-success)]"
+              >
+                <BadgeCheck aria-hidden="true" className="h-4 w-4" /> {t.receiptBadge}
+              </h2>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {t.receiptHelp}{" "}
+                <a className="text-link" href={`mailto:${brand.org.donationEmail}`}>
+                  {brand.org.donationEmail}
+                </a>
+              </p>
+              <a href="/supporter" className="text-link">
+                {language === "en" ? "View issued receipts" : "查閱已發出的收據"}
+              </a>
+            </section>
             {statusMessage && (
               <div
                 role="status"
@@ -613,23 +638,7 @@ export function DonatePage({
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-soft lg:p-6"
           >
             <div className="mb-5 flex justify-end">
-              <div className="inline-flex rounded-full border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-1 text-xs font-bold">
-                {(["zh-HK", "en"] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    aria-pressed={language === lang}
-                    onClick={() => setLanguage(lang)}
-                    className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 transition-colors ${
-                      language === lang
-                        ? "bg-[var(--color-primary)] text-white"
-                        : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    }`}
-                  >
-                    {lang === "zh-HK" ? "繁" : "EN"}
-                  </button>
-                ))}
-              </div>
+              <DonationLanguageSwitch language={language} onChange={setLanguage} />
             </div>
 
             {!checkoutEnabled && (

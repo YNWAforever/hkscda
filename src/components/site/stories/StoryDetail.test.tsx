@@ -5,10 +5,8 @@ import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.
 import type { ContentDetail } from "../../../lib/content/types";
 
 mock.module("@tanstack/react-router", () => ({
-  Link: ({ children, to, ...props }: { children: React.ReactNode; to: string }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
   ),
 }));
 
@@ -149,6 +147,25 @@ describe("StoryDetail", () => {
     );
     expect(markup).toContain("已結束");
     expect(markup).not.toContain("報名活動");
+  });
+
+  test("uses a published report PDF as the report action", async () => {
+    const { StoryDetail } = await import("./StoryDetail");
+    const markup = renderToStaticMarkup(
+      <StoryDetail
+        content={{
+          ...content,
+          type: "report",
+          title: "年度報告 2025–26",
+          storyProfile: null,
+          ctaUrl: "https://hkscda.com/reports/annual-2025-26.pdf?download=1",
+        }}
+        related={[]}
+      />,
+    );
+    expect(markup).toContain('href="https://hkscda.com/reports/annual-2025-26.pdf?download=1"');
+    expect(markup).toContain("查看報告");
+    expect(markup).not.toContain("支持救援個案醫療");
   });
 
   test("omits the related stories section when there are none", async () => {

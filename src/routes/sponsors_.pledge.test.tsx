@@ -29,7 +29,7 @@ afterAll(() => {
 describe("sponsorship pledge route", () => {
   test("wraps PledgeWizard with a breadcrumb back to sponsors and a trust note", async () => {
     const { PledgePage } = await import("./sponsors_.pledge");
-    const markup = renderToStaticMarkup(<PledgePage />);
+    const markup = renderToStaticMarkup(<PledgePage termsAvailability={{ status: "error" }} />);
 
     expect(markup).toContain("pledge-content");
     expect(markup).toContain('href="/sponsors"');

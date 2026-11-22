@@ -8,7 +8,7 @@ import type { AdoptionImpactReport } from "../../lib/adoptions/publicImpact";
 import { jsonLdScript, datasetSchema } from "@/lib/schema";
 
 const pageDescription =
-  "香港拯救貓狗協會累計成功領養總數及過去12個月數字，每月更新，統計口徑與資料截止日期於本頁公開。";
+  "本頁統計本站領養系統已記錄的成功領養個案，並列出過去 12 個月的宗數。協會自創會以來的領養成效載於年度報告。";
 const adoptionImpactSchema = datasetSchema("HKSCDA 領養工作成效", pageDescription);
 
 export const Route = createFileRoute("/report/adoption")({
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/report/adoption")({
     ...pageHead({
       title: "領養工作成效",
       description: pageDescription,
-      shareDescription: "累計成功領養總數及過去12個月數字，每月更新。",
+      shareDescription: "本站領養系統已記錄的成功個案總數及過去 12 個月的宗數。",
       path: "/report/adoption",
     }),
     scripts: [jsonLdScript(adoptionImpactSchema)],
@@ -46,16 +46,15 @@ export function AdoptionImpactReportPage({ report }: { report: AdoptionImpactRep
     <PublicPageFrame
       eyebrow="透明與問責"
       title="領養工作成效"
-      description="我們公開領養成效的統計方式與資料來源。數字來自已完成的領養記錄，並以核准日期歸入相應月份。"
+      description={pageDescription}
       chapters={[
         {
           eyebrow: "統計口徑",
           title: "怎樣計算一次成功領養",
-          description:
-            "成效數據以已完成的領養記錄為準，並以核准日期歸入相應月份；未完成、已取消或仍在跟進的個案不會計入。",
+          description: "統計涵蓋本站領養系統內所有已完成的記錄。每宗個案按核准日期歸入相應月份。",
           bullets: [
-            "以核准日期歸入月份，不以資料更新時間計算",
-            "同一動物的重複記錄只計算一次",
+            "每份已完成的成功領養記錄計為一宗",
+            "每月數字按領養核准日期統計",
             "不公開任何可識別領養者身分的資料",
           ],
         },
@@ -80,8 +79,11 @@ export function AdoptionImpactReportPage({ report }: { report: AdoptionImpactRep
               {report.total}
             </strong>
             <span className="mt-2 block text-sm text-[var(--color-text-muted)]">
-              累計成功領養宗數
+              本站系統已記錄的成功領養宗數
             </span>
+            <a className="text-link mt-3" href="/report/audit">
+              查看年報內的歷年領養數字
+            </a>
           </div>
 
           <ul

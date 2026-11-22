@@ -9,6 +9,8 @@ import { StoryContentGrid } from "../components/site/stories/StoryContentGrid";
 import { StoryWall } from "../components/site/stories/StoryWall";
 import { getPublicStoriesPage } from "../lib/content/publicStoriesPage.functions";
 import type { PublicStoriesPageData } from "../lib/content/publicStoriesPage.server";
+import { publicStorySearchSchema, type PublicStorySearch } from "../lib/content/publicStorySearch";
+import { searchValidator } from "../lib/searchValidator";
 
 type StoriesLoader = () => Promise<PublicStoriesPageData>;
 
@@ -19,6 +21,7 @@ export function createStoriesLoader(load: StoriesLoader) {
 const loadStories = createStoriesLoader(() => getPublicStoriesPage());
 
 export const Route = createFileRoute("/stories")({
+  validateSearch: searchValidator(publicStorySearchSchema),
   loader: resilientPublicLoader(loadStories),
   errorComponent: StoriesLoadError,
   head: (ctx: HeadMatchContext) =>
@@ -46,20 +49,43 @@ export function StoriesPage() {
 
 function StoriesPageBody() {
   const result = Route.useLoaderData();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   if (result.status === "error") return <StoriesLoadError />;
-  return <StoriesPageContent data={result.data} />;
+
+  return (
+    <StoriesPageContent
+      data={result.data}
+      search={search}
+      onFilterChange={(change) => {
+        void navigate({
+          to: "/stories",
+          search: (previous) => ({ ...previous, ...change }),
+          resetScroll: false,
+        });
+      }}
+    />
+  );
 }
 
-export function StoriesPageContent({ data }: { data: PublicStoriesPageData }) {
+export function StoriesPageContent({
+  data,
+  search,
+  onFilterChange,
+}: {
+  data: PublicStoriesPageData;
+  search: PublicStorySearch;
+  onFilterChange: (change: PublicStorySearch) => void;
+}) {
   return (
     <PublicPageFrame
       eyebrow="救援個案"
       title="正在康復、等待家庭的故事"
       description="追蹤正在康復、等待家庭或已展開新生活的貓狗故事。位置只顯示公開安全區域。"
     >
-      <StoryWall stories={data.items} />
-      <RescueMap points={data.points} />
-      <StoryContentGrid items={data.items} />
+      <StoryWall stories={data.items} search={search} onFilterChange={onFilterChange} />
+      <RescueMap points={data.points} search={search} />
+      <StoryContentGrid items={data.items} search={search} />
     </PublicPageFrame>
   );
 }

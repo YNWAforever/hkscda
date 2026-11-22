@@ -7,11 +7,13 @@ mock.module("@tanstack/react-router", () => ({
   Link: ({
     children,
     params,
+    search: _search,
     to,
     ...props
   }: {
     children: React.ReactNode;
     params?: { slug?: string };
+    search?: unknown;
     to: string;
   }) => (
     <a href={params?.slug ? to.replace("$slug", params.slug) : to} {...props}>
@@ -55,7 +57,9 @@ const story: ContentSummary = {
 describe("StoryWall", () => {
   test("renders public rescue stories with status and region", async () => {
     const { StoryWall } = await import("./StoryWall");
-    const markup = renderToStaticMarkup(<StoryWall stories={[story]} />);
+    const markup = renderToStaticMarkup(
+      <StoryWall stories={[story]} search={{}} onFilterChange={() => undefined} />,
+    );
 
     expect(markup).not.toContain("page-hero-grid");
     expect(markup).toContain('href="/donate?purpose=medical"');
@@ -77,7 +81,9 @@ describe("StoryWall", () => {
       ctaUrl: "/sponsors",
       storyProfile: { ...story.storyProfile!, animalType: "unknown" },
     };
-    const markup = renderToStaticMarkup(<StoryWall stories={[customStory]} />);
+    const markup = renderToStaticMarkup(
+      <StoryWall stories={[customStory]} search={{}} onFilterChange={() => undefined} />,
+    );
 
     expect(markup).toContain('href="/sponsors"');
     expect(markup).toContain("了解牠的故事");

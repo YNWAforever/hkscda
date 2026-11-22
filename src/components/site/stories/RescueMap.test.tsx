@@ -1,20 +1,30 @@
+import { defaultStringifySearch, useRouter } from "@tanstack/react-router";
 import { describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { PublicStoryMapPoint } from "../../../lib/content/types";
 
+const realUseRouter = useRouter;
+const stringifySearch = defaultStringifySearch;
+
 mock.module("@tanstack/react-router", () => ({
+  useRouter: realUseRouter,
   Link: ({
     children,
     params,
+    search,
     to,
     ...props
   }: {
     children: React.ReactNode;
     params?: { slug?: string };
+    search?: Record<string, unknown>;
     to: string;
   }) => (
-    <a href={params?.slug ? to.replace("$slug", params.slug) : to} {...props}>
+    <a
+      href={`${params?.slug ? to.replace("$slug", params.slug) : to}${stringifySearch(search ?? {})}`}
+      {...props}
+    >
       {children}
     </a>
   ),
@@ -38,9 +48,11 @@ function makePoint(index: number): PublicStoryMapPoint {
 describe("RescueMap", () => {
   test("keeps story links visible when the Google Maps key is missing", async () => {
     const { RescueMap } = await import("./RescueMap");
-    const markup = renderToStaticMarkup(<RescueMap points={[makePoint(1)]} apiKey="" />);
+    const markup = renderToStaticMarkup(
+      <RescueMap points={[makePoint(1)]} apiKey="" search={{ publicStatus: "rescued" }} />,
+    );
 
-    expect(markup).toContain('href="/stories/story-1"');
+    expect(markup).toContain('href="/stories/story-1?publicStatus=rescued"');
     expect(markup).not.toContain('data-google-rescue-map="ready"');
   });
 

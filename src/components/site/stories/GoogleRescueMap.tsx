@@ -1,5 +1,7 @@
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { publicStorySearchSchema } from "../../../lib/content/publicStorySearch";
 import type { PublicStoryMapPoint } from "../../../lib/content/types";
 import { loadGoogleMaps, type GoogleMapsListener } from "./googleMapsLoader";
 
@@ -8,6 +10,7 @@ type GoogleRescueMapProps = { apiKey: string; points: PublicStoryMapPoint[] };
 export function GoogleRescueMap({ apiKey, points }: GoogleRescueMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     setFailed(false);
@@ -39,7 +42,11 @@ export function GoogleRescueMap({ apiKey, points }: GoogleRescueMapProps) {
             const title = document.createElement("strong");
             title.textContent = point.title;
             const link = document.createElement("a");
-            link.href = `/stories/${encodeURIComponent(point.slug)}`;
+            link.href = router.buildLocation({
+              to: "/stories/$slug",
+              params: { slug: point.slug },
+              search: publicStorySearchSchema.parse(router.state.location.search),
+            }).href;
             link.textContent = point.publicMapLabel;
             link.style.display = "block";
             content.append(title, link);
@@ -62,7 +69,7 @@ export function GoogleRescueMap({ apiKey, points }: GoogleRescueMapProps) {
       listeners = [];
       markers = [];
     };
-  }, [apiKey, points]);
+  }, [apiKey, points, router]);
 
   return (
     <div className="relative min-h-[300px] overflow-hidden rounded-md bg-[var(--color-surface-offset)]">

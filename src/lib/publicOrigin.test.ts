@@ -15,6 +15,12 @@ describe("public site origin", () => {
     expect(PUBLIC_SITE_ORIGIN.slice("https://".length)).not.toContain("/");
   });
 
+  test("defaults to the hostname serving the public routes", () => {
+    if (!import.meta.env?.VITE_PUBLIC_SITE_ORIGIN) {
+      expect(PUBLIC_SITE_ORIGIN).toBe("https://hkscda.vercel.app");
+    }
+  });
+
   test("builds absolute URLs from root-relative paths", () => {
     expect(publicUrl("/stories")).toBe(PUBLIC_SITE_ORIGIN + "/stories");
     expect(publicUrl("/")).toBe(PUBLIC_SITE_ORIGIN + "/");

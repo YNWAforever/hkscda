@@ -1,8 +1,11 @@
 import { Check, Plus } from "lucide-react";
+import { useContext } from "react";
 
 import type { Animal } from "../../types/animal";
 import { intentForAnimalType } from "../../lib/publicAdoption/shortlist";
 import { useShortlist } from "./ShortlistContext";
+import { SponsorshipAvailabilityNotice } from "./sponsorship/SponsorshipAvailability";
+import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
 
 const ADD_LABEL: Record<"adoption" | "sponsorship", string> = {
   adoption: "加入領養清單",
@@ -19,6 +22,7 @@ export function ShortlistActionButton({
   compact?: boolean;
 }) {
   const { addItem, findItem, removeItem } = useShortlist();
+  const sponsorship = useContext(SponsorshipSelectionContext);
   const selected = findItem(animal.id);
   const animalType = animal.type;
 
@@ -27,6 +31,16 @@ export function ShortlistActionButton({
   }
 
   const intent = requestedIntent ?? intentForAnimalType(animalType);
+
+  if (intent === "sponsorship" && sponsorship?.state !== "available") {
+    return compact || !sponsorship ? null : (
+      <SponsorshipAvailabilityNotice
+        language="zh-HK"
+        state={sponsorship.state}
+        onRetry={sponsorship.retry}
+      />
+    );
+  }
 
   if (selected) {
     return (

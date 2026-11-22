@@ -20,12 +20,15 @@ import {
   PROOF_MIME_TYPES,
   isIsoDate,
 } from "../../../lib/sponsorship/schemas";
-import type { SponsorshipTerms } from "../../../lib/sponsorship/terms.server";
+import type {
+  SponsorshipLanguage as Language,
+  SponsorshipTermsAvailability,
+} from "../../../lib/sponsorship/terms.functions";
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
 import { useShortlist } from "../ShortlistContext";
 import { createPledgeSubmissionAttempt, ProofUploadRequestError } from "./pledgeProofUpload";
+import { SponsorshipAvailabilityNotice } from "./SponsorshipAvailability";
 
-type Language = "zh-HK" | "en";
 type MonthlyTier = "100" | "300" | "500" | "custom";
 type PaymentMethod = "fps" | "bank_transfer" | "payme" | "paypal" | "give_asia";
 
@@ -46,6 +49,14 @@ const copy = {
     proofTitle: "付款證明（選填，可稍後補交）",
     proofSkip: "稍後按核實安排付款",
     proofUploaded: "已付款，上載證明",
+    proofFile: "付款證明圖片或 PDF",
+    draftAvailable: "此裝置有未完成草稿；恢復前請先確認。相片、同意及付款證明須重新提供。",
+    draftInvalid: "舊草稿已過期、格式不符或本機儲存不可用；請清除後重新開始。",
+    restoreDraft: "恢復草稿並繼續儲存",
+    clearDraft: "清除草稿並重新開始",
+    saveDraft: "在此裝置保存草稿",
+    saveDraftHint: "在此裝置保存草稿（7 日後自動清除）",
+    amountPeriod: "每月",
     termsUnavailable: "助養條款尚未發佈或暫時無法讀取，現時不能提交承諾。請稍後再試。",
     termsChanged: "條款已有更新。請閱讀最新版本並重新確認；您的表格資料已保留。",
     proofRequired: "請提供付款金額、有效日期及付款證明檔案。",
@@ -87,6 +98,15 @@ const copy = {
     proofTitle: "Payment proof (optional, can be provided later)",
     proofSkip: "Pay later after confirming arrangements",
     proofUploaded: "Already paid; upload proof",
+    proofFile: "Payment proof image or PDF",
+    draftAvailable:
+      "There is an unfinished draft on this device. Review it before restoring. You’ll need to provide consent and any payment proof again.",
+    draftInvalid: "The previous draft has expired or cannot be read. Clear it to start again.",
+    restoreDraft: "Restore draft and keep saving",
+    clearDraft: "Clear draft and start again",
+    saveDraft: "Save a draft on this device",
+    saveDraftHint: "Save a draft on this device (expires after 7 days)",
+    amountPeriod: "per month",
     termsUnavailable:
       "Approved sponsorship terms are not published or cannot be loaded. Submission is unavailable.",
     termsChanged:
@@ -126,7 +146,19 @@ const paymentMethods: { value: PaymentMethod; zh: string; en: string }[] = [
 
 type SubmitResult = { pledgeId: string; reference: string; statusUrl: string };
 
-export function PledgeWizard() {
+export function PledgeWizard({
+  initialAvailability,
+  loadAvailability,
+  initialLanguage = initialAvailability.status === "loaded" &&
+  !initialAvailability.terms["zh-HK"] &&
+  initialAvailability.terms.en
+    ? "en"
+    : "zh-HK",
+}: {
+  initialAvailability: SponsorshipTermsAvailability;
+  loadAvailability: () => Promise<SponsorshipTermsAvailability>;
+  initialLanguage?: Language;
+}) {
   const { items, clearIntent } = useShortlist();
   const sponsorshipItems = useMemo(
     () =>
@@ -136,7 +168,7 @@ export function PledgeWizard() {
     [items],
   );
 
-  const [language, setLanguage] = useState<Language>("zh-HK");
+  const [language, setLanguage] = useState(initialLanguage);
   const t = copy[language];
 
   const [monthlyTier, setMonthlyTier] = useState<MonthlyTier>("300");
@@ -172,34 +204,37 @@ export function PledgeWizard() {
   const [proofReference, setProofReference] = useState("");
   const [proofAmount, setProofAmount] = useState("");
   const [proofDate, setProofDate] = useState("");
-  const [termsAgreed, setTermsAgreed] = useState(false);
-  const [terms, setTerms] = useState<SponsorshipTerms | null>(null);
-  const [termsLoading, setTermsLoading] = useState(true);
+  const [agreedVersion, setAgreedVersion] = useState<string | null>(null);
+  const [refreshedAvailability, setRefreshedAvailability] = useState<{
+    initial: SponsorshipTermsAvailability;
+    result: SponsorshipTermsAvailability;
+  } | null>(null);
+  const availability =
+    refreshedAvailability?.initial === initialAvailability
+      ? refreshedAvailability.result
+      : initialAvailability;
+  const [termsLoading, setTermsLoading] = useState(false);
+  const terms = availability.status === "loaded" ? availability.terms[language] : null;
+  const termsAgreed = Boolean(terms && agreedVersion === `${language}:${terms.version}`);
   const [proofErrors, setProofErrors] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Array<{ field: string; reason: string }>>([]);
 
-  useEffect(() => {
-    let cancelled = false;
+  async function refreshTerms() {
     setTermsLoading(true);
-    setTerms(null);
-    setTermsAgreed(false);
-    void fetch(`/api/sponsorships/terms?language=${encodeURIComponent(language)}`, {
-      headers: { accept: "application/json" },
-    })
-      .then(async (response) => (response.ok ? response.json() : { available: false }))
-      .then((data: { available?: boolean; terms?: SponsorshipTerms }) => {
-        if (!cancelled) setTerms(data.available ? (data.terms ?? null) : null);
-      })
-      .catch(() => {
-        if (!cancelled) setTerms(null);
-      })
-      .finally(() => {
-        if (!cancelled) setTermsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [language]);
+    setAgreedVersion(null);
+    try {
+      const result = await loadAvailability();
+      setRefreshedAvailability({ initial: initialAvailability, result });
+      return result;
+    } catch {
+      const result = { status: "error" } as const;
+      setRefreshedAvailability({ initial: initialAvailability, result });
+      return result;
+    } finally {
+      setTermsLoading(false);
+    }
+  }
+
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -278,7 +313,7 @@ export function PledgeWizard() {
     setError(null);
     setProofErrors({});
     setFieldErrors([]);
-    if (!terms || !termsAgreed) {
+    if (termsLoading || loading || !terms || !termsAgreed) {
       setError(t.termsUnavailable);
       return;
     }
@@ -352,16 +387,7 @@ export function PledgeWizard() {
       if (response.status === 409) {
         const details = (await response.json().catch(() => ({}))) as { code?: string };
         if (details.code === "TERMS_CHANGED") {
-          setTermsAgreed(false);
-          setTerms(null);
-          setTermsLoading(true);
-          void fetch(`/api/sponsorships/terms?language=${encodeURIComponent(language)}`)
-            .then((updated) => (updated.ok ? updated.json() : { available: false }))
-            .then((data: { available?: boolean; terms?: SponsorshipTerms }) =>
-              setTerms(data.available ? (data.terms ?? null) : null),
-            )
-            .catch(() => setTerms(null))
-            .finally(() => setTermsLoading(false));
+          await refreshTerms();
           setError(t.termsChanged);
         } else setError(t.retryConflict);
         return;
@@ -382,6 +408,11 @@ export function PledgeWizard() {
         setError(t.rateLimited);
         return;
       }
+      if (response.status === 503) {
+        await refreshTerms();
+        setError(t.submitError);
+        return;
+      }
       if (!response.ok) throw new Error("Sponsorship pledge request failed");
       const data = (await response.json()) as SubmitResult;
 
@@ -394,7 +425,6 @@ export function PledgeWizard() {
       submissionAttempt.current.reset();
       setResult(data);
     } catch (submitError) {
-      if (turnstileEnabled) setTurnstileResetKey((key) => key + 1);
       console.error(submitError);
       setError(
         submitError instanceof ProofUploadRequestError && submitError.status === 413
@@ -406,13 +436,44 @@ export function PledgeWizard() {
               : t.submitError,
       );
     } finally {
+      if (turnstileEnabled) setTurnstileResetKey((key) => key + 1);
       setLoading(false);
     }
   }
 
-  if (sponsorshipItems.length === 0 && !result) {
+  const languagePicker = (
+    <div className="mb-4 flex justify-end">
+      <div className="inline-flex rounded-full border border-[var(--color-border)] p-1 text-xs font-bold">
+        {(["zh-HK", "en"] as const).map((lang) => (
+          <button
+            key={lang}
+            type="button"
+            lang={lang}
+            aria-pressed={language === lang}
+            disabled={loading}
+            onClick={() => {
+              if (language === lang) return;
+              setLanguage(lang);
+              setAgreedVersion(null);
+              setError(null);
+            }}
+            className={`rounded-full px-3 py-1.5 ${
+              language === lang
+                ? "bg-[var(--color-primary)] text-[var(--color-text-inverse)]"
+                : "text-[var(--color-text-muted)]"
+            }`}
+          >
+            {lang === "zh-HK" ? "繁體中文" : "English"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (terms && !termsLoading && sponsorshipItems.length === 0 && !result) {
     return (
-      <main className="max-w-2xl mx-auto px-4 py-16 text-center">
+      <main lang={language} className="max-w-2xl mx-auto px-4 py-16 text-center">
+        {languagePicker}
         <TaskPageHeader kicker={t.pledgeEyebrow} title={t.empty} align="center">
           <p>{t.emptyHint}</p>
         </TaskPageHeader>
@@ -425,7 +486,7 @@ export function PledgeWizard() {
 
   if (result) {
     return (
-      <main className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
+      <main lang={language} className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
         <ReceiptText className="h-10 w-10 mx-auto text-[var(--color-primary)]" />
         <h1 className="font-display text-2xl font-bold">{t.successTitle}</h1>
         <p className="text-sm text-[var(--color-text-muted)]">
@@ -453,8 +514,28 @@ export function PledgeWizard() {
     );
   }
 
+  if (termsLoading || !terms) {
+    const state = termsLoading
+      ? "loading"
+      : availability.status === "error"
+        ? "error"
+        : "unavailable";
+    return (
+      <main lang={language} className="mx-auto max-w-2xl px-4 py-8">
+        {languagePicker}
+        <TaskPageHeader kicker={t.pledgeEyebrow} title={t.pledgeTitle} />
+        <SponsorshipAvailabilityNotice
+          language={language}
+          state={state}
+          onRetry={() => void refreshTerms()}
+        />
+      </main>
+    );
+  }
+
   return (
-    <main className="max-w-2xl mx-auto px-4 py-8">
+    <main lang={language} className="max-w-2xl mx-auto px-4 py-8">
+      {languagePicker}
       <TaskPageHeader kicker={t.pledgeEyebrow} title={t.pledgeTitle} />
       {error && (
         <div
@@ -486,48 +567,24 @@ export function PledgeWizard() {
         onSubmit={handleSubmit}
         className="space-y-6 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-soft"
       >
-        <div className="flex justify-end">
-          <div className="inline-flex rounded-full border border-[var(--color-border)] p-1 text-xs font-bold">
-            {(["zh-HK", "en"] as const).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                aria-pressed={language === lang}
-                onClick={() => setLanguage(lang)}
-                className={`rounded-full px-3 py-1.5 ${
-                  language === lang
-                    ? "bg-[var(--color-primary)] text-white"
-                    : "text-[var(--color-text-muted)]"
-                }`}
-              >
-                {lang === "zh-HK" ? "繁" : "EN"}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <section className="space-y-2 rounded-md border border-[var(--color-border)] p-3 text-sm">
           {draftOffer && (
             <div role="status" className="space-y-2">
-              <p>
-                {draftOffer.state === "available"
-                  ? "此裝置有未完成草稿；恢復前請先確認。相片、同意及付款證明須重新提供。"
-                  : "舊草稿已過期、格式不符或本機儲存不可用；請清除後重新開始。"}
-              </p>
+              <p>{draftOffer.state === "available" ? t.draftAvailable : t.draftInvalid}</p>
               {draftOffer.state === "available" && (
                 <button type="button" className="btn-secondary" onClick={restoreSavedDraft}>
-                  恢復草稿並繼續儲存
+                  {t.restoreDraft}
                 </button>
               )}
               <button type="button" className="underline" onClick={clearSavedDraft}>
-                清除草稿並重新開始
+                {t.clearDraft}
               </button>
             </div>
           )}
           <label className="flex items-start gap-2">
             <input
               type="checkbox"
-              aria-label="在此裝置保存草稿"
+              aria-label={t.saveDraft}
               checked={saveOnDevice}
               disabled={Boolean(draftOffer)}
               onChange={(event) => {
@@ -535,11 +592,7 @@ export function PledgeWizard() {
                 else clearSavedDraft();
               }}
             />
-            <span>
-              {language === "zh-HK"
-                ? "在此裝置保存草稿（7 日後自動清除）"
-                : "Save a draft on this device (expires after 7 days)"}
-            </span>
+            <span>{t.saveDraftHint}</span>
           </label>
         </section>
 
@@ -584,7 +637,9 @@ export function PledgeWizard() {
               placeholder="HK$"
             />
           )}
-          <p className="text-xs text-[var(--color-text-muted)]">{centsToHkd(amountCents)}/month</p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {centsToHkd(amountCents)} {t.amountPeriod}
+          </p>
         </fieldset>
 
         <fieldset className="grid gap-3 sm:grid-cols-2">
@@ -735,7 +790,7 @@ export function PledgeWizard() {
               )}
               <label className="block sm:col-span-2">
                 <span className="mb-1 block text-xs font-bold text-[var(--color-text-muted)]">
-                  Proof image / PDF
+                  {t.proofFile}
                 </span>
                 <input
                   id="pledge-proof-file"
@@ -799,42 +854,33 @@ export function PledgeWizard() {
             />
             <span>{t.whatsappConsent}</span>
           </label>
-          {terms ? (
-            <p className="text-sm">
-              <a
-                href={terms.documentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                {language === "zh-HK" ? "閱讀已發佈助養條款" : "Read published sponsorship terms"}:{" "}
-                {terms.title}
-              </a>{" "}
-              · {language === "zh-HK" ? "版本" : "Version"}{" "}
-              <span title={terms.version}>{terms.version.slice(0, 12)}…</span> ·{" "}
-              {new Date(terms.documentDate).toLocaleDateString(language, {
-                timeZone: "Asia/Hong_Kong",
-              })}
-            </p>
-          ) : (
-            <p role="status" className="text-sm">
-              {termsLoading
-                ? language === "zh-HK"
-                  ? "載入條款中…"
-                  : "Loading terms…"
-                : t.termsUnavailable}
-            </p>
-          )}
+          <p className="text-sm">
+            <a
+              href={terms.documentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              {language === "zh-HK" ? "閱讀已發佈助養條款" : "Read published sponsorship terms"}:{" "}
+              {terms.title}
+            </a>{" "}
+            · {language === "zh-HK" ? "版本" : "Version"}{" "}
+            <span title={terms.version}>{terms.version.slice(0, 12)}…</span> ·{" "}
+            {new Date(terms.documentDate).toLocaleDateString(language, {
+              timeZone: "Asia/Hong_Kong",
+            })}
+          </p>
           <label className="flex items-start gap-3 text-sm">
             <input
               id="pledge-terms"
               aria-invalid={false}
               aria-describedby={undefined}
               required
-              disabled={!terms}
               type="checkbox"
               checked={termsAgreed}
-              onChange={(event) => setTermsAgreed(event.target.checked)}
+              onChange={(event) =>
+                setAgreedVersion(event.target.checked ? `${language}:${terms.version}` : null)
+              }
               className="mt-1 h-4 w-4 accent-[var(--color-primary)]"
             />
             <span>{language === "zh-HK" ? "我同意條款及細則" : "I agree to the terms"}</span>

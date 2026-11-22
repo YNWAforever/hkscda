@@ -1,4 +1,4 @@
-﻿import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import { z } from "zod";
 import { searchValidator } from "../lib/searchValidator";
@@ -6,7 +6,13 @@ import { searchValidator } from "../lib/searchValidator";
 import { AnimalGrid } from "../components/site/AnimalGrid";
 import { PublicPageFrame } from "../components/site/PublicPageFrame";
 import { PublicStateShell } from "../components/site/PublicStateShell";
+import { SponsorshipAvailabilityNotice } from "../components/site/sponsorship/SponsorshipAvailability";
+import {
+  SponsorshipSelectionContext,
+  sponsorshipSelectionState,
+} from "../components/site/sponsorship/selectionContext";
 import { getPublicSponsorListing } from "../lib/animals/publicListing.functions";
+import { getPublicSponsorshipTerms } from "../lib/sponsorship/terms.functions";
 
 const PAGE_SIZE = 16;
 
@@ -22,10 +28,15 @@ export const Route = createFileRoute("/sponsors")({
   // pages or on none - the G-01 defect, present here as well as on the species
   // listings.
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) =>
-    getPublicSponsorListing({
-      data: { page: deps.page, pageSize: PAGE_SIZE, ageFilter: deps.filter },
-    }),
+  loader: async ({ deps }) => {
+    const [listing, termsAvailability] = await Promise.all([
+      getPublicSponsorListing({
+        data: { page: deps.page, pageSize: PAGE_SIZE, ageFilter: deps.filter },
+      }),
+      getPublicSponsorshipTerms(),
+    ]);
+    return { listing, termsAvailability };
+  },
   head: () =>
     pageHead({
       title: "每月助養",
@@ -75,22 +86,30 @@ function SponsorsFrame({ children }: { children: React.ReactNode }) {
 }
 
 function SponsorsPage() {
-  const listing = Route.useLoaderData();
+  const { listing, termsAvailability } = Route.useLoaderData();
   const { filter } = Route.useSearch();
+  const router = useRouter();
+  const state = sponsorshipSelectionState(termsAvailability);
+  const retry = () => void router.invalidate();
 
   return (
     <SponsorsFrame>
       <section className="section">
-        <div className="public-container">
-          <AnimalGrid
-            intent="sponsorship"
-            animals={listing.animals}
-            total={listing.total}
-            page={listing.page}
-            ageFilter={filter}
-            pageSize={PAGE_SIZE}
-            animalLabel="助養動物"
-          />
+        <div className="public-container space-y-6">
+          {state !== "available" && (
+            <SponsorshipAvailabilityNotice language="zh-HK" state={state} onRetry={retry} />
+          )}
+          <SponsorshipSelectionContext.Provider value={{ state, retry }}>
+            <AnimalGrid
+              intent="sponsorship"
+              animals={listing.animals}
+              total={listing.total}
+              page={listing.page}
+              ageFilter={filter}
+              pageSize={PAGE_SIZE}
+              animalLabel="助養動物"
+            />
+          </SponsorshipSelectionContext.Provider>
         </div>
       </section>
     </SponsorsFrame>

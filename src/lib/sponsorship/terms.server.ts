@@ -19,6 +19,7 @@ export function selectPublishedSponsorshipTerms(
       entry.language === language &&
       entry.isPublished &&
       entry.document.kind === "sponsorship_terms" &&
+      (entry.document.language === language || entry.document.language === "bilingual") &&
       entry.document.isPublished &&
       entry.document.fileUrl &&
       /^[a-f0-9]{64}$/.test(entry.document.checksumSha256 ?? ""),
@@ -32,7 +33,14 @@ export function selectPublishedSponsorshipTerms(
   };
 }
 
-export async function loadCurrentSponsorshipTerms(language: "zh-HK" | "en") {
+export async function loadPublishedSponsorshipTerms() {
   const slots = await loadPublishedDocumentSlots([SPONSORSHIP_TERMS_SLOT_KEY]);
-  return selectPublishedSponsorshipTerms(slots, language);
+  return {
+    "zh-HK": selectPublishedSponsorshipTerms(slots, "zh-HK"),
+    en: selectPublishedSponsorshipTerms(slots, "en"),
+  };
+}
+
+export async function loadCurrentSponsorshipTerms(language: "zh-HK" | "en") {
+  return (await loadPublishedSponsorshipTerms())[language];
 }

@@ -1,4 +1,6 @@
 import { isSafePublicHref } from "../../../lib/content/publicHref";
+import { PUBLIC_SITE_ORIGIN } from "../../../lib/publicOrigin";
+import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type {
   AnimalStoryType,
   ContentType,
@@ -6,11 +8,7 @@ import type {
   RescueStoryProfile,
 } from "../../../lib/content/types";
 
-export type StoryCardFilters = {
-  animalType?: AnimalStoryType | "all";
-  publicStatus?: RescuePublicStatus | "all";
-  rescueRegion?: string | "all";
-};
+const REPORT_INDEX = "/report/audit";
 
 export function publicStatusLabel(status: RescuePublicStatus) {
   const labels: Record<RescuePublicStatus, string> = {
@@ -51,38 +49,27 @@ export function storyCta(story: { ctaLabel: string | null; ctaUrl: string | null
   return DEFAULT_STORY_CTA;
 }
 
+export function reportAction(href: string | null) {
+  const url = href?.trim();
+  if (url && isSafePublicHref(url)) {
+    const { pathname } = new URL(url, PUBLIC_SITE_ORIGIN);
+    if (/^\/report\/(?:audit|adoption)\/?$|^\/api\/documents\/[^/]+\/?$|\.pdf$/i.test(pathname)) {
+      return { href: url, label: "查看報告" };
+    }
+  }
+  return { href: REPORT_INDEX, label: "查看年度報告列表" };
+}
+
 export function filterStoryCards<T extends FilterableStory>(
   stories: T[],
-  filters: StoryCardFilters,
+  filters: PublicStorySearch,
 ) {
-  return stories.filter((story) => {
-    if (story.type !== "rescue_story" || !story.storyProfile) return false;
-
-    const { storyProfile } = story;
-    if (
-      filters.animalType &&
-      filters.animalType !== "all" &&
-      storyProfile.animalType !== filters.animalType
-    ) {
-      return false;
-    }
-
-    if (
-      filters.publicStatus &&
-      filters.publicStatus !== "all" &&
-      storyProfile.publicStatus !== filters.publicStatus
-    ) {
-      return false;
-    }
-
-    if (
-      filters.rescueRegion &&
-      filters.rescueRegion !== "all" &&
-      storyProfile.rescueRegion !== filters.rescueRegion
-    ) {
-      return false;
-    }
-
-    return true;
-  });
+  return stories.filter(
+    ({ type, storyProfile }) =>
+      type === "rescue_story" &&
+      storyProfile !== null &&
+      (!filters.animalType || storyProfile.animalType === filters.animalType) &&
+      (!filters.publicStatus || storyProfile.publicStatus === filters.publicStatus) &&
+      (!filters.rescueRegion || storyProfile.rescueRegion === filters.rescueRegion),
+  );
 }

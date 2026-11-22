@@ -1,40 +1,118 @@
 import { ArrowUpRight, ReceiptText } from "lucide-react";
+import { useState } from "react";
 
 import { brand } from "@/lib/brand/brand";
 import type { DocumentSlot } from "@/lib/documents/types";
+import { DonationLanguageSwitch } from "./DonationLanguageSwitch";
 import { WeddingDonationSection } from "./WeddingDonationSection";
 
+type Language = "zh-HK" | "en";
+
 const paymentLinks = [
-  { label: "PayMe 捐款", href: "https://qr.payme.hsbc.com.hk/2/576MK9nacE5bXghZiXijHZ" },
-  { label: "PayPal 捐款", href: "https://goo.gl/X2XsY1" },
-  { label: "Give.Asia 每月自動轉賬捐款", href: "https://hkscda.give.asia" },
-  { label: "Alipay 支付寶月捐", href: "https://w.alipay.hk/s04/NpIxcmR8KO" },
+  {
+    label: { "zh-HK": "PayMe 捐款", en: "Donate with PayMe" },
+    href: "https://qr.payme.hsbc.com.hk/2/576MK9nacE5bXghZiXijHZ",
+  },
+  {
+    label: { "zh-HK": "PayPal 捐款", en: "Donate with PayPal" },
+    href: "https://goo.gl/X2XsY1",
+  },
+  {
+    label: {
+      "zh-HK": "Give.Asia 每月自動轉賬捐款",
+      en: "Set up a monthly donation with Give.Asia",
+    },
+    href: "https://hkscda.give.asia",
+  },
+  {
+    label: { "zh-HK": "Alipay 支付寶月捐", en: "Set up a monthly donation with Alipay" },
+    href: "https://w.alipay.hk/s04/NpIxcmR8KO",
+  },
 ];
 
-export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
+const copy = {
+  "zh-HK": {
+    title: "捐助我們",
+    intro:
+      "本會為政府認可之慈善機構，請支持我們幫助有需要照顧及救援的毛小孩，所有善款均用於小動物身上。",
+    appeal: "請支援我們的拯救行動，改變生命！",
+    charity: "慈善牌照號碼",
+    exemption: "漁農署豁免持有動物零售商牌照",
+    methods: "捐款方式",
+    fps: "轉數快 FPS",
+    fpsPhone: "登記電話號碼",
+    fpsEmail: "登記電郵",
+    bankTransfer: "銀行轉帳",
+    hsbc: "匯豐銀行",
+    bankOfChina: "中國銀行",
+    accountName: "戶口名稱",
+    receipts: "捐款收據",
+    eligibility: `捐款 HK$100 或以上可索取捐款收據以作豁免繳稅（稅務局檔案號碼 ${brand.org.charityFileNumber}）。`,
+    receiptSchedule:
+      "有關捐款將於月尾處理（適用於每月 25 日前收到的捐款資料），而正式收據將於下一個月中發出。",
+    requestReceipt: "申請退稅收據",
+    issuedReceipts: "查閱已發出的收據",
+    emailFallback: "如未能開啟表格，請電郵至",
+    emailPunctuation: "。",
+  },
+  en: {
+    title: "Donate",
+    intro:
+      "HKSCDA is a government-recognised charity. All donations support animals that need rescue and care.",
+    appeal: "Support our work to rescue animals and change their lives.",
+    charity: "Charity registration number",
+    exemption: "AFCD Animal Trader Licence exemption",
+    methods: "Donation methods",
+    fps: "Faster Payment System (FPS)",
+    fpsPhone: "Registered phone number",
+    fpsEmail: "Registered email address",
+    bankTransfer: "Bank transfer",
+    hsbc: "HSBC",
+    bankOfChina: "Bank of China",
+    accountName: "Account name",
+    receipts: "Donation receipts",
+    eligibility: `For donations of HK$100 or more, you can request a receipt for tax deduction (Inland Revenue Department file number ${brand.org.charityFileNumber}).`,
+    receiptSchedule:
+      "Donation details received before the 25th of each month are processed at the end of that month. Official receipts are issued in the middle of the following month.",
+    requestReceipt: "Request a tax receipt",
+    issuedReceipts: "View issued receipts",
+    emailFallback: "If you cannot open the form, please email",
+    emailPunctuation: ".",
+  },
+};
+
+export function ManualDonationPage({
+  slots,
+  initialLanguage = "zh-HK",
+}: {
+  slots: DocumentSlot[];
+  initialLanguage?: Language;
+}) {
+  const [language, setLanguage] = useState(initialLanguage);
+  const t = copy[language];
+
   return (
-    <main className="bg-[var(--color-background)]">
+    <main lang={language} className="bg-[var(--color-background)]">
       <section className="bg-[var(--color-surface-offset)]" aria-labelledby="donate-title">
         <div className="public-container py-10 lg:py-14">
-          <h1
-            id="donate-title"
-            className="font-display text-4xl font-bold text-[var(--color-panel)]"
-          >
-            捐助我們
-          </h1>
-          <p className="mt-4 max-w-3xl leading-7 text-[var(--color-text)]">
-            本會為政府認可之慈善機構，請支持我們幫助有需要照顧及救援的毛小孩，所有善款均用於小動物身上。
-          </p>
-          <p className="mt-3 font-semibold text-[var(--color-panel)]">
-            請支援我們的拯救行動，改變生命！
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h1
+              id="donate-title"
+              className="font-display text-4xl font-bold text-[var(--color-panel)]"
+            >
+              {t.title}
+            </h1>
+            <DonationLanguageSwitch language={language} onChange={setLanguage} />
+          </div>
+          <p className="mt-4 max-w-3xl leading-7 text-[var(--color-text)]">{t.intro}</p>
+          <p className="mt-3 font-semibold text-[var(--color-panel)]">{t.appeal}</p>
           <dl className="mt-5 space-y-1 text-sm leading-6 text-[var(--color-text-muted)]">
             <div className="flex flex-wrap gap-x-2">
-              <dt>慈善牌照號碼</dt>
+              <dt>{t.charity}</dt>
               <dd className="m-0 font-medium">{brand.org.charityFileNumber}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-              <dt>漁農署豁免持有動物零售商牌照</dt>
+              <dt>{t.exemption}</dt>
               <dd className="m-0 font-medium">{brand.org.afcdLicenceNumber}</dd>
             </div>
           </dl>
@@ -46,14 +124,14 @@ export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
           id="donation-methods-title"
           className="font-display text-2xl font-bold text-[var(--color-panel)]"
         >
-          捐款方式
+          {t.methods}
         </h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-            <h3 className="mb-3 text-lg font-bold text-[var(--color-panel)]">轉數快 FPS</h3>
+            <h3 className="mb-3 text-lg font-bold text-[var(--color-panel)]">{t.fps}</h3>
             <dl className="m-0 space-y-2 text-sm leading-6">
               <div className="flex flex-wrap gap-x-3">
-                <dt className="text-[var(--color-text-muted)]">登記電話號碼</dt>
+                <dt className="text-[var(--color-text-muted)]">{t.fpsPhone}</dt>
                 <dd className="m-0 font-semibold tabular-nums">98641089</dd>
               </div>
               <div className="flex flex-wrap gap-x-3">
@@ -61,25 +139,25 @@ export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
                 <dd className="m-0 font-semibold tabular-nums">8727588</dd>
               </div>
               <div className="flex flex-wrap gap-x-3">
-                <dt className="text-[var(--color-text-muted)]">登記電郵</dt>
+                <dt className="text-[var(--color-text-muted)]">{t.fpsEmail}</dt>
                 <dd className="m-0 break-all font-semibold">{brand.org.email}</dd>
               </div>
             </dl>
           </div>
           <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-            <h3 className="mb-3 text-lg font-bold text-[var(--color-panel)]">銀行轉帳</h3>
+            <h3 className="mb-3 text-lg font-bold text-[var(--color-panel)]">{t.bankTransfer}</h3>
             <dl className="m-0 space-y-2 text-sm leading-6">
               <div className="flex flex-wrap gap-x-3">
-                <dt className="text-[var(--color-text-muted)]">匯豐銀行</dt>
+                <dt className="text-[var(--color-text-muted)]">{t.hsbc}</dt>
                 <dd className="m-0 font-semibold tabular-nums">124-511320-838</dd>
               </div>
               <div className="flex flex-wrap gap-x-3">
-                <dt className="text-[var(--color-text-muted)]">中國銀行</dt>
+                <dt className="text-[var(--color-text-muted)]">{t.bankOfChina}</dt>
                 <dd className="m-0 font-semibold tabular-nums">012-351-1-025023-2</dd>
               </div>
             </dl>
             <p className="mt-4 text-sm leading-6 text-[var(--color-text)]">
-              戶口名稱 <span lang="en">HK Saving Cat And Dog Association Limited</span>
+              {t.accountName} <span lang="en">HK Saving Cat And Dog Association Limited</span>
             </p>
           </div>
         </div>
@@ -92,7 +170,7 @@ export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {label}
+                {label[language]}
                 <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </a>
             </li>
@@ -101,7 +179,8 @@ export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
       </section>
 
       <section
-        className="bg-[var(--color-surface-offset)]"
+        id="receipts"
+        className="scroll-mt-28 bg-[var(--color-surface-offset)]"
         aria-labelledby="donation-receipt-title"
       >
         <div className="public-container py-10 lg:py-14">
@@ -109,38 +188,40 @@ export function ManualDonationPage({ slots }: { slots: DocumentSlot[] }) {
             id="donation-receipt-title"
             className="font-display text-2xl font-bold text-[var(--color-panel)]"
           >
-            捐款收據
+            {t.receipts}
           </h2>
-          <p className="mt-3 max-w-3xl leading-7 text-[var(--color-text)]">
-            捐款 HK$100 或以上可索取捐款收據以作豁免繳稅（稅務局檔案號碼{" "}
-            {brand.org.charityFileNumber}）。
-          </p>
+          <p className="mt-3 max-w-3xl leading-7 text-[var(--color-text)]">{t.eligibility}</p>
           <p className="mt-2 max-w-3xl leading-7 text-[var(--color-text-muted)]">
-            有關捐款將於月尾處理（適用於每月 25 日前收到的捐款資料），而正式收據將於下一個月中發出。
+            {t.receiptSchedule}
           </p>
-          <a
-            href="https://forms.gle/XXGagMjsPmWVW2ou7"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-primary mt-5 min-h-11"
-          >
-            <ReceiptText className="h-4 w-4" aria-hidden="true" />
-            申請退稅收據
-          </a>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a
+              href="https://forms.gle/XXGagMjsPmWVW2ou7"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary min-h-11"
+            >
+              <ReceiptText className="h-4 w-4" aria-hidden="true" />
+              {t.requestReceipt}
+            </a>
+            <a href="/supporter" className="btn-secondary min-h-11">
+              {t.issuedReceipts}
+            </a>
+          </div>
           <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]">
-            如未能開啟表格，請電郵至{" "}
+            {t.emailFallback}{" "}
             <a
               className="font-semibold underline underline-offset-4"
               href={`mailto:${brand.org.donationEmail}`}
             >
               {brand.org.donationEmail}
             </a>
-            。
+            {t.emailPunctuation}
           </p>
         </div>
       </section>
 
-      <WeddingDonationSection slots={slots} />
+      <WeddingDonationSection slots={slots} language={language} />
     </main>
   );
 }

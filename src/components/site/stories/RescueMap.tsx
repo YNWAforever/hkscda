@@ -1,13 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { Cat, Dog, MapPinned } from "lucide-react";
 
+import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStoryMapPoint } from "../../../lib/content/types";
 import { DeferredGoogleRescueMap } from "./DeferredGoogleRescueMap";
 import { publicStatusLabel } from "./storyPublicLogic";
 
-type RescueMapProps = { points: PublicStoryMapPoint[]; apiKey?: string };
+type RescueMapProps = {
+  points: PublicStoryMapPoint[];
+  apiKey?: string;
+  search?: PublicStorySearch;
+};
 
-export function RescueMap({ points, apiKey }: RescueMapProps) {
+export function RescueMap({ points, apiKey, search }: RescueMapProps) {
   const resolvedApiKey = apiKey ?? import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
   return (
@@ -48,6 +53,7 @@ export function RescueMap({ points, apiKey }: RescueMapProps) {
                     key={point.id}
                     to="/stories/$slug"
                     params={{ slug: point.slug }}
+                    search={search}
                     className="rounded-md border border-[var(--color-border)] flex gap-3 bg-[var(--color-surface)] p-4 transition hover:shadow-sm"
                   >
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-highlight)] text-[var(--color-primary)]">

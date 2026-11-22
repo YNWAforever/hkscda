@@ -1,35 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { Cat, Dog, Filter, MapPin } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
+import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
-import type { AnimalStoryType, RescuePublicStatus } from "../../../lib/content/types";
+import { animalStoryTypes, rescuePublicStatuses } from "../../../lib/content/types";
 import { animalTypeLabel, filterStoryCards, publicStatusLabel, storyCta } from "./storyPublicLogic";
 
 type StoryWallProps = {
   stories: PublicStorySummary[];
+  search: PublicStorySearch;
+  onFilterChange: (change: PublicStorySearch) => void;
 };
 
-const animalFilters: { value: AnimalStoryType | "all"; label: string }[] = [
-  { value: "all", label: "全部" },
-  { value: "cat", label: "貓" },
-  { value: "dog", label: "狗" },
-  { value: "mixed", label: "貓狗" },
-];
-
-const statusFilters: { value: RescuePublicStatus | "all"; label: string }[] = [
-  { value: "all", label: "全部狀態" },
-  { value: "medical_care", label: "醫療照護" },
-  { value: "ready_for_adoption", label: "準備領養" },
-  { value: "adopted", label: "已領養" },
-  { value: "sponsor_needed", label: "需要助養" },
-];
-
-export function StoryWall({ stories }: StoryWallProps) {
-  const [animalType, setAnimalType] = useState<AnimalStoryType | "all">("all");
-  const [publicStatus, setPublicStatus] = useState<RescuePublicStatus | "all">("all");
-  const [rescueRegion, setRescueRegion] = useState("all");
-
+export function StoryWall({ stories, search, onFilterChange }: StoryWallProps) {
   const regions = useMemo(
     () =>
       Array.from(
@@ -43,7 +27,8 @@ export function StoryWall({ stories }: StoryWallProps) {
     [stories],
   );
 
-  const filteredStories = filterStoryCards(stories, { animalType, publicStatus, rescueRegion });
+  const rescueRegion = regions.find((region) => region === search.rescueRegion);
+  const filteredStories = filterStoryCards(stories, { ...search, rescueRegion });
 
   return (
     <section className="bg-[var(--color-surface)] px-4 py-10 sm:py-12">
@@ -52,35 +37,47 @@ export function StoryWall({ stories }: StoryWallProps) {
           <Filter className="mt-2 h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
           <select
             aria-label="動物類型"
-            value={animalType}
-            onChange={(event) => setAnimalType(event.target.value as AnimalStoryType | "all")}
+            value={search.animalType ?? ""}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              onFilterChange({ animalType: animalStoryTypes.find((type) => type === value) });
+            }}
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
           >
-            {animalFilters.map((filter) => (
-              <option key={filter.value} value={filter.value}>
-                {filter.label}
+            <option value="">全部</option>
+            {animalStoryTypes.map((animalType) => (
+              <option key={animalType} value={animalType}>
+                {animalTypeLabel(animalType)}
               </option>
             ))}
           </select>
           <select
             aria-label="公開狀態"
-            value={publicStatus}
-            onChange={(event) => setPublicStatus(event.target.value as RescuePublicStatus | "all")}
+            value={search.publicStatus ?? ""}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              onFilterChange({
+                publicStatus: rescuePublicStatuses.find((status) => status === value),
+              });
+            }}
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
           >
-            {statusFilters.map((filter) => (
-              <option key={filter.value} value={filter.value}>
-                {filter.label}
+            <option value="">全部狀態</option>
+            {rescuePublicStatuses.map((status) => (
+              <option key={status} value={status}>
+                {publicStatusLabel(status)}
               </option>
             ))}
           </select>
           <select
             aria-label="救援區域"
-            value={rescueRegion}
-            onChange={(event) => setRescueRegion(event.target.value)}
+            value={rescueRegion ?? ""}
+            onChange={(event) =>
+              onFilterChange({ rescueRegion: event.currentTarget.value || undefined })
+            }
             className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
           >
-            <option value="all">全部地區</option>
+            <option value="">全部地區</option>
             {regions.map((region) => (
               <option key={region} value={region}>
                 {region}
@@ -96,7 +93,7 @@ export function StoryWall({ stories }: StoryWallProps) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredStories.map((story) => (
-              <StoryCard key={story.id} story={story} />
+              <StoryCard key={story.id} story={story} search={search} />
             ))}
           </div>
         )}
@@ -105,7 +102,13 @@ export function StoryWall({ stories }: StoryWallProps) {
   );
 }
 
-export function StoryCard({ story }: { story: PublicStorySummary }) {
+export function StoryCard({
+  story,
+  search,
+}: {
+  story: PublicStorySummary;
+  search?: PublicStorySearch;
+}) {
   const profile = story.storyProfile;
   if (!profile) return null;
   const PlaceholderIcon = profile.animalType === "dog" ? Dog : Cat;
@@ -113,7 +116,7 @@ export function StoryCard({ story }: { story: PublicStorySummary }) {
 
   return (
     <article className="rounded-md border border-[var(--color-border)] flex h-full flex-col overflow-hidden bg-[var(--color-surface)] transition hover:shadow-md">
-      <Link to="/stories/$slug" params={{ slug: story.slug }} className="block">
+      <Link to="/stories/$slug" params={{ slug: story.slug }} search={search} className="block">
         {story.coverImageUrl ? (
           <img
             src={story.coverImageUrl}
@@ -145,7 +148,7 @@ export function StoryCard({ story }: { story: PublicStorySummary }) {
         </div>
         <div>
           <h2 className="font-display text-xl font-bold leading-snug text-[var(--color-panel)]">
-            <Link to="/stories/$slug" params={{ slug: story.slug }}>
+            <Link to="/stories/$slug" params={{ slug: story.slug }} search={search}>
               {story.title}
             </Link>
           </h2>

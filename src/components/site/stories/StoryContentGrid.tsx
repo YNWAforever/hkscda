@@ -2,11 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, FileText, ShoppingBag } from "lucide-react";
 
 import { isPubliclyEligibleContent } from "../../../lib/content/publicationEligibility";
+import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import type { ContentType } from "../../../lib/content/types";
 
 type StoryContentGridProps = {
   items: PublicStorySummary[];
+  search?: PublicStorySearch;
 };
 
 const typeMeta: Record<
@@ -18,7 +20,7 @@ const typeMeta: Record<
   report: { label: "報告", title: "透明度報告", Icon: FileText },
 };
 
-export function StoryContentGrid({ items }: StoryContentGridProps) {
+export function StoryContentGrid({ items, search }: StoryContentGridProps) {
   const now = new Date();
   const contentItems = items.filter((item) => item.type !== "rescue_story");
   const promotionItems = contentItems.filter((item) =>
@@ -89,6 +91,7 @@ export function StoryContentGrid({ items }: StoryContentGridProps) {
                       <Link
                         to="/stories/$slug"
                         params={{ slug: item.slug }}
+                        search={search}
                         className="mt-auto pt-4 text-sm font-bold text-[var(--color-primary)]"
                       >
                         閱讀詳情
@@ -111,6 +114,7 @@ export function StoryContentGrid({ items }: StoryContentGridProps) {
                   <Link
                     to="/stories/$slug"
                     params={{ slug: item.slug }}
+                    search={search}
                     className="font-bold text-[var(--color-primary)]"
                   >
                     {item.title}

@@ -105,7 +105,7 @@ export function InternshipForm() {
     }
   };
   return (
-    <section className="mx-auto max-w-3xl space-y-5 p-5">
+    <main className="mx-auto max-w-3xl space-y-5 p-5">
       <TaskPageHeader kicker="獸醫學生實習" title={intake?.settings.name ?? "獸醫學生實習申請"}>
         <p>實習由職員獨立審核院校及課程證據，不按一般義工級別或出席次數批准。</p>
         {intake?.settings.instructions ? (
@@ -339,6 +339,6 @@ export function InternshipForm() {
           {notice}
         </p>
       )}
-    </section>
+    </main>
   );
 }

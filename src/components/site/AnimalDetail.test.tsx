@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ShortlistProvider } from "./ShortlistProvider";
+import { SponsorshipSelectionContext } from "./sponsorship/selectionContext";
 
 mock.module("@tanstack/react-router", () => ({
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
@@ -81,12 +82,14 @@ test("shows reviewed profile sections and dated care facts without exposing note
   };
   const markup = renderToStaticMarkup(
     <ShortlistProvider>
-      <AnimalDetail
-        animal={{ ...animal, public_profile: profile }}
-        intent="sponsorship"
-        backHref="/sponsors"
-        backLabel="返回助養列表"
-      />
+      <SponsorshipSelectionContext.Provider value={{ state: "available", retry: () => {} }}>
+        <AnimalDetail
+          animal={{ ...animal, public_profile: profile }}
+          intent="sponsorship"
+          backHref="/sponsors"
+          backLabel="返回助養列表"
+        />
+      </SponsorshipSelectionContext.Provider>
     </ShortlistProvider>,
   );
   for (const value of [
@@ -103,6 +106,24 @@ test("shows reviewed profile sections and dated care facts without exposing note
   expect(markup).not.toContain(animal.notes);
   expect(markup).not.toContain("<script>");
   expect(markup.match(/<h1(?:\s|>)/g)).toHaveLength(1);
+});
+
+test("offers a sponsorship enquiry on a direct animal detail when terms are unavailable", async () => {
+  const { AnimalDetail } = await import("./AnimalDetail");
+  const markup = renderToStaticMarkup(
+    <ShortlistProvider>
+      <SponsorshipSelectionContext.Provider value={{ state: "unavailable", retry: () => {} }}>
+        <AnimalDetail
+          animal={animal}
+          intent="sponsorship"
+          backHref="/sponsors"
+          backLabel="返回助養列表"
+        />
+      </SponsorshipSelectionContext.Provider>
+    </ShortlistProvider>,
+  );
+  expect(markup).toContain('href="mailto:info@hkscda.com"');
+  expect(markup).not.toContain("加入助養清單");
 });
 
 test("omits an unrecorded age group without inventing an age", async () => {
