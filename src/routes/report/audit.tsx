@@ -170,11 +170,16 @@ function AnnualReportErratum() {
   return (
     <aside className="my-4 border-l-4 border-[var(--color-primary)] bg-[var(--color-surface-offset)] p-4 text-sm leading-relaxed">
       <h4 id="annual-report-erratum" className="font-bold">
-        {annualReportErratum.titleZh} <span lang="en">/ {annualReportErratum.titleEn}</span>
+        2025–26 年報勘誤 <span lang="en">/ 2025–26 Annual Report erratum</span>
       </h4>
-      <p className="mt-2">{annualReportErratum.detailZh}</p>
+      <p className="mt-2">
+        PDF 第 3 及第 4 頁的英文統計截止年份誤列為 2025 年。協會自 2007 年成立至 2026 年 3 月 31
+        日，累計為 7,072 隻動物安排領養，包括 5,192 隻貓及 1,880 隻狗。
+      </p>
       <p className="mt-2" lang="en">
-        {annualReportErratum.detailEn}
+        The English text on PDF pages 3 and 4 gives the cutoff year as 2025. The cumulative adoption
+        total from the Association’s founding in 2007 through 31 March 2026 was 7,072 animals,
+        including 5,192 cats and 1,880 dogs.
       </p>
       <a
         href={annualReportErratum.sourcePath}
