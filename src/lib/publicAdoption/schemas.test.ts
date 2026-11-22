@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createAdoptionApplicationSchema,
   photoCategorySchema,
+  storedAdoptionApplicationSchema,
   toAdoptionApplicationSummaryInsert,
   toDetailInsert,
   toPreferenceInserts,
@@ -391,5 +392,59 @@ describe("photo validation", () => {
         sizeBytes: 9 * 1024 * 1024,
       }),
     ).toThrow();
+  });
+});
+
+describe("visitor-facing validation messages", () => {
+  const messagesFor = (overrides: Record<string, unknown>) => {
+    const result = storedAdoptionApplicationSchema.safeParse(validPayload(overrides));
+    expect(result.success).toBe(false);
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  const withContact = (patch: Record<string, unknown>) => ({
+    contact: { ...validPayload().contact, ...patch },
+  });
+  const withHome = (patch: Record<string, unknown>) => ({
+    home: { ...validPayload().home, ...patch },
+  });
+  const withReadiness = (patch: Record<string, unknown>) => ({
+    readiness: { ...validPayload().readiness, ...patch },
+  });
+
+  const cases: Array<[string, Record<string, unknown>, string]> = [
+    ["applicant name", withContact({ applicantName: " " }), "姓名"],
+    ["email", withContact({ email: "not-an-email" }), "電郵"],
+    ["address", withContact({ address: "abc" }), "住址"],
+    ["household size", withContact({ householdSize: 0 }), "家庭成員"],
+    ["building restrictions", withHome({ landlordRestrictions: "" }), "業主"],
+    ["window and door safety", withHome({ windowDoorSafety: "" }), "窗門"],
+    ["safety modifications", withHome({ homeModificationsPossible: null }), "安全設備"],
+    ["household agreement", withReadiness({ householdAgreement: "maybe" }), "家庭成員是否同意"],
+    ["daily routine", withReadiness({ dailySchedule: "" }), "日常"],
+    ["emergency plan", withReadiness({ emergencyCarePlan: "" }), "突發"],
+    ["reason", withReadiness({ reason: "too short" }), "領養原因"],
+    ["animal selection", { animalPreferences: [] }, "至少選擇"],
+  ];
+
+  for (const [label, overrides, expected] of cases) {
+    test(`explains the ${label} requirement in Chinese and English`, () => {
+      const matching = messagesFor(overrides).find((message) => message.includes(expected));
+      expect(matching).toBeDefined();
+      expect(matching).toContain(" / ");
+      expect(matching).not.toMatch(
+        /^(Too small|Too big|Invalid input|Invalid email|Invalid option)/,
+      );
+    });
+  }
+
+  test("asks for a visit window when a selected species has none", () => {
+    const base = validPayload();
+    const matching = messagesFor({
+      animalPreferences: [base.animalPreferences[0]],
+      visit: { ...base.visit, catTimeWindows: [] },
+    }).find((message) => message.includes("探望時段"));
+    expect(matching).toBeDefined();
+    expect(matching).toContain(" / ");
   });
 });
