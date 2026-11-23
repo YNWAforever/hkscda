@@ -5,6 +5,7 @@ import { getReceiptBucket } from "./config.server";
 import { isReceiptEligible } from "./domain";
 import { buildReconciliationPlan } from "./reconciliation";
 import { generateReceiptPdf } from "./receipt-pdf.server";
+import { ReceiptStorageUnavailableError, isMissingReceiptBucketError } from "./receiptStorage";
 import { sendDonationAcknowledgement } from "./notifications.server";
 import type { OnlinePaymentProvider } from "./contracts";
 import type { DeliveryRunResult, DeliveryJobStatus } from "./deliveryJobs.server";

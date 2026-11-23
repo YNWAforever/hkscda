@@ -7,6 +7,7 @@ import {
 } from "../../../lib/http/publicJson.server";
 
 import { issueReceiptForDonation } from "../../../lib/donations/reconcile.server";
+import { ReceiptStorageUnavailableError } from "../../../lib/donations/receiptStorage";
 import { createSupabaseServiceClient, requireAdmin } from "../../../lib/donations/supabase.server";
 
 const issueReceiptSchema = z.object({
@@ -44,6 +45,20 @@ export const Route = createFileRoute("/api/admin/receipts")({
           }
           if (error instanceof z.ZodError || error instanceof InvalidRequestJsonError) {
             return jsonResponse({ error: "Invalid receipt request" }, { status: 400 });
+          }
+          if (error instanceof ReceiptStorageUnavailableError) {
+            console.error(
+              "Receipt storage bucket is missing; create the receipts bucket in Supabase Storage",
+            );
+            return jsonResponse(
+              {
+                error: {
+                  code: "storage_not_ready",
+                  message: "The receipt storage bucket has not been created yet",
+                },
+              },
+              { status: 503 },
+            );
           }
           console.error(error);
           return jsonResponse({ error: "Could not issue receipt" }, { status: 500 });
