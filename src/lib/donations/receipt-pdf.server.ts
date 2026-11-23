@@ -1,8 +1,8 @@
-import type { PDFFont } from "pdf-lib";
+import type { PDFFont, PDFImage, PDFPage, RGB } from "pdf-lib";
 
 import { getReceiptConfig } from "./config.server";
 import { loadReceiptFont } from "./receiptFont.server";
-import { centsToHkd } from "./domain";
+import { loadReceiptLogo, loadReceiptSeal } from "./receiptArtwork.server";
 
 type ReceiptPdfInput = {
   receiptNo: string;
@@ -15,7 +15,46 @@ type ReceiptPdfInput = {
   purposeLabel?: string;
   /** Donor address as supplied by the platform, printed under the donor name. */
   donorAddress?: string;
+  /** Stored donation purpose, used when no donor-facing label is known. */
+  purpose?: string;
 };
+
+const PURPOSE_LABELS: Record<string, string> = {
+  general: "General Donation",
+  medical: "Medical Fund",
+  sponsor: "Sponsorship",
+};
+
+/**
+ * Fixed wording of the printed receipt. The association approved this copy verbatim
+ * (see `docs/evidence/...`), so it lives here rather than in environment config; only
+ * the charity name, file number and signatory come from configuration.
+ */
+const RECEIPT_TEXT = {
+  organisation: "HK SAVING CAT AND DOG ASSOCIATION LIMITED",
+  addressLines: [
+    "Workshop C, 17/F, Superluck Industrial Centre(Phase 2),",
+    "No. 57 Sha Tsui Road, Tsuen Wan, N.T.",
+  ],
+  licence: "漁農署豁免持有動物零售商牌照：ORG-00041",
+  paragraph:
+    "香港拯救貓狗協會 HKSCDA 致力為流浪貓狗提供糧食、醫療、絕育及領養等服務。拯救流浪街頭的貓狗，接收被遺棄的小動物，並為牠們尋找一個永遠的家。支援領養等於拯救生命",
+  taxNote: "捐款可憑此收據申請稅項減免 Donations are tax deductible with this receipt",
+  labels: {
+    receiptNo: "Receipt No.:",
+    date: "Date:",
+    donor: "Name of Donor:",
+    donationDate: "Date of Donation:",
+    purposes: "Donation Purposes:",
+    amount: "Donation Amount (HK$):",
+    signature: "For HK SAVING CAT AND DOG ASSOCIATION LIMITED",
+  },
+} as const;
+
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const MARGIN = 72;
+const RIGHT_EDGE = PAGE_WIDTH - MARGIN;
 
 export function wrapReceiptDonorText(name: string, font: PDFFont, maxWidth: number): string[] {
   return wrapReceiptText("Donor: " + name.replace(/\s+/gu, " ").trim(), font, 12, maxWidth);
@@ -56,109 +95,260 @@ export function formatReceiptDate(issuedAt: string): string {
   return `${part("day")}/${part("month")}/${part("year")}`;
 }
 
+const hongKongLongDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Hong_Kong",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+/** The printed receipt dates its fields the way the association always has: 08-Oct-2026. */
+export function formatReceiptLongDate(value: string): string {
+  return hongKongLongDateFormatter.format(new Date(value)).replace(/ /gu, "-");
+}
+
+export function formatReceiptAmount(amountCents: number): string {
+  return (amountCents / 100).toFixed(2);
+}
+
+function drawCentered(
+  page: PDFPage,
+  text: string,
+  options: { y: number; size: number; font: PDFFont; color: RGB },
+) {
+  const width = options.font.widthOfTextAtSize(text, options.size);
+  page.drawText(text, {
+    x: (PAGE_WIDTH - width) / 2,
+    y: options.y,
+    size: options.size,
+    font: options.font,
+    color: options.color,
+  });
+}
+
+function drawRightAligned(
+  page: PDFPage,
+  text: string,
+  options: { y: number; size: number; font: PDFFont; color: RGB },
+) {
+  const width = options.font.widthOfTextAtSize(text, options.size);
+  page.drawText(text, {
+    x: RIGHT_EDGE - width,
+    y: options.y,
+    size: options.size,
+    font: options.font,
+    color: options.color,
+  });
+}
+
+function drawField(
+  page: PDFPage,
+  label: string,
+  value: string,
+  options: {
+    y: number;
+    labelFont: PDFFont;
+    valueFont: PDFFont;
+    color: RGB;
+    ruleEnd?: number;
+  },
+) {
+  page.drawText(label, {
+    x: MARGIN,
+    y: options.y,
+    size: 10,
+    font: options.labelFont,
+    color: options.color,
+  });
+  page.drawText(value, {
+    x: 214,
+    y: options.y,
+    size: 10,
+    font: options.valueFont,
+    color: options.color,
+  });
+  page.drawLine({
+    start: { x: 210, y: options.y - 3 },
+    end: { x: options.ruleEnd ?? 470, y: options.y - 3 },
+    thickness: 0.8,
+    color: options.color,
+  });
+}
+
 export async function generateReceiptPdf(input: ReceiptPdfInput) {
   const config = getReceiptConfig();
-  // The SSR route registry also imports this helper for pages that never generate a receipt.
   const [{ default: fontkit }, { PDFDocument, StandardFonts, rgb }] = await Promise.all([
     import("@pdf-lib/fontkit"),
     import("pdf-lib"),
   ]);
+  const [fontBytes, logoBytes, sealBytes] = await Promise.all([
+    loadReceiptFont(),
+    loadReceiptLogo(),
+    loadReceiptSeal(),
+  ]);
+
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   // This CJK font loses glyphs when pdf-lib/fontkit embeds it as a subset.
-  const font = await pdf.embedFont(await loadReceiptFont(), { subset: false });
-  const latinFont = await pdf.embedFont(StandardFonts.Helvetica);
-  const page = pdf.addPage([595.28, 841.89]);
-  const donorLines = wrapReceiptDonorText(input.donorName, font, page.getWidth() - 144);
-  const donorOffset = (donorLines.length - 1) * 20;
+  const font = await pdf.embedFont(fontBytes, { subset: false });
+  const latin = await pdf.embedFont(StandardFonts.TimesRoman);
+  const latinBold = await pdf.embedFont(StandardFonts.TimesRomanBold);
+  const latinSans = await pdf.embedFont(StandardFonts.Helvetica);
+  const logo: PDFImage = await pdf.embedJpg(logoBytes);
+  const seal: PDFImage = await pdf.embedPng(sealBytes);
+
+  const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  const black = rgb(0.08, 0.08, 0.08);
+  const ink = rgb(0.1, 0.12, 0.16);
+
+  // Letterhead
+  const logoWidth = 46;
+  page.drawImage(logo, {
+    x: (PAGE_WIDTH - logoWidth) / 2,
+    y: 757,
+    width: logoWidth,
+    height: logo.width ? logoWidth * (logo.height / logo.width) : logoWidth,
+  });
+  drawCentered(page, RECEIPT_TEXT.organisation, {
+    y: 741,
+    size: 11.5,
+    font: latinBold,
+    color: black,
+  });
+  RECEIPT_TEXT.addressLines.forEach((line, index) => {
+    drawCentered(page, line, { y: 729 - index * 10.5, size: 8.5, font: latinSans, color: black });
+  });
+  drawCentered(page, `IR File No: ${config.fileNo}`, {
+    y: 703,
+    size: 8.5,
+    font: latinSans,
+    color: black,
+  });
+  drawCentered(page, RECEIPT_TEXT.licence, { y: 689, size: 8.5, font, color: black });
+
+  // Title with the ruled underline the printed pad uses.
+  const title = "DONATION RECEIPT";
+  drawCentered(page, title, { y: 655, size: 14, font: latinBold, color: black });
+  const titleWidth = latinBold.widthOfTextAtSize(title, 14);
+  page.drawLine({
+    start: { x: (PAGE_WIDTH - titleWidth) / 2, y: 651 },
+    end: { x: (PAGE_WIDTH + titleWidth) / 2, y: 651 },
+    thickness: 1.1,
+    color: black,
+  });
+
+  // Donor and donation identity, each on its own ruled line.
+  drawField(page, RECEIPT_TEXT.labels.receiptNo, input.receiptNo, {
+    y: 630,
+    labelFont: latinBold,
+    valueFont: latin,
+    color: black,
+  });
+  drawField(page, RECEIPT_TEXT.labels.date, formatReceiptLongDate(input.issuedAt), {
+    y: 580,
+    labelFont: latinBold,
+    valueFont: latin,
+    color: black,
+  });
+  const donorLines = wrapReceiptText(input.donorName, font, 10, 250);
+  drawField(page, RECEIPT_TEXT.labels.donor, donorLines[0] ?? "", {
+    y: 548,
+    labelFont: latinBold,
+    valueFont: font,
+    color: black,
+  });
+  const donationDate = input.donationDate ?? input.issuedAt;
+  drawField(page, RECEIPT_TEXT.labels.donationDate, formatReceiptLongDate(donationDate), {
+    y: 516,
+    labelFont: latinBold,
+    valueFont: latin,
+    color: black,
+  });
+
+  // Purpose on the left, amount on the right, as on the printed form.
+  page.drawText(RECEIPT_TEXT.labels.purposes, {
+    x: MARGIN,
+    y: 486,
+    size: 10,
+    font: latinBold,
+    color: black,
+  });
+  const purpose = (
+    input.purposeLabel ??
+    (input.purpose ? PURPOSE_LABELS[input.purpose] : undefined) ??
+    ""
+  ).trim();
+  const purposeLines = purpose ? wrapReceiptText(purpose, font, 10, RIGHT_EDGE - MARGIN) : [];
+  purposeLines.slice(0, 2).forEach((line, index) => {
+    page.drawText(line, { x: MARGIN, y: 472 - index * 12, size: 10, font, color: ink });
+  });
+  drawRightAligned(page, RECEIPT_TEXT.labels.amount, {
+    y: 486,
+    size: 10,
+    font: latinBold,
+    color: black,
+  });
+  drawRightAligned(page, formatReceiptAmount(input.amountCents), {
+    y: 430,
+    size: 11,
+    font: latin,
+    color: ink,
+  });
+
+  // The total the donor keeps: right aligned above its rule.
+  drawRightAligned(page, formatReceiptAmount(input.amountCents), {
+    y: 283,
+    size: 11,
+    font: latin,
+    color: ink,
+  });
+  page.drawLine({
+    start: { x: 336, y: 277 },
+    end: { x: RIGHT_EDGE, y: 277 },
+    thickness: 0.9,
+    color: black,
+  });
+
+  // Seal, signature block, fixed footer copy.
+  const sealWidth = 84;
+  page.drawImage(seal, {
+    x: MARGIN,
+    y: 166,
+    width: sealWidth,
+    height: seal.width ? sealWidth * (seal.height / seal.width) : sealWidth,
+  });
+  page.drawLine({
+    start: { x: MARGIN, y: 158 },
+    end: { x: 246, y: 158 },
+    thickness: 0.8,
+    color: black,
+  });
+  // A Chinese signatory cannot be drawn with a WinAnsi font, so fall back to the CJK face.
   const signatoryFont = [...config.signatoryName].every(
     (character) => character.charCodeAt(0) < 128,
   )
-    ? latinFont
+    ? latin
     : font;
-  const black = rgb(0.12, 0.14, 0.28);
-  const rose = rgb(0.88, 0.36, 0.47);
-
-  page.drawText(config.charityName, { x: 72, y: 760, size: 20, font, color: black });
-  page.drawText("Donation Receipt", { x: 72, y: 730, size: 16, font: latinFont, color: rose });
-  page.drawText(`File No.: ${config.fileNo}`, {
-    x: 72,
-    y: 700,
-    size: 11,
-    font: latinFont,
-    color: black,
-  });
-  page.drawText(`Receipt No.: ${input.receiptNo}`, {
-    x: 72,
-    y: 660,
-    size: 12,
-    font: latinFont,
-    color: black,
-  });
-  donorLines.forEach((line, index) => {
-    page.drawText(line, { x: 72, y: 630 - index * 20, size: 12, font, color: black });
-  });
-  page.drawText(`Amount: ${centsToHkd(input.amountCents)}`, {
-    x: 72,
-    y: 600 - donorOffset,
-    size: 12,
-    font: latinFont,
-    color: black,
-  });
-  page.drawText(`Date: ${formatReceiptDate(input.issuedAt)}`, {
-    x: 72,
-    y: 570 - donorOffset,
-    size: 12,
-    font: latinFont,
-    color: black,
-  });
-  if (input.donationDate) {
-    page.drawText(`Date of Donation: ${formatReceiptDate(input.donationDate)}`, {
-      x: 72,
-      y: 548 - donorOffset,
-      size: 11,
-      font: latinFont,
-      color: black,
-    });
-  }
-  if (input.purposeLabel) {
-    const purposeLines = wrapReceiptText(
-      `Donation Purposes: ${input.purposeLabel}`,
-      font,
-      11,
-      page.getWidth() - 144,
-    ).slice(0, 2);
-    purposeLines.forEach((line, index) => {
-      page.drawText(line, {
-        x: 72,
-        y: 528 - donorOffset - index * 16,
-        size: 11,
-        font,
-        color: black,
-      });
-    });
-  }
-  page.drawText("This receipt is issued for a donation to HKSCDA.", {
-    x: 72,
-    y: 484 - donorOffset,
-    size: 11,
-    font: latinFont,
-    color: black,
-  });
-  page.drawText("HK$100 or above may be tax deductible under IRD Section 88.", {
-    x: 72,
-    y: 466 - donorOffset,
-    size: 11,
-    font: latinFont,
-    color: black,
-  });
-  page.drawText(`Signature / Seal: ${config.signatoryName}`, {
-    x: 72,
-    y: 420 - donorOffset,
-    size: 12,
+  page.drawText(config.signatoryName, {
+    x: MARGIN,
+    y: 144,
+    size: 10,
     font: signatoryFont,
     color: black,
   });
+  page.drawText(RECEIPT_TEXT.labels.signature, {
+    x: MARGIN,
+    y: 131,
+    size: 8,
+    font: latinSans,
+    color: black,
+  });
+
+  const paragraphLines = wrapReceiptText(RECEIPT_TEXT.paragraph, font, 10, RIGHT_EDGE - MARGIN);
+  paragraphLines.forEach((line, index) => {
+    page.drawText(line, { x: MARGIN, y: 110 - index * 13, size: 10, font, color: ink });
+  });
+  page.drawText(RECEIPT_TEXT.taxNote, { x: MARGIN, y: 40, size: 9.5, font, color: ink });
 
   return pdf.save();
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
 import { expect, test } from "bun:test";
 
 import { formatReceiptDate, generateReceiptPdf, wrapReceiptDonorText } from "./receipt-pdf.server";
@@ -26,12 +26,15 @@ test("generates a one-page receipt with Chinese donor and signatory names", asyn
   const originalSignatory = process.env.RECEIPT_SIGNATORY_NAME;
   try {
     process.env.RECEIPT_SIGNATORY_NAME = "陳先生";
-    globalThis.fetch = (async () =>
-      new Response(
-        new Uint8Array(
-          readFileSync(new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url)),
-        ),
-      )) as unknown as typeof fetch;
+    const assetFor = (url: string) => {
+      if (url.includes("logo"))
+        return readFileSync(new URL("../../assets/receipt/logo.jpg", import.meta.url));
+      if (url.includes("seal"))
+        return readFileSync(new URL("../../assets/receipt/seal.png", import.meta.url));
+      return readFileSync(new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url));
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      new Response(new Uint8Array(assetFor(String(input))))) as unknown as typeof fetch;
 
     const bytes = await generateReceiptPdf({
       receiptNo: "R-2026-001",
@@ -42,7 +45,17 @@ test("generates a one-page receipt with Chinese donor and signatory names", asyn
     expect(bytes.byteLength).toBeLessThanOrEqual(5 * 1024 * 1024);
     const receipt = await PDFDocument.load(bytes);
     expect(receipt.getPageCount()).toBe(1);
-    expect(receipt.getPage(0).getWidth()).toBe(595.28);
+    expect(receipt.getPage(0).getWidth()).toBeCloseTo(595.28, 2);
+    expect(receipt.getPage(0).getHeight()).toBeCloseTo(841.89, 2);
+    // The printed receipt carries the association logo and its company seal.
+    const xObjects = receipt
+      .getPage(0)
+      .node.Resources()
+      ?.lookup(PDFName.of("XObject")) as unknown as {
+      entries?: () => Iterable<[unknown, unknown]>;
+    };
+    const imageCount = xObjects?.entries ? [...xObjects.entries()].length : 0;
+    expect(imageCount).toBe(2);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalSignatory === undefined) delete process.env.RECEIPT_SIGNATORY_NAME;
