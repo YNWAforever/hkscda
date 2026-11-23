@@ -40,6 +40,7 @@ export type ExternalDonationImportViewProps = {
   onPreview: () => void;
   onApply: () => void;
   onIssueReceipts: () => void;
+  onDownloadReceipts: () => void;
 };
 
 export function ExternalDonationImportView(props: ExternalDonationImportViewProps) {
@@ -203,6 +204,11 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
               props.receiptsResult.failedCount,
             )}
           </p>
+          {props.receiptsResult.issuedCount > 0 ? (
+            <Button type="button" variant="outline" onClick={props.onDownloadReceipts}>
+              {copy.downloadReceipts}
+            </Button>
+          ) : null}
           <ul className="space-y-1 text-sm text-[var(--color-text-muted)]">
             {props.receiptsResult.rows
               .filter((row) => row.receiptNo)
@@ -252,6 +258,8 @@ function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
   if (status === 401 || status === 403) return "forbidden";
   if (code === "schema_not_ready") return "schema_not_ready";
   if (code === "storage_not_ready") return "storage_not_ready";
+  if (code === "nothing_to_archive") return "nothing_to_archive";
+  if (code === "archive_too_large") return "archive_too_large";
   if (code === "duplicate_file") return "duplicate_file";
   if (code === "nothing_to_import") return "nothing_to_import";
   if (code === "platform_mismatch") return "platform_mismatch";
@@ -364,6 +372,20 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
     }
   }
 
+  async function handleDownloadReceipts() {
+    if (!applyResult) return;
+    setError(null);
+    try {
+      const archive = await request<{ url: string }>(
+        `${BASE_PATH}/${applyResult.batchId}/receipts/archive`,
+        {},
+      );
+      window.location.href = archive.url;
+    } catch (requestError) {
+      setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+    }
+  }
+
   async function handleIssueReceipts() {
     if (!applyResult) return;
     setPending("receipts");
@@ -404,6 +426,7 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
       onPreview={() => void handlePreview()}
       onApply={() => void handleApply()}
       onIssueReceipts={() => void handleIssueReceipts()}
+      onDownloadReceipts={() => void handleDownloadReceipts()}
     />
   );
 }

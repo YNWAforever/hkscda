@@ -24,6 +24,7 @@ export const donationImportCopy = defineAdminCopy({
     apply: "確認匯入",
     applying: "正在匯入…",
     issueReceipts: "開立收據",
+    downloadReceipts: "下載全部收據",
     issuing: "正在開立…",
     summary: (
       total: number,
@@ -78,6 +79,8 @@ export const donationImportCopy = defineAdminCopy({
       schema_not_ready: "匯入資料表仍未建立，請先由職員套用資料庫 migration（20261122210000）。",
       storage_not_ready:
         "收據儲存空間（receipts bucket）未建立，請先由職員在 Supabase Storage 新增。",
+      nothing_to_archive: "這一批仍未有任何已開立收據可以下載。",
+      archive_too_large: "這批收據數量超過單次下載上限（120 張），請分批處理。",
       failed: "處理失敗，請稍後再試。",
     },
   },
@@ -98,6 +101,7 @@ export const donationImportCopy = defineAdminCopy({
     apply: "Confirm import",
     applying: "Importing…",
     issueReceipts: "Issue receipts",
+    downloadReceipts: "Download all receipts",
     issuing: "Issuing…",
     summary: (
       total: number,
@@ -153,6 +157,8 @@ export const donationImportCopy = defineAdminCopy({
         "The import tables are not installed yet; apply database migration 20261122210000 first.",
       storage_not_ready:
         "The receipt storage bucket (receipts) is missing; create it in Supabase Storage first.",
+      nothing_to_archive: "This batch has no issued receipts to download yet.",
+      archive_too_large: "This batch has more receipts than one archive holds (120); split it.",
       failed: "The request failed; please try again.",
     },
   },
