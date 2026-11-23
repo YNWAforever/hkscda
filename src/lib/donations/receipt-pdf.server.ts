@@ -1,7 +1,8 @@
 import type { PDFFont, PDFImage, PDFPage, RGB } from "pdf-lib";
 
 import { getReceiptConfig } from "./config.server";
-import { loadReceiptFont } from "./receiptFont.server";
+import { loadReceiptFont, loadReceiptSubsetFont } from "./receiptFont.server";
+import { subsetCoversAll } from "./receiptFontCoverage.server";
 import { loadReceiptLogo, loadReceiptSeal } from "./receiptArtwork.server";
 
 type ReceiptPdfInput = {
@@ -181,11 +182,30 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     import("@pdf-lib/fontkit"),
     import("pdf-lib"),
   ]);
-  const [fontBytes, logoBytes, sealBytes] = await Promise.all([
+  const [fullFontBytes, subsetFontBytes, logoBytes, sealBytes] = await Promise.all([
     loadReceiptFont(),
+    loadReceiptSubsetFont(),
     loadReceiptLogo(),
     loadReceiptSeal(),
   ]);
+
+  const purposeText = (
+    input.purposeLabel ??
+    (input.purpose ? PURPOSE_LABELS[input.purpose] : undefined) ??
+    ""
+  ).trim();
+  const cjkText = [
+    input.donorName,
+    purposeText,
+    RECEIPT_TEXT.licence,
+    RECEIPT_TEXT.paragraph,
+    RECEIPT_TEXT.taxNote,
+    config.signatoryName,
+  ].join("");
+  // The pre-subset face keeps ordinary receipts small; anything outside it needs the full face.
+  const fontBytes = (await subsetCoversAll(subsetFontBytes, cjkText))
+    ? subsetFontBytes
+    : fullFontBytes;
 
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -273,12 +293,9 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     font: latinBold,
     color: black,
   });
-  const purpose = (
-    input.purposeLabel ??
-    (input.purpose ? PURPOSE_LABELS[input.purpose] : undefined) ??
-    ""
-  ).trim();
-  const purposeLines = purpose ? wrapReceiptText(purpose, font, 10, RIGHT_EDGE - MARGIN) : [];
+  const purposeLines = purposeText
+    ? wrapReceiptText(purposeText, font, 10, RIGHT_EDGE - MARGIN)
+    : [];
   purposeLines.slice(0, 2).forEach((line, index) => {
     page.drawText(line, { x: MARGIN, y: 472 - index * 12, size: 10, font, color: ink });
   });

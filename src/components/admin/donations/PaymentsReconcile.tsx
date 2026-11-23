@@ -207,6 +207,16 @@ export function PaymentsReconcile() {
   const actionFailure = issueReceipt.error;
   const actionError = actionFailure ? (adminErrorMessage(actionFailure, language) ?? "") : "";
 
+  function downloadReceipt(receiptId: string) {
+    const target = window.open("", "_blank", "noopener");
+    fetchAdminJson<{ url: string }>(`/api/admin/receipts/${receiptId}/download`)
+      .then((link) => {
+        if (target) target.location.href = link.url;
+        else window.location.href = link.url;
+      })
+      .catch(() => target?.close());
+  }
+
   function rowActions(payment: AdminPaymentRow) {
     const issued = findIssuedReceipt(payment.donation.id, receipts);
     return (
@@ -229,6 +239,17 @@ export function PaymentsReconcile() {
           >
             <FileCheck className="h-4 w-4" />
             {copy.issueReceipt}
+          </Button>
+        )}
+        {issued && issued.status === "issued" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => downloadReceipt(issued.id)}
+          >
+            <Download className="h-4 w-4" />
+            {copy.downloadReceipt}
           </Button>
         )}
         {canVoidReceipt(payment, receipts, adminRole) && issued && (

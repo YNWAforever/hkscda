@@ -72,6 +72,7 @@ function props(
     onPreview: () => {},
     onApply: () => {},
     onIssueReceipts: () => {},
+    onDownloadReceipts: () => {},
     ...overrides,
   };
 }
