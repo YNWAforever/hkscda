@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 import {
   createSupabaseServiceClient,
@@ -22,6 +22,7 @@ import {
   issueImportReceipts,
   listImportBatches,
 } from "../../../../../lib/donations/imports/receipts.server";
+import { ReceiptStorageUnavailableError } from "../../../../../lib/donations/receiptStorage";
 import {
   InvalidRequestJsonError,
   readBoundedJson,
@@ -70,6 +71,20 @@ function guard(operation: () => Promise<Response>) {
     }
     if (error instanceof ImportFileError) {
       return json({ error: IMPORT_FILE_MESSAGES[error.code], code: error.code }, 400);
+    }
+    if (error instanceof ReceiptStorageUnavailableError) {
+      console.error(
+        "Receipt storage bucket is missing; create the receipts bucket in Supabase Storage",
+      );
+      return json(
+        {
+          error: {
+            code: "storage_not_ready",
+            message: "The receipt storage bucket has not been created yet",
+          },
+        },
+        503,
+      );
     }
     if (error instanceof ImportConflictError) {
       return json({ error: IMPORT_CONFLICT_MESSAGES[error.code], code: error.code }, 409);

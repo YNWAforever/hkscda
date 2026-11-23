@@ -9,6 +9,7 @@ import {
   createImportReceiptsHandler,
   type ImportHandlerDependencies,
 } from "./-handlers";
+import { ReceiptStorageUnavailableError } from "../../../../../lib/donations/receiptStorage";
 
 const previewRow = {
   ordinal: 1,
@@ -109,6 +110,18 @@ describe("donation import handlers", () => {
       }),
     )(postRequest(baseBody));
     expect(response.status).toBe(403);
+  });
+
+  test("names the missing receipts bucket instead of a generic failure", async () => {
+    const response = await createImportReceiptsHandler(
+      deps({
+        receipts: async () => {
+          throw new ReceiptStorageUnavailableError();
+        },
+      }),
+    )(postRequest({}), "batch-1");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "storage_not_ready" } });
   });
 
   test("names the missing migration instead of a generic failure", async () => {
