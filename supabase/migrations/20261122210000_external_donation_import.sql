@@ -1,5 +1,9 @@
 -- External donation import: Give Asia and Alipay exports become donations, then receipts.
 --
+-- Amended before its first application (the project had no donation_import_* table when this
+-- was reviewed): the method constraint keeps `cod`, which the old definition allowed, and the
+-- file ends with an explicit PostgREST schema reload so the API sees the new tables at once.
+--
 -- The source files are inconsistent: Give Asia ships real BIFF workbooks with unique
 -- ids, while the Alipay export loses its transaction ids to Excel scientific notation.
 -- Both therefore land in an import row that keeps the raw payload, the normalised
@@ -12,11 +16,14 @@
 
 alter table public.donation drop constraint if exists donation_method_check;
 alter table public.donation add constraint donation_method_check check
-  (method in ('stripe', 'payme', 'fps', 'paypal', 'manual', 'alipayhk', 'give_asia'));
+  (method in ('stripe', 'payme', 'fps', 'paypal', 'manual', 'alipayhk', 'give_asia', 'cod'));
 
 alter table public.payment drop constraint if exists payment_provider_check;
 alter table public.payment add constraint payment_provider_check check
   (provider in ('stripe', 'payme', 'fps', 'paypal', 'manual', 'cod', 'alipayhk', 'give_asia'));
+
+-- PostgREST caches the table list; this makes the new tables visible to the API at once.
+notify pgrst, 'reload schema';
 
 create table public.donation_import_batch (
   id uuid primary key default gen_random_uuid(),

@@ -73,6 +73,20 @@ Both containers were unreachable from production and are gone. Details:
 - No production `pg_catalog` capture was taken (no credentials in this session).
 - No backup was taken (production database not touched).
 
+## Current production state (checked 2026-11-23)
+
+The API was probed with the public anon key taken from the deployed bundle:
+
+```
+GET /rest/v1/donation_import_batch?select=id&limit=1  -> 404 PGRST205
+GET /rest/v1/donation_import_row?select=id&limit=1    -> 404 PGRST205
+GET /rest/v1/donation?select=id&limit=1               -> 401 42501 (table exists, anon denied)
+```
+
+So the two import tables really are absent, and the admin panel answers the generic
+"處理失敗，請稍後再試。" because the preview request fails with 503 before parsing the file.
+After the migration is applied the same probe must answer `200 []` for both tables.
+
 ## Apply procedure
 
 The project runbook (`docs/evidence/audit-remediation-20260927/migration-runbook.md`)
@@ -98,6 +112,10 @@ CHECK_RELEASE_SCHEMA_DATABASE_URL="$PRODUCTION_DATABASE_URL" bun scripts/check-r
 
 `supabase db push --project-ref iihqjzilgawhfdhdevam` is equivalent if the CLI is linked to
 that project; the file is the only pending migration for this feature.
+
+For the SQL editor, wrap the file in `begin;`/`commit;` and end with
+`notify pgrst, 'reload schema';` so a failed statement cannot leave half the objects behind.
+The file already ends with that notify.
 
 ## Verification after applying
 
