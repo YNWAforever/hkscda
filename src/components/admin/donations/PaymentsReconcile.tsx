@@ -207,14 +207,20 @@ export function PaymentsReconcile() {
   const actionFailure = issueReceipt.error;
   const actionError = actionFailure ? (adminErrorMessage(actionFailure, language) ?? "") : "";
 
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   function downloadReceipt(receiptId: string) {
+    setDownloadError(null);
     const target = window.open("", "_blank", "noopener");
     fetchAdminJson<{ url: string }>(`/api/admin/receipts/${receiptId}/download`)
       .then((link) => {
         if (target) target.location.href = link.url;
         else window.location.href = link.url;
       })
-      .catch(() => target?.close());
+      .catch((error: unknown) => {
+        target?.close();
+        setDownloadError(adminErrorMessage(error, language) ?? copy.downloadFailed);
+      });
   }
 
   function rowActions(payment: AdminPaymentRow) {

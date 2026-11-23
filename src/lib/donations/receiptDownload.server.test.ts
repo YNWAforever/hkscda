@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { createReceiptDownloadLink, ReceiptNotDownloadableError } from "./receiptDownload.server";
+import {
+  createReceiptDownloadLink,
+  ensureReceiptDownloadLink,
+  ReceiptNotDownloadableError,
+} from "./receiptDownload.server";
 import { ReceiptStorageUnavailableError } from "./receiptStorage";
 
 function fakeClient(options: {
@@ -89,4 +93,55 @@ test("names a missing bucket instead of failing generically", async () => {
   await expect(
     createReceiptDownloadLink(client, "11111111-1111-4111-8111-111111111111"),
   ).rejects.toBeInstanceOf(ReceiptStorageUnavailableError);
+});
+
+test("re-issues the PDF for a receipt that was allocated before its file existed", async () => {
+  const receipt = {
+    id: "11111111-1111-4111-8111-111111111111",
+    receipt_no: "HKSCDA-2026-000005",
+    status: "issued",
+    pdf_url: null as string | null,
+  };
+  const issued: string[] = [];
+  const client = {
+    from: (table: string) => ({
+      select: () =>
+        table === "receipt"
+          ? {
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data:
+                    receipt.pdf_url === null
+                      ? { ...receipt, donation_ids: ["don-1"] }
+                      : { ...receipt, donation_ids: ["don-1"] },
+                  error: null,
+                }),
+              }),
+            }
+          : {},
+    }),
+    storage: {
+      from: () => ({
+        createSignedUrl: async (path: string, expires: number) => ({
+          data: { signedUrl: `https://example.test/${path}?expires=${expires}` },
+          error: null,
+        }),
+      }),
+    },
+  } as unknown as SupabaseClient;
+
+  // The first lookup reports no PDF, so the issue dependency stores one.
+  let lookups = 0;
+  const link = await ensureReceiptDownloadLink(client, receipt.id, "actor-1", {
+    issue: async () => {
+      lookups += 1;
+      receipt.pdf_url = "2026/HKSCDA-2026-000005.pdf";
+      issued.push(receipt.receipt_no);
+      return { receiptNo: receipt.receipt_no };
+    },
+  });
+
+  expect(lookups).toBe(1);
+  expect(issued).toEqual(["HKSCDA-2026-000005"]);
+  expect(link.url).toContain("HKSCDA-2026-000005.pdf");
 });

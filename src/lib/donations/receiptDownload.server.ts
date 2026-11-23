@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getReceiptBucket } from "./config.server";
+import { issueReceiptForDonation } from "./reconcile.server";
 import { ReceiptStorageUnavailableError, isMissingReceiptBucketError } from "./receiptStorage";
 
 export class ReceiptNotDownloadableError extends Error {
@@ -48,4 +49,45 @@ export async function createReceiptDownloadLink(
     fileName: `${data.receipt_no}.pdf`,
     expiresInSeconds: DOWNLOAD_TTL_SECONDS,
   };
+}
+
+async function findReceiptDonationId(
+  client: SupabaseClient,
+  receiptId: string,
+): Promise<string | null> {
+  const { data, error } = await client
+    .from("receipt")
+    .select("donation_ids")
+    .eq("id", receiptId)
+    .maybeSingle<{ donation_ids: string[] | null }>();
+  if (error) throw error;
+  return data?.donation_ids?.[0] ?? null;
+}
+
+/**
+ * A receipt can be allocated before its PDF is stored — for example an issuance that ran while
+ * the storage bucket did not exist. Downloading it should repair that instead of failing: the
+ * issue path re-uploads the PDF for an existing receipt and keeps the same receipt number.
+ */
+export async function ensureReceiptDownloadLink(
+  client: SupabaseClient,
+  receiptId: string,
+  actorUserId: string,
+  deps: { issue?: typeof issueReceiptForDonation } = {},
+): Promise<ReceiptDownloadLink> {
+  try {
+    return await createReceiptDownloadLink(client, receiptId);
+  } catch (error) {
+    if (!(error instanceof ReceiptNotDownloadableError)) throw error;
+    const donationId = await findReceiptDonationId(client, receiptId);
+    if (!donationId) throw error;
+    try {
+      await (deps.issue ?? issueReceiptForDonation)(client, donationId, actorUserId);
+    } catch (issueError) {
+      // A conflict means another admin already issued it; retry the link either way and let
+      // the original "no PDF" error stand if the file is still missing.
+      if (issueError instanceof Error && "status" in issueError) throw error;
+    }
+    return createReceiptDownloadLink(client, receiptId);
+  }
 }
