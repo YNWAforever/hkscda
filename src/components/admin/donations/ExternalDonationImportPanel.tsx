@@ -250,6 +250,7 @@ function readFileAsBase64(file: File): Promise<string> {
 
 function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
   if (status === 401 || status === 403) return "forbidden";
+  if (code === "schema_not_ready") return "schema_not_ready";
   if (code === "duplicate_file") return "duplicate_file";
   if (code === "nothing_to_import") return "nothing_to_import";
   if (code === "platform_mismatch") return "platform_mismatch";

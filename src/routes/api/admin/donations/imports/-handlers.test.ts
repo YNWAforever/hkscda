@@ -111,6 +111,20 @@ describe("donation import handlers", () => {
     expect(response.status).toBe(403);
   });
 
+  test("names the missing migration instead of a generic failure", async () => {
+    const response = await createImportPreviewHandler(
+      deps({
+        preview: async () => {
+          throw Object.assign(new Error('relation "public.donation_import_row" does not exist'), {
+            code: "42P01",
+          });
+        },
+      }),
+    )(postRequest(baseBody));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "schema_not_ready" } });
+  });
+
   test("maps a repeated file to a 409 instead of importing it", async () => {
     const response = await createImportApplyHandler(
       deps({

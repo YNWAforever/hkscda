@@ -51,6 +51,15 @@ const IMPORT_CONFLICT_MESSAGES: Record<ImportConflictError["code"], string> = {
   batch_limit_exceeded: "The batch is larger than the HK$5,000,000 limit",
 };
 
+/** PostgREST answers 42P01/PGRST205 when the migration has not been applied yet. */
+function isSchemaNotReady(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
+  if (code === "42P01" || code === "PGRST205") return true;
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return /relation .* does not exist|Could not find the table/iu.test(message);
+}
+
 function guard(operation: () => Promise<Response>) {
   return operation().catch((error: unknown) => {
     if (error instanceof Response && (error.status === 401 || error.status === 403)) {
@@ -70,6 +79,20 @@ function guard(operation: () => Promise<Response>) {
     }
     const code = error && typeof error === "object" && "code" in error ? error.code : null;
     if (code === "42501") return json({ error: "Access denied" }, 403);
+    if (isSchemaNotReady(error)) {
+      console.error(
+        "Donation import tables are missing; apply supabase/migrations/20261122210000_external_donation_import.sql",
+      );
+      return json(
+        {
+          error: {
+            code: "schema_not_ready",
+            message: "The donation import tables have not been installed yet",
+          },
+        },
+        503,
+      );
+    }
     console.error("Donation import failed", error);
     return json({ error: "Import unavailable" }, 503);
   });
