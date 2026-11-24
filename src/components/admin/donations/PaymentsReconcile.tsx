@@ -451,6 +451,7 @@ export function PaymentsReconcile() {
       {(adminRole === "treasurer" || adminRole === "admin") && <DonationDeliveryWorklist />}
       {(adminRole === "treasurer" || adminRole === "admin") && (
         <ExternalDonationImportPanel
+          onPaymentsChanged={refresh}
           key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
           actorUserId={identityData?.admin.authUserId}
         />

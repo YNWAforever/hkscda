@@ -72,7 +72,11 @@ export type ImportBatchRowView = {
   errorCode: string | null;
   donationId: string | null;
   receiptNo: string | null;
-  receiptStatus: string | null;
+  receiptStatus: "issued" | "void" | null;
+  eligible: boolean;
+  hasPdf: boolean;
 };
 
 export type ImportBatchRowsResponse = { batchId: string; rows: ImportBatchRowView[] };
+
+export type ReceiptArchiveFiles = { files: Array<{ name: string; url: string }> };

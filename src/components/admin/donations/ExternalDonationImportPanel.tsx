@@ -10,8 +10,10 @@ import type {
   ImportReceiptsResponse,
 } from "../../../lib/donations/imports/contracts";
 import type { ImportPlatform } from "../../../lib/donations/imports/profiles";
+import { downloadBatchZip, loadBatchRows, prepareBatchReceipts } from "./importReceiptActions";
 import { centsToHkd } from "../../../lib/donations/domain";
 import { Button } from "../../ui/button";
+import { LoadFailure, type ViewLoadFailure } from "../LoadFailure";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { useAdminCopy } from "../i18n/copy";
@@ -35,13 +37,14 @@ export type ExternalDonationImportViewProps = {
   applyResult: ImportApplyResponse | null;
   receiptsResult: ImportReceiptsResponse | null;
   batches: ImportBatchSummary[];
-  pending: "preview" | "apply" | "receipts" | null;
+  batchLoadFailure?: ViewLoadFailure;
+  pending: "preview" | "apply" | "receipts" | "rows" | "archive" | null;
   error: ErrorKey | null;
   onFileChange: (file: File | null) => void;
   onPreview: () => void;
   onApply: () => void;
-  onIssueReceipts: () => void;
-  onDownloadReceipts: () => void;
+  onIssueReceipts: (batchId: string) => void;
+  onDownloadReceipts: (batchId: string) => void;
   onLoadBatchRows: (batchId: string) => void;
   batchRows: ImportBatchRowsResponse | null;
 };
@@ -186,52 +189,19 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
           <p className="text-sm text-[var(--color-panel)]">
             {copy.applyResult(props.applyResult.importedCount, props.applyResult.failedCount)}
           </p>
-          <Button
-            type="button"
-            onClick={props.onIssueReceipts}
-            disabled={
-              busy || props.applyResult.importedCount === 0 || Boolean(props.receiptsResult)
-            }
-          >
-            {props.pending === "receipts" ? copy.issuing : copy.issueReceipts}
-          </Button>
-        </div>
-      ) : null}
-
-      {props.receiptsResult ? (
-        <div className="mt-3 space-y-2">
-          <p className="text-sm text-[var(--color-panel)]">
-            {copy.receiptResult(
-              props.receiptsResult.issuedCount,
-              props.receiptsResult.ineligibleCount,
-              props.receiptsResult.failedCount,
-            )}
-          </p>
-          {props.receiptsResult.issuedCount > 0 ? (
-            <Button type="button" variant="outline" onClick={props.onDownloadReceipts}>
-              {copy.downloadReceipts}
-            </Button>
-          ) : null}
-          <ul className="space-y-1 text-sm text-[var(--color-text-muted)]">
-            {props.receiptsResult.rows.map((row) => (
-              <li key={row.rowId}>
-                {copy.columns.ordinal} {row.ordinal} ·{" "}
-                {row.receiptNo
-                  ? "\u2713 " + copy.receiptNumber(row.receiptNo)
-                  : row.status === "ineligible"
-                    ? copy.receiptIneligible
-                    : copy.receiptFailed(row.errorCode ?? row.status)}
-              </li>
-            ))}
-          </ul>
         </div>
       ) : null}
 
       <div className="mt-6">
         <h3 className="text-sm font-semibold text-[var(--color-panel)]">{copy.batchesHeading}</h3>
-        {props.batches.length === 0 ? (
+        {props.pending === "receipts" || props.pending === "archive" || props.pending === "rows" ? (
+          <p role="status">{copy.progress[props.pending]}</p>
+        ) : null}
+        {props.batchLoadFailure && <LoadFailure {...props.batchLoadFailure} />}
+        {!props.batchLoadFailure && props.batches.length === 0 && (
           <p className="mt-2 text-sm text-[var(--color-text-muted)]">{copy.batchesEmpty}</p>
-        ) : (
+        )}
+        {props.batches.length > 0 && (
           <ul className="mt-2 space-y-1 text-sm text-[var(--color-text-muted)]">
             {props.batches.map((batch) => (
               <li key={batch.id}>
@@ -250,7 +220,54 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                   >
                     {copy.viewBatchRows}
                   </Button>
+                  {batch.imported_count > 0 && (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => props.onIssueReceipts(batch.id)}
+                      >
+                        {copy.prepareReceipts}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => props.onDownloadReceipts(batch.id)}
+                      >
+                        {copy.downloadReceipts}
+                      </Button>
+                    </>
+                  )}
                 </div>
+                {props.receiptsResult?.batchId === batch.id ? (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-sm text-[var(--color-panel)]">
+                      {copy.receiptResult(
+                        props.receiptsResult.issuedCount,
+                        props.receiptsResult.ineligibleCount,
+                        props.receiptsResult.failedCount,
+                      )}
+                    </p>
+                    <ul className="space-y-1 text-sm text-[var(--color-text-muted)]">
+                      {props.receiptsResult.rows.map((row) => (
+                        <li key={row.rowId}>
+                          {copy.columns.ordinal} {row.ordinal} ·{" "}
+                          {row.receiptNo
+                            ? "\u2713 " + copy.receiptNumber(row.receiptNo)
+                            : row.status === "ineligible"
+                              ? row.errorCode === "below_receipt_minimum"
+                                ? copy.receiptIneligible
+                                : copy.notEligible
+                              : copy.receiptFailed(row.errorCode ?? row.status)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
                 {props.batchRows?.batchId === batch.id ? (
                   <ul className="mt-1 space-y-1">
                     {props.batchRows.rows.map((row) => (
@@ -258,13 +275,15 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                         {copy.columns.ordinal} {row.ordinal} · {row.donorName ?? "—"} ·{" "}
                         {row.amountCents === null ? "—" : centsToHkd(row.amountCents)}
                         {" · "}
-                        {row.receiptNo
-                          ? copy.receiptNumber(row.receiptNo)
-                          : row.status === "imported"
-                            ? copy.receiptFailed(row.errorCode ?? row.status)
-                            : row.status === "failed"
-                              ? copy.receiptFailed(row.errorCode ?? "row_failed")
-                              : row.status}
+                        {row.receiptStatus === "void"
+                          ? copy.voidReceipt
+                          : row.receiptNo
+                            ? `${copy.receiptNumber(row.receiptNo)}${row.hasPdf ? "" : ` · ${copy.pdfMissing}`}`
+                            : row.status === "imported"
+                              ? row.eligible
+                                ? copy.awaitingIssue
+                                : copy.notEligible
+                              : (row.errorCode ?? copy.importStates[row.status])}
                       </li>
                     ))}
                   </ul>
@@ -295,6 +314,7 @@ function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
   if (status === 401 || status === 403) return "forbidden";
   if (code === "schema_not_ready") return "schema_not_ready";
   if (code === "storage_not_ready") return "storage_not_ready";
+  if (code === "receipt_pdf_missing") return "receipt_pdf_missing";
   if (code === "nothing_to_archive") return "nothing_to_archive";
   if (code === "archive_too_large") return "archive_too_large";
   if (code === "duplicate_file") return "duplicate_file";
@@ -305,7 +325,13 @@ function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
   return "failed";
 }
 
-export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: string }) {
+export function ExternalDonationImportPanel({
+  actorUserId,
+  onPaymentsChanged,
+}: {
+  actorUserId?: string;
+  onPaymentsChanged?: () => void;
+}) {
   const [platform, setPlatform] = useState<ImportPlatform>("give_asia");
   const [fxRate, setFxRate] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -314,22 +340,29 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
   const [receiptsResult, setReceiptsResult] = useState<ImportReceiptsResponse | null>(null);
   const [batchRows, setBatchRows] = useState<ImportBatchRowsResponse | null>(null);
   const [batches, setBatches] = useState<ImportBatchSummary[]>([]);
-  const [pending, setPending] = useState<"preview" | "apply" | "receipts" | null>(null);
+  const [pending, setPending] = useState<
+    "preview" | "apply" | "receipts" | "rows" | "archive" | null
+  >(null);
   const [error, setError] = useState<ErrorKey | null>(null);
+  const [historyError, setHistoryError] = useState<unknown>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     void fetchAdminJson<ImportBatchesResponse>(BASE_PATH, undefined, actorUserId)
       .then((response) => {
-        if (active) setBatches(response.batches ?? []);
+        if (active) {
+          setHistoryError(null);
+          setBatches(response.batches);
+        }
       })
-      .catch(() => {
-        if (active) setBatches([]);
+      .catch((failure: unknown) => {
+        if (active) setHistoryError(failure);
       });
     return () => {
       active = false;
     };
-  }, [actorUserId]);
+  }, [actorUserId, historyAttempt]);
 
   const parsedFxRate = fxRate.trim() ? Number(fxRate) : null;
   const fxRateValue =
@@ -390,6 +423,7 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
         ordinals: preview.rows.filter((row) => row.status === "ok").map((row) => row.ordinal),
       });
       setApplyResult(response);
+      onPaymentsChanged?.();
       setBatches((current) => [
         {
           id: response.batchId,
@@ -410,42 +444,50 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
     }
   }
 
-  async function handleDownloadReceipts() {
-    if (!applyResult) return;
+  async function handleDownloadReceipts(batchId: string) {
+    setPending("archive");
     setError(null);
     try {
-      const archive = await request<{ url: string }>(
-        `${BASE_PATH}/${applyResult.batchId}/receipts/archive`,
-        {},
-      );
-      window.location.href = archive.url;
+      const zip = await downloadBatchZip(batchId, actorUserId);
+      const url = URL.createObjectURL(zip);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `receipts-${batchId}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (requestError) {
       setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+    } finally {
+      setPending(null);
     }
   }
 
   async function handleLoadBatchRows(batchId: string) {
+    setPending("rows");
     setError(null);
     try {
-      setBatchRows(await request<ImportBatchRowsResponse>(`${BASE_PATH}/${batchId}/rows`, {}));
-    } catch (requestError) {
-      setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
-    }
-  }
-
-  async function handleIssueReceipts() {
-    if (!applyResult) return;
-    setPending("receipts");
-    setError(null);
-    try {
-      const response = await request<ImportReceiptsResponse>(
-        `${BASE_PATH}/${applyResult.batchId}/receipts`,
-        {},
-      );
-      setReceiptsResult(response);
+      setBatchRows(await loadBatchRows(batchId, actorUserId));
     } catch (requestError) {
       setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
     } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleIssueReceipts(batchId: string) {
+    setPending("receipts");
+    setError(null);
+    setReceiptsResult(null);
+    setBatchRows(null);
+    try {
+      await prepareBatchReceipts(batchId, actorUserId, setReceiptsResult);
+      setBatchRows(await loadBatchRows(batchId, actorUserId));
+    } catch (requestError) {
+      setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+    } finally {
+      onPaymentsChanged?.();
       setPending(null);
     }
   }
@@ -461,6 +503,11 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
       applyResult={applyResult}
       receiptsResult={receiptsResult}
       batches={batches}
+      batchLoadFailure={
+        historyError
+          ? { error: historyError, onRetry: () => setHistoryAttempt((n) => n + 1) }
+          : undefined
+      }
       pending={pending}
       error={error}
       onFileChange={(next) => {
@@ -472,8 +519,8 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
       }}
       onPreview={() => void handlePreview()}
       onApply={() => void handleApply()}
-      onIssueReceipts={() => void handleIssueReceipts()}
-      onDownloadReceipts={() => void handleDownloadReceipts()}
+      onIssueReceipts={handleIssueReceipts}
+      onDownloadReceipts={handleDownloadReceipts}
       onLoadBatchRows={(batchId) => void handleLoadBatchRows(batchId)}
       batchRows={batchRows}
     />

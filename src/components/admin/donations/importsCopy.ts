@@ -23,9 +23,18 @@ export const donationImportCopy = defineAdminCopy({
     previewing: "正在預覽…",
     apply: "確認匯入",
     applying: "正在匯入…",
-    issueReceipts: "開立收據",
+    notEligible: "不符合收據資格",
     downloadReceipts: "下載全部收據",
-    issuing: "正在開立…",
+    prepareReceipts: "補開或修復收據",
+    awaitingIssue: "待開立",
+    voidReceipt: "已作廢",
+    pdfMissing: "待補回 PDF",
+    progress: {
+      receipts: "正在準備收據…",
+      archive: "正在下載收據及建立 ZIP…",
+      rows: "正在讀取批次…",
+    },
+    importStates: { pending: "待匯入", failed: "匯入失敗", skipped: "已略過" },
     summary: (
       total: number,
       importable: number,
@@ -57,7 +66,7 @@ export const donationImportCopy = defineAdminCopy({
     applyResult: (imported: number, failed: number) =>
       `已匯入 ${formatAdminNumber(imported, "zh")} 筆捐款，${formatAdminNumber(failed, "zh")} 筆失敗。`,
     receiptResult: (issued: number, ineligible: number, failed: number) =>
-      `已開立 ${formatAdminNumber(issued, "zh")} 張收據，${formatAdminNumber(ineligible, "zh")} 筆未達港幣 100 元，${formatAdminNumber(failed, "zh")} 筆失敗。`,
+      `本次已準備 ${formatAdminNumber(issued, "zh")} 張收據，${formatAdminNumber(ineligible, "zh")} 筆不符合資格，${formatAdminNumber(failed, "zh")} 筆失敗。`,
     receiptNumber: (value: string) => `收據編號：${value}`,
     receiptFailed: (code: string) => `未能開立：${code}`,
     receiptIneligible: "未達港幣 100 元，不能開立收據",
@@ -82,6 +91,8 @@ export const donationImportCopy = defineAdminCopy({
       schema_not_ready: "匯入資料表仍未建立，請先由職員套用資料庫 migration（20261122210000）。",
       storage_not_ready:
         "收據儲存空間（receipts bucket）未建立，請先由職員在 Supabase Storage 新增。",
+      receipt_pdf_missing:
+        "仍有合資格的捐款待開立收據或補回 PDF。請先按「補開或修復收據」，然後再下載。",
       nothing_to_archive: "這一批仍未有任何已開立收據可以下載。",
       archive_too_large: "這批收據數量超過單次下載上限（120 張），請分批處理。",
       failed: "處理失敗，請稍後再試。",
@@ -103,9 +114,18 @@ export const donationImportCopy = defineAdminCopy({
     previewing: "Previewing…",
     apply: "Confirm import",
     applying: "Importing…",
-    issueReceipts: "Issue receipts",
+    notEligible: "Ineligible for a receipt",
     downloadReceipts: "Download all receipts",
-    issuing: "Issuing…",
+    prepareReceipts: "Prepare missing receipts",
+    awaitingIssue: "Awaiting issue",
+    voidReceipt: "Voided",
+    pdfMissing: "PDF needs repair",
+    progress: {
+      receipts: "Preparing receipts…",
+      archive: "Downloading receipts and building ZIP…",
+      rows: "Loading batch…",
+    },
+    importStates: { pending: "Awaiting import", failed: "Import failed", skipped: "Skipped" },
     summary: (
       total: number,
       importable: number,
@@ -137,7 +157,7 @@ export const donationImportCopy = defineAdminCopy({
     applyResult: (imported: number, failed: number) =>
       `Imported ${formatAdminNumber(imported, "en")} donations, ${formatAdminNumber(failed, "en")} failed.`,
     receiptResult: (issued: number, ineligible: number, failed: number) =>
-      `Issued ${formatAdminNumber(issued, "en")} receipts, ${formatAdminNumber(ineligible, "en")} below HK$100, ${formatAdminNumber(failed, "en")} failed.`,
+      `Prepared ${formatAdminNumber(issued, "en")} receipts in this run, ${formatAdminNumber(ineligible, "en")} ineligible, ${formatAdminNumber(failed, "en")} failed.`,
     receiptNumber: (value: string) => `Receipt no.: ${value}`,
     receiptFailed: (code: string) => `Not issued: ${code}`,
     receiptIneligible: "Below HK$100, so no receipt can be issued",
@@ -163,6 +183,8 @@ export const donationImportCopy = defineAdminCopy({
         "The import tables are not installed yet; apply database migration 20261122210000 first.",
       storage_not_ready:
         "The receipt storage bucket (receipts) is missing; create it in Supabase Storage first.",
+      receipt_pdf_missing:
+        "This batch still needs receipts or PDFs. Prepare the missing receipts, then download again.",
       nothing_to_archive: "This batch has no issued receipts to download yet.",
       archive_too_large: "This batch has more receipts than one archive holds (120); split it.",
       failed: "The request failed; please try again.",
