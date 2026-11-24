@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import {
-  createReceiptDownloadLink,
+  ensureReceiptDownloadLink,
   ReceiptNotDownloadableError,
 } from "../../../../../lib/donations/receiptDownload.server";
 import { ReceiptStorageUnavailableError } from "../../../../../lib/donations/receiptStorage";
@@ -27,9 +27,9 @@ export const Route = createFileRoute("/api/admin/receipts/$id/download")({
       GET: async ({ request, params }) => {
         try {
           const client = createSupabaseServiceClient();
-          await requireAdmin(request, ["treasurer", "admin"], client);
+          const admin = await requireAdmin(request, ["treasurer", "admin"], client);
           const { id } = receiptParamsSchema.parse(params);
-          return jsonResponse(await createReceiptDownloadLink(client, id));
+          return jsonResponse(await ensureReceiptDownloadLink(client, id, admin.authUserId));
         } catch (error) {
           if (error instanceof Response) return error;
           if (error instanceof z.ZodError) {
