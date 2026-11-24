@@ -59,6 +59,8 @@ export const donationImportCopy = defineAdminCopy({
     receiptResult: (issued: number, ineligible: number, failed: number) =>
       `已開立 ${formatAdminNumber(issued, "zh")} 張收據，${formatAdminNumber(ineligible, "zh")} 筆未達港幣 100 元，${formatAdminNumber(failed, "zh")} 筆失敗。`,
     receiptNumber: (value: string) => `收據編號：${value}`,
+    receiptFailed: (code: string) => `未能開立：${code}`,
+    receiptIneligible: "未達港幣 100 元，不能開立收據",
     batchesHeading: "最近匯入批次",
     batchesEmpty: "尚未有匯入批次。",
     batchColumns: {
@@ -136,6 +138,8 @@ export const donationImportCopy = defineAdminCopy({
     receiptResult: (issued: number, ineligible: number, failed: number) =>
       `Issued ${formatAdminNumber(issued, "en")} receipts, ${formatAdminNumber(ineligible, "en")} below HK$100, ${formatAdminNumber(failed, "en")} failed.`,
     receiptNumber: (value: string) => `Receipt no.: ${value}`,
+    receiptFailed: (code: string) => `Not issued: ${code}`,
+    receiptIneligible: "Below HK$100, so no receipt can be issued",
     batchesHeading: "Recent import batches",
     batchesEmpty: "No batches yet.",
     batchColumns: {

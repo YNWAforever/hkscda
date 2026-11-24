@@ -210,13 +210,16 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
             </Button>
           ) : null}
           <ul className="space-y-1 text-sm text-[var(--color-text-muted)]">
-            {props.receiptsResult.rows
-              .filter((row) => row.receiptNo)
-              .map((row) => (
-                <li key={row.rowId}>
-                  {copy.columns.ordinal} {row.ordinal} · {copy.receiptNumber(row.receiptNo!)}
-                </li>
-              ))}
+            {props.receiptsResult.rows.map((row) => (
+              <li key={row.rowId}>
+                {copy.columns.ordinal} {row.ordinal} ·{" "}
+                {row.receiptNo
+                  ? "\u2713 " + copy.receiptNumber(row.receiptNo)
+                  : row.status === "ineligible"
+                    ? copy.receiptIneligible
+                    : copy.receiptFailed(row.errorCode ?? row.status)}
+              </li>
+            ))}
           </ul>
         </div>
       ) : null}
