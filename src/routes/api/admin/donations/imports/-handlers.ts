@@ -20,6 +20,7 @@ import {
 } from "../../../../../lib/donations/imports/schemas";
 import {
   issueImportReceipts,
+  listImportBatchRows,
   listImportBatches,
 } from "../../../../../lib/donations/imports/receipts.server";
 import { ReceiptStorageUnavailableError } from "../../../../../lib/donations/receiptStorage";
@@ -139,7 +140,17 @@ export type ImportHandlerDependencies = {
     input: { batchId: string; rowIds?: string[] },
   ) => Promise<unknown>;
   batches: () => Promise<unknown>;
+  rows: (batchId: string) => Promise<unknown>;
 };
+
+/** Every row of a batch with its outcome, so failures stay visible after a refresh. */
+export function createImportRowsHandler(deps: ImportHandlerDependencies) {
+  return async (request: Request, batchId: string) =>
+    guard(async () => {
+      await deps.authorize(request);
+      return json({ batchId, rows: await deps.rows(batchId) });
+    });
+}
 
 export function createImportPreviewHandler(deps: ImportHandlerDependencies) {
   return async (request: Request) =>
@@ -206,5 +217,6 @@ export function createLiveImportDependencies(): ImportHandlerDependencies {
     apply: (actorUserId, input) => applyDonationImport(client, actorUserId, input),
     receipts: (actorUserId, input) => issueImportReceipts(client, actorUserId, input),
     batches: () => listImportBatches(client),
+    rows: (batchId) => listImportBatchRows(client, batchId),
   };
 }

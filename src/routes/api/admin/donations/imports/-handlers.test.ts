@@ -51,6 +51,7 @@ function deps(overrides: Partial<ImportHandlerDependencies> = {}): ImportHandler
       rows: [],
     }),
     batches: async () => [],
+    rows: async () => [],
     ...overrides,
   };
 }

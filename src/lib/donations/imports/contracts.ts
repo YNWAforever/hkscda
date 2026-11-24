@@ -62,3 +62,17 @@ export type ImportBatchSummary = {
 };
 
 export type ImportBatchesResponse = { batches: ImportBatchSummary[] };
+
+export type ImportBatchRowView = {
+  id: string;
+  ordinal: number;
+  donorName: string | null;
+  amountCents: number | null;
+  status: "pending" | "imported" | "skipped" | "failed";
+  errorCode: string | null;
+  donationId: string | null;
+  receiptNo: string | null;
+  receiptStatus: string | null;
+};
+
+export type ImportBatchRowsResponse = { batchId: string; rows: ImportBatchRowView[] };
