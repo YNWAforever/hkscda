@@ -6,6 +6,7 @@ import type {
   ImportBatchSummary,
   ImportBatchesResponse,
   ImportPreviewResponse,
+  ImportBatchRowsResponse,
   ImportReceiptsResponse,
 } from "../../../lib/donations/imports/contracts";
 import type { ImportPlatform } from "../../../lib/donations/imports/profiles";
@@ -41,6 +42,8 @@ export type ExternalDonationImportViewProps = {
   onApply: () => void;
   onIssueReceipts: () => void;
   onDownloadReceipts: () => void;
+  onLoadBatchRows: (batchId: string) => void;
+  batchRows: ImportBatchRowsResponse | null;
 };
 
 export function ExternalDonationImportView(props: ExternalDonationImportViewProps) {
@@ -232,9 +235,40 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
           <ul className="mt-2 space-y-1 text-sm text-[var(--color-text-muted)]">
             {props.batches.map((batch) => (
               <li key={batch.id}>
-                {batch.file_name} ·{" "}
-                {batch.platform === "give_asia" ? copy.platformGiveAsia : copy.platformAlipay} ·{" "}
-                {batch.imported_count}/{batch.row_count}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    {batch.file_name} ·{" "}
+                    {batch.platform === "give_asia" ? copy.platformGiveAsia : copy.platformAlipay} ·{" "}
+                    {batch.imported_count}/{batch.row_count}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => props.onLoadBatchRows(batch.id)}
+                    disabled={busy}
+                  >
+                    {copy.viewBatchRows}
+                  </Button>
+                </div>
+                {props.batchRows?.batchId === batch.id ? (
+                  <ul className="mt-1 space-y-1">
+                    {props.batchRows.rows.map((row) => (
+                      <li key={row.id}>
+                        {copy.columns.ordinal} {row.ordinal} · {row.donorName ?? "—"} ·{" "}
+                        {row.amountCents === null ? "—" : centsToHkd(row.amountCents)}
+                        {" · "}
+                        {row.receiptNo
+                          ? copy.receiptNumber(row.receiptNo)
+                          : row.status === "imported"
+                            ? copy.receiptFailed(row.errorCode ?? row.status)
+                            : row.status === "failed"
+                              ? copy.receiptFailed(row.errorCode ?? "row_failed")
+                              : row.status}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -278,6 +312,7 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
   const [applyResult, setApplyResult] = useState<ImportApplyResponse | null>(null);
   const [receiptsResult, setReceiptsResult] = useState<ImportReceiptsResponse | null>(null);
+  const [batchRows, setBatchRows] = useState<ImportBatchRowsResponse | null>(null);
   const [batches, setBatches] = useState<ImportBatchSummary[]>([]);
   const [pending, setPending] = useState<"preview" | "apply" | "receipts" | null>(null);
   const [error, setError] = useState<ErrorKey | null>(null);
@@ -389,6 +424,15 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
     }
   }
 
+  async function handleLoadBatchRows(batchId: string) {
+    setError(null);
+    try {
+      setBatchRows(await request<ImportBatchRowsResponse>(`${BASE_PATH}/${batchId}/rows`, {}));
+    } catch (requestError) {
+      setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+    }
+  }
+
   async function handleIssueReceipts() {
     if (!applyResult) return;
     setPending("receipts");
@@ -430,6 +474,8 @@ export function ExternalDonationImportPanel({ actorUserId }: { actorUserId?: str
       onApply={() => void handleApply()}
       onIssueReceipts={() => void handleIssueReceipts()}
       onDownloadReceipts={() => void handleDownloadReceipts()}
+      onLoadBatchRows={(batchId) => void handleLoadBatchRows(batchId)}
+      batchRows={batchRows}
     />
   );
 }

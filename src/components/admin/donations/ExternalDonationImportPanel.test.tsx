@@ -73,6 +73,8 @@ function props(
     onApply: () => {},
     onIssueReceipts: () => {},
     onDownloadReceipts: () => {},
+    onLoadBatchRows: () => {},
+    batchRows: null,
     ...overrides,
   };
 }
