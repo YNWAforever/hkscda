@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { readBatchReceipts } from "./batchReceipts.server";
+import type { ReceiptArchiveFiles } from "./contracts";
 import { getReceiptBucket } from "../config.server";
 import { ReceiptStorageUnavailableError, isMissingReceiptBucketError } from "../receiptStorage";
 import { buildStoredZip, type ZipEntry } from "../zipArchive";
@@ -27,7 +29,7 @@ export class ReceiptArchiveTooLargeError extends Error {
 
 export const RECEIPT_ARCHIVE_LIMIT = 120;
 const SIGNED_URL_TTL_SECONDS = 600;
-const CHUNK = 100;
+export class ReceiptPdfMissingError extends Error {}
 
 export type ReceiptArchive = {
   url: string;
@@ -37,60 +39,60 @@ export type ReceiptArchive = {
   expiresInSeconds: number;
 };
 
-function chunked<T>(items: T[]): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += CHUNK) {
-    chunks.push(items.slice(index, index + CHUNK));
+async function archivedReceipts(client: SupabaseClient, batchId: string, requireComplete: boolean) {
+  const unique = new Map<string, { receipt_no: string; pdf_url: string }>();
+  for (const { row, receipt, eligible } of await readBatchReceipts(client, batchId)) {
+    if (row.status !== "imported") continue;
+    if (!receipt && eligible && requireComplete) throw new ReceiptPdfMissingError();
+    if (receipt?.status !== "issued") continue;
+    if (!receipt.pdf_url) throw new ReceiptPdfMissingError();
+    unique.set(receipt.id, { receipt_no: receipt.receipt_no, pdf_url: receipt.pdf_url });
   }
-  return chunks;
+  if (!unique.size) throw new NoReceiptsToArchiveError();
+  if (unique.size > RECEIPT_ARCHIVE_LIMIT)
+    throw new ReceiptArchiveTooLargeError(unique.size, RECEIPT_ARCHIVE_LIMIT);
+  return [...unique.values()];
 }
 
-/**
- * Bundle every issued receipt of an import batch into one ZIP, store it beside the PDFs and
- * hand back a short-lived link. The archive is built server-side because a browser cannot
- * download sixty files in one click, and a direct response would exceed the platform's body
- * limit.
- */
+export async function signReceiptArchiveFiles(
+  client: SupabaseClient,
+  batchId: string,
+): Promise<ReceiptArchiveFiles> {
+  const receipts = await archivedReceipts(client, batchId, true);
+  const { data, error } = await client.storage.from(getReceiptBucket()).createSignedUrls(
+    receipts.map((r) => r.pdf_url),
+    SIGNED_URL_TTL_SECONDS,
+  );
+  if (error)
+    throw isMissingReceiptBucketError(error)
+      ? new ReceiptStorageUnavailableError({ cause: error })
+      : error;
+  const links = new Map(
+    data
+      .filter((item) => !item.error && item.path && item.signedUrl)
+      .map((item) => [item.path, item.signedUrl]),
+  );
+  return {
+    files: receipts.map((receipt) => {
+      const url = links.get(receipt.pdf_url);
+      if (!url) throw new Error("Could not sign a receipt PDF");
+      return { name: `${receipt.receipt_no}.pdf`, url };
+    }),
+  };
+}
+
+/** Preserve the stored ZIP and signed-link response for existing API callers. */
 export async function buildReceiptArchive(
   client: SupabaseClient,
   batchId: string,
   options: { now?: Date } = {},
 ): Promise<ReceiptArchive> {
   const bucket = getReceiptBucket();
-  const { data: rows, error: rowsError } = await client
-    .from("donation_import_row")
-    .select("donation_id,ordinal")
-    .eq("batch_id", batchId)
-    .eq("status", "imported")
-    .not("donation_id", "is", null)
-    .order("ordinal", { ascending: true });
-  if (rowsError) throw rowsError;
-
-  const donationIds = ((rows ?? []) as Array<{ donation_id: string }>)
-    .map((row) => row.donation_id)
-    .filter(Boolean);
-  if (donationIds.length === 0) throw new NoReceiptsToArchiveError();
-
-  const receipts: Array<{ receipt_no: string; pdf_url: string | null }> = [];
-  for (const chunk of chunked([...new Set(donationIds)])) {
-    const { data, error } = await client
-      .from("receipt")
-      .select("receipt_no,pdf_url,status")
-      .overlaps("donation_ids", chunk)
-      .eq("status", "issued")
-      .order("receipt_no", { ascending: true });
-    if (error) throw error;
-    receipts.push(...((data ?? []) as Array<{ receipt_no: string; pdf_url: string | null }>));
-  }
-  const downloadable = receipts.filter((receipt) => receipt.pdf_url);
-  if (downloadable.length === 0) throw new NoReceiptsToArchiveError();
-  if (downloadable.length > RECEIPT_ARCHIVE_LIMIT) {
-    throw new ReceiptArchiveTooLargeError(downloadable.length, RECEIPT_ARCHIVE_LIMIT);
-  }
+  const downloadable = await archivedReceipts(client, batchId, false);
 
   const entries: ZipEntry[] = [];
   for (const receipt of downloadable) {
-    const { data: blob, error } = await client.storage.from(bucket).download(receipt.pdf_url!);
+    const { data: blob, error } = await client.storage.from(bucket).download(receipt.pdf_url);
     if (error) {
       throw isMissingReceiptBucketError(error)
         ? new ReceiptStorageUnavailableError({ cause: error })

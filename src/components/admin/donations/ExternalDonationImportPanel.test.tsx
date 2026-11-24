@@ -99,6 +99,18 @@ describe("external donation import panel", () => {
     const markup = renderAdminInChinese(
       <ExternalDonationImportView
         {...props({
+          batches: [
+            {
+              id: "b1",
+              platform: "give_asia",
+              file_name: "example.xls",
+              row_count: 2,
+              imported_count: 2,
+              status: "imported",
+              fx_rate: null,
+              created_at: "2026-10-05T00:00:00Z",
+            },
+          ],
           applyResult: { batchId: "b1", sha256: "a", importedCount: 2, failedCount: 0, rows: [] },
           receiptsResult: {
             batchId: "b1",
@@ -150,6 +162,8 @@ describe("external donation import panel", () => {
       />,
     );
     expect(markup).toContain("Import external donations");
+    expect(markup).toContain("Prepare missing receipts");
+    expect(markup).toContain("Download all receipts");
     expectNoChineseText(markup, { allow: ["測試捐款人"] });
   });
 });

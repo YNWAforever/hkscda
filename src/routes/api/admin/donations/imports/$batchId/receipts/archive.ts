@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import {
   buildReceiptArchive,
+  signReceiptArchiveFiles,
+  ReceiptPdfMissingError,
   NoReceiptsToArchiveError,
   ReceiptArchiveTooLargeError,
 } from "../../../../../../../lib/donations/imports/receiptArchive.server";
@@ -30,21 +32,39 @@ export const Route = createFileRoute("/api/admin/donations/imports/$batchId/rece
           const client = createSupabaseServiceClient();
           await requireAdmin(request, ["treasurer", "admin"], client);
           const { batchId } = paramsSchema.parse(params);
+          if (new URL(request.url).searchParams.get("format") === "files")
+            return jsonResponse(await signReceiptArchiveFiles(client, batchId));
           return jsonResponse(await buildReceiptArchive(client, batchId));
         } catch (error) {
           if (error instanceof Response) return error;
           if (error instanceof z.ZodError) {
             return jsonResponse({ error: "Invalid import batch id" }, { status: 400 });
           }
+          if (error instanceof ReceiptPdfMissingError)
+            return jsonResponse(
+              {
+                error: {
+                  code: "receipt_pdf_missing",
+                  message: "Prepare the missing PDFs before downloading this batch",
+                },
+              },
+              { status: 409 },
+            );
           if (error instanceof NoReceiptsToArchiveError) {
             return jsonResponse(
-              { error: error.message, code: "nothing_to_archive" },
+              {
+                error: { message: error.message, code: "nothing_to_archive" },
+                code: "nothing_to_archive",
+              },
               { status: 409 },
             );
           }
           if (error instanceof ReceiptArchiveTooLargeError) {
             return jsonResponse(
-              { error: error.message, code: "archive_too_large" },
+              {
+                error: { message: error.message, code: "archive_too_large" },
+                code: "archive_too_large",
+              },
               { status: 409 },
             );
           }
