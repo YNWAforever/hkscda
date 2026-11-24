@@ -143,3 +143,56 @@ export async function listImportBatches(client: SupabaseClient, limit = 10) {
     created_at: string;
   }>;
 }
+
+export type ImportBatchRow = {
+  id: string;
+  ordinal: number;
+  donorName: string | null;
+  amountCents: number | null;
+  status: "pending" | "imported" | "skipped" | "failed";
+  errorCode: string | null;
+  donationId: string | null;
+  receiptNo: string | null;
+  receiptStatus: string | null;
+};
+
+/**
+ * Every row of a batch with its outcome, so staff can see why a row did or did not get a
+ * receipt long after the response of the original request is gone.
+ */
+export async function listImportBatchRows(
+  client: SupabaseClient,
+  batchId: string,
+): Promise<ImportBatchRow[]> {
+  const { data, error } = await client
+    .from("donation_import_row")
+    .select(
+      "id,ordinal,donor_name,amount_cents,status,error_code,donation_id,receipt:receipt_id(receipt_no,status)",
+    )
+    .eq("batch_id", batchId)
+    .order("ordinal", { ascending: true })
+    .limit(2_000);
+  if (error) throw error;
+  return (
+    (data ?? []) as unknown as Array<{
+      id: string;
+      ordinal: number;
+      donor_name: string | null;
+      amount_cents: number | null;
+      status: ImportBatchRow["status"];
+      error_code: string | null;
+      donation_id: string | null;
+      receipt: { receipt_no: string; status: string } | null;
+    }>
+  ).map((row) => ({
+    id: row.id,
+    ordinal: row.ordinal,
+    donorName: row.donor_name,
+    amountCents: row.amount_cents,
+    status: row.status,
+    errorCode: row.error_code,
+    donationId: row.donation_id,
+    receiptNo: row.receipt?.receipt_no ?? null,
+    receiptStatus: row.receipt?.status ?? null,
+  }));
+}

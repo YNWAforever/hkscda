@@ -287,6 +287,7 @@ import { Route as ApiAdminAdoptionsSuccessfulAdoptionsIdReturnRouteImport } from
 import { Route as ApiAdminContentUpdatesUpdateIdNotificationDraftsRouteImport } from './routes/api/admin/content/updates/$updateId/notification-drafts'
 import { Route as ApiAdminDonationsDeliveryJobIdRetryRouteImport } from './routes/api/admin/donations/delivery/$jobId/retry'
 import { Route as ApiAdminDonationsImportsBatchIdReceiptsRouteImport } from './routes/api/admin/donations/imports/$batchId/receipts'
+import { Route as ApiAdminDonationsImportsBatchIdRowsRouteImport } from './routes/api/admin/donations/imports/$batchId/rows'
 import { Route as ApiAdminExportsJobsIdDownloadRouteImport } from './routes/api/admin/exports/jobs/$id/download'
 import { Route as ApiAdminSponsorshipsPledgesIdAssignmentsRouteImport } from './routes/api/admin/sponsorships/pledges/$id/assignments'
 import { Route as ApiAdminSponsorshipsPledgesIdCancelRouteImport } from './routes/api/admin/sponsorships/pledges/$id/cancel'
@@ -1834,6 +1835,12 @@ const ApiAdminDonationsImportsBatchIdReceiptsRoute =
     path: '/api/admin/donations/imports/$batchId/receipts',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAdminDonationsImportsBatchIdRowsRoute =
+  ApiAdminDonationsImportsBatchIdRowsRouteImport.update({
+    id: '/api/admin/donations/imports/$batchId/rows',
+    path: '/api/admin/donations/imports/$batchId/rows',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAdminExportsJobsIdDownloadRoute =
   ApiAdminExportsJobsIdDownloadRouteImport.update({
     id: '/download',
@@ -2222,6 +2229,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/content/updates/$updateId/notification-drafts': typeof ApiAdminContentUpdatesUpdateIdNotificationDraftsRoute
   '/api/admin/donations/delivery/$jobId/retry': typeof ApiAdminDonationsDeliveryJobIdRetryRoute
   '/api/admin/donations/imports/$batchId/receipts': typeof ApiAdminDonationsImportsBatchIdReceiptsRouteWithChildren
+  '/api/admin/donations/imports/$batchId/rows': typeof ApiAdminDonationsImportsBatchIdRowsRoute
   '/api/admin/exports/jobs/$id/download': typeof ApiAdminExportsJobsIdDownloadRoute
   '/api/admin/sponsorships/pledges/$id/assignments': typeof ApiAdminSponsorshipsPledgesIdAssignmentsRouteWithChildren
   '/api/admin/sponsorships/pledges/$id/cancel': typeof ApiAdminSponsorshipsPledgesIdCancelRoute
@@ -2519,6 +2527,7 @@ export interface FileRoutesByTo {
   '/api/admin/content/updates/$updateId/notification-drafts': typeof ApiAdminContentUpdatesUpdateIdNotificationDraftsRoute
   '/api/admin/donations/delivery/$jobId/retry': typeof ApiAdminDonationsDeliveryJobIdRetryRoute
   '/api/admin/donations/imports/$batchId/receipts': typeof ApiAdminDonationsImportsBatchIdReceiptsRouteWithChildren
+  '/api/admin/donations/imports/$batchId/rows': typeof ApiAdminDonationsImportsBatchIdRowsRoute
   '/api/admin/exports/jobs/$id/download': typeof ApiAdminExportsJobsIdDownloadRoute
   '/api/admin/sponsorships/pledges/$id/assignments': typeof ApiAdminSponsorshipsPledgesIdAssignmentsRouteWithChildren
   '/api/admin/sponsorships/pledges/$id/cancel': typeof ApiAdminSponsorshipsPledgesIdCancelRoute
@@ -2818,6 +2827,7 @@ export interface FileRoutesById {
   '/api/admin/content/updates/$updateId/notification-drafts': typeof ApiAdminContentUpdatesUpdateIdNotificationDraftsRoute
   '/api/admin/donations/delivery/$jobId/retry': typeof ApiAdminDonationsDeliveryJobIdRetryRoute
   '/api/admin/donations/imports/$batchId/receipts': typeof ApiAdminDonationsImportsBatchIdReceiptsRouteWithChildren
+  '/api/admin/donations/imports/$batchId/rows': typeof ApiAdminDonationsImportsBatchIdRowsRoute
   '/api/admin/exports/jobs/$id/download': typeof ApiAdminExportsJobsIdDownloadRoute
   '/api/admin/sponsorships/pledges/$id/assignments': typeof ApiAdminSponsorshipsPledgesIdAssignmentsRouteWithChildren
   '/api/admin/sponsorships/pledges/$id/cancel': typeof ApiAdminSponsorshipsPledgesIdCancelRoute
@@ -3118,6 +3128,7 @@ export interface FileRouteTypes {
     | '/api/admin/content/updates/$updateId/notification-drafts'
     | '/api/admin/donations/delivery/$jobId/retry'
     | '/api/admin/donations/imports/$batchId/receipts'
+    | '/api/admin/donations/imports/$batchId/rows'
     | '/api/admin/exports/jobs/$id/download'
     | '/api/admin/sponsorships/pledges/$id/assignments'
     | '/api/admin/sponsorships/pledges/$id/cancel'
@@ -3415,6 +3426,7 @@ export interface FileRouteTypes {
     | '/api/admin/content/updates/$updateId/notification-drafts'
     | '/api/admin/donations/delivery/$jobId/retry'
     | '/api/admin/donations/imports/$batchId/receipts'
+    | '/api/admin/donations/imports/$batchId/rows'
     | '/api/admin/exports/jobs/$id/download'
     | '/api/admin/sponsorships/pledges/$id/assignments'
     | '/api/admin/sponsorships/pledges/$id/cancel'
@@ -3713,6 +3725,7 @@ export interface FileRouteTypes {
     | '/api/admin/content/updates/$updateId/notification-drafts'
     | '/api/admin/donations/delivery/$jobId/retry'
     | '/api/admin/donations/imports/$batchId/receipts'
+    | '/api/admin/donations/imports/$batchId/rows'
     | '/api/admin/exports/jobs/$id/download'
     | '/api/admin/sponsorships/pledges/$id/assignments'
     | '/api/admin/sponsorships/pledges/$id/cancel'
@@ -3910,6 +3923,7 @@ export interface RootRouteChildren {
   ApiAdminAdoptionsSuccessfulAdoptionsIdReturnRoute: typeof ApiAdminAdoptionsSuccessfulAdoptionsIdReturnRoute
   ApiAdminDonationsDeliveryJobIdRetryRoute: typeof ApiAdminDonationsDeliveryJobIdRetryRoute
   ApiAdminDonationsImportsBatchIdReceiptsRoute: typeof ApiAdminDonationsImportsBatchIdReceiptsRouteWithChildren
+  ApiAdminDonationsImportsBatchIdRowsRoute: typeof ApiAdminDonationsImportsBatchIdRowsRoute
   ApiAdminVolunteersJobsIdRetryRoute: typeof ApiAdminVolunteersJobsIdRetryRoute
   ApiAdminAdoptionsApplicationsApplicationIdPhotosPhotoIdRoute: typeof ApiAdminAdoptionsApplicationsApplicationIdPhotosPhotoIdRoute
 }
@@ -5862,6 +5876,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminDonationsImportsBatchIdReceiptsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/donations/imports/$batchId/rows': {
+      id: '/api/admin/donations/imports/$batchId/rows'
+      path: '/api/admin/donations/imports/$batchId/rows'
+      fullPath: '/api/admin/donations/imports/$batchId/rows'
+      preLoaderRoute: typeof ApiAdminDonationsImportsBatchIdRowsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/exports/jobs/$id/download': {
       id: '/api/admin/exports/jobs/$id/download'
       path: '/download'
@@ -6990,6 +7011,8 @@ const rootRouteChildren: RootRouteChildren = {
     ApiAdminDonationsDeliveryJobIdRetryRoute,
   ApiAdminDonationsImportsBatchIdReceiptsRoute:
     ApiAdminDonationsImportsBatchIdReceiptsRouteWithChildren,
+  ApiAdminDonationsImportsBatchIdRowsRoute:
+    ApiAdminDonationsImportsBatchIdRowsRoute,
   ApiAdminVolunteersJobsIdRetryRoute: ApiAdminVolunteersJobsIdRetryRoute,
   ApiAdminAdoptionsApplicationsApplicationIdPhotosPhotoIdRoute:
     ApiAdminAdoptionsApplicationsApplicationIdPhotosPhotoIdRoute,
