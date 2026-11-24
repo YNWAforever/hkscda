@@ -1,6 +1,6 @@
 import { useLiveAdminActor } from "../../../lib/admin/useLiveAdminActor";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, FileCheck, FileX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileCheck, FileX, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { fetchAdminJson, getAdminAccessToken } from "../../../lib/admin/http";
@@ -33,6 +33,7 @@ import {
   buildPaymentSearchParams,
   canIssueReceipt,
   canReconcile,
+  canPublishReceipt,
   canVoidReceipt,
   findIssuedReceipt,
   paymentActionNeedsRefresh,
@@ -158,6 +159,18 @@ export function PaymentsReconcile() {
     },
   });
 
+  const publishReceipt = useMutation({
+    mutationFn: (receiptId: string) =>
+      fetchAdminJson(`/api/admin/receipts/${receiptId}/publish`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    onSuccess: refresh,
+    onError: (error) => {
+      if (paymentActionNeedsRefresh(error)) refresh();
+    },
+  });
+
   const voidReceipt = useMutation({
     mutationFn: (request: VoidReceiptRequest) => sendReceiptVoid(request, language),
     onSuccess: refresh,
@@ -256,6 +269,17 @@ export function PaymentsReconcile() {
           >
             <Download className="h-4 w-4" />
             {copy.downloadReceipt}
+          </Button>
+        )}
+        {issued && !issued.published_at && canPublishReceipt(payment, receipts, adminRole) && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => publishReceipt.mutate(issued.id)}
+            disabled={publishReceipt.isPending}
+          >
+            <Send className="h-4 w-4" />
+            {copy.publishReceipt}
           </Button>
         )}
         {canVoidReceipt(payment, receipts, adminRole) && issued && (

@@ -5,7 +5,11 @@ type EffectInput = {
   paymentStatus: PublicDonationStatus;
   receiptRequested: boolean;
   netAmountCents: number;
-  receipt: { status: "issued" | "void"; pdf_url: string | null } | null;
+  receipt: {
+    status: "issued" | "void";
+    pdf_url: string | null;
+    published_at: string | null;
+  } | null;
   notification: "queued" | "sent" | "delivered" | "failed" | null;
   deliveryJob: "pending" | "processing" | "retryable" | "attention_required" | "complete" | null;
 };
@@ -14,7 +18,7 @@ export function projectDonationEffectStatuses(input: EffectInput): DonationEffec
   const receiptStatus =
     input.receipt?.status === "void"
       ? "void"
-      : input.receipt?.status === "issued" && input.receipt.pdf_url
+      : input.receipt?.status === "issued" && input.receipt.pdf_url && input.receipt.published_at
         ? "issued"
         : !input.receiptRequested ||
             input.netAmountCents < 10000 ||

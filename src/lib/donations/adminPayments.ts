@@ -42,6 +42,8 @@ export type AdminReceiptRow = {
   receipt_no: string;
   donation_ids: string[];
   status: "issued" | "void";
+  /** Null until staff verify the receipt; the donor cannot see it before then. */
+  published_at: string | null;
 };
 
 export type PaymentFilters = {
@@ -181,6 +183,17 @@ function isPaymentReceiptEligible(payment: {
     amountCents: payment.amount_cents - (payment.refunded_cents ?? 0),
     receiptRequested: payment.donation.receipt_requested,
   });
+}
+
+/** A verified receipt becomes visible to the donor only after this step. */
+export function canPublishReceipt(
+  payment: AdminPaymentRow,
+  receipts: AdminReceiptRow[],
+  role?: AdminRole | null,
+): boolean {
+  return (
+    canManageTreasurerActions(role) && Boolean(findIssuedReceipt(payment.donation.id, receipts))
+  );
 }
 
 export function canVoidReceipt(
