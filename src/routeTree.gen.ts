@@ -262,6 +262,7 @@ import { Route as ApiAdminPaymentMethodsIdSubmitRouteImport } from './routes/api
 import { Route as ApiAdminPaymentMethodsIdWithdrawRouteImport } from './routes/api/admin/payment-methods/$id/withdraw'
 import { Route as ApiAdminPaymentsIdReconcileRouteImport } from './routes/api/admin/payments/$id/reconcile'
 import { Route as ApiAdminReceiptsIdDownloadRouteImport } from './routes/api/admin/receipts/$id/download'
+import { Route as ApiAdminReceiptsIdPublishRouteImport } from './routes/api/admin/receipts/$id/publish'
 import { Route as ApiAdminReceiptsIdVoidRouteImport } from './routes/api/admin/receipts/$id/void'
 import { Route as ApiAdminSponsorshipsPledgesIdRouteImport } from './routes/api/admin/sponsorships/pledges/$id'
 import { Route as ApiAdminSupportersIdConsentsRouteImport } from './routes/api/admin/supporters/$id/consents'
@@ -1684,6 +1685,12 @@ const ApiAdminReceiptsIdDownloadRoute =
     path: '/$id/download',
     getParentRoute: () => ApiAdminReceiptsRoute,
   } as any)
+const ApiAdminReceiptsIdPublishRoute =
+  ApiAdminReceiptsIdPublishRouteImport.update({
+    id: '/$id/publish',
+    path: '/$id/publish',
+    getParentRoute: () => ApiAdminReceiptsRoute,
+  } as any)
 const ApiAdminReceiptsIdVoidRoute = ApiAdminReceiptsIdVoidRouteImport.update({
   id: '/$id/void',
   path: '/$id/void',
@@ -2187,6 +2194,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/payment-methods/$id/withdraw': typeof ApiAdminPaymentMethodsIdWithdrawRoute
   '/api/admin/payments/$id/reconcile': typeof ApiAdminPaymentsIdReconcileRoute
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
+  '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
@@ -2483,6 +2491,7 @@ export interface FileRoutesByTo {
   '/api/admin/payment-methods/$id/withdraw': typeof ApiAdminPaymentMethodsIdWithdrawRoute
   '/api/admin/payments/$id/reconcile': typeof ApiAdminPaymentsIdReconcileRoute
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
+  '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
@@ -2781,6 +2790,7 @@ export interface FileRoutesById {
   '/api/admin/payment-methods/$id/withdraw': typeof ApiAdminPaymentMethodsIdWithdrawRoute
   '/api/admin/payments/$id/reconcile': typeof ApiAdminPaymentsIdReconcileRoute
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
+  '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
@@ -3080,6 +3090,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods/$id/withdraw'
     | '/api/admin/payments/$id/reconcile'
     | '/api/admin/receipts/$id/download'
+    | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
@@ -3376,6 +3387,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods/$id/withdraw'
     | '/api/admin/payments/$id/reconcile'
     | '/api/admin/receipts/$id/download'
+    | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
@@ -3673,6 +3685,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods/$id/withdraw'
     | '/api/admin/payments/$id/reconcile'
     | '/api/admin/receipts/$id/download'
+    | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
@@ -5674,6 +5687,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminReceiptsIdDownloadRouteImport
       parentRoute: typeof ApiAdminReceiptsRoute
     }
+    '/api/admin/receipts/$id/publish': {
+      id: '/api/admin/receipts/$id/publish'
+      path: '/$id/publish'
+      fullPath: '/api/admin/receipts/$id/publish'
+      preLoaderRoute: typeof ApiAdminReceiptsIdPublishRouteImport
+      parentRoute: typeof ApiAdminReceiptsRoute
+    }
     '/api/admin/receipts/$id/void': {
       id: '/api/admin/receipts/$id/void'
       path: '/$id/void'
@@ -6398,11 +6418,13 @@ const ApiAdminPaymentsRouteWithChildren =
 
 interface ApiAdminReceiptsRouteChildren {
   ApiAdminReceiptsIdDownloadRoute: typeof ApiAdminReceiptsIdDownloadRoute
+  ApiAdminReceiptsIdPublishRoute: typeof ApiAdminReceiptsIdPublishRoute
   ApiAdminReceiptsIdVoidRoute: typeof ApiAdminReceiptsIdVoidRoute
 }
 
 const ApiAdminReceiptsRouteChildren: ApiAdminReceiptsRouteChildren = {
   ApiAdminReceiptsIdDownloadRoute: ApiAdminReceiptsIdDownloadRoute,
+  ApiAdminReceiptsIdPublishRoute: ApiAdminReceiptsIdPublishRoute,
   ApiAdminReceiptsIdVoidRoute: ApiAdminReceiptsIdVoidRoute,
 }
 

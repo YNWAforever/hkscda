@@ -6,6 +6,7 @@ type ReceiptRow = {
   receipt_no: string;
   status: string;
   pdf_url: string | null;
+  published_at: string | null;
   donation_ids: string[];
 };
 
@@ -15,6 +16,8 @@ export function authorizeReceiptRow(
   ownedDonationIds: string[],
 ): { path: string; fileName: string } | null {
   if (receipt.supporter_id !== supporterId || receipt.status !== "issued") return null;
+  // Staff verify a receipt before the donor can see it.
+  if (!receipt.published_at) return null;
   if (!receipt.pdf_url || !/^\d{4}\/[A-Za-z0-9._-]+\.pdf$/.test(receipt.pdf_url)) return null;
   if (!/^[A-Za-z0-9._-]+$/.test(receipt.receipt_no)) return null;
   if (!receipt.donation_ids.length || receipt.donation_ids.length > 1_000) return null;
@@ -45,7 +48,7 @@ export async function findAuthorizedReceipt(
   const receipt = checked(
     await client
       .from("receipt")
-      .select("id,supporter_id,receipt_no,status,pdf_url,donation_ids")
+      .select("id,supporter_id,receipt_no,status,pdf_url,published_at,donation_ids")
       .eq("id", receiptId)
       .eq("supporter_id", supporter.id)
       .maybeSingle(),

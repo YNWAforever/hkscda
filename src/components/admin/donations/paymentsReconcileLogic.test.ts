@@ -6,6 +6,7 @@ import {
   buildPaymentExportSearchParams,
   buildPaymentSearchParams,
   canIssueReceipt,
+  canPublishReceipt,
   canReconcile,
   canVoidReceipt,
   findIssuedReceipt,
@@ -56,6 +57,7 @@ const issuedReceipt: AdminReceiptRow = {
   receipt_no: "HKSCDA-2026-000001",
   donation_ids: ["don-1"],
   status: "issued",
+  published_at: "2026-10-01T00:00:00Z",
 };
 
 describe("paymentActionNeedsRefresh (BUG-28)", () => {
@@ -428,4 +430,40 @@ test("COD filter survives request parsing and retains existing finance permissio
   expect(canIssueReceipt(paid, [], "treasurer")).toBe(true);
   expect(canIssueReceipt(paid, [], "admin")).toBe(true);
   expect(canIssueReceipt(paid, [], "staff")).toBe(false);
+});
+
+describe("receipt publication", () => {
+  const receipt = (overrides: Partial<AdminReceiptRow> = {}): AdminReceiptRow => ({
+    id: "r-1",
+    receipt_no: "HKSCDA-2026-000001",
+    donation_ids: ["don-1"],
+    status: "issued",
+    published_at: null,
+    ...overrides,
+  });
+
+  test("an unpublished receipt reads as awaiting the check, not as issued", () => {
+    const pill = receiptPill(
+      payment({ donation: { ...payment().donation, id: "don-1" } }),
+      [receipt()],
+      zh,
+    );
+    expect(pill).toEqual({ tone: "warning", label: zh.receiptPendingReview });
+  });
+
+  test("a published receipt reads as issued", () => {
+    const pill = receiptPill(
+      payment({ donation: { ...payment().donation, id: "don-1" } }),
+      [receipt({ published_at: "2026-10-01T00:00:00Z" })],
+      zh,
+    );
+    expect(pill).toEqual({ tone: "success", label: zh.receiptIssued("HKSCDA-2026-000001") });
+  });
+
+  test("only a treasurer or admin may publish, and only while it is unpublished", () => {
+    const row = payment({ donation: { ...payment().donation, id: "don-1" } });
+    expect(canPublishReceipt(row, [receipt()], "treasurer")).toBe(true);
+    expect(canPublishReceipt(row, [receipt()], "staff")).toBe(false);
+    expect(canPublishReceipt(row, [], "treasurer")).toBe(false);
+  });
 });

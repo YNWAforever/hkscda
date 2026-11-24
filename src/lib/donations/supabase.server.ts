@@ -192,11 +192,15 @@ export function createSupabaseDonationStatusRepository(
       const [receiptResult, messageResult, jobResult] = await Promise.all([
         client
           .from("receipt")
-          .select("status,pdf_url")
+          .select("status,pdf_url,published_at")
           .contains("donation_ids", [donationId])
           .order("issued_at", { ascending: false })
           .limit(1)
-          .maybeSingle<{ status: "issued" | "void"; pdf_url: string | null }>(),
+          .maybeSingle<{
+            status: "issued" | "void";
+            pdf_url: string | null;
+            published_at: string | null;
+          }>(),
         client
           .from("message")
           .select("status")

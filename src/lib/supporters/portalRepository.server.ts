@@ -134,6 +134,7 @@ export function createSupabasePortalRepository(client: SupabaseClient): PortalRe
           .select("id,receipt_no,issued_at,total_amount_cents,status,pdf_url,donation_ids")
           .eq("supporter_id", id)
           .eq("status", "issued")
+          .not("published_at", "is", null)
           .order("issued_at", { ascending: false })
           .order("id")
           .limit(25),

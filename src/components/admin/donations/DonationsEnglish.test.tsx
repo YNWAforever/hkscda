@@ -140,7 +140,13 @@ const payments: AdminPaymentListResult = {
     },
   ],
   receipts: [
-    { id: "r-1", receipt_no: "HKSCDA-2026-000001", donation_ids: ["don-3"], status: "issued" },
+    {
+      id: "r-1",
+      receipt_no: "HKSCDA-2026-000001",
+      donation_ids: ["don-3"],
+      status: "issued",
+      published_at: "2026-10-01T00:00:00Z",
+    },
   ],
   total: 3,
   page: 1,

@@ -17,6 +17,7 @@ import {
   buildPaymentExportSearchParams,
   buildPaymentSearchParams,
   canIssueReceipt,
+  canPublishReceipt,
   canReconcile,
   canVoidReceipt,
   findIssuedReceipt,
@@ -25,6 +26,7 @@ import {
 } from "../../../lib/donations/adminPayments";
 
 export {
+  canPublishReceipt,
   adminPaymentExportSearchSchema,
   adminPaymentSearchSchema,
   buildPaymentExportSearchParams,
@@ -58,6 +60,7 @@ export type PaymentsLabels = Pick<
   | "purposeLabel"
   | "purposeWithNote"
   | "receiptIssued"
+  | "receiptPendingReview"
   | "receiptAwaiting"
   | "receiptVoided"
 >;
@@ -88,6 +91,9 @@ export function receiptPill(
   labels: PaymentsLabels,
 ): PillSpec | null {
   const issued = findIssuedReceipt(payment.donation.id, receipts);
+  if (issued && !issued.published_at) {
+    return { tone: "warning", label: labels.receiptPendingReview };
+  }
   if (issued) return { tone: "success", label: labels.receiptIssued(issued.receipt_no) };
   if (canIssueReceipt(payment, receipts)) return { tone: "warning", label: labels.receiptAwaiting };
   if (findVoidReceipt(payment.donation.id, receipts))

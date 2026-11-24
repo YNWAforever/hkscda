@@ -206,7 +206,7 @@ async function listReceiptsForDonationIds(client: SupabaseClient, donationIds: s
     const result = await readCountedRange<AdminReceiptRow>(() =>
       client
         .from("receipt")
-        .select("id,receipt_no,donation_ids,status", { count: "exact" })
+        .select("id,receipt_no,donation_ids,status,published_at", { count: "exact" })
         .overlaps("donation_ids", donationIdChunk)
         .order("id", { ascending: true }),
     );

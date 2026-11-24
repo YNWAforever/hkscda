@@ -23,7 +23,11 @@ test("receipt and provider acceptance are distinct from delivery", () => {
     paymentStatus: "succeeded" as const,
     receiptRequested: true,
     netAmountCents: 20000,
-    receipt: { status: "issued" as const, pdf_url: "2026/receipt.pdf" },
+    receipt: {
+      status: "issued" as const,
+      pdf_url: "2026/receipt.pdf",
+      published_at: "2026-10-01T00:00:00Z",
+    },
     deliveryJob: "complete" as const,
   };
   expect(projectDonationEffectStatuses({ ...base, notification: "sent" })).toEqual({
@@ -42,7 +46,7 @@ test("refund and ineligible receipt project without inventing a new receipt", ()
       paymentStatus: "refunded",
       receiptRequested: true,
       netAmountCents: 0,
-      receipt: { status: "void", pdf_url: null },
+      receipt: { status: "void", pdf_url: null, published_at: null },
       notification: "sent",
       deliveryJob: "complete",
     }),
@@ -66,4 +70,26 @@ test("committed payment success wins over a lagging donation row but refund stay
   expect(resolveCommittedPaymentStatus("pending", "succeeded")).toBe("succeeded");
   expect(resolveCommittedPaymentStatus("refunded", "succeeded")).toBe("refunded");
   expect(resolveCommittedPaymentStatus("pending", "pending")).toBe("pending");
+});
+
+test("an issued receipt stays pending for the donor until staff publish it", () => {
+  const input = {
+    paymentStatus: "succeeded" as const,
+    receiptRequested: true,
+    netAmountCents: 20000,
+    notification: "delivered" as const,
+    deliveryJob: "complete" as const,
+  };
+  expect(
+    projectDonationEffectStatuses({
+      ...input,
+      receipt: { status: "issued", pdf_url: "2026/x.pdf", published_at: null },
+    }).receiptStatus,
+  ).toBe("pending");
+  expect(
+    projectDonationEffectStatuses({
+      ...input,
+      receipt: { status: "issued", pdf_url: "2026/x.pdf", published_at: "2026-10-01T00:00:00Z" },
+    }).receiptStatus,
+  ).toBe("issued");
 });
