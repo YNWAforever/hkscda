@@ -13,6 +13,16 @@ export class ReceiptStorageUnavailableError extends Error {
   }
 }
 
+export class ReceiptPdfError extends Error {
+  constructor(
+    readonly code: "pdf_render_failed" | "pdf_upload_failed" | "pdf_link_failed",
+    cause: unknown,
+  ) {
+    super(code, { cause });
+    this.name = "ReceiptPdfError";
+  }
+}
+
 export function isMissingReceiptBucketError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const code = "code" in error && typeof error.code === "string" ? error.code : "";

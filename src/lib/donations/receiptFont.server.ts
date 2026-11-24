@@ -1,6 +1,4 @@
-import fontUrl from "../../assets/fonts/NotoSansHK-Regular.ttf?url";
-import subsetFontUrl from "../../assets/fonts/NotoSansHK-Receipt-Big5.ttf?url";
-import { getAppUrl } from "../appUrl.server";
+import { readFile } from "node:fs/promises";
 
 export function createReceiptFontLoader(read: () => Promise<Uint8Array>) {
   let cached: Promise<Uint8Array> | undefined;
@@ -13,12 +11,9 @@ export function createReceiptFontLoader(read: () => Promise<Uint8Array>) {
   };
 }
 
-export const loadReceiptFont = createReceiptFontLoader(async () => {
-  const url = new URL(fontUrl, getAppUrl()).toString();
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Failed to load receipt font: ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
-});
+export const loadReceiptFont = createReceiptFontLoader(() =>
+  readFile("src/assets/fonts/NotoSansHK-Regular.ttf"),
+);
 
 /**
  * A pre-subset Noto Sans HK holding the receipt's fixed copy, ASCII and Big5 level-1
@@ -26,9 +21,6 @@ export const loadReceiptFont = createReceiptFontLoader(async () => {
  * the 7 MB face keeps a receipt around a few hundred kilobytes; anything it cannot draw
  * falls back to the full face.
  */
-export const loadReceiptSubsetFont = createReceiptFontLoader(async () => {
-  const url = new URL(subsetFontUrl, getAppUrl()).toString();
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Failed to load receipt subset font: " + response.status);
-  return new Uint8Array(await response.arrayBuffer());
-});
+export const loadReceiptSubsetFont = createReceiptFontLoader(() =>
+  readFile("src/assets/fonts/NotoSansHK-Receipt-Big5.ttf"),
+);

@@ -68,7 +68,20 @@ export const donationImportCopy = defineAdminCopy({
     receiptResult: (issued: number, ineligible: number, failed: number) =>
       `本次已準備 ${formatAdminNumber(issued, "zh")} 張收據，${formatAdminNumber(ineligible, "zh")} 筆不符合資格，${formatAdminNumber(failed, "zh")} 筆失敗。`,
     receiptNumber: (value: string) => `收據編號：${value}`,
-    receiptFailed: (code: string) => `未能開立：${code}`,
+    receiptFailed: (code: string) => {
+      switch (code) {
+        case "pdf_render_failed":
+          return "未能產生收據 PDF";
+        case "pdf_upload_failed":
+          return "未能上載收據 PDF";
+        case "pdf_link_failed":
+          return "PDF 已上載，但未能儲存收據檔案位置";
+        case "storage_not_ready":
+          return "收據儲存空間尚未建立";
+        default:
+          return `未能開立：${code}`;
+      }
+    },
     receiptIneligible: "未達港幣 100 元，不能開立收據",
     batchesHeading: "最近匯入批次",
     viewBatchRows: "查看各行結果",
@@ -159,7 +172,20 @@ export const donationImportCopy = defineAdminCopy({
     receiptResult: (issued: number, ineligible: number, failed: number) =>
       `Prepared ${formatAdminNumber(issued, "en")} receipts in this run, ${formatAdminNumber(ineligible, "en")} ineligible, ${formatAdminNumber(failed, "en")} failed.`,
     receiptNumber: (value: string) => `Receipt no.: ${value}`,
-    receiptFailed: (code: string) => `Not issued: ${code}`,
+    receiptFailed: (code: string) => {
+      switch (code) {
+        case "pdf_render_failed":
+          return "Could not generate the receipt PDF";
+        case "pdf_upload_failed":
+          return "Could not upload the receipt PDF";
+        case "pdf_link_failed":
+          return "PDF uploaded, but its file location could not be saved";
+        case "storage_not_ready":
+          return "Receipt storage bucket is missing";
+        default:
+          return `Not issued: ${code}`;
+      }
+    },
     receiptIneligible: "Below HK$100, so no receipt can be issued",
     batchesHeading: "Recent import batches",
     viewBatchRows: "View row outcomes",
