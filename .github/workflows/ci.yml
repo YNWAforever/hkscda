@@ -60,6 +60,9 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
 
+      - name: Repair a receipt with the packaged server function
+        run: node scripts/ci/verify-receipt-repair.mjs
+
       # The build regenerates the route tree. If it differs from what was
       # committed, the committed file was stale - the defect that made PR #60 fail
       # typecheck on two routes that existed but were not registered.

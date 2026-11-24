@@ -2,14 +2,7 @@ import { expect, test } from "bun:test";
 
 test("receipt helpers defer PDF engines until concurrent first generation", async () => {
   const helperUrl = new URL("./receipt-pdf.server.ts", import.meta.url).href;
-  const fontUrl = new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url).href;
-  const logoUrl = new URL("../../assets/receipt/logo.jpg", import.meta.url).href;
-  const sealUrl = new URL("../../assets/receipt/seal.png", import.meta.url).href;
-  const subsetUrl = new URL("../../assets/fonts/NotoSansHK-Receipt-Big5.ttf", import.meta.url).href;
   const script = `
-    import { readFileSync } from "node:fs";
-    import { fileURLToPath } from "node:url";
-    process.env.APP_URL = "http://127.0.0.1:1";
     const helper = await import(${JSON.stringify(helperUrl)});
     const loaded = () => ({
       pdf: Object.keys(require.cache).some((key) => /[\\\\/]pdf-lib[\\\\/]/.test(key)),
@@ -17,19 +10,7 @@ test("receipt helpers defer PDF engines until concurrent first generation", asyn
     });
     const before = loaded();
     const date = helper.formatReceiptDate("2026-12-31T16:30:00Z");
-    const assets = {
-      font: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(fontUrl)}))),
-      logo: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(logoUrl)}))),
-      subset: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(subsetUrl)}))),
-      seal: new Uint8Array(readFileSync(fileURLToPath(${JSON.stringify(sealUrl)}))),
-    };
-    globalThis.fetch = async (input) => {
-      const url = String(input);
-      if (url.includes("logo")) return new Response(assets.logo);
-      if (url.includes("seal")) return new Response(assets.seal);
-      if (url.includes("Receipt-Big5")) return new Response(assets.subset);
-      return new Response(assets.font);
-    };
+    globalThis.fetch = async () => { throw new Error("Receipt rendering must work offline"); };
     const receipts = await Promise.all(["A", "B"].map((suffix) =>
       helper.generateReceiptPdf({
         receiptNo: "R-FIXTURE-" + suffix,

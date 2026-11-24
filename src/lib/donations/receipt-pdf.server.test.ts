@@ -22,20 +22,9 @@ test("receipt donor lines fit the printable page width without losing a long Chi
 });
 
 test("generates a one-page receipt with Chinese donor and signatory names", async () => {
-  const originalFetch = globalThis.fetch;
   const originalSignatory = process.env.RECEIPT_SIGNATORY_NAME;
   try {
     process.env.RECEIPT_SIGNATORY_NAME = "陳先生";
-    const assetFor = (url: string) => {
-      if (url.includes("logo"))
-        return readFileSync(new URL("../../assets/receipt/logo.jpg", import.meta.url));
-      if (url.includes("seal"))
-        return readFileSync(new URL("../../assets/receipt/seal.png", import.meta.url));
-      return readFileSync(new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url));
-    };
-    globalThis.fetch = (async (input: RequestInfo | URL) =>
-      new Response(new Uint8Array(assetFor(String(input))))) as unknown as typeof fetch;
-
     const bytes = await generateReceiptPdf({
       receiptNo: "R-2026-001",
       donorName: "王".repeat(120),
@@ -57,7 +46,6 @@ test("generates a one-page receipt with Chinese donor and signatory names", asyn
     const imageCount = xObjects?.entries ? [...xObjects.entries()].length : 0;
     expect(imageCount).toBe(2);
   } finally {
-    globalThis.fetch = originalFetch;
     if (originalSignatory === undefined) delete process.env.RECEIPT_SIGNATORY_NAME;
     else process.env.RECEIPT_SIGNATORY_NAME = originalSignatory;
   }

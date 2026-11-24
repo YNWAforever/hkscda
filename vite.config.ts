@@ -4,11 +4,30 @@
 //     componentTagger (dev-only), VITE_* env injection, @ path alias, React/TanStack dedupe,
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { cp } from "node:fs/promises";
+import { join } from "node:path";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import type { NitroConfig } from "nitro/types";
 
 const nitroOptions = {
   preset: "vercel",
+  modules: [
+    (nitro) => {
+      // Register alongside the Vercel preset's compiled hook, which writes the deployment manifests.
+      nitro.hooks.hook("compiled", async () => {
+        for (const directory of ["fonts", "receipt"]) {
+          const assets = join("src", "assets", directory);
+          await cp(
+            join(nitro.options.rootDir, assets),
+            join(nitro.options.output.serverDir, assets),
+            {
+              recursive: true,
+            },
+          );
+        }
+      });
+    },
+  ],
   handlers: [
     {
       route: "/api/admin/volunteers/tasks",

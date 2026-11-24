@@ -5,7 +5,11 @@ import { getReceiptBucket } from "./config.server";
 import { isReceiptEligible } from "./domain";
 import { buildReconciliationPlan } from "./reconciliation";
 import { generateReceiptPdf } from "./receipt-pdf.server";
-import { ReceiptStorageUnavailableError, isMissingReceiptBucketError } from "./receiptStorage";
+import {
+  ReceiptPdfError,
+  ReceiptStorageUnavailableError,
+  isMissingReceiptBucketError,
+} from "./receiptStorage";
 import { sendDonationAcknowledgement } from "./notifications.server";
 import type { OnlinePaymentProvider } from "./contracts";
 import type { DeliveryRunResult, DeliveryJobStatus } from "./deliveryJobs.server";
@@ -310,17 +314,23 @@ export async function issueReceiptIfNeeded(
       donationDate: donation.created_at,
       purposeLabel: donation.custom_purpose ?? undefined,
       purpose: donation.purpose,
+    }).catch((cause: unknown) => {
+      throw new ReceiptPdfError("pdf_render_failed", cause);
     });
     const { error: uploadError } = await client.storage
       .from(getReceiptBucket())
       .upload(path, pdf, { contentType: "application/pdf", upsert: true });
-    if (uploadError) throw uploadError;
+    if (uploadError) {
+      if (isMissingReceiptBucketError(uploadError))
+        throw new ReceiptStorageUnavailableError({ cause: uploadError });
+      throw new ReceiptPdfError("pdf_upload_failed", uploadError);
+    }
 
     const { error: patchError } = await client
       .from("receipt")
       .update({ pdf_url: path })
       .eq("id", receipt.receipt_id);
-    if (patchError) throw patchError;
+    if (patchError) throw new ReceiptPdfError("pdf_link_failed", patchError);
   }
 
   return receipt.receipt_no;

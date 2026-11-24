@@ -6,7 +6,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readBatchReceipts } from "./batchReceipts.server";
-import { isMissingReceiptBucketError } from "../receiptStorage";
+import {
+  ReceiptPdfError,
+  ReceiptStorageUnavailableError,
+  isMissingReceiptBucketError,
+} from "../receiptStorage";
 import { issueReceiptForDonation } from "../reconcile.server";
 
 export type ImportReceiptOutcome = {
@@ -31,12 +35,14 @@ type Issuer = (
   actorUserId: string,
 ) => Promise<{ receiptNo: string }>;
 
-function responseStatus(error: unknown): number | null {
-  if (error instanceof Response) return error.status;
-  if (error && typeof error === "object" && "status" in error && typeof error.status === "number") {
-    return error.status;
-  }
-  return null;
+function issueErrorCode(error: unknown): string {
+  if (error instanceof ReceiptPdfError) return error.code;
+  if (error instanceof ReceiptStorageUnavailableError || isMissingReceiptBucketError(error))
+    return "storage_not_ready";
+  const status = error && typeof error === "object" && "status" in error ? error.status : null;
+  if (status === 422) return "not_eligible";
+  if (status === 409) return "no_payment";
+  return "issue_failed";
 }
 
 export async function issueImportReceipts(
@@ -89,19 +95,12 @@ export async function issueImportReceipts(
         errorCode: null,
       });
     } catch (issueError) {
-      const status = responseStatus(issueError);
       outcomes.push({
         rowId: row.id,
         ordinal: row.ordinal,
         status: "failed",
         receiptNo: null,
-        errorCode: isMissingReceiptBucketError(issueError)
-          ? "storage_not_ready"
-          : status === 422
-            ? "not_eligible"
-            : status === 409
-              ? "no_payment"
-              : "issue_failed",
+        errorCode: issueErrorCode(issueError),
       });
     }
   }
