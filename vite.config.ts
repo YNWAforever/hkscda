@@ -11,21 +11,23 @@ import type { NitroConfig } from "nitro/types";
 
 const nitroOptions = {
   preset: "vercel",
-  hooks: {
-    async compiled(nitro) {
-      // The function is deployed independently of the Vite client and runs with its own cwd.
-      for (const directory of ["fonts", "receipt"]) {
-        const assets = join("src", "assets", directory);
-        await cp(
-          join(nitro.options.rootDir, assets),
-          join(nitro.options.output.serverDir, assets),
-          {
-            recursive: true,
-          },
-        );
-      }
+  modules: [
+    (nitro) => {
+      // Register alongside the Vercel preset's compiled hook, which writes the deployment manifests.
+      nitro.hooks.hook("compiled", async () => {
+        for (const directory of ["fonts", "receipt"]) {
+          const assets = join("src", "assets", directory);
+          await cp(
+            join(nitro.options.rootDir, assets),
+            join(nitro.options.output.serverDir, assets),
+            {
+              recursive: true,
+            },
+          );
+        }
+      });
     },
-  },
+  ],
   handlers: [
     {
       route: "/api/admin/volunteers/tasks",

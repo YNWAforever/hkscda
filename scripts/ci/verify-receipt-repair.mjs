@@ -1,6 +1,7 @@
 // Exercise the compiled staff endpoint from the deployed function's working directory.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -86,8 +87,14 @@ try {
   process.env.APP_URL = process.env.SUPABASE_URL;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "local-fixture";
   process.env.SUPABASE_RECEIPT_BUCKET = "receipts";
-  process.chdir(resolve(process.argv[2] ?? ".vercel/output/functions/__server.func"));
-  const { default: handler } = await import(pathToFileURL(resolve("index.mjs")).href);
+  const outputDir = resolve(".vercel/output");
+  const buildConfig = JSON.parse(await readFile(resolve(outputDir, "config.json"), "utf8"));
+  assert.equal(buildConfig.version, 3);
+  const serverRoute = buildConfig.routes.find((route) => route.src === "/(.*)" && route.dest);
+  assert.equal(serverRoute?.dest, "/__server");
+  process.chdir(resolve(outputDir, "functions", `${serverRoute.dest.slice(1)}.func`));
+  const functionConfig = JSON.parse(await readFile(".vc-config.json", "utf8"));
+  const { default: handler } = await import(pathToFileURL(resolve(functionConfig.handler)).href);
   async function prepare() {
     const res = await handler.fetch(
       new Request("http://localhost/api/admin/donations/imports/saved/receipts", {
