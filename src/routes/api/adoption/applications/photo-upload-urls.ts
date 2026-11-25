@@ -7,11 +7,11 @@ import { createStatusTokenPair } from "../../../../lib/publicAdoption/statusToke
 import { registerAdoptionUploadIntent } from "../../../../lib/publicAdoption/uploadIntent.server";
 import { createSignedUploadUrls } from "../../../../lib/publicUploads/signedUpload.server";
 import { createSupabaseServiceClient } from "../../../../lib/donations/supabase.server";
-import type { RateLimitResult } from "../../../../lib/security/rate-limit.server";
+import { limitAdoptionSubmission } from "../../../../lib/publicAdoption/rateLimit.server";
 import {
-  enforceRateLimit,
   getClientIp,
   retryAfterSeconds,
+  type RateLimitResult,
 } from "../../../../lib/security/rate-limit.server";
 import { verifyTurnstile } from "../../../../lib/security/turnstile.server";
 
@@ -50,13 +50,7 @@ function jsonNoStore(body: unknown, init: ResponseInit = {}) {
 }
 
 export function createPhotoUploadUrlsHandler({
-  enforceRateLimit: limit = (ip) =>
-    enforceRateLimit(ip, {
-      prefix: "adoption-photo-upload-urls",
-      max: 10,
-      window: "1 m",
-      requireAvailability: true,
-    }),
+  enforceRateLimit: limit = (ip) => limitAdoptionSubmission(ip, "photos"),
   verifyToken = verifyTurnstile,
   createClient = createSupabaseServiceClient,
   signUploads = createSignedUploadUrls,

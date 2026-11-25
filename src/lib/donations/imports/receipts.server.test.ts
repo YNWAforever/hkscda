@@ -19,7 +19,7 @@ const rows: Row[] = [
 ];
 
 describe("imported donation receipts", () => {
-  test("issues eligible rows, reports a row below the IRD minimum and skips receipted rows", async () => {
+  test("issues requested small donations and skips receipted rows", async () => {
     const { client, updates } = batchReceiptTestClient(rows, [
       { id: "already", receipt_no: "R3", donation_ids: ["don-3"], pdf_url: "3.pdf" },
     ]);
@@ -36,11 +36,11 @@ describe("imported donation receipts", () => {
       },
     );
 
-    expect(requested).toEqual(["don-1"]);
-    expect(result).toMatchObject({ issuedCount: 1, ineligibleCount: 1, failedCount: 0 });
+    expect(requested).toEqual(["don-1", "don-2"]);
+    expect(result).toMatchObject({ issuedCount: 2, ineligibleCount: 0, failedCount: 0 });
     expect(result.rows.find((row) => row.rowId === "row-2")).toMatchObject({
-      status: "ineligible",
-      errorCode: "below_receipt_minimum",
+      status: "issued",
+      errorCode: null,
     });
     expect(updates[0]).toMatchObject({ receipt_id: "receipt-1" });
   });
@@ -85,7 +85,7 @@ test("history includes late rows beyond the PostgREST cap and uses the retained 
     ordinal: i + 1,
     donation_id: `d${i + 1}`,
     amount_cents: 15000,
-    refunded_cents: i === 0 ? 10000 : 0,
+    refunded_cents: i === 0 ? 15000 : 0,
   }));
   const { client } = batchReceiptTestClient(rows, [
     { id: "last", receipt_no: "R1001", pdf_url: "last.pdf", donation_ids: ["d1001"] },

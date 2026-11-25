@@ -53,7 +53,7 @@ const copy = {
     bankOfChina: "中國銀行",
     accountName: "戶口名稱",
     receipts: "捐款收據",
-    eligibility: `捐款 HK$100 或以上可索取捐款收據以作豁免繳稅（稅務局檔案號碼 ${brand.org.charityFileNumber}）。`,
+    eligibility: `任何金額均可索取捐款收據。認可慈善捐款合計達 HK$100 可按規定申請扣稅（稅務局檔案號碼 ${brand.org.charityFileNumber}）。`,
     receiptSchedule:
       "有關捐款將於月尾處理（適用於每月 25 日前收到的捐款資料），而正式收據將於下一個月中發出。",
     requestReceipt: "申請退稅收據",
@@ -82,7 +82,7 @@ const copy = {
     bankOfChina: "Bank of China",
     accountName: "Account name",
     receipts: "Donation receipts",
-    eligibility: `For donations of HK$100 or more, you can request a receipt for tax deduction (Inland Revenue Department file number ${brand.org.charityFileNumber}).`,
+    eligibility: `You can request a receipt for any donation amount. Approved charitable donations totalling HK$100 or more may qualify for a tax deduction (Inland Revenue Department file number ${brand.org.charityFileNumber}).`,
     receiptSchedule:
       "Donation details received before the 25th of each month are processed at the end of that month. Official receipts are issued in the middle of the following month.",
     requestReceipt: "Request a tax receipt",

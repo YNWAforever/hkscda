@@ -49,14 +49,14 @@ describe("payment reconciliation planning", () => {
     expect(plan).toEqual({ kind: "duplicate" });
   });
 
-  test("does not issue a receipt for ineligible gifts", () => {
+  test("does not issue a receipt when a donor has not requested one", () => {
     const plan = buildReconciliationPlan({
       providerEventId: "evt_2",
       seenProviderEventIds: new Set(),
       donation: {
         id: "donation-1",
         amount_cents: 5000,
-        receipt_requested: true,
+        receipt_requested: false,
         status: "pending",
       },
       payment: {

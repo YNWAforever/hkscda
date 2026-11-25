@@ -75,7 +75,7 @@ export function createManualPaymentReference(donationId: string) {
 }
 
 export function isReceiptEligible(input: { amountCents: number; receiptRequested: boolean }) {
-  return input.receiptRequested && input.amountCents >= 10000;
+  return input.receiptRequested && Number.isSafeInteger(input.amountCents) && input.amountCents > 0;
 }
 
 export function formatReceiptNumber(year: number, sequence: number) {

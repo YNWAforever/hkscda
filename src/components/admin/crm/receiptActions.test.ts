@@ -24,17 +24,16 @@ function donation(overrides: Partial<DonationHistoryRow> = {}): DonationHistoryR
 }
 
 describe("canIssueReceipt (OPS-03)", () => {
-  test("offers the action at HK$100 net and not at HK$99 net", () => {
-    expect(canIssueReceipt(noReceipts, donation({ amountCents: 9999 }))).toBe(false);
+  test("offers the action for positive amounts including one cent", () => {
+    expect(canIssueReceipt(noReceipts, donation({ amountCents: 1 }))).toBe(true);
     expect(canIssueReceipt(noReceipts, donation({ amountCents: 10000 }))).toBe(true);
   });
 
-  test("applies the threshold to the net amount, after refunds", () => {
-    // HK$150 gift refunded HK$51 leaves HK$99: the API refuses it (422).
+  test("uses the net amount after refunds", () => {
+    // HK$150 gift refunded HK$51 leaves HK$99 eligible for a receipt.
     expect(canIssueReceipt(noReceipts, donation({ amountCents: 15000, refundedCents: 5100 }))).toBe(
-      false,
+      true,
     );
-    // Exactly HK$100 net is eligible, as the API's rule is ">= HK$100 retained".
     expect(canIssueReceipt(noReceipts, donation({ amountCents: 15000, refundedCents: 5000 }))).toBe(
       true,
     );

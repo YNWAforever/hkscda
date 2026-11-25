@@ -12,9 +12,7 @@ export function receiptForDonation(data: ReceiptHistory, donationId: string) {
 
 /**
  * Whether the supporter screen may offer "Issue receipt" for a donation (OPS-03).
- * The receipt API refuses a donation below HK$100 retained with a 422 (BUG-05), so the
- * button applies the same IRD rule — on the net amount, not the original gift — instead
- * of offering an action that always fails. The server check stays the guard.
+ * Match the server eligibility rule using the amount retained after refunds.
  */
 export function canIssueReceipt(data: ReceiptHistory, donation: DonationHistoryRow) {
   return (

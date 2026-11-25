@@ -1,7 +1,6 @@
 /**
  * Receipt issuance for imported donations. Each row is issued on its own so one bad
- * donation cannot stop the batch, and rows that cannot get an IRD receipt (below
- * HK$100, or already issued) are reported instead of failing the whole request.
+ * donation cannot stop the batch. Only requested receipts for positive retained amounts are issued.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -70,7 +69,7 @@ export async function issueImportReceipts(
         ordinal: row.ordinal,
         status: "ineligible",
         receiptNo: null,
-        errorCode: (row.amount_cents ?? 0) < 10000 ? "below_receipt_minimum" : "not_eligible",
+        errorCode: "not_eligible",
       });
       continue;
     }
