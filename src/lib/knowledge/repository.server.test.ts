@@ -346,8 +346,8 @@ describe("Supabase knowledge repository", () => {
     const orCall = client.calls.find((call) => (call as { name?: unknown }).name === "or") as
       | { filter: string }
       | undefined;
-    const escapedQuote = "\\" + '"';
-    expect(orCall?.filter).toContain(`cat\\_\\%${escapedQuote}`);
+    // LIKE escapes are doubled to survive PostgREST's quoted-value parsing.
+    expect(orCall?.filter).toContain(`"%cat\\\\_\\\\%\\"%"`);
   });
 
   test("upserts document destinations through the audited RPC", async () => {

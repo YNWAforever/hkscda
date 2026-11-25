@@ -10,6 +10,7 @@ import {
   type DocumentAuditLogInsert,
 } from "./service";
 import type { AnnualReport, DocumentAsset, DocumentSlot } from "./types";
+import { quotedContainsOperand } from "../postgrestLike";
 
 const SITE_DOCUMENTS_BUCKET = "site-documents";
 
@@ -40,15 +41,6 @@ function throwRepositoryError(error: unknown): never {
   if (code === "23503")
     throw new DocumentConflictError("This document is still used elsewhere; remove that use first");
   throw error;
-}
-
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  return `"%${escaped}%"`;
 }
 
 function relatedRow(value: unknown): Row | null {
@@ -414,7 +406,7 @@ export function createSupabaseDocumentRepository(client: SupabaseClient) {
       if (search.kind) query = query.eq("kind", search.kind);
       if (search.language) query = query.eq("language", search.language);
       if (search.q) {
-        const like = postgrestLikeOperand(search.q);
+        const like = quotedContainsOperand(search.q);
         query = query.or(`title.ilike.${like},object_path.ilike.${like}`);
       }
 

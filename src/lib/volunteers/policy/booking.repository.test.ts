@@ -157,7 +157,7 @@ test("public schedule applies Hong Kong filters and stable server page before re
   expect(requests[0].searchParams.getAll("starts_at")).toContain("gte.2026-10-19T16:00:00.000Z");
   expect(requests[0].searchParams.getAll("starts_at")).toContain("lt.2026-10-20T16:00:00.000Z");
   expect(requests[0].searchParams.get("or")).toBe(
-    "(title.ilike.%Shelter%,location.ilike.%Shelter%)",
+    '(title.ilike."%Shelter%",location.ilike."%Shelter%")',
   );
 });
 test("pinned terms reads never repeat the public catalogue or availability queries", async () => {

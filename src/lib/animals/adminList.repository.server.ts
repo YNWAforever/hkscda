@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminListSearchSchema } from "./adminListState";
 import { adminAnimalFilter } from "./adminCatalogue";
 import { isRangeNotSatisfiable } from "../postgrestRange";
+import { quotedContainsOperand } from "../postgrestLike";
 import type { Animal } from "../../types/animal";
 export const ANIMAL_ADMIN_SUMMARY_COLUMNS =
   "id,type,name,name_en,gender,age,age_en,status,adoption_eligible,sponsorship_eligible,retired_at,publication_state,image_url,created_at,updated_at,code:public_profile->>code";
@@ -12,12 +13,7 @@ export function createAnimalAdminList(client: SupabaseClient) {
       throw new Error("Invalid animal section");
     const filter = adminAnimalFilter(input.section as "cat" | "dog" | "sponsor");
     const term = input.q.trim();
-    const escaped = term
-      .replaceAll("\\", "\\\\")
-      .replaceAll('"', '\\"')
-      .replaceAll("%", "\\%")
-      .replaceAll("_", "\\_");
-    const operand = `"%${escaped}%"`;
+    const operand = quotedContainsOperand(term);
     const readRange = (from: number, to: number) => {
       let query = client
         .from("animals")
