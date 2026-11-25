@@ -100,6 +100,7 @@ export const matchPanelCopy = defineAdminCopy({
     approved: "已批核",
     no: "否",
     noMatches: "尚未有配對",
+    animalArchived: "此動物已封存，不能配對。動物清單已重新載入，請重新選擇。",
     animalStatuses: {
       available: "可領養",
       fostered: "暫託中",
@@ -122,6 +123,8 @@ export const matchPanelCopy = defineAdminCopy({
     approved: "Approved",
     no: "No",
     noMatches: "No matches yet",
+    animalArchived:
+      "This animal is archived and cannot be matched. The animal list has been reloaded; choose again.",
     animalStatuses: {
       available: "Available",
       fostered: "Fostered",

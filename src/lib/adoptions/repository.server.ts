@@ -1941,6 +1941,9 @@ export function createSupabaseAdoptionCoordinatorRepository(
         .from("animals")
         .select("id,name,name_en,type,status")
         .in("status", [...MATCHABLE_ANIMAL_STATUSES])
+        // An archived (retired) animal keeps its last status but cannot be matched; the
+        // match-create RPC refuses it too (migration 20261125170000).
+        .is("retired_at", null)
         .order("type")
         .order("name", { ascending: true });
       if (error) throw error;

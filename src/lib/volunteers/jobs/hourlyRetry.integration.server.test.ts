@@ -34,6 +34,7 @@ const client = {
         return query;
       },
       gt: () => query,
+      or: () => query,
       lte: () => query,
       order: () => query,
       limit: () => query,

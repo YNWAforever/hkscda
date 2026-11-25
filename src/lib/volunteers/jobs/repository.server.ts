@@ -104,6 +104,11 @@ export function createVolunteerJobRepository(
           .select("id,updated_at,created_at,activity:volunteer_activity!inner(starts_at)")
           .eq("status", "waitlisted")
           .gt("activity.starts_at", now.toISOString())
+          // No promotion once registration has closed (registrations_closed_at <= now). The
+          // promotion RPC repeats the check under the activity lock (20261125171000).
+          .or(`registrations_closed_at.is.null,registrations_closed_at.gt.${now.toISOString()}`, {
+            referencedTable: "activity",
+          })
           .order("created_at")
           .order("id");
         if (cursor)
@@ -114,14 +119,12 @@ export function createVolunteerJobRepository(
         if (error) throw error;
         for (const r of data ?? []) {
           const { data: x, error: e } = await c.rpc(
-            "set_volunteer_registration_status_with_audit",
+            "promote_waitlisted_volunteer_registration_with_audit",
             {
               p_registration_id: r.id,
               p_actor_user_id: a,
               p_expected_updated_at: r.updated_at,
-              p_status: "approved",
               p_internal_notes: "系統按候補先後及現行政策補位",
-              p_update_internal_notes: true,
             },
           );
           if (e) {

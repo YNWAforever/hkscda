@@ -151,9 +151,23 @@ export async function responseError(error: Response) {
   return jsonResponse({ error: message || error.statusText || "Request failed" }, { status });
 }
 
+/**
+ * Conflicts the admin screens translate by code rather than showing the server's English text.
+ * The body is `{ error: { code, message } }`, which `fetchAdminJson` turns into an
+ * `AdminApiError` carrying the code.
+ */
+export const codedConflictDomainErrors = new Map([
+  // match-create refusal (migration 20261125170000): an archived animal cannot be matched.
+  ["Archived animal cannot be matched", "animal_archived"],
+]);
+
 export function domainError(error: { message: string }) {
   const normalizedMessage = error.message.toLowerCase();
 
+  const conflictCode = codedConflictDomainErrors.get(error.message);
+  if (conflictCode) {
+    return jsonResponse({ error: { code: conflictCode, message: error.message } }, { status: 409 });
+  }
   if (notFoundDomainErrors.has(error.message)) {
     return jsonResponse({ error: error.message }, { status: 404 });
   }

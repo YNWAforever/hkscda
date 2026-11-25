@@ -117,6 +117,16 @@ describe("adoption coordinator schemas", () => {
     });
   });
 
+  test("rejects a malformed animal pipeline animalId or positionId instead of querying with it", () => {
+    expect(() => animalPipelineSearchSchema.parse({ animalId: "foo" })).toThrow();
+    expect(() => animalPipelineSearchSchema.parse({ positionId: "not-a-uuid" })).toThrow();
+    expect(animalPipelineSearchSchema.parse({ animalId: "  " }).animalId).toBeUndefined();
+    expect(
+      animalPipelineSearchSchema.parse({ positionId: "77777777-8888-4333-8444-555555555555" })
+        .positionId,
+    ).toBe("77777777-8888-4333-8444-555555555555");
+  });
+
   test("accepts only supported coordinator export kinds", () => {
     expect(coordinatorExportKindSchema.parse("cases")).toBe("cases");
     expect(coordinatorExportKindSchema.parse("adopters")).toBe("adopters");

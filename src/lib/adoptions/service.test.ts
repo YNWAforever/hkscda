@@ -823,6 +823,13 @@ describe("createAdoptionCoordinatorService", () => {
     });
   });
 
+  test("refuses a non-UUID animal pipeline animalId before the repository runs", async () => {
+    const { service, calls } = setup();
+
+    await expect((async () => service.listAnimalPipeline({ animalId: "foo" }))()).rejects.toThrow();
+    expect(calls.some((call) => call.name === "listAnimalPipeline")).toBe(false);
+  });
+
   test("passes the animal lookup reads through to the repository", async () => {
     const matchable = {
       id: animalId,
@@ -1130,6 +1137,27 @@ describe("createAdoptionCoordinatorService", () => {
         closedAt: "2026-06-26T08:30:00.000Z",
         actorUserId: adminId,
         note: reason.trim(),
+      });
+    });
+
+    test("closed to rejected passes the candidate close time; the RPC keeps the first one", async () => {
+      // The service cannot see the case's current status, so it always offers the close time
+      // for a closing move; change_adoption_case_status ignores it when the case is already
+      // closed (20261125172000, caseKeepsClosedAt.migration.test.ts).
+      const repo = closingRepo();
+      const service = createAdoptionCoordinatorService({
+        repo,
+        now: () => new Date("2026-11-25T09:00:00.000Z"),
+      });
+
+      await service.changeCaseStatus({
+        actorUserId: adminId,
+        caseId,
+        input: { statusId, note: "Rejected after closing" },
+      });
+
+      expect(repo.calls.find((call) => call.name === "changeCaseStatus")?.payload).toMatchObject({
+        closedAt: "2026-11-25T09:00:00.000Z",
       });
     });
 

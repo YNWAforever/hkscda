@@ -153,6 +153,20 @@ test("BUG-42: match-creation refusals from the RPC are 409s", async () => {
   }
 });
 
+test("an archived animal refused by match creation is a coded 409", async () => {
+  const response = await withErrors(async () => {
+    throw {
+      code: "P0001",
+      message: "Archived animal cannot be matched",
+      details: "Private database detail",
+    };
+  });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({
+    error: { code: "animal_archived", message: "Archived animal cannot be matched" },
+  });
+});
+
 test("BUG-33: a second return is a 409 and an unknown adoption is a 404", async () => {
   const twice = await withErrors(async () => {
     throw { code: "P0001", message: "Adoption already returned", details: "Private detail" };

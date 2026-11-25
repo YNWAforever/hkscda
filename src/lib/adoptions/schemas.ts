@@ -119,14 +119,21 @@ export const adopterSearchSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).catch(25),
 });
 
+// Ids the repository passes to `.in("id", …)` / `.eq("current_position_id", …)` on uuid
+// columns: a malformed value must fail here (ZodError → 400), not reach PostgREST as a
+// uuid cast error that surfaces as a 500.
+const optionalUuidSearch = optionalTrimmed.pipe(z.string().uuid().optional());
+
 export const animalPipelineSearchSchema = z.object({
   q: optionalTrimmed,
-  animalId: optionalTrimmed,
+  animalId: optionalUuidSearch,
   status: z.enum(["all", "available", "fostered", "adopted"]).catch("all"),
   type: z.enum(["all", "cat", "dog", "sponsor"]).catch("all"),
   adoptable: z.enum(["all", "adoptable", "not_adoptable"]).catch("all"),
   supportPool: z.enum(["all", "inside", "outside"]).catch("all"),
-  positionId: optionalTrimmed.transform((value) => value ?? "all"),
+  positionId: optionalTrimmed
+    .transform((value) => value ?? "all")
+    .pipe(z.union([z.literal("all"), z.literal("none"), z.string().uuid()])),
   page: z.coerce.number().int().min(1).catch(1),
   pageSize: z.coerce.number().int().min(1).max(100).catch(25),
 });

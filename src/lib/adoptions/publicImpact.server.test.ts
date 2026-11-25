@@ -13,6 +13,9 @@ function createBuilder(result: FakeResult) {
     eq() {
       return builder;
     },
+    is() {
+      return builder;
+    },
     gte() {
       return builder;
     },

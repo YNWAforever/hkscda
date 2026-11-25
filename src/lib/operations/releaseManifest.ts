@@ -835,6 +835,17 @@ export const releaseManifest: SchemaRequirement[] = [
   {
     kind: "function",
     schema: "public",
+    name: "promote_waitlisted_volunteer_registration_with_audit",
+    feature: "volunteers",
+    required: true,
+    arguments:
+      "p_registration_id uuid, p_actor_user_id uuid, p_expected_updated_at timestamp with time zone, p_internal_notes text",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
     name: "mutate_adoption_coordinator_with_audit",
     feature: "release",
     required: true,
@@ -1784,6 +1795,16 @@ export const releaseManifest: SchemaRequirement[] = [
     required: true,
     arguments: "p_row_id uuid, p_actor uuid, p_status text, p_error_code text",
     returns: "void",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
+    name: "admin_payment_summary",
+    feature: "finance-payments-summary",
+    required: true,
+    arguments: "p_actor uuid, p_status text, p_provider text, p_payment_ids uuid[]",
+    returns: "jsonb",
     executeRoles: ["service_role"],
   },
 ];

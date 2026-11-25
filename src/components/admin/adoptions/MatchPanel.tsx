@@ -20,7 +20,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { fetchCoordinatorJson } from "./api";
 import { filterStatusesByCategory, formatFallback } from "./caseWorkflowLogic";
 import { matchPanelCopy } from "./copy";
-import { getDefaultMatchStatusId } from "./matchPanelLogic";
+import { codedMatchErrorMessage, getDefaultMatchStatusId } from "./matchPanelLogic";
 import { LoadFailure } from "../LoadFailure";
 
 type MatchPanelProps = {
@@ -108,6 +108,13 @@ export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelP
       setNotes("");
       await onChanged?.();
     },
+    onError: (error) => {
+      // The picker was stale: drop the archived choice and reload the matchable animals.
+      if (codedMatchErrorMessage(error, copy)) {
+        setAnimalId("");
+        void refetchAnimals();
+      }
+    },
   });
 
   const canCreate = Boolean(animalId && statusId) && !createMutation.isPending;
@@ -182,7 +189,13 @@ export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelP
         />
       )}
       {createMutation.error && (
-        <MatchPanelAsyncError message={adminErrorMessage(createMutation.error, language) ?? ""} />
+        <MatchPanelAsyncError
+          message={
+            codedMatchErrorMessage(createMutation.error, copy) ??
+            adminErrorMessage(createMutation.error, language) ??
+            ""
+          }
+        />
       )}
 
       <Table>

@@ -20,3 +20,15 @@ export function getDefaultMatchStatusId(statuses: CoordinatorStatus[]) {
     ""
   );
 }
+
+/**
+ * The admin copy for a match-create refusal the server reports with a structured code
+ * (`animal_archived`), or null so the caller shows the server's own message.
+ */
+export function codedMatchErrorMessage(
+  error: unknown,
+  copy: { animalArchived: string },
+): string | null {
+  if (!error || typeof error !== "object" || !("code" in error)) return null;
+  return error.code === "animal_archived" ? copy.animalArchived : null;
+}

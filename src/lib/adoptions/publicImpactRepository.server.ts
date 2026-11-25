@@ -5,6 +5,13 @@ import type { SpeciesTotals } from "./publicImpact";
 
 const SPECIES_TOTALS_FETCH_LIMIT = 5000;
 
+/**
+ * Product rule (2026-11-25): an adoption later returned (record_adoption_return_with_audit sets
+ * `successful_adoption.returned_at`) is not a public "adopted" outcome. Every public count and
+ * trend reads only unreturned rows; a re-homing after a return is its own, counted row.
+ */
+const RETURNED_AT = "returned_at";
+
 async function countRows(
   query: PromiseLike<{ count: number | null; error: { message: string } | null }>,
 ): Promise<number> {
@@ -14,13 +21,19 @@ async function countRows(
 }
 
 export async function getAdoptionLifetimeTotal(client: SupabaseClient): Promise<number> {
-  return countRows(client.from("successful_adoption").select("id", { count: "exact", head: true }));
+  return countRows(
+    client
+      .from("successful_adoption")
+      .select("id", { count: "exact", head: true })
+      .is(RETURNED_AT, null),
+  );
 }
 
 export async function getAdoptionSpeciesTotals(client: SupabaseClient): Promise<SpeciesTotals> {
   const { count: totalRows, error: countError } = await client
     .from("successful_adoption")
-    .select("id", { count: "exact", head: true });
+    .select("id", { count: "exact", head: true })
+    .is(RETURNED_AT, null);
   if (countError) throw countError;
   if ((totalRows ?? 0) > SPECIES_TOTALS_FETCH_LIMIT) {
     throw new Error(
@@ -31,6 +44,7 @@ export async function getAdoptionSpeciesTotals(client: SupabaseClient): Promise<
   const { data, error } = await client
     .from("successful_adoption")
     .select("animal_id")
+    .is(RETURNED_AT, null)
     .limit(SPECIES_TOTALS_FETCH_LIMIT);
   if (error) throw error;
 
@@ -71,6 +85,7 @@ export async function getAdoptionMonthlyCounts(
         client
           .from("successful_adoption")
           .select("id", { count: "exact", head: true })
+          .is(RETURNED_AT, null)
           .gte("approval_date", m.start)
           .lt("approval_date", m.end),
       ),

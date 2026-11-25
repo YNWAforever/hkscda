@@ -558,6 +558,10 @@ function createLookupStubClient(result: { data: unknown; error: { message: strin
           calls.push({ table, method: "in", payload: { column, value } });
           return query;
         },
+        is(column: string, value: unknown) {
+          calls.push({ table, method: "is", payload: { column, value } });
+          return query;
+        },
         order(column: string, options?: unknown) {
           calls.push({ table, method: "order", payload: column, options });
           return query;
@@ -2182,12 +2186,29 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
     expect(callsFor(calls, "animal_profile_internal", "select")).toHaveLength(1);
   });
 
-  test("listMatchableAnimals reads available and fostered animals in type, then name order", async () => {
+  test("listMatchableAnimals reads unarchived available and fostered animals in type, then name order", async () => {
     const { repo, calls } = setupRepository({
       animalRows: [
-        animalRow({ id: animalId, status: "available" }),
-        animalRow({ id: "99999999-aaaa-4bbb-8ccc-dddddddddddd", name: "Boba", status: "fostered" }),
-        animalRow({ id: "88888888-aaaa-4bbb-8ccc-dddddddddddd", name: "Taro", status: "adopted" }),
+        animalRow({ id: animalId, status: "available", retired_at: null }),
+        animalRow({
+          id: "99999999-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Boba",
+          status: "fostered",
+          retired_at: null,
+        }),
+        animalRow({
+          id: "88888888-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Taro",
+          status: "adopted",
+          retired_at: null,
+        }),
+        // Archived animals keep their last status; they still must not be offered.
+        animalRow({
+          id: "77777777-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Retired",
+          status: "available",
+          retired_at: "2026-11-01T00:00:00.000Z",
+        }),
       ],
     });
 
@@ -2207,6 +2228,7 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
         method: "in",
         payload: { column: "status", value: ["available", "fostered"] },
       },
+      { table: "animals", method: "is", payload: { column: "retired_at", value: null } },
     ]);
     expect(callsFor(calls, "animals", "order").map((call) => [call.payload, call.options])).toEqual(
       [
