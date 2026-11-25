@@ -20,7 +20,7 @@ import { useAdminLanguage } from "./adminI18n";
 import { animalFormCopy } from "./animalFormCopy";
 import { animalPublishFailure } from "./animalPublishError";
 import { saveAnimalDraft } from "./animalDraftSaveRecovery";
-import { uploadAnimalPhoto } from "./animalPhotoUpload";
+import { uploadAnimalPhotoOnce, type UploadedAnimalPhotos } from "./animalPhotoUpload";
 import { useAdminCopy } from "./i18n/copy";
 import { useLeaveConfirm } from "./useLeaveConfirm";
 import { localizedText } from "./i18n/localizedText";
@@ -65,6 +65,9 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   const { copy, language } = useAdminLanguage();
   const formCopy = useAdminCopy(animalFormCopy);
   const [imageFile, setImageFile] = useState<File | null>(null);
+  // Files already uploaded this session: a rebased or overtaken save keeps them in the form,
+  // and the next save must reuse their draft paths rather than upload (and orphan) them again.
+  const [uploadedPhotos] = useState<UploadedAnimalPhotos>(() => new WeakMap());
   const [gallery, setGallery] = useState<EditableGalleryItem[]>(() => existing?.gallery ?? []);
   const [saving, setSaving] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
@@ -289,7 +292,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     // animalId is stable for this draft session.
 
     if (imageFile) {
-      const uploaded = await uploadAnimalPhoto({ animalId, file: imageFile });
+      const uploaded = await uploadAnimalPhotoOnce(uploadedPhotos, { animalId, file: imageFile });
       if (!uploaded.ok) {
         setError(copy.form.uploadError);
         setSaving(false);
@@ -303,7 +306,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     for (const [sort_order, item] of gallery.entries()) {
       let draft_path = item.draft_path;
       if (item.file) {
-        const uploaded = await uploadAnimalPhoto({ animalId, file: item.file });
+        const uploaded = await uploadAnimalPhotoOnce(uploadedPhotos, { animalId, file: item.file });
         if (!uploaded.ok) {
           setError(formCopy.galleryUploadFailed);
           setSaving(false);

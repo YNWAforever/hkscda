@@ -15,6 +15,7 @@ import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { INTERNSHIP_STATUS_KEYS, internshipCopy } from "./copy";
 import { LoadFailure } from "../LoadFailure";
+import { openResolvedUrlInPendingWindow } from "../pendingWindow";
 const SEARCH_DEBOUNCE_MS = 300;
 const field = "block w-full rounded border border-[var(--color-border)] p-2";
 const post = <T,>(body: object) =>
@@ -439,15 +440,15 @@ export function InternshipManagement() {
               <li key={f.id}>
                 <button
                   className="underline"
-                  onClick={async () => {
-                    try {
+                  onClick={() => {
+                    // The tab opens inside the click (before the await) so pop-up blockers
+                    // allow it; it is pointed at the signed URL once that arrives.
+                    void openResolvedUrlInPendingWindow(async () => {
                       const data = await fetchAdminJson<{ url: string }>(
-                        `/api/internships/attachment?id=${f.id}`,
+                        `/api/internships/attachment?id=${encodeURIComponent(f.id)}`,
                       );
-                      window.open(data.url, "_blank", "noopener,noreferrer");
-                    } catch {
-                      setError({ code: "attachment_failed" });
-                    }
+                      return data.url;
+                    }).catch(() => setError({ code: "attachment_failed" }));
                   }}
                 >
                   {f.label}

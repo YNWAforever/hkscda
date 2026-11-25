@@ -92,6 +92,7 @@ class FakeQuery {
       case "consent":
         return this.state.consentRows;
       case "message":
+      case "message_delivery_status":
         return this.state.messageRows;
       case "sponsorship_pledge":
         return this.state.pledgeRows;
@@ -244,6 +245,47 @@ describe("getSupporterDetail", () => {
     const paymentTimes = detail?.payments.map((row) => row.createdAt) ?? [];
     expect(paymentTimes).toEqual([...paymentTimes].sort().reverse());
     expect(Math.max(...state.inListSizes)).toBeLessThanOrEqual(100);
+  });
+
+  test("reads receipts, consents and messages past 1,000 rows instead of stopping at max_rows", async () => {
+    const pad = (n: number) => String(n).padStart(4, "0");
+    const at = (index: number) => new Date(Date.UTC(2026, 9, 1) - index * 60_000).toISOString();
+    const receiptRows = Array.from({ length: 1500 }, (_, index) => ({
+      id: `receipt-${pad(index)}`,
+      supporter_id: supporterId,
+      receipt_no: `R-${pad(index)}`,
+      donation_ids: [],
+      total_amount_cents: 10000,
+      issued_at: at(index),
+      status: "issued",
+      pdf_url: null,
+    }));
+    const consentRows = Array.from({ length: 1200 }, (_, index) => ({
+      id: `consent-${pad(index)}`,
+      supporter_id: supporterId,
+      channel: "email",
+      status: "granted",
+      source: "donation_form",
+      timestamp: at(index),
+    }));
+    const messageRows = Array.from({ length: 2100 }, (_, index) => ({
+      id: `message-${pad(index)}`,
+      supporter_id: supporterId,
+      channel: "email",
+      status: "sent",
+      payload: {},
+      sent_at: at(index),
+      created_at: at(index),
+    }));
+    const { client } = createFakeClient({ receiptRows, consentRows, messageRows });
+
+    const detail = await createSupabaseCrmRepository(client).getSupporterDetail(supporterId);
+
+    expect(detail?.receipts).toHaveLength(1500);
+    expect(detail?.receipts.at(-1)?.id).toBe("receipt-1499");
+    expect(detail?.consents).toHaveLength(1200);
+    expect(detail?.messages).toHaveLength(2100);
+    expect(detail?.messages.at(-1)?.id).toBe("message-2099");
   });
 
   test("includes the current edit version from the supporter row", async () => {
