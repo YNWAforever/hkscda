@@ -20,6 +20,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTimeOrNull } from "../i18n/format";
 import { useAdminLanguageOrDefault } from "../i18n/languageContext";
 import { donationImportCopy } from "./importsCopy";
+import { errorKeyFromResponse, importApplyRequest } from "./importPanelLogic";
 
 const BASE_PATH = "/api/admin/donations/imports";
 const MAX_CLIENT_BYTES = 2 * 1024 * 1024;
@@ -308,21 +309,6 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
-  if (status === 401 || status === 403) return "forbidden";
-  if (code === "schema_not_ready") return "schema_not_ready";
-  if (code === "storage_not_ready") return "storage_not_ready";
-  if (code === "receipt_pdf_missing") return "receipt_pdf_missing";
-  if (code === "nothing_to_archive") return "nothing_to_archive";
-  if (code === "archive_too_large") return "archive_too_large";
-  if (code === "duplicate_file") return "duplicate_file";
-  if (code === "nothing_to_import") return "nothing_to_import";
-  if (code === "platform_mismatch") return "platform_mismatch";
-  if (code === "unrecognised_layout" || code === "unreadable_file" || code === "empty_file")
-    return "invalid_file";
-  return "failed";
-}
-
 export function ExternalDonationImportPanel({
   actorUserId,
   onPaymentsChanged,
@@ -413,24 +399,21 @@ export function ExternalDonationImportPanel({
     setError(null);
     try {
       const contentBase64 = await readFileAsBase64(file);
-      const response = await request<ImportApplyResponse>(BASE_PATH, {
-        platform,
-        fileName: file.name,
-        contentBase64,
-        fxRate: fxRateValue,
-        ordinals: preview.rows.filter((row) => row.status === "ok").map((row) => row.ordinal),
-      });
+      const response = await request<ImportApplyResponse>(
+        BASE_PATH,
+        importApplyRequest(preview, { fileName: file.name, contentBase64 }),
+      );
       setApplyResult(response);
       onPaymentsChanged?.();
       setBatches((current) => [
         {
           id: response.batchId,
-          platform,
+          platform: preview.platform,
           file_name: file.name,
           row_count: response.importedCount + response.failedCount,
           imported_count: response.importedCount,
           status: response.failedCount === 0 ? "imported" : "partially_imported",
-          fx_rate: fxRateValue,
+          fx_rate: preview.fxRate,
           created_at: new Date().toISOString(),
         },
         ...current,
@@ -493,9 +476,20 @@ export function ExternalDonationImportPanel({
   return (
     <ExternalDonationImportView
       platform={platform}
-      onPlatformChange={setPlatform}
+      onPlatformChange={(next) => {
+        // A preview belongs to the platform and rate it was built with; a change needs a new one.
+        setPlatform(next);
+        setPreview(null);
+        setApplyResult(null);
+        setReceiptsResult(null);
+      }}
       fxRate={fxRate}
-      onFxRateChange={setFxRate}
+      onFxRateChange={(next) => {
+        setFxRate(next);
+        setPreview(null);
+        setApplyResult(null);
+        setReceiptsResult(null);
+      }}
       fileName={file?.name ?? null}
       preview={preview}
       applyResult={applyResult}

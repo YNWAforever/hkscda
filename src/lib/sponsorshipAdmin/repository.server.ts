@@ -144,6 +144,8 @@ type AssignmentRow = {
 };
 
 const PLEDGE_SEARCH_CANDIDATE_LIMIT = 1000;
+/** Ids per `.in()` filter, so the request URL stays bounded (~37 bytes per uuid). */
+const PLEDGE_ID_CHUNK_SIZE = 100;
 const PLEDGE_SEARCH_TOO_BROAD_ERROR = "Pledge search matches too many records";
 
 function assertPledgeSearchCandidateCount(count: number | null) {
@@ -495,30 +497,69 @@ export function createSupabaseSponsorshipAdminRepository(
       const from = (input.page - 1) * input.pageSize;
       const selection: string =
         input.proof === "pending" ? "*,sponsorship_payment_proof!inner(id)" : "*";
-      let query = client
-        .from("sponsorship_pledge")
-        .select(selection, { count: "exact" })
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, from + input.pageSize - 1);
-
-      if (input.status) query = query.eq("status", input.status);
-      if (input.proof === "pending") {
-        query = query.eq("sponsorship_payment_proof.review_status", "pending");
+      function filtered<Q extends { eq: (column: string, value: unknown) => Q }>(query: Q) {
+        let next = query;
+        if (input.status) next = next.eq("status", input.status);
+        if (input.proof === "pending") {
+          next = next.eq("sponsorship_payment_proof.review_status", "pending");
+        }
+        return next;
       }
 
+      let rows: PledgeRow[];
+      let total: number;
       if (input.q) {
         const candidateIds = await searchPledgeIds(client, input.q);
         if (candidateIds.length === 0) return { pledges: [], total: 0 };
-        query = query.in("id", candidateIds);
+        // Up to PLEDGE_SEARCH_CANDIDATE_LIMIT ids: one `.in()` of them all put up to ~39 KB
+        // of encoded uuids in the request URL, past what the API gateway accepts, so a broad
+        // search (a common email domain) failed. Read bounded chunks, then order and page here.
+        const matched: PledgeRow[] = [];
+        for (let index = 0; index < candidateIds.length; index += PLEDGE_ID_CHUNK_SIZE) {
+          const chunk = candidateIds.slice(index, index + PLEDGE_ID_CHUNK_SIZE);
+          let offset = 0;
+          let chunkTotal = 0;
+          do {
+            const { data, error, count } = await filtered(
+              client
+                .from("sponsorship_pledge")
+                .select(selection, { count: "exact" })
+                .in("id", chunk)
+                .order("id", { ascending: true })
+                .range(offset, offset + 999),
+            );
+            if (error) throw error;
+            const batch = (data ?? []) as unknown as PledgeRow[];
+            chunkTotal = count ?? offset + batch.length;
+            if (batch.length === 0 && offset < chunkTotal) {
+              throw new Error("Pledge search rows were not all returned");
+            }
+            matched.push(...batch);
+            offset += batch.length;
+          } while (offset < chunkTotal);
+        }
+        const ordered = [...new Map(matched.map((row) => [row.id, row])).values()].sort(
+          (left, right) =>
+            right.created_at.localeCompare(left.created_at) ||
+            (left.id < right.id ? 1 : left.id > right.id ? -1 : 0),
+        );
+        rows = ordered.slice(from, from + input.pageSize);
+        total = ordered.length;
+      } else {
+        const { data, error, count } = await filtered(
+          client
+            .from("sponsorship_pledge")
+            .select(selection, { count: "exact" })
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, from + input.pageSize - 1),
+        );
+        if (error) throw error;
+        // The conditional embedded PostgREST select retains every pledge column;
+        // Supabase's string parser cannot infer a conditional select expression.
+        rows = (data ?? []) as unknown as PledgeRow[];
+        total = count ?? rows.length;
       }
-
-      const { data, error, count } = await query;
-      if (error) throw error;
-
-      // The conditional embedded PostgREST select retains every pledge column;
-      // Supabase's string parser cannot infer a conditional select expression.
-      const rows = (data ?? []) as unknown as PledgeRow[];
       const supporters = await loadSupportersByIds(
         client,
         rows.map((row) => row.supporter_id),
@@ -526,7 +567,7 @@ export function createSupabaseSponsorshipAdminRepository(
 
       const summaries = rows.map((row) => mapSummary(row, supporters));
 
-      return { pledges: summaries, total: count ?? summaries.length };
+      return { pledges: summaries, total };
     },
 
     async getPledgeDetail(id) {

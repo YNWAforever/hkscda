@@ -6,6 +6,7 @@ import {
   ExternalDonationImportView,
   type ExternalDonationImportViewProps,
 } from "./ExternalDonationImportPanel";
+import { errorKeyFromResponse, importApplyRequest } from "./importPanelLogic";
 
 process.env.VITE_SUPABASE_URL ??= "https://example.supabase.co";
 process.env.VITE_SUPABASE_ANON_KEY ??= "test-anon-key";
@@ -80,6 +81,23 @@ function props(
 }
 
 describe("external donation import panel", () => {
+  test("confirms with the platform and rate the preview was built with", () => {
+    // Previewed at 7.8; the form now reads 78 (a typo) and another platform.
+    const approved = preview({ platform: "alipay", fxRate: 7.8 });
+    const body = importApplyRequest(approved, { fileName: "a.csv", contentBase64: "QQ==" });
+    expect(body.fxRate).toBe(7.8);
+    expect(body.platform).toBe("alipay");
+    expect(body.ordinals).toEqual([1]);
+  });
+
+  test("names the batch ceiling refusal", () => {
+    expect(errorKeyFromResponse(409, "batch_limit_exceeded")).toBe("batch_limit_exceeded");
+    const markup = renderAdminInEnglish(
+      <ExternalDonationImportView {...props({ error: "batch_limit_exceeded" })} />,
+    );
+    expect(markup).toContain("HK$5,000,000");
+  });
+
   test("shows the Chinese heading and an empty batch list", () => {
     const markup = renderAdminInChinese(<ExternalDonationImportView {...props()} />);
     expect(markup).toContain("匯入外部捐款");

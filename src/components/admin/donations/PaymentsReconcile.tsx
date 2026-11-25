@@ -28,6 +28,7 @@ import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
 import { donationFormatCopy } from "./formatCopy";
 import { ReconcileDialog } from "./ReconcileDialog";
 import { sendReceiptVoid } from "./receiptVoid";
+import { openPendingReceiptWindow, showReceipt } from "./receiptWindow";
 import {
   buildPaymentExportSearchParams,
   buildPaymentSearchParams,
@@ -224,12 +225,9 @@ export function PaymentsReconcile() {
 
   function downloadReceipt(receiptId: string) {
     setDownloadError(null);
-    const target = window.open("", "_blank", "noopener");
+    const target = openPendingReceiptWindow();
     fetchAdminJson<{ url: string }>(`/api/admin/receipts/${receiptId}/download`)
-      .then((link) => {
-        if (target) target.location.href = link.url;
-        else window.location.href = link.url;
-      })
+      .then((link) => showReceipt(link.url, target))
       .catch((error: unknown) => {
         target?.close();
         setDownloadError(adminErrorMessage(error, language) ?? copy.downloadFailed);

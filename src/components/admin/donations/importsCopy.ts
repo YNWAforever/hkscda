@@ -99,6 +99,7 @@ export const donationImportCopy = defineAdminCopy({
       platform_mismatch: "這個檔案不屬於所選平台。",
       duplicate_file: "這個檔案之前已經匯入過，沒有寫入任何資料。",
       nothing_to_import: "沒有可匯入的行。",
+      batch_limit_exceeded: "這一批的總額超過 HK$5,000,000 上限，沒有寫入任何資料，請分批匯入。",
       forbidden: "只有財務或管理員可以匯入捐款。",
       schema_not_ready: "匯入資料表仍未建立，請先由職員套用資料庫 migration（20261122210000）。",
       storage_not_ready:
@@ -202,6 +203,8 @@ export const donationImportCopy = defineAdminCopy({
       platform_mismatch: "The file does not belong to the selected platform.",
       duplicate_file: "This file was imported before; nothing was written.",
       nothing_to_import: "No rows are ready to import.",
+      batch_limit_exceeded:
+        "This batch totals more than the HK$5,000,000 limit; nothing was written. Split the file.",
       forbidden: "Only finance or admin can import donations.",
       schema_not_ready:
         "The import tables are not installed yet; apply database migration 20261122210000 first.",

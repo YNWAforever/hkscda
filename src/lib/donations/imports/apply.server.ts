@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ImportPlatform } from "./profiles";
+import { selectionExceedsBatchLimit } from "./preview";
 import { buildStoredPreview } from "./previewService.server";
 
 export class ImportConflictError extends Error {
@@ -77,6 +78,9 @@ export async function applyDonationImport(
     (row) => row.status === "ok" && (wanted.size === 0 || wanted.has(row.ordinal)),
   );
   if (selected.length === 0) throw new ImportConflictError("nothing_to_import");
+  // The HK$5,000,000 batch ceiling was declared (and its 409 message written) but never
+  // checked, so one confirm could credit any total. Refuse before writing anything.
+  if (selectionExceedsBatchLimit(selected)) throw new ImportConflictError("batch_limit_exceeded");
 
   const { data: batch, error: batchError } = await client
     .from("donation_import_batch")
