@@ -107,7 +107,7 @@ test("verified audit downloads remain available when the annual-report query fai
   }
 });
 
-test("places the bilingual correction before the original PDF action", async () => {
+test("keeps the report and erratum links without displaying the erratum wording", async () => {
   const { AnnualReportPage } = await import("./audit");
   const original = {
     ...report2526,
@@ -119,14 +119,16 @@ test("places the bilingual correction before the original PDF action", async () 
     },
   };
   const html = renderToString(<AnnualReportPage reports={[original, report2425]} />);
-  expect(html).toContain("2026 年 3 月 31 日");
-  expect(html).toContain("31 March 2026 was 7,072 animals");
-  expect(html).toContain("PDF pages 3 and 4");
+  expect(html).not.toContain("2025–26 年報勘誤");
+  expect(html).not.toContain("2025–26 Annual Report erratum");
+  expect(html).not.toContain("英文統計截止年份誤列");
+  expect(html).not.toContain("The English text on PDF pages 3 and 4");
+  expect(html).toContain(`href="${annualReportErratum.sourcePath}"`);
   expect(html).toContain(`href="${annualReportErratum.downloadPath}" download`);
   expect(html.indexOf(annualReportErratum.downloadPath)).toBeLessThan(
     html.indexOf(`/api/documents/${annualReportErratum.assetId}`),
   );
-  expect(html.match(/id="annual-report-erratum"/g)).toHaveLength(1);
+  expect(html).not.toContain('aria-describedby="annual-report-erratum"');
   for (const change of [
     { id: report2526.document.id },
     { checksumSha256: "a".repeat(64) },
