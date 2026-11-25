@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/content/knowledge")({
   component: AdminKnowledgeContentPage,
 });
 
-export function AdminKnowledgeContentPage() {
+function AdminKnowledgeContentPage() {
   return (
     <AdminLayout activeSection="content">
       <KnowledgeManagement />

@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/content/about")({
   component: AdminAboutPagesPage,
 });
 
-export function AdminAboutPagesPage() {
+function AdminAboutPagesPage() {
   return (
     <AdminLayout activeSection="content">
       <AboutPagesManagement />

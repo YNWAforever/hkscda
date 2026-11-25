@@ -162,7 +162,7 @@ const ALERT_SITES: TagSite[] = [
   { file: `${ADMIN}AnimalForm.tsx`, before: /\{errors\.age\.message\}/ },
   { file: `${ADMIN}AnimalForm.tsx`, after: /message\?\.tone === "error" && \(\s*/ },
   {
-    file: "src/routes/admin/content/adoption-preview.tsx",
+    file: "src/routes/admin/content/-adoptionPreviewContent.tsx",
     before: /\{copy\.failed\}\s*<\/p>[\s\S]{0,60}?return <AdoptionInstructionsContent/,
   },
   {

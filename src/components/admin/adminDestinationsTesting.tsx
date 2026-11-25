@@ -133,8 +133,8 @@ export type RecordPage = {
  * use top-level await here (`bun test --isolate` does not wait for it), so the test awaits this.
  */
 export async function loadDestinations() {
-  const { AdminDashboardContent } = await import("../../routes/admin/index");
-  const { SponsorshipsContent } = await import("../../routes/admin/sponsorships");
+  const { AdminDashboardContent } = await import("../../routes/admin/-dashboardContent");
+  const { SponsorshipsContent } = await import("../../routes/admin/-sponsorshipsContent");
   const { AccessManagement } = await import("./access/AccessManagement");
   const { AdopterList } = await import("./adoptions/AdopterList");
   const { CaseList } = await import("./adoptions/CaseList");
@@ -161,7 +161,7 @@ export async function loadDestinations() {
   const { AdopterDetail } = await import("./adoptions/AdopterDetail");
   const { SupporterDetail } = await import("./crm/SupporterDetail");
   const { ContentEditor } = await import("./content/ContentEditor");
-  const { EditAnimalContent } = await import("../../routes/admin/animals/$id.edit");
+  const { EditAnimalContent } = await import("../../routes/admin/animals/-editAnimalContent");
   const { VolunteerRegistrationDetail } = await import("./volunteers/VolunteerRegistrationDetail");
   const { VolunteerPersonDetail } = await import("./volunteers/VolunteerPersonDetail");
   const { VolunteerActivityWorkspace } = await import("./volunteers/VolunteerActivityWorkspace");

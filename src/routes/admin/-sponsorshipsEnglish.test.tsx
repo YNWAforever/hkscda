@@ -15,7 +15,7 @@ mock.module("../../components/admin/sponsorship/PledgeReviewLane", () => ({
   PledgeReviewLane: () => <p>pledge review lane</p>,
 }));
 
-const { SponsorshipsContent } = await import("./sponsorships");
+const { SponsorshipsContent } = await import("./-sponsorshipsContent");
 
 describe("sponsorship payments and matching page", () => {
   test("is titled in English with the navigation label", () => {
