@@ -258,9 +258,7 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                           {row.receiptNo
                             ? "\u2713 " + copy.receiptNumber(row.receiptNo)
                             : row.status === "ineligible"
-                              ? row.errorCode === "below_receipt_minimum"
-                                ? copy.receiptIneligible
-                                : copy.notEligible
+                              ? copy.notEligible
                               : copy.receiptFailed(row.errorCode ?? row.status)}
                         </li>
                       ))}

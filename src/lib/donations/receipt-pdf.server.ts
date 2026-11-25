@@ -40,7 +40,8 @@ const RECEIPT_TEXT = {
   licence: "漁農署豁免持有動物零售商牌照：ORG-00041",
   paragraph:
     "香港拯救貓狗協會 HKSCDA 致力為流浪貓狗提供糧食、醫療、絕育及領養等服務。拯救流浪街頭的貓狗，接收被遺棄的小動物，並為牠們尋找一個永遠的家。支援領養等於拯救生命",
-  taxNote: "捐款可憑此收據申請稅項減免 Donations are tax deductible with this receipt",
+  taxNote:
+    "可保留此收據申請扣稅，須符合稅務局規定。 Keep this receipt for tax claims subject to IRD rules.",
   labels: {
     receiptNo: "Receipt No.:",
     date: "Date:",
@@ -285,7 +286,7 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     color: black,
   });
 
-  // Purpose on the left, amount on the right, as on the printed form.
+  // Keep long purposes inside the left column, clear of the amount on the right.
   page.drawText(RECEIPT_TEXT.labels.purposes, {
     x: MARGIN,
     y: 486,
@@ -293,12 +294,13 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     font: latinBold,
     color: black,
   });
-  const purposeLines = purposeText
-    ? wrapReceiptText(purposeText, font, 10, RIGHT_EDGE - MARGIN)
-    : [];
-  purposeLines.slice(0, 2).forEach((line, index) => {
-    page.drawText(line, { x: MARGIN, y: 472 - index * 12, size: 10, font, color: ink });
-  });
+  const amountColumnLeft = RIGHT_EDGE - latinBold.widthOfTextAtSize(RECEIPT_TEXT.labels.amount, 10);
+  const purposeWidth = amountColumnLeft - MARGIN - 18;
+  wrapReceiptText(purposeText, font, 10, purposeWidth)
+    .slice(0, 8)
+    .forEach((line, index) => {
+      page.drawText(line, { x: MARGIN, y: 452 - index * 12, size: 10, font, color: ink });
+    });
   drawRightAligned(page, RECEIPT_TEXT.labels.amount, {
     y: 486,
     size: 10,

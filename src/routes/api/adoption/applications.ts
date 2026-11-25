@@ -26,11 +26,11 @@ import {
   validateAdoptionUploadIntent,
 } from "../../../lib/publicAdoption/uploadIntent.server";
 import { ADOPTION_TERMS_VERSION } from "../../../lib/publicAdoption/schemas";
-import type { RateLimitResult } from "../../../lib/security/rate-limit.server";
+import { limitAdoptionSubmission } from "../../../lib/publicAdoption/rateLimit.server";
 import {
-  enforceRateLimit,
   getClientIp,
   retryAfterSeconds,
+  type RateLimitResult,
 } from "../../../lib/security/rate-limit.server";
 
 type Dependencies = {
@@ -62,8 +62,7 @@ function recoveredStatusUrl(appUrl: string, statusToken: string) {
 }
 
 export function createAdoptionApplicationsHandler({
-  rateLimit = (ip) =>
-    enforceRateLimit(ip, { prefix: "adoption", max: 5, window: "1 m", requireAvailability: true }),
+  rateLimit = (ip) => limitAdoptionSubmission(ip, "application"),
   parse = parseAdoptionSubmission,
   createClient = createSupabaseServiceClient,
   loadIntent = loadAdoptionUploadIntent,

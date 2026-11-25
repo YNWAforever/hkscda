@@ -13,7 +13,7 @@ const pdfPath = `2026/${receiptNo}.pdf`;
 const issuedAt = "2026-01-12T00:00:00Z";
 const donation = {
   id: "donation-1",
-  amount_cents: 10000,
+  amount_cents: 5000,
   refunded_cents: 0,
   receipt_requested: true,
   contact_name: "測試龘",

@@ -218,9 +218,9 @@ describe("action predicates", () => {
     expect(canIssueReceipt(payment({ status: "pending" }), [])).toBe(false);
   });
 
-  test("BUG-05: canIssueReceipt hides Issue receipt below the HK$100 eligibility threshold", () => {
+  test("canIssueReceipt offers the action for positive amounts below HK$100", () => {
     const succeeded = payment().donation;
-    // A HK$50 gift that asked for a receipt: the server answers 422, so no button.
+    // A HK$50 gift that asked for a receipt: the action is available.
     const small = payment({
       status: "succeeded",
       amount_cents: 5000,
@@ -235,8 +235,9 @@ describe("action predicates", () => {
       refunded_cents: 15000,
       donation: { ...succeeded, id: "don-2", status: "succeeded", receipt_requested: true },
     });
-    expect(canIssueReceipt(small, [], "treasurer")).toBe(false);
-    expect(canIssueReceipt(refundedBelow, [], "treasurer")).toBe(false);
+    expect(canIssueReceipt(small, [], "treasurer")).toBe(true);
+    expect(canIssueReceipt(refundedBelow, [], "treasurer")).toBe(true);
+    expect(canIssueReceipt({ ...small, refunded_cents: 5000 }, [], "treasurer")).toBe(false);
   });
 
   test("canVoidReceipt requires an issued receipt", () => {
@@ -316,7 +317,7 @@ describe("summarizePayments", () => {
     });
   });
 
-  test("BUG-05: gifts below HK$100 net are not counted as awaiting a receipt", () => {
+  test("retained amounts below HK$100 count as awaiting a requested receipt", () => {
     const rows = [
       payment({
         id: "small",
@@ -338,7 +339,7 @@ describe("summarizePayments", () => {
         donation: { ...payment().donation, id: "don-eligible", status: "succeeded" },
       }),
     ];
-    expect(summarizePayments(rows, []).awaitingReceipt).toBe(1);
+    expect(summarizePayments(rows, []).awaitingReceipt).toBe(3);
   });
 });
 

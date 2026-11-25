@@ -26,7 +26,7 @@ function latestBody(qualifiedName: string): string {
   return normaliseSql(extractFunctionBody(latest, qualifiedName));
 }
 
-/** The receipt threshold the app's isReceiptEligible applies (BUG-05), found rather than assumed. */
+/** The receipt threshold the app's isReceiptEligible applies. */
 function receiptThresholdCents(): number {
   let threshold = 1;
   while (!isReceiptEligible({ amountCents: threshold, receiptRequested: true })) threshold += 1;
@@ -50,7 +50,7 @@ function expectNeedsReceiptRule(body: string) {
 describe("CRM receipt needed", () => {
   // BUG-46: fixed by 20261030111000_crm_receipt_needed_only_unreceipted.sql. Verified against
   // Postgres 16 with the original functions: a supporter whose receipt was issued, or whose
-  // donation failed, was refunded or is below the threshold, no longer shows or filters as
+  // donation failed, was fully refunded, no longer shows or filters as
   // needing a receipt; an eligible donation without a receipt still does.
   test("BUG-46: crm_supporter_summary counts only succeeded, retained, requested donations with no issued receipt", () => {
     const body = latestBody("private.crm_supporter_summary");
@@ -66,8 +66,7 @@ describe("CRM receipt needed", () => {
 
   // BUG-46 (exports): fixed by 20261030113000_crm_export_receipt_needed_only_unreceipted.sql.
   // Verified against Postgres 16 with the original functions: the donation CSV and the queued
-  // donation export with receiptNeeded=true no longer list receipted, failed, refunded or
-  // below-threshold donations.
+  // donation export with receiptNeeded=true no longer list receipted, failed or fully refunded donations.
   for (const name of ["public.crm_export_donations", "public.enqueue_crm_export_job"]) {
     test(`BUG-46: the donation-level receiptNeeded filter in ${name} applies the same rule`, () => {
       const body = latestBody(name);
@@ -121,6 +120,6 @@ describe("CRM receipt needed", () => {
   });
 
   test("BUG-46: the threshold is the one isReceiptEligible uses", () => {
-    expect(receiptThresholdCents()).toBe(10000);
+    expect(receiptThresholdCents()).toBe(1);
   });
 });

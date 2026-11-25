@@ -176,9 +176,10 @@ describe("donation domain", () => {
     );
   });
 
-  test("only requested donations of HK$100 or more are receipt eligible", () => {
+  test("requested donations with a positive retained amount are receipt eligible", () => {
     expect(isReceiptEligible({ amountCents: 10000, receiptRequested: true })).toBe(true);
-    expect(isReceiptEligible({ amountCents: 9999, receiptRequested: true })).toBe(false);
+    expect(isReceiptEligible({ amountCents: 1, receiptRequested: true })).toBe(true);
+    expect(isReceiptEligible({ amountCents: 0, receiptRequested: true })).toBe(false);
     expect(isReceiptEligible({ amountCents: 20000, receiptRequested: false })).toBe(false);
   });
 

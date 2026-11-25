@@ -509,7 +509,7 @@ describe("supporter detail in English", () => {
     );
   });
 
-  test("OPS-03: offers Issue receipt only when the net amount reaches HK$100", () => {
+  test("offers Issue receipt for any positive net donation amount", () => {
     function receiptlessDonation(amountCents: number, refundedCents?: number) {
       return {
         id: "d-ops03",
@@ -531,10 +531,9 @@ describe("supporter detail in English", () => {
       );
     };
 
-    // HK$99 net (HK$99 gift, or HK$150 refunded HK$51) is refused by the API with a 422.
-    expect(showsIssueReceipt(receiptlessDonation(9900))).toBe(false);
-    expect(showsIssueReceipt(receiptlessDonation(15000, 5100))).toBe(false);
-    // HK$100 net is eligible; the rule applies to what is retained, after refunds.
+    expect(showsIssueReceipt(receiptlessDonation(9900))).toBe(true);
+    expect(showsIssueReceipt(receiptlessDonation(15000, 5100))).toBe(true);
+    expect(showsIssueReceipt(receiptlessDonation(15000, 15000))).toBe(false);
     expect(showsIssueReceipt(receiptlessDonation(10000))).toBe(true);
     expect(showsIssueReceipt(receiptlessDonation(15000, 5000))).toBe(true);
     load();

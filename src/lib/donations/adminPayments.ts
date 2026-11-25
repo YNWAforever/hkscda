@@ -170,9 +170,7 @@ export function canIssueReceipt(
 }
 
 /**
- * The server refuses a receipt below HK$100 retained (422), so the button and the
- * "awaiting receipt" count must apply the same rule or they offer an action that always
- * fails and a count that never clears (BUG-05).
+ * Match the server eligibility rule for the issue action and pending count.
  */
 function isPaymentReceiptEligible(payment: {
   amount_cents: number;

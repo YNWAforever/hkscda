@@ -113,7 +113,7 @@ const copy = {
     eyebrow: "捐助我們",
     title: "您的每一份善意，都是生命的希望",
     intro: "本會為政府認可慈善機構（91/14493），善款用於流浪貓狗糧食、醫療、絕育及領養工作。",
-    receiptBadge: "HK$100 或以上可申請 IRD §88 退稅收條",
+    receiptBadge: "可索取捐款收據｜認可慈善捐款合計達 HK$100 可按規定申請扣稅",
     receiptHelp: "已捐款並需要收據？請電郵捐款組，註明捐款日期、金額及參考編號（如有）。",
     amount: "捐款金額",
     customAmount: "自訂金額",
@@ -158,7 +158,8 @@ const copy = {
     title: "Every gift gives rescued animals another chance",
     intro:
       "HKSCDA is an approved charitable institution (91/14493). Donations support food, medical care, desexing, and adoption work.",
-    receiptBadge: "HK$100+ gifts can request an IRD Section 88 receipt",
+    receiptBadge:
+      "Donation receipts available. Tax deduction rules apply to approved donations totalling HK$100 or more.",
     receiptHelp:
       "Already donated and need a receipt? Email our donations team with the date, amount and payment reference, if available.",
     amount: "Donation amount",

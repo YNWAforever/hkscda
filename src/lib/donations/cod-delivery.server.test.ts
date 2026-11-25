@@ -385,11 +385,8 @@ test("COD PDF persistence failure is repaired by admin issue and delivery retry 
   expect(f.mails[0].html).toContain("FIXTURE-2040-000001");
 });
 
-test.each([
-  { amountCents: 9999, requested: true },
-  { amountCents: 20000, requested: false },
-])("ineligible COD gift %j gets acknowledgement without receipt", async (input) => {
-  const f = fixture(input);
+test("COD gift without a receipt request gets acknowledgement only", async () => {
+  const f = fixture({ amountCents: 20000, requested: false });
   expect((await f.notify()).status).toBe(200);
   expect(f.tables.receipt).toHaveLength(0);
   expect(f.mails).toHaveLength(1);
@@ -432,8 +429,8 @@ test("default COD notification wiring records queued mail as retryable immediate
   }
 });
 
-test("verified COD order refresh issues a requested HK$100 receipt through the same job", async () => {
-  const f = fixture({ amountCents: 10000 });
+test("verified COD order refresh issues a requested HK$50 receipt through the same job", async () => {
+  const f = fixture({ amountCents: 5000 });
   const result = await refreshPendingCodDonation({
     donationId,
     client: f.client,
@@ -449,7 +446,7 @@ test("verified COD order refresh issues a requested HK$100 receipt through the s
         status: "paid",
         outTradeNo: "fixture-cod-order",
         orderRef: "fixture-merchant-order",
-        amount: 100,
+        amount: 50,
         transactionId: "fixture-refresh-transaction",
         subject: "Fixture",
       }),
