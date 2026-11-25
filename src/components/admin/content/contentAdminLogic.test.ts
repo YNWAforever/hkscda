@@ -121,6 +121,17 @@ describe("contentAdminLogic", () => {
     expect(parseDatetimeLocalToIso(local)).toBe(iso);
   });
 
+  test("reads and writes datetime-local values on the Hong Kong clock, whatever the browser zone", () => {
+    // 08:30Z is 16:30 in Hong Kong; the admin's other screens show it as 16:30 too.
+    expect(formatIsoForDatetimeLocal("2026-06-20T08:30:00.000Z")).toBe("2026-06-20T16:30");
+    // 00:30 on 1 Jan in Hong Kong is still 31 Dec in UTC.
+    expect(parseDatetimeLocalToIso("2027-01-01T00:30")).toBe("2026-12-31T16:30:00.000Z");
+    expect(formatIsoForDatetimeLocal("2026-12-31T16:30:00.000Z")).toBe("2027-01-01T00:30");
+    expect(parseDatetimeLocalToIso("")).toBeNull();
+    expect(parseDatetimeLocalToIso("2027-01-01T00:30Z")).toBeNull();
+    expect(parseDatetimeLocalToIso("not a date")).toBeNull();
+  });
+
   test("copies text through an injected clipboard and rejects failures", async () => {
     const writes: string[] = [];
     const clipboard = {
