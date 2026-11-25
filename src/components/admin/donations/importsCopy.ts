@@ -1,5 +1,5 @@
 import { defineAdminCopy } from "../i18n/copy";
-import { formatAdminNumber } from "../i18n/format";
+import { formatAdminNumber, pluralCount } from "../i18n/format";
 
 /**
  * Copy for importing external donation exports (Give Asia, Alipay) and issuing the
@@ -33,6 +33,7 @@ export const donationImportCopy = defineAdminCopy({
       receipts: "正在準備收據…",
       archive: "正在下載收據及建立 ZIP…",
       rows: "正在讀取批次…",
+      resume: "正在繼續匯入…",
     },
     importStates: { pending: "待匯入", failed: "匯入失敗", skipped: "已略過" },
     summary: (
@@ -84,6 +85,11 @@ export const donationImportCopy = defineAdminCopy({
     },
     batchesHeading: "最近匯入批次",
     viewBatchRows: "查看各行結果",
+    resumeBatch: (pending: number) => `繼續匯入（${formatAdminNumber(pending, "zh")} 行未處理）`,
+    resumeResult: (imported: number, failed: number, remaining: number) =>
+      remaining === 0
+        ? `已繼續匯入：${formatAdminNumber(imported, "zh")} 筆成功，${formatAdminNumber(failed, "zh")} 筆失敗；這一批已全部處理。`
+        : `已繼續匯入：${formatAdminNumber(imported, "zh")} 筆成功，${formatAdminNumber(failed, "zh")} 筆失敗；仍有 ${formatAdminNumber(remaining, "zh")} 行未處理，請再按「繼續匯入」。`,
     batchesEmpty: "尚未有匯入批次。",
     batchColumns: {
       file: "檔案",
@@ -97,7 +103,9 @@ export const donationImportCopy = defineAdminCopy({
     errors: {
       invalid_file: "無法讀取這個檔案，請確認是 Give Asia 或 Alipay 的匯出檔。",
       platform_mismatch: "這個檔案不屬於所選平台。",
-      duplicate_file: "這個檔案之前已經匯入過，沒有寫入任何資料。",
+      duplicate_file:
+        "這個檔案之前已經匯入過，沒有寫入任何資料。如果那一批未完成，請在「最近匯入批次」按「繼續匯入」。",
+      batch_not_found: "找不到這個匯入批次，請重新整理頁面。",
       nothing_to_import: "沒有可匯入的行。",
       batch_limit_exceeded: "這一批的總額超過 HK$5,000,000 上限，沒有寫入任何資料，請分批匯入。",
       forbidden: "只有財務或管理員可以匯入捐款。",
@@ -137,6 +145,7 @@ export const donationImportCopy = defineAdminCopy({
       receipts: "Preparing receipts…",
       archive: "Downloading receipts and building ZIP…",
       rows: "Loading batch…",
+      resume: "Resuming import…",
     },
     importStates: { pending: "Awaiting import", failed: "Import failed", skipped: "Skipped" },
     summary: (
@@ -188,6 +197,12 @@ export const donationImportCopy = defineAdminCopy({
     },
     batchesHeading: "Recent import batches",
     viewBatchRows: "View row outcomes",
+    resumeBatch: (pending: number) =>
+      `Resume import (${pluralCount(pending, "row")} not processed)`,
+    resumeResult: (imported: number, failed: number, remaining: number) =>
+      remaining === 0
+        ? `Resumed: ${formatAdminNumber(imported, "en")} imported, ${formatAdminNumber(failed, "en")} failed; every row of this batch is now processed.`
+        : `Resumed: ${formatAdminNumber(imported, "en")} imported, ${formatAdminNumber(failed, "en")} failed; ${pluralCount(remaining, "row")} still not processed. Select Resume import again.`,
     batchesEmpty: "No batches yet.",
     batchColumns: {
       file: "File",
@@ -201,7 +216,9 @@ export const donationImportCopy = defineAdminCopy({
     errors: {
       invalid_file: "This file could not be read as a Give Asia or Alipay export.",
       platform_mismatch: "The file does not belong to the selected platform.",
-      duplicate_file: "This file was imported before; nothing was written.",
+      duplicate_file:
+        "This file was imported before; nothing was written. If that batch did not finish, use Resume import under Recent import batches.",
+      batch_not_found: "This import batch could not be found; refresh the page.",
       nothing_to_import: "No rows are ready to import.",
       batch_limit_exceeded:
         "This batch totals more than the HK$5,000,000 limit; nothing was written. Split the file.",

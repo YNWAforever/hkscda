@@ -29,6 +29,7 @@ export function errorKeyFromResponse(status: number, code: string | null): Impor
   if (code === "nothing_to_archive") return "nothing_to_archive";
   if (code === "archive_too_large") return "archive_too_large";
   if (code === "duplicate_file") return "duplicate_file";
+  if (code === "batch_not_found" || status === 404) return "batch_not_found";
   if (code === "nothing_to_import") return "nothing_to_import";
   if (code === "batch_limit_exceeded") return "batch_limit_exceeded";
   if (code === "platform_mismatch") return "platform_mismatch";

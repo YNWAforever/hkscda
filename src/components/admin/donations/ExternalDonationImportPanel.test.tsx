@@ -127,6 +127,7 @@ describe("external donation import panel", () => {
               status: "imported",
               fx_rate: null,
               created_at: "2026-10-05T00:00:00Z",
+              pending_count: 0,
             },
           ],
           applyResult: { batchId: "b1", sha256: "a", importedCount: 2, failedCount: 0, rows: [] },
@@ -174,6 +175,7 @@ describe("external donation import panel", () => {
               status: "imported",
               fx_rate: 7.8,
               created_at: "2026-10-05T00:00:00.000Z",
+              pending_count: 0,
             },
           ],
         })}
@@ -183,5 +185,95 @@ describe("external donation import panel", () => {
     expect(markup).toContain("Prepare missing receipts");
     expect(markup).toContain("Download all receipts");
     expectNoChineseText(markup, { allow: ["測試捐款人"] });
+  });
+
+  describe("resuming an interrupted batch", () => {
+    const interrupted = {
+      id: "b2",
+      platform: "alipay",
+      file_name: "alipay.csv",
+      row_count: 2000,
+      imported_count: 1200,
+      status: "partially_imported",
+      fx_rate: null,
+      created_at: "2026-10-05T00:00:00.000Z",
+      pending_count: 800,
+    };
+
+    test("offers a resume for a batch with pending rows, in both languages", () => {
+      const zh = renderAdminInChinese(
+        <ExternalDonationImportView
+          {...props({ batches: [interrupted], onResumeBatch: () => {} })}
+        />,
+      );
+      expect(zh).toContain("繼續匯入（800 行未處理）");
+      const en = renderAdminInEnglish(
+        <ExternalDonationImportView
+          {...props({ batches: [interrupted], onResumeBatch: () => {} })}
+        />,
+      );
+      expect(en).toContain("Resume import (800 rows not processed)");
+      expectNoChineseText(en);
+    });
+
+    test("offers no resume once nothing is pending", () => {
+      const en = renderAdminInEnglish(
+        <ExternalDonationImportView
+          {...props({ batches: [{ ...interrupted, pending_count: 0 }], onResumeBatch: () => {} })}
+        />,
+      );
+      expect(en).not.toContain("Resume import");
+    });
+
+    test("reports the resume outcome on its batch", () => {
+      const en = renderAdminInEnglish(
+        <ExternalDonationImportView
+          {...props({
+            batches: [interrupted],
+            onResumeBatch: () => {},
+            resumeResult: {
+              batchId: "b2",
+              importedCount: 798,
+              failedCount: 2,
+              remainingCount: 0,
+              rows: [],
+            },
+          })}
+        />,
+      );
+      expect(en).toContain(
+        "Resumed: 798 imported, 2 failed; every row of this batch is now processed.",
+      );
+      const zh = renderAdminInChinese(
+        <ExternalDonationImportView
+          {...props({
+            batches: [interrupted],
+            onResumeBatch: () => {},
+            resumeResult: {
+              batchId: "b2",
+              importedCount: 100,
+              failedCount: 0,
+              remainingCount: 700,
+              rows: [],
+            },
+          })}
+        />,
+      );
+      expect(zh).toContain("仍有 700 行未處理");
+    });
+
+    test("points a repeated file at the resume action and names an unknown batch", () => {
+      expect(
+        renderAdminInEnglish(
+          <ExternalDonationImportView {...props({ error: "duplicate_file" })} />,
+        ),
+      ).toContain("Resume import");
+      expect(errorKeyFromResponse(404, "batch_not_found")).toBe("batch_not_found");
+      expect(
+        renderAdminInChinese(
+          <ExternalDonationImportView {...props({ error: "batch_not_found" })} />,
+        ),
+      ).toContain("找不到這個匯入批次");
+    });
   });
 });

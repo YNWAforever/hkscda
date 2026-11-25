@@ -7,7 +7,9 @@ import { fetchAdminJson, getAdminAccessToken } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import {
+  isPaymentSearchTooBroad,
   PAYMENT_RECONCILE_PAGE_SIZE,
+  PAYMENT_SEARCH_CANDIDATE_LIMIT,
   paymentProviders,
   type AdminPaymentListResult,
 } from "../../../lib/donations/adminPayments";
@@ -523,6 +525,11 @@ export function PaymentsReconcile() {
         loading={isLoading || isFetching}
         empty={copy.noPayments}
         error={paymentsQuery.error}
+        failureTitle={
+          isPaymentSearchTooBroad(paymentsQuery.error)
+            ? copy.searchTooBroad(PAYMENT_SEARCH_CANDIDATE_LIMIT)
+            : undefined
+        }
         onRetry={() => void paymentsQuery.refetch()}
         renderMobileCard={renderMobileCard}
       />

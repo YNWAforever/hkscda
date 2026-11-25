@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { downloadBatchZip, prepareBatchReceipts } from "./importReceiptActions";
+import { downloadBatchZip, prepareBatchReceipts, resumeBatch } from "./importReceiptActions";
 
 test("resumes a saved batch by GET and posts only unfinished rows in bounded requests", async () => {
   const calls: string[][] = [];
@@ -61,4 +61,52 @@ test("downloads the saved batch with GET, includes each PDF and rejects a broken
       async (url) => new Response("file", { status: url === files[1].url ? 404 : 200 }),
     ),
   ).rejects.toThrow();
+});
+
+test("resumes an interrupted batch until no row is pending", async () => {
+  const remaining = [150, 50, 0];
+  const paths: string[] = [];
+  const progress: number[] = [];
+  const result = await resumeBatch(
+    "saved",
+    "staff",
+    (value) => progress.push(value.remainingCount),
+    async <T>(path: string, init?: RequestInit, actor?: string) => {
+      expect(actor).toBe("staff");
+      expect(init?.method).toBe("POST");
+      paths.push(path);
+      const left = remaining.shift() ?? 0;
+      return {
+        batchId: "saved",
+        importedCount: 100,
+        failedCount: 0,
+        remainingCount: left,
+        rows: [{ ordinal: 1, rowId: "r", status: "imported", donationId: "d", errorCode: null }],
+      } as T;
+    },
+  );
+  expect(paths).toEqual(Array(3).fill("/api/admin/donations/imports/saved/resume"));
+  expect(progress).toEqual([150, 50, 0]);
+  expect(result).toMatchObject({ importedCount: 300, remainingCount: 0 });
+});
+
+test("stops resuming when a call makes no progress", async () => {
+  let calls = 0;
+  const result = await resumeBatch(
+    "stuck",
+    undefined,
+    () => {},
+    async <T>() => {
+      calls += 1;
+      return {
+        batchId: "stuck",
+        importedCount: 0,
+        failedCount: 0,
+        remainingCount: 4,
+        rows: [],
+      } as T;
+    },
+  );
+  expect(calls).toBe(1);
+  expect(result.remainingCount).toBe(4);
 });

@@ -69,12 +69,17 @@ export class AdminSessionError extends Error {
  * message is exactly what the plain `Error` it replaces carried; `status` is the HTTP status.
  */
 export class AdminHttpError extends Error {
+  /** The machine-readable code of a flat `{ error, code }` body, when the route sends one. */
+  readonly code?: string;
+
   constructor(
     message: string,
     readonly status: number | null,
+    code?: string,
   ) {
     super(message);
     this.name = "AdminHttpError";
+    if (code) this.code = code;
   }
 }
 
@@ -214,6 +219,9 @@ export async function fetchAdminJson<T>(
         ? body.error
         : "API request failed",
       response.status,
+      body && typeof body === "object"
+        ? safeErrorCode((body as { code?: unknown }).code)
+        : undefined,
     );
   }
 

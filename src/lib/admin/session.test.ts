@@ -105,6 +105,27 @@ describe("admin browser session", () => {
     expect(clearAdminSession).not.toHaveBeenCalled();
   });
 
+  test("a flat { error, code } failure keeps its code for the caller's mapping", async () => {
+    globalThis.fetch = mock(async () =>
+      Response.json(
+        { error: "Import exceeds the batch limit", code: "batch_limit_exceeded" },
+        { status: 409 },
+      ),
+    ) as unknown as typeof fetch;
+    const error = await fetchAdminJson("/api/admin/donations/imports/apply").catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(AdminHttpError);
+    expect((error as { status?: unknown }).status).toBe(409);
+    expect((error as { code?: unknown }).code).toBe("batch_limit_exceeded");
+
+    globalThis.fetch = mock(async () =>
+      Response.json({ error: "nope", code: "Not A Code!" }, { status: 409 }),
+    ) as unknown as typeof fetch;
+    const unsafe = await fetchAdminJson("/api/admin/x").catch((caught: unknown) => caught);
+    expect((unsafe as { code?: unknown }).code).toBeUndefined();
+  });
+
   test("a page load during a session-service outage shows a retry, not the sign-in page", async () => {
     ensureAdminSession.mockImplementation(() =>
       Promise.reject(

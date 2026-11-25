@@ -7,7 +7,9 @@ import {
 } from "../../../../../lib/donations/supabase.server";
 import {
   applyDonationImport,
+  ImportBatchNotFoundError,
   ImportConflictError,
+  resumeDonationImport,
 } from "../../../../../lib/donations/imports/apply.server";
 import {
   buildStoredPreview,
@@ -87,6 +89,9 @@ function guard(operation: () => Promise<Response>) {
         503,
       );
     }
+    if (error instanceof ImportBatchNotFoundError) {
+      return json({ error: "Import batch not found", code: "batch_not_found" }, 404);
+    }
     if (error instanceof ImportConflictError) {
       return json({ error: IMPORT_CONFLICT_MESSAGES[error.code], code: error.code }, 409);
     }
@@ -135,6 +140,8 @@ export type ImportHandlerDependencies = {
       ordinals?: number[];
     },
   ) => Promise<unknown>;
+  /** Records the still-pending rows of a batch whose apply stopped partway. */
+  resume: (actorUserId: string, batchId: string) => Promise<unknown>;
   receipts: (
     actorUserId: string,
     input: { batchId: string; rowIds?: string[] },
@@ -187,6 +194,24 @@ export function createImportApplyHandler(deps: ImportHandlerDependencies) {
     });
 }
 
+const batchIdSchema = z.string().uuid();
+
+/**
+ * Resumes a batch: re-applying the same file is refused as `duplicate_file`, so this is how the
+ * rows an interrupted apply left `pending` get imported. Same roles as apply (treasurer, admin);
+ * each row is audited inside record_imported_donation_with_audit, as on apply.
+ */
+export function createImportResumeHandler(deps: ImportHandlerDependencies) {
+  return async (request: Request, batchId: string) =>
+    guard(async () => {
+      const { actorUserId } = await deps.authorize(request);
+      if (!batchIdSchema.safeParse(batchId).success) {
+        return json({ error: "Import batch not found", code: "batch_not_found" }, 404);
+      }
+      return json(await deps.resume(actorUserId, batchId));
+    });
+}
+
 export function createImportBatchesHandler(deps: ImportHandlerDependencies) {
   return async (request: Request) =>
     guard(async () => {
@@ -215,6 +240,7 @@ export function createLiveImportDependencies(): ImportHandlerDependencies {
     },
     preview: (_actorUserId, input) => buildStoredPreview(client, input),
     apply: (actorUserId, input) => applyDonationImport(client, actorUserId, input),
+    resume: (actorUserId, batchId) => resumeDonationImport(client, actorUserId, batchId),
     receipts: (actorUserId, input) => issueImportReceipts(client, actorUserId, input),
     batches: () => listImportBatches(client),
     rows: (batchId) => listImportBatchRows(client, batchId),
