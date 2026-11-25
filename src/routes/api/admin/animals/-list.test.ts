@@ -10,6 +10,8 @@ const originalEnv = {
 };
 const staffAuthUserId = "22222222-3333-4333-8444-555555555555";
 let requestedPaths: string[] = [];
+let animalsResponse: (url: URL) => Response = () =>
+  Response.json([], { headers: { "content-range": "*/0" } });
 
 function requestUrl(input: string | URL | Request) {
   if (typeof input === "string") return input;
@@ -21,7 +23,8 @@ beforeEach(() => {
   process.env.SUPABASE_URL = "https://supabase.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
   const fakeFetch = async (input: string | URL | Request) => {
-    const { pathname } = new URL(requestUrl(input));
+    const url = new URL(requestUrl(input));
+    const { pathname } = url;
     requestedPaths.push(pathname);
     if (pathname === "/auth/v1/user") {
       return Response.json({
@@ -45,9 +48,7 @@ beforeEach(() => {
         },
       ]);
     }
-    if (pathname === "/rest/v1/animals") {
-      return Response.json([], { headers: { "content-range": "*/0" } });
-    }
+    if (pathname === "/rest/v1/animals") return animalsResponse(url);
     return Response.json({ message: "unexpected request" }, { status: 500 });
   };
   globalThis.fetch = Object.assign(fakeFetch, {
@@ -56,12 +57,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  animalsResponse = () => Response.json([], { headers: { "content-range": "*/0" } });
   globalThis.fetch = originalFetch;
   for (const [key, value] of Object.entries(originalEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
 });
+
+let lastBody: unknown = null;
 
 async function getList(search: string) {
   const handlers = Route.options.server?.handlers;
@@ -75,6 +79,7 @@ async function getList(search: string) {
       params: {},
     } as never);
     if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+    lastBody = await response.clone().json();
     return { status: response.status, thrown: null };
   } catch (error) {
     // An unwrapped throw becomes the framework's generic 500.
@@ -87,4 +92,26 @@ test("BUG-15: /api/admin/animals/list with section=applications answers 400, not
 
   expect(requestedPaths).toContain("/auth/v1/user");
   expect(result).toEqual({ status: 400, thrown: null });
+});
+
+test("a page past the last animal is an empty page with the current total, not a 500", async () => {
+  // PostgREST answers a counted page that starts past the last row with 416 / PGRST103,
+  // e.g. after the last animals on the final page were archived.
+  animalsResponse = (url) =>
+    Number(url.searchParams.get("offset") ?? "0") > 0
+      ? Response.json(
+          {
+            code: "PGRST103",
+            message: "Requested range not satisfiable",
+            details: "An offset of 40 was requested, but there are only 3 rows.",
+            hint: null,
+          },
+          { status: 416 },
+        )
+      : Response.json([{ id: "a" }], { headers: { "content-range": "0-0/3" } });
+
+  const result = await getList("section=cat&page=3");
+
+  expect(result).toEqual({ status: 200, thrown: null });
+  expect(lastBody).toEqual({ animals: [], total: 3, page: 3 });
 });
