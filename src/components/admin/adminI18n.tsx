@@ -15,6 +15,25 @@ function isAdminLanguage(value: string | null): value is AdminLanguage {
   return value === "zh" || value === "en";
 }
 
+/**
+ * The language this tab last settled on. Every admin page mounts its own provider, so without
+ * this each client-side navigation started again at `zh` and only switched to a stored `en`
+ * after an effect: English-reading staff saw every page flash in Chinese first. It is only ever
+ * written in the browser (in effects and on a toggle), so a server render and the first
+ * hydrating render of a page load still start at `zh` and match.
+ */
+let rememberedLanguage: AdminLanguage | null = null;
+
+function readStoredLanguage(): AdminLanguage | null {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return isAdminLanguage(stored) ? stored : null;
+  } catch {
+    // Storage can be blocked; the language then lives for this tab only.
+    return null;
+  }
+}
+
 function AdminLanguageRoot({
   children,
   initialLanguage,
@@ -22,19 +41,29 @@ function AdminLanguageRoot({
   children: ReactNode;
   initialLanguage?: AdminLanguage;
 }) {
-  const [language, setLanguageState] = useState<AdminLanguage>(initialLanguage ?? "zh");
+  const [language, setLanguageState] = useState<AdminLanguage>(
+    initialLanguage ?? rememberedLanguage ?? "zh",
+  );
 
   useEffect(() => {
     if (initialLanguage) return;
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (isAdminLanguage(stored)) setLanguageState(stored);
+    const stored = readStoredLanguage();
+    if (stored) {
+      rememberedLanguage = stored;
+      setLanguageState(stored);
+    }
   }, [initialLanguage]);
 
   useEffect(() => setAdminDocumentLanguage(document.documentElement, language), [language]);
 
   const setLanguage = (nextLanguage: AdminLanguage) => {
     setLanguageState(nextLanguage);
-    window.localStorage.setItem(STORAGE_KEY, nextLanguage);
+    if (!initialLanguage) rememberedLanguage = nextLanguage;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, nextLanguage);
+    } catch {
+      // The choice still holds for this tab.
+    }
   };
 
   const value = useMemo(() => ({ copy: adminCopy[language], language, setLanguage }), [language]);

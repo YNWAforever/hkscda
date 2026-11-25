@@ -1,6 +1,6 @@
 import { TablePager } from "../TablePager";
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { REQUIRED_REASON_MAX } from "../../../lib/admin/requiredReason";
@@ -15,6 +15,8 @@ import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { INTERNSHIP_STATUS_KEYS, internshipCopy } from "./copy";
 import { LoadFailure } from "../LoadFailure";
+import { openResolvedUrlInPendingWindow } from "../pendingWindow";
+const SEARCH_DEBOUNCE_MS = 300;
 const field = "block w-full rounded border border-[var(--color-border)] p-2";
 const post = <T,>(body: object) =>
   fetchAdminJson<T>("/api/admin/internships", { method: "POST", body: JSON.stringify(body) });
@@ -296,8 +298,20 @@ export function InternshipManagement() {
   const identity = useQuery(adminIdentityQueryOptions());
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
+  const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  // The search is sent once typing pauses. Keyed on every keystroke, typing a name sent one
+  // list request per character, and a slower early response could not be told from the last.
+  useEffect(() => {
+    const next = draftQuery.trim();
+    if (next === query) return;
+    const timer = window.setTimeout(() => {
+      setQuery(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draftQuery, query]);
   const q = useQuery({
     queryKey: ["internships", "list", page, filterStatus, query],
     queryFn: () =>
@@ -311,6 +325,8 @@ export function InternshipManagement() {
         q: query,
         ...(filterStatus ? { status: filterStatus } : {}),
       }),
+    // Paging keeps the current rows and pager on screen until the next page arrives.
+    placeholderData: keepPreviousData,
   });
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState("needs_information");
@@ -341,11 +357,8 @@ export function InternshipManagement() {
         {copy.searchLabel}
         <input
           className={field}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(1);
-          }}
+          value={draftQuery}
+          onChange={(event) => setDraftQuery(event.target.value)}
         />
       </label>
       <label className="block">
@@ -393,6 +406,7 @@ export function InternshipManagement() {
           pageSize={25}
           total={q.data.total}
           onPageChange={setPage}
+          busy={q.isPlaceholderData}
           label={copy.pagerLabel}
         />
       )}
@@ -426,15 +440,15 @@ export function InternshipManagement() {
               <li key={f.id}>
                 <button
                   className="underline"
-                  onClick={async () => {
-                    try {
+                  onClick={() => {
+                    // The tab opens inside the click (before the await) so pop-up blockers
+                    // allow it; it is pointed at the signed URL once that arrives.
+                    void openResolvedUrlInPendingWindow(async () => {
                       const data = await fetchAdminJson<{ url: string }>(
-                        `/api/internships/attachment?id=${f.id}`,
+                        `/api/internships/attachment?id=${encodeURIComponent(f.id)}`,
                       );
-                      window.open(data.url, "_blank", "noopener,noreferrer");
-                    } catch {
-                      setError({ code: "attachment_failed" });
-                    }
+                      return data.url;
+                    }).catch(() => setError({ code: "attachment_failed" }));
                   }}
                 >
                   {f.label}

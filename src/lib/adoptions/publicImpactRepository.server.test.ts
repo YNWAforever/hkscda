@@ -23,6 +23,10 @@ function createBuilder(calls: unknown[], result: FakeResult) {
       calls.push({ name: "eq", column, value });
       return builder;
     },
+    is(column: string, value: unknown) {
+      calls.push({ name: "is", column, value });
+      return builder;
+    },
     gte(column: string, value: unknown) {
       calls.push({ name: "gte", column, value });
       return builder;
@@ -66,9 +70,14 @@ function createClient(results: Record<string, FakeResult | FakeResult[]>) {
 }
 
 describe("getAdoptionLifetimeTotal", () => {
-  test("counts all successful_adoption rows with no filter", async () => {
+  test("counts successful_adoption rows that were not later returned", async () => {
     const client = createClient({ successful_adoption: { count: 342, error: null } });
     await expect(getAdoptionLifetimeTotal(client)).resolves.toBe(342);
+    expect(client.calls).toEqual([
+      { name: "from", table: "successful_adoption" },
+      { name: "select", columns: "id", options: { count: "exact", head: true } },
+      { name: "is", column: "returned_at", value: null },
+    ]);
   });
 
   test("throws when the count query errors", async () => {
@@ -103,9 +112,8 @@ describe("getAdoptionSpeciesTotals", () => {
   });
 
   test("tallies duplicate animal_id rows as separate adoption events, not distinct animals", async () => {
-    // An animal adopted, returned, and re-homed produces two successful_adoption
-    // rows with the same animal_id - nothing in the schema prevents this. Species
-    // totals must count events (rows), not distinct animals, so that cat + dog
+    // Rows written before BUG-02 may hold two unreturned adoptions for one animal.
+    // Species totals count events (rows), not distinct animals, so that cat + dog
     // stays equal to getAdoptionLifetimeTotal.
     const client = createClient({
       successful_adoption: [
@@ -154,6 +162,25 @@ describe("getAdoptionSpeciesTotals", () => {
     ]);
   });
 
+  test("reads only unreturned adoptions for both the guard count and the animal ids", async () => {
+    // An animal adopted, returned and re-homed has a returned row and a new row; only the
+    // new row is a public adoption.
+    const client = createClient({
+      successful_adoption: [
+        { count: 1, error: null },
+        { data: [{ animal_id: "a1" }], error: null },
+      ],
+      animals: { data: [{ id: "a1", type: "cat" }], error: null },
+    });
+
+    await expect(getAdoptionSpeciesTotals(client)).resolves.toEqual({ cat: 1, dog: 0 });
+    const filters = client.calls.filter((c) => (c as { name: string }).name === "is");
+    expect(filters).toEqual([
+      { name: "is", column: "returned_at", value: null },
+      { name: "is", column: "returned_at", value: null },
+    ]);
+  });
+
   test("returns zero totals with no animals query when there are no adoptions", async () => {
     const client = createClient({
       successful_adoption: [
@@ -179,5 +206,11 @@ describe("getAdoptionMonthlyCounts", () => {
     expect(counts["2026-08"]).toBe(5);
     expect(counts["2026-07"]).toBe(0);
     expect(Object.keys(counts)).toHaveLength(12);
+    // Every monthly trend count excludes adoptions that were later returned.
+    const returnedFilters = client.calls.filter(
+      (c) => (c as { name: string; column?: string }).name === "is",
+    );
+    expect(returnedFilters).toHaveLength(12);
+    expect(returnedFilters).toContainEqual({ name: "is", column: "returned_at", value: null });
   });
 });

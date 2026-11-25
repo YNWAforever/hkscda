@@ -69,12 +69,17 @@ export class AdminSessionError extends Error {
  * message is exactly what the plain `Error` it replaces carried; `status` is the HTTP status.
  */
 export class AdminHttpError extends Error {
+  /** The machine-readable code of a flat `{ error, code }` body, when the route sends one. */
+  readonly code?: string;
+
   constructor(
     message: string,
     readonly status: number | null,
+    code?: string,
   ) {
     super(message);
     this.name = "AdminHttpError";
+    if (code) this.code = code;
   }
 }
 
@@ -117,12 +122,32 @@ export async function getAdminAccessToken(expectedActorUserId?: string) {
   let session;
   try {
     session = await ensureAdminSession();
-  } catch {
-    throw new AdminSessionError("not_signed_in");
+  } catch (error) {
+    throw sessionFailure(error);
   }
   if (expectedActorUserId && session.authUserId !== expectedActorUserId)
     throw new AdminSessionError("identity_changed");
   return session.accessToken;
+}
+
+/**
+ * What a failed token refresh means to the caller. Only a refused refresh token (or no session
+ * at all) is a lapsed session. A rate-limited or unavailable session service, or a request that
+ * never got a response, is a temporary failure: it keeps its 429/503/no status so the screen
+ * shows a retry, instead of reading as a 401 that clears the cache and sends staff to sign-in.
+ */
+function sessionFailure(error: unknown): Error {
+  if (error instanceof TypeError) return new AdminHttpError(error.message, null);
+  const reason =
+    error instanceof Error && error.name === "AdminSessionRequestError"
+      ? (error as { reason?: unknown }).reason
+      : undefined;
+  if (reason === "rate_limited" || reason === "unavailable")
+    return new AdminHttpError(
+      "Sign-in is temporarily unavailable. Please try again later.",
+      reason === "rate_limited" ? 429 : 503,
+    );
+  return new AdminSessionError("not_signed_in");
 }
 
 /** Puts `status` on `error` if it can; `false`, never a throw, when it cannot. */
@@ -170,9 +195,10 @@ export async function fetchAdminJson<T>(
     // a real session failure and flows into the normal error mapping below.
     try {
       await refreshAdminSession();
-    } catch {
-      clearAdminSession();
-      throw new AdminSessionError("not_signed_in");
+    } catch (error) {
+      const failure = sessionFailure(error);
+      if (failure instanceof AdminSessionError) clearAdminSession();
+      throw failure;
     }
     token = await getAdminAccessToken(expectedActorUserId);
     response = await requestAdminJson(path, init, token);
@@ -193,6 +219,9 @@ export async function fetchAdminJson<T>(
         ? body.error
         : "API request failed",
       response.status,
+      body && typeof body === "object"
+        ? safeErrorCode((body as { code?: unknown }).code)
+        : undefined,
     );
   }
 
@@ -250,7 +279,13 @@ function safeErrorFields(value: unknown): AdminApiErrorFields | undefined {
 }
 
 export async function requireSignedInAdminIdentity(queryClient: QueryClient) {
-  const session = await ensureAdminSession().catch(() => null);
+  const session = await ensureAdminSession().catch((error: unknown) => {
+    const failure = sessionFailure(error);
+    // A temporary failure is the route's error state, with a retry; only a lapsed session
+    // goes to sign-in.
+    if (!(failure instanceof AdminSessionError)) throw failure;
+    return null;
+  });
   if (!session) {
     queryClient.removeQueries({ queryKey: ADMIN_IDENTITY_QUERY_KEY });
     throw redirect({ to: "/admin/login" });

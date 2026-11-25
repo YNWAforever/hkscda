@@ -138,6 +138,11 @@ export type AdoptionCoordinatorRepository = {
   changeCaseStatus(input: {
     caseId: string;
     statusId: string;
+    /**
+     * The close time for a move to a closing status, else null. change_adoption_case_status
+     * uses it only when the case was open: a case already in a closing status keeps its first
+     * closed_at (20261125172000), and a reopen clears it.
+     */
     closedAt: string | null;
     actorUserId: string;
     note: string | null;

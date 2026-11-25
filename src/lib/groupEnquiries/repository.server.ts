@@ -11,6 +11,7 @@ import type {
   GroupEnquiryStatus,
 } from "./types";
 import type { GroupEnquiryRepository } from "./service";
+import { quotedContainsOperand } from "../postgrestLike";
 
 export class GroupEnquiryIdempotencyConflictError extends Error {
   constructor() {
@@ -101,15 +102,6 @@ function toSummary(row: GroupEnquiryRow) {
   };
 }
 
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  return '"%' + escaped + '%"';
-}
-
 function isDuplicateKeyError(error: unknown) {
   if (!error || typeof error !== "object") return false;
   const maybe = error as { code?: string; message?: string };
@@ -182,7 +174,7 @@ export function createSupabaseGroupEnquiryRepository(
         if (input.notificationStatus)
           query = query.eq("notification_status", input.notificationStatus);
         if (input.q) {
-          const like = postgrestLikeOperand(input.q);
+          const like = quotedContainsOperand(input.q);
           query = query.or(
             `organisation.ilike.${like},contact_name.ilike.${like},contact_email.ilike.${like}`,
           );

@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AdminLanguageProvider, adminCopy } from "../../components/admin/adminI18n";
 import { renderAdminInEnglish } from "../../components/admin/i18n/testing";
-import { AdminLoginContent } from "./login";
+import { AdminSessionRequestError } from "../../lib/admin/sessionMemory";
+import { AdminLoginContent } from "./-loginContent";
+import { signInErrorText } from "./-signInErrorText";
 
 describe("AdminLoginContent", () => {
   test("offers password recovery from the sign-in form", () => {
@@ -73,5 +75,22 @@ describe("AdminLoginContent", () => {
     expect(english).toMatch(/<main[^>]*lang="en"/);
     expect(english).not.toContain('lang="zh-HK"');
     expect(english).toMatch(/<h1[^>]*>[^<]*Admin sign in[^<]*<\/h1>/);
+  });
+
+  test("a rate limit or an outage is not reported as a wrong password", () => {
+    // Every failure used to read "Email or password is incorrect".
+    for (const language of ["zh", "en"] as const) {
+      const text = adminCopy[language].login;
+      expect(signInErrorText(new AdminSessionRequestError("invalid_credentials"), text)).toBe(
+        text.error,
+      );
+      expect(signInErrorText(new AdminSessionRequestError("rate_limited"), text)).toBe(
+        text.rateLimited,
+      );
+      expect(signInErrorText(new AdminSessionRequestError("unavailable"), text)).toBe(
+        text.unavailable,
+      );
+      expect(signInErrorText(new TypeError("Failed to fetch"), text)).toBe(text.unavailable);
+    }
   });
 });

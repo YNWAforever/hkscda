@@ -200,6 +200,22 @@ describe("admin session BFF", () => {
     expect(cookiesOf(response).join(";")).toContain("hkscda-admin-refresh=;");
   });
 
+  test("an auth outage during refresh is a 503 that keeps the still-valid refresh cookie", async () => {
+    // Clearing it signed staff out for good over a transient Supabase Auth failure.
+    const { bff } = createBff({
+      auth: createAuth({
+        refresh: async () => {
+          throw new AdminAuthProviderError("unavailable");
+        },
+      }),
+    });
+    const response = await bff.refresh({
+      request: post("refresh", { headers: { cookie: "hkscda-admin-refresh=refresh-1" } }),
+    });
+    expect(response.status).toBe(503);
+    expect(cookiesOf(response)).toEqual([]);
+  });
+
   test("logout revokes the refresh token and clears the cookies even when revoke fails", async () => {
     const revoke = mock(async () => {
       throw new Error("provider down");

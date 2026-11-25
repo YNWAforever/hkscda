@@ -20,7 +20,9 @@ const ADMIN_SESSION_SOURCES = [
   "src/lib/admin/useLiveAdminActor.ts",
   "src/lib/admin/signInFlow.ts",
   "src/routes/admin/login.tsx",
+  "src/routes/admin/-loginContent.tsx",
   "src/routes/admin/reset-password.tsx",
+  "src/routes/admin/-resetPasswordContent.tsx",
   "src/components/admin/AdminLayout.tsx",
   "src/components/admin/useSessionExpiryRedirect.ts",
   "src/components/admin/VolunteerAdminShell.tsx",
@@ -52,10 +54,13 @@ describe("admin auth does not persist a token in web storage", () => {
   });
 
   test("the login form calls the session BFF, not Supabase sign-in", () => {
-    const text = source("src/routes/admin/login.tsx");
-    expect(text).toContain("loginAdminSession");
-    expect(text).toContain("logoutAdminSession");
-    expect(text).not.toContain("signInWithPassword");
+    // The route signs a refused account out; the form it renders signs in.
+    const route = source("src/routes/admin/login.tsx");
+    const form = source("src/routes/admin/-loginContent.tsx");
+    expect(form).toContain("loginAdminSession");
+    expect(route).toContain("logoutAdminSession");
+    expect(route).not.toContain("signInWithPassword");
+    expect(form).not.toContain("signInWithPassword");
   });
 
   test("sign-out goes through the BFF endpoints", () => {

@@ -70,3 +70,76 @@ test("promotion reaches an eligible candidate beyond two hundred blocked entries
   ).toBe(1);
   expect(fixture.calls()).toBe(201);
 });
+
+function recordingClient(rpcResults: Array<{ data: unknown; error: unknown }>) {
+  const ors: Array<{ filter: string; options: unknown }> = [];
+  const rpcs: Array<{ name: string; args: Record<string, unknown> }> = [];
+  let served = false;
+  const query = {
+    select: () => query,
+    eq: () => query,
+    gt: () => query,
+    order: () => query,
+    or: (filter: string, options?: unknown) => {
+      ors.push({ filter, options });
+      return query;
+    },
+    maybeSingle: async () => ({ data: { auth_user_id: "synthetic-admin" }, error: null }),
+    limit: async () => {
+      const data = served
+        ? []
+        : rpcResults.map((_, i) => ({
+            id: String(i),
+            updated_at: "2026-09-13T00:00:00Z",
+            created_at: "2026-09-13T00:00:00Z",
+          }));
+      served = true;
+      return { data, error: null };
+    },
+  };
+  let call = 0;
+  return {
+    client: {
+      from: () => query,
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        rpcs.push({ name, args });
+        if (name === "record_volunteer_promotion_review") return { data: true, error: null };
+        return rpcResults[call++] ?? { data: null, error: null };
+      },
+    } as unknown as SupabaseClient,
+    ors,
+    rpcs,
+  };
+}
+
+test("promotion reads only activities whose registration is still open at the job's clock", async () => {
+  const now = new Date("2026-11-25T10:00:00.000Z");
+  const fixture = recordingClient([]);
+  await createVolunteerJobRepository(fixture.client, "synthetic-admin").promote(now);
+  expect(fixture.ors).toEqual([
+    {
+      filter: "registrations_closed_at.is.null,registrations_closed_at.gt.2026-11-25T10:00:00.000Z",
+      options: { referencedTable: "activity" },
+    },
+  ]);
+});
+
+test("promotion goes through the registration-close guard RPC and skips a closed activity", async () => {
+  const fixture = recordingClient([
+    { data: { kind: "registration_closed" }, error: null },
+    { data: { kind: "updated" }, error: null },
+  ]);
+  expect(
+    await createVolunteerJobRepository(fixture.client, "synthetic-admin").promote(new Date()),
+  ).toBe(1);
+  expect(fixture.rpcs.map((r) => r.name)).toEqual([
+    "promote_waitlisted_volunteer_registration_with_audit",
+    "promote_waitlisted_volunteer_registration_with_audit",
+  ]);
+  expect(fixture.rpcs[0]?.args).toEqual({
+    p_registration_id: "0",
+    p_actor_user_id: "synthetic-admin",
+    p_expected_updated_at: "2026-09-13T00:00:00Z",
+    p_internal_notes: "系統按候補先後及現行政策補位",
+  });
+});

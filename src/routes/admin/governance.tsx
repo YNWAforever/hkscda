@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/governance")({
   component: AdminGovernancePage,
 });
 
-export function AdminGovernancePage() {
+function AdminGovernancePage() {
   return (
     <AdminLayout activeSection="content">
       <GovernanceManagement />

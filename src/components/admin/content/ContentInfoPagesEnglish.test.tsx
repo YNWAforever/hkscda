@@ -334,8 +334,8 @@ const { AdoptionRuleForm, AdoptionRulesManagement } = await import("./AdoptionRu
 const { CareTopicForm, CareTopicsManagement } = await import("./CareTopicsManagement");
 const { AdoptionInstructionsManagement, AdoptionInstructionsManagementView } =
   await import("./AdoptionInstructionsManagement");
-const { AdoptionInstructionsPreviewPage } =
-  await import("../../../routes/admin/content/adoption-preview");
+const { AdoptionInstructionsPreview } =
+  await import("../../../routes/admin/content/-adoptionPreviewContent");
 const { aboutPagesCopy } = await import("./aboutPagesCopy");
 const { adoptionInformationCopy } = await import("./adoptionInformationCopy");
 const { adoptionRulesCopy } = await import("./adoptionRulesCopy");
@@ -1047,12 +1047,12 @@ describe("the adoption page preview", () => {
   test("shows its loading and failure messages in English", () => {
     reset();
     state.loading.add("adoption-instructions");
-    expect(renderAdminInEnglish(<AdoptionInstructionsPreviewPage />)).toContain(
+    expect(renderAdminInEnglish(<AdoptionInstructionsPreview />)).toContain(
       "Loading the adoption page preview…",
     );
     reset();
     state.failures["adoption-instructions"] = new Error("boom");
-    const failed = renderAdminInEnglish(<AdoptionInstructionsPreviewPage />);
+    const failed = renderAdminInEnglish(<AdoptionInstructionsPreview />);
     expect(failed).toContain(adoptionPreviewCopy.en.failed);
     expectNoChineseText(failed);
     reset();
@@ -1061,12 +1061,12 @@ describe("the adoption page preview", () => {
   test("keeps its Chinese messages", () => {
     reset();
     state.loading.add("adoption-instructions");
-    expect(renderAdminInChinese(<AdoptionInstructionsPreviewPage />)).toContain(
+    expect(renderAdminInChinese(<AdoptionInstructionsPreview />)).toContain(
       "正在載入領養頁面預覽…",
     );
     reset();
     state.failures["adoption-instructions"] = new Error("boom");
-    expect(renderAdminInChinese(<AdoptionInstructionsPreviewPage />)).toContain(
+    expect(renderAdminInChinese(<AdoptionInstructionsPreview />)).toContain(
       "未能載入領養頁面預覽。",
     );
     reset();

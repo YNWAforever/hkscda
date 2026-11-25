@@ -93,3 +93,34 @@ test.skipIf(!enabled)(
   },
   60000,
 );
+
+test.skipIf(!enabled)(
+  "published-date filters are Hong Kong calendar days, not UTC days",
+  async () => {
+    const db = new SQL(url!);
+    const marker = `cms-read-hk-${crypto.randomUUID()}`;
+    const rollback = new Error("synthetic rollback");
+    try {
+      await db.begin(async (tx) => {
+        // 07:30 on 25 Nov in Hong Kong is still 24 Nov in UTC.
+        await tx`insert into public.content_item(slug,type,title,summary,status,published_at) values (${marker},'rescue_story',${marker},'Synthetic HK day fixture','published','2026-11-24T23:30:00Z')`;
+        await tx`insert into public.rescue_story_profile(content_item_id,animal_type,public_status,rescue_region) select id,'cat','rescued',${marker} from public.content_item where title=${marker}`;
+        const count = async (filters: Record<string, string>) => {
+          const [row] =
+            await tx`select public.read_content_admin_summaries(${{ rescueRegion: marker, ...filters }}::jsonb) as result`;
+          return row.result.total as number;
+        };
+        expect(await count({ publishedFrom: "2026-11-25" })).toBe(1);
+        expect(await count({ publishedTo: "2026-11-25" })).toBe(1);
+        expect(await count({ publishedTo: "2026-11-24" })).toBe(0);
+        expect(await count({ publishedFrom: "2026-11-26" })).toBe(0);
+        throw rollback;
+      });
+    } catch (error) {
+      if (error !== rollback) throw error;
+    } finally {
+      await db.close();
+    }
+  },
+  60000,
+);

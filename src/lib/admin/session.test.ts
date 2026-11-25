@@ -70,6 +70,78 @@ describe("admin browser session", () => {
     expect((error as InstanceType<typeof AdminSessionError>).code).toBe("not_signed_in");
   });
 
+  test("a temporarily unavailable session service is a retryable failure, not a sign-out", async () => {
+    const unavailable = Object.assign(new Error("Admin session request failed: unavailable"), {
+      name: "AdminSessionRequestError",
+      reason: "unavailable",
+    });
+    ensureAdminSession.mockImplementation(() => Promise.reject(unavailable));
+    const error = await getAdminAccessToken().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AdminHttpError);
+    expect((error as { status?: unknown }).status).toBe(503);
+
+    ensureAdminSession.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    const offline = await getAdminAccessToken().catch((caught: unknown) => caught);
+    expect(offline).toBeInstanceOf(AdminHttpError);
+    expect((offline as { status?: unknown }).status).toBeNull();
+  });
+
+  test("a 401 whose refresh is only rate limited keeps the session and reports 429", async () => {
+    globalThis.fetch = mock(async () =>
+      Response.json({ error: "expired" }, { status: 401 }),
+    ) as unknown as typeof fetch;
+    refreshAdminSession.mockImplementation(() =>
+      Promise.reject(
+        Object.assign(new Error("Admin session request failed: rate_limited"), {
+          name: "AdminSessionRequestError",
+          reason: "rate_limited",
+        }),
+      ),
+    );
+
+    const error = await fetchAdminJson("/api/admin/content").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AdminHttpError);
+    expect((error as { status?: unknown }).status).toBe(429);
+    expect(clearAdminSession).not.toHaveBeenCalled();
+  });
+
+  test("a flat { error, code } failure keeps its code for the caller's mapping", async () => {
+    globalThis.fetch = mock(async () =>
+      Response.json(
+        { error: "Import exceeds the batch limit", code: "batch_limit_exceeded" },
+        { status: 409 },
+      ),
+    ) as unknown as typeof fetch;
+    const error = await fetchAdminJson("/api/admin/donations/imports/apply").catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(AdminHttpError);
+    expect((error as { status?: unknown }).status).toBe(409);
+    expect((error as { code?: unknown }).code).toBe("batch_limit_exceeded");
+
+    globalThis.fetch = mock(async () =>
+      Response.json({ error: "nope", code: "Not A Code!" }, { status: 409 }),
+    ) as unknown as typeof fetch;
+    const unsafe = await fetchAdminJson("/api/admin/x").catch((caught: unknown) => caught);
+    expect((unsafe as { code?: unknown }).code).toBeUndefined();
+  });
+
+  test("a page load during a session-service outage shows a retry, not the sign-in page", async () => {
+    ensureAdminSession.mockImplementation(() =>
+      Promise.reject(
+        Object.assign(new Error("Admin session request failed: unavailable"), {
+          name: "AdminSessionRequestError",
+          reason: "unavailable",
+        }),
+      ),
+    );
+    const thrown = await requireSignedInAdminIdentity(new QueryClient()).catch(
+      (caught: unknown) => caught,
+    );
+    expect(thrown).toBeInstanceOf(AdminHttpError);
+    expect((thrown as { status?: unknown }).status).toBe(503);
+  });
+
   test("throws identity_changed when the store belongs to another account", async () => {
     ensureAdminSession.mockImplementation(async () => ({ ...tokenSet, authUserId: "auth-b" }));
     const error = await getAdminAccessToken("auth-a").catch((caught: unknown) => caught);

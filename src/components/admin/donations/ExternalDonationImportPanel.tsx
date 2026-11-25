@@ -8,9 +8,15 @@ import type {
   ImportPreviewResponse,
   ImportBatchRowsResponse,
   ImportReceiptsResponse,
+  ImportResumeResponse,
 } from "../../../lib/donations/imports/contracts";
 import type { ImportPlatform } from "../../../lib/donations/imports/profiles";
-import { downloadBatchZip, loadBatchRows, prepareBatchReceipts } from "./importReceiptActions";
+import {
+  downloadBatchZip,
+  loadBatchRows,
+  prepareBatchReceipts,
+  resumeBatch,
+} from "./importReceiptActions";
 import { centsToHkd } from "../../../lib/donations/domain";
 import { Button } from "../../ui/button";
 import { LoadFailure, type ViewLoadFailure } from "../LoadFailure";
@@ -20,11 +26,13 @@ import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTimeOrNull } from "../i18n/format";
 import { useAdminLanguageOrDefault } from "../i18n/languageContext";
 import { donationImportCopy } from "./importsCopy";
+import { errorKeyFromResponse, importApplyRequest } from "./importPanelLogic";
 
 const BASE_PATH = "/api/admin/donations/imports";
 const MAX_CLIENT_BYTES = 2 * 1024 * 1024;
 
 type ImportCopy = (typeof donationImportCopy)["zh"];
+type ImportPending = "preview" | "apply" | "receipts" | "rows" | "archive" | "resume" | null;
 type ErrorKey = keyof ImportCopy["errors"];
 
 export type ExternalDonationImportViewProps = {
@@ -36,9 +44,10 @@ export type ExternalDonationImportViewProps = {
   preview: ImportPreviewResponse | null;
   applyResult: ImportApplyResponse | null;
   receiptsResult: ImportReceiptsResponse | null;
+  resumeResult?: ImportResumeResponse | null;
   batches: ImportBatchSummary[];
   batchLoadFailure?: ViewLoadFailure;
-  pending: "preview" | "apply" | "receipts" | "rows" | "archive" | null;
+  pending: ImportPending;
   error: ErrorKey | null;
   onFileChange: (file: File | null) => void;
   onPreview: () => void;
@@ -46,6 +55,8 @@ export type ExternalDonationImportViewProps = {
   onIssueReceipts: (batchId: string) => void;
   onDownloadReceipts: (batchId: string) => void;
   onLoadBatchRows: (batchId: string) => void;
+  /** Imports the rows an interrupted apply left pending. */
+  onResumeBatch?: (batchId: string) => void;
   batchRows: ImportBatchRowsResponse | null;
 };
 
@@ -194,7 +205,10 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
 
       <div className="mt-6">
         <h3 className="text-sm font-semibold text-[var(--color-panel)]">{copy.batchesHeading}</h3>
-        {props.pending === "receipts" || props.pending === "archive" || props.pending === "rows" ? (
+        {props.pending === "receipts" ||
+        props.pending === "archive" ||
+        props.pending === "rows" ||
+        props.pending === "resume" ? (
           <p role="status">{copy.progress[props.pending]}</p>
         ) : null}
         {props.batchLoadFailure && <LoadFailure {...props.batchLoadFailure} />}
@@ -220,6 +234,16 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                   >
                     {copy.viewBatchRows}
                   </Button>
+                  {batch.pending_count > 0 && props.onResumeBatch && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => props.onResumeBatch?.(batch.id)}
+                    >
+                      {copy.resumeBatch(batch.pending_count)}
+                    </Button>
+                  )}
                   {batch.imported_count > 0 && (
                     <>
                       <Button
@@ -242,6 +266,15 @@ export function ExternalDonationImportView(props: ExternalDonationImportViewProp
                     </>
                   )}
                 </div>
+                {props.resumeResult?.batchId === batch.id ? (
+                  <p role="status" className="mt-2 text-sm text-[var(--color-panel)]">
+                    {copy.resumeResult(
+                      props.resumeResult.importedCount,
+                      props.resumeResult.failedCount,
+                      props.resumeResult.remainingCount,
+                    )}
+                  </p>
+                ) : null}
                 {props.receiptsResult?.batchId === batch.id ? (
                   <div className="mt-3 space-y-2">
                     <p className="text-sm text-[var(--color-panel)]">
@@ -308,21 +341,6 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-function errorKeyFromResponse(status: number, code: string | null): ErrorKey {
-  if (status === 401 || status === 403) return "forbidden";
-  if (code === "schema_not_ready") return "schema_not_ready";
-  if (code === "storage_not_ready") return "storage_not_ready";
-  if (code === "receipt_pdf_missing") return "receipt_pdf_missing";
-  if (code === "nothing_to_archive") return "nothing_to_archive";
-  if (code === "archive_too_large") return "archive_too_large";
-  if (code === "duplicate_file") return "duplicate_file";
-  if (code === "nothing_to_import") return "nothing_to_import";
-  if (code === "platform_mismatch") return "platform_mismatch";
-  if (code === "unrecognised_layout" || code === "unreadable_file" || code === "empty_file")
-    return "invalid_file";
-  return "failed";
-}
-
 export function ExternalDonationImportPanel({
   actorUserId,
   onPaymentsChanged,
@@ -336,11 +354,10 @@ export function ExternalDonationImportPanel({
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
   const [applyResult, setApplyResult] = useState<ImportApplyResponse | null>(null);
   const [receiptsResult, setReceiptsResult] = useState<ImportReceiptsResponse | null>(null);
+  const [resumeResult, setResumeResult] = useState<ImportResumeResponse | null>(null);
   const [batchRows, setBatchRows] = useState<ImportBatchRowsResponse | null>(null);
   const [batches, setBatches] = useState<ImportBatchSummary[]>([]);
-  const [pending, setPending] = useState<
-    "preview" | "apply" | "receipts" | "rows" | "archive" | null
-  >(null);
+  const [pending, setPending] = useState<ImportPending>(null);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [historyError, setHistoryError] = useState<unknown>(null);
   const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -413,31 +430,49 @@ export function ExternalDonationImportPanel({
     setError(null);
     try {
       const contentBase64 = await readFileAsBase64(file);
-      const response = await request<ImportApplyResponse>(BASE_PATH, {
-        platform,
-        fileName: file.name,
-        contentBase64,
-        fxRate: fxRateValue,
-        ordinals: preview.rows.filter((row) => row.status === "ok").map((row) => row.ordinal),
-      });
+      const response = await request<ImportApplyResponse>(
+        BASE_PATH,
+        importApplyRequest(preview, { fileName: file.name, contentBase64 }),
+      );
       setApplyResult(response);
       onPaymentsChanged?.();
       setBatches((current) => [
         {
           id: response.batchId,
-          platform,
+          platform: preview.platform,
           file_name: file.name,
           row_count: response.importedCount + response.failedCount,
           imported_count: response.importedCount,
           status: response.failedCount === 0 ? "imported" : "partially_imported",
-          fx_rate: fxRateValue,
+          fx_rate: preview.fxRate,
           created_at: new Date().toISOString(),
+          pending_count: 0,
         },
         ...current,
       ]);
     } catch (requestError) {
       setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+      // An apply that failed partway (a timeout) may have left a batch with pending rows;
+      // reload the list so it appears with its resume action.
+      setHistoryAttempt((n) => n + 1);
+      onPaymentsChanged?.();
     } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleResumeBatch(batchId: string) {
+    setPending("resume");
+    setError(null);
+    setResumeResult(null);
+    setBatchRows(null);
+    try {
+      await resumeBatch(batchId, actorUserId, setResumeResult);
+    } catch (requestError) {
+      setError(errorKeyFromResponse(statusOf(requestError), codeOf(requestError)));
+    } finally {
+      setHistoryAttempt((n) => n + 1);
+      onPaymentsChanged?.();
       setPending(null);
     }
   }
@@ -493,13 +528,25 @@ export function ExternalDonationImportPanel({
   return (
     <ExternalDonationImportView
       platform={platform}
-      onPlatformChange={setPlatform}
+      onPlatformChange={(next) => {
+        // A preview belongs to the platform and rate it was built with; a change needs a new one.
+        setPlatform(next);
+        setPreview(null);
+        setApplyResult(null);
+        setReceiptsResult(null);
+      }}
       fxRate={fxRate}
-      onFxRateChange={setFxRate}
+      onFxRateChange={(next) => {
+        setFxRate(next);
+        setPreview(null);
+        setApplyResult(null);
+        setReceiptsResult(null);
+      }}
       fileName={file?.name ?? null}
       preview={preview}
       applyResult={applyResult}
       receiptsResult={receiptsResult}
+      resumeResult={resumeResult}
       batches={batches}
       batchLoadFailure={
         historyError
@@ -520,6 +567,7 @@ export function ExternalDonationImportPanel({
       onIssueReceipts={handleIssueReceipts}
       onDownloadReceipts={handleDownloadReceipts}
       onLoadBatchRows={(batchId) => void handleLoadBatchRows(batchId)}
+      onResumeBatch={(batchId) => void handleResumeBatch(batchId)}
       batchRows={batchRows}
     />
   );

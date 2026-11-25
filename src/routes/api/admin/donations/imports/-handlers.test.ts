@@ -1,12 +1,16 @@
 import { describe, expect, mock, test } from "bun:test";
 
-import { ImportConflictError } from "../../../../../lib/donations/imports/apply.server";
+import {
+  ImportBatchNotFoundError,
+  ImportConflictError,
+} from "../../../../../lib/donations/imports/apply.server";
 import { ImportFileError } from "../../../../../lib/donations/imports/previewService.server";
 import {
   createImportApplyHandler,
   createImportBatchesHandler,
   createImportPreviewHandler,
   createImportReceiptsHandler,
+  createImportResumeHandler,
   type ImportHandlerDependencies,
 } from "./-handlers";
 import { ReceiptStorageUnavailableError } from "../../../../../lib/donations/receiptStorage";
@@ -43,6 +47,13 @@ function deps(overrides: Partial<ImportHandlerDependencies> = {}): ImportHandler
       },
     }),
     apply: async () => ({ batchId: "batch-1", importedCount: 1, failedCount: 0, rows: [] }),
+    resume: async (_actorUserId, batchId) => ({
+      batchId,
+      importedCount: 0,
+      failedCount: 0,
+      remainingCount: 0,
+      rows: [],
+    }),
     receipts: async () => ({
       batchId: "batch-1",
       issuedCount: 1,
@@ -197,5 +208,62 @@ describe("donation import handlers", () => {
     )(new Request("https://example.test/api/admin/donations/imports"));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ batches: [{ id: "batch-1" }] });
+  });
+
+  describe("resume", () => {
+    const batchId = "22222222-2222-4222-8222-222222222222";
+    const resumeUrl = `https://example.test/api/admin/donations/imports/${batchId}/resume`;
+
+    test("resumes the batch in the path as the authorised actor", async () => {
+      const resume = mock(async (actorUserId: string, id: string) => ({
+        batchId: id,
+        importedCount: 3,
+        failedCount: 1,
+        remainingCount: 0,
+        rows: [],
+        actorUserId,
+      }));
+      const response = await createImportResumeHandler(deps({ resume }))(
+        postRequest({}, resumeUrl),
+        batchId,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(resume).toHaveBeenCalledWith("actor-1", batchId);
+      expect(await response.json()).toMatchObject({ batchId, importedCount: 3, remainingCount: 0 });
+    });
+
+    test("checks finance access before resuming anything", async () => {
+      const resume = mock(async () => ({}));
+      const response = await createImportResumeHandler(
+        deps({
+          authorize: async () => {
+            throw Response.json({ error: "Access denied" }, { status: 403 });
+          },
+          resume,
+        }),
+      )(postRequest({}, resumeUrl), batchId);
+      expect(response.status).toBe(403);
+      expect(resume).not.toHaveBeenCalled();
+    });
+
+    test("answers 404 for a malformed or unknown batch id", async () => {
+      const resume = mock(async () => {
+        throw new ImportBatchNotFoundError();
+      });
+      const malformed = await createImportResumeHandler(deps({ resume }))(
+        postRequest({}, resumeUrl),
+        "not-a-uuid",
+      );
+      expect(malformed.status).toBe(404);
+      expect(resume).not.toHaveBeenCalled();
+
+      const unknown = await createImportResumeHandler(deps({ resume }))(
+        postRequest({}, resumeUrl),
+        batchId,
+      );
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toMatchObject({ code: "batch_not_found" });
+    });
   });
 });

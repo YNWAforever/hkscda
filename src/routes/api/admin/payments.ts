@@ -13,8 +13,12 @@ export const Route = createFileRoute("/api/admin/payments")({
       GET: async ({ request }) => {
         try {
           const client = createSupabaseServiceClient();
-          await requireAdmin(request, ["staff", "treasurer", "admin"], client);
-          const result = await listAdminPaymentPage(client, searchRecord(request));
+          const admin = await requireAdmin(request, ["staff", "treasurer", "admin"], client);
+          const result = await listAdminPaymentPage(
+            client,
+            searchRecord(request),
+            admin.authUserId,
+          );
           return Response.json(result, { headers: { "cache-control": "no-store" } });
         } catch (error) {
           if (error instanceof Response) return error;

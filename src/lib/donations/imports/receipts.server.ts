@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readBatchReceipts } from "./batchReceipts.server";
+import type { ImportBatchSummary } from "./contracts";
 import {
   ReceiptPdfError,
   ReceiptStorageUnavailableError,
@@ -113,22 +114,34 @@ export async function issueImportReceipts(
   };
 }
 
-/** Recent batches with their counters, for the panel's history list. */
-export async function listImportBatches(client: SupabaseClient, limit = 10) {
+type StoredBatch = Omit<ImportBatchSummary, "pending_count">;
+
+/**
+ * Recent batches with their counters, for the panel's history list. `pending_count` is how many
+ * rows an interrupted apply left unprocessed, so the panel can offer to resume the batch.
+ */
+export async function listImportBatches(
+  client: SupabaseClient,
+  limit = 10,
+): Promise<ImportBatchSummary[]> {
   const { data, error } = await client
     .from("donation_import_batch")
     .select("id,platform,file_name,row_count,imported_count,status,fx_rate,created_at")
     .order("created_at", { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 50));
   if (error) throw error;
-  return (data ?? []) as Array<{
-    id: string;
-    platform: string;
-    file_name: string;
-    row_count: number;
-    imported_count: number;
-    status: string;
-    fx_rate: number | null;
-    created_at: string;
-  }>;
+  const batches = (data ?? []) as StoredBatch[];
+  return Promise.all(
+    batches.map(async (batch) => {
+      // A fully imported batch has nothing pending; skip its count.
+      if (batch.status === "imported") return { ...batch, pending_count: 0 };
+      const { count, error: countError } = await client
+        .from("donation_import_row")
+        .select("id", { count: "exact", head: true })
+        .eq("batch_id", batch.id)
+        .eq("status", "pending");
+      if (countError) throw countError;
+      return { ...batch, pending_count: count ?? 0 };
+    }),
+  );
 }

@@ -305,13 +305,15 @@ export function createSupabaseCrmRepository(client: SupabaseClient): CrmReposito
       if (!summary) return null;
       const [donationResult, pledgeResult] = await Promise.all([
         loadDonationsWithOptionalDelivery(client, id),
-        client.from("sponsorship_pledge").select("id").eq("supporter_id", id),
+        readAllPages<{ id: string }>(() =>
+          client.from("sponsorship_pledge").select("id").eq("supporter_id", id).order("id"),
+        ),
       ]);
       if (donationResult.error) throw donationResult.error;
       if (pledgeResult.error) throw pledgeResult.error;
       const donationRows = donationResult.data ?? [];
       const donationIds = donationRows.map((row) => row.id);
-      const pledgeIds = ((pledgeResult.data ?? []) as Array<{ id: string }>).map((row) => row.id);
+      const pledgeIds = (pledgeResult.data ?? []).map((row) => row.id);
 
       const [paymentsResult, receiptsResult, consentsResult, messagesResult, auditResult] =
         await Promise.all([
@@ -328,21 +330,33 @@ export function createSupabaseCrmRepository(client: SupabaseClient): CrmReposito
                 .order("id", { ascending: false }),
             (row) => row.created_at,
           ),
-          client
-            .from("receipt")
-            .select("*")
-            .eq("supporter_id", id)
-            .order("issued_at", { ascending: false }),
-          client
-            .from("consent")
-            .select("id,supporter_id,channel,status,source,timestamp")
-            .eq("supporter_id", id)
-            .order("timestamp", { ascending: false }),
-          client
-            .from("message_delivery_status")
-            .select("id,supporter_id,channel,status,payload,sent_at,created_at")
-            .eq("supporter_id", id)
-            .order("created_at", { ascending: false }),
+          // Receipts, consents and messages are paged like the rest of the history: an
+          // unranged read stopped silently at max_rows (1,000) and hid the oldest rows.
+          // The id tie-breaker keeps `.range()` pages stable when timestamps collide.
+          readAllPages<ReceiptRow>(() =>
+            client
+              .from("receipt")
+              .select("*")
+              .eq("supporter_id", id)
+              .order("issued_at", { ascending: false })
+              .order("id", { ascending: false }),
+          ),
+          readAllPages<ConsentRow>(() =>
+            client
+              .from("consent")
+              .select("id,supporter_id,channel,status,source,timestamp")
+              .eq("supporter_id", id)
+              .order("timestamp", { ascending: false })
+              .order("id", { ascending: false }),
+          ),
+          readAllPages<MessageRow>(() =>
+            client
+              .from("message_delivery_status")
+              .select("id,supporter_id,channel,status,payload,sent_at,created_at")
+              .eq("supporter_id", id)
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false }),
+          ),
           readAllPagesIn<AuditRow>(
             [id, ...donationIds, ...pledgeIds],
             (chunk) =>
@@ -364,9 +378,9 @@ export function createSupabaseCrmRepository(client: SupabaseClient): CrmReposito
 
       const donations = donationRows.map(mapDonation);
       const payments = (paymentsResult.data ?? []).map(mapPayment);
-      const receipts = ((receiptsResult.data ?? []) as ReceiptRow[]).map(mapReceipt);
-      const consents = ((consentsResult.data ?? []) as ConsentRow[]).map(mapConsent);
-      const messages = ((messagesResult.data ?? []) as MessageRow[]).map(mapMessage);
+      const receipts = (receiptsResult.data ?? []).map(mapReceipt);
+      const consents = (consentsResult.data ?? []).map(mapConsent);
+      const messages = (messagesResult.data ?? []).map(mapMessage);
       const auditLogs = (auditResult.data ?? []).map(mapAudit);
       const adoption = await loadSupporterAdoptionContext(client, id);
       const volunteer = await loadSupporterVolunteerContext(client, id);

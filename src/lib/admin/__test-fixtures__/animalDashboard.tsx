@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { AdminLanguageProvider } from "../../../components/admin/adminI18n";
-import { AdminDashboardContent } from "../../../routes/admin/index";
+import { AdminDashboardContent } from "../../../routes/admin/-dashboardContent";
 import { adminListSearchSchema } from "../../animals/adminListState";
 import { seedAdminSessionForTests } from "../sessionMemory";
 

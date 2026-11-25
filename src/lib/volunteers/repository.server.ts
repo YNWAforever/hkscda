@@ -17,6 +17,7 @@ import type {
 } from "./types";
 import type { VolunteerRepository } from "./service";
 import { registrationReview } from "./registrationReview";
+import { escapeLikePattern, quotedContainsOperand } from "../postgrestLike";
 
 type ActivityRow = {
   id: string;
@@ -77,19 +78,6 @@ const emptyCounts: ActivityCounts = {
   pendingParticipants: 0,
   waitlistedParticipants: 0,
 };
-
-function escapeLike(value: string) {
-  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-}
-
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  return '"%' + escaped + '%"';
-}
 
 function toActivity(
   row: ActivityRow,
@@ -326,7 +314,7 @@ export function createSupabaseVolunteerRepository(
           .order("id", { ascending: false });
         if (input.status) query = query.eq("status", input.status);
         if (input.type) query = query.eq("type", input.type);
-        if (input.q) query = query.ilike("title", `%${escapeLike(input.q)}%`);
+        if (input.q) query = query.ilike("title", `%${escapeLikePattern(input.q)}%`);
         return query;
       };
 
@@ -453,7 +441,7 @@ export function createSupabaseVolunteerRepository(
         if (input.attendanceStatus) query = query.eq("attendance_status", input.attendanceStatus);
         if (input.activityId) query = query.eq("activity_id", input.activityId);
         if (input.q) {
-          const like = postgrestLikeOperand(input.q);
+          const like = quotedContainsOperand(input.q);
           query = query.or(
             `contact_name.ilike.${like},contact_email.ilike.${like},organization_name.ilike.${like}`,
           );

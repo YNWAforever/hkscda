@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSharedAdminCopy } from "../i18n/copy";
 import { useAdminLanguageOrDefault } from "../i18n/languageContext";
 import { BulkResults, type BulkItemResult } from "./BulkResults";
+import { useExpiryReached } from "./bulkExpiry";
 import { bulkCopy } from "./copy";
 
 export function BulkReview({
@@ -13,6 +14,7 @@ export function BulkReview({
   items,
   busy,
   onApply,
+  now,
 }: {
   title: string;
   operationId: string;
@@ -20,13 +22,15 @@ export function BulkReview({
   items: BulkItemResult[];
   busy: boolean;
   onApply: () => void;
+  /** Injectable clock (ms since epoch) for tests; defaults to Date.now. */
+  now?: () => number;
 }) {
   const copy = useSharedAdminCopy(bulkCopy).review;
   const language = useAdminLanguageOrDefault();
   const [reviewed, setReviewed] = useState(false);
   const [page, setPage] = useState(1);
   const pending = items.filter((item) => item.status === "pending").length;
-  const expired = Date.parse(expiresAt) <= Date.now();
+  const expired = useExpiryReached(expiresAt, now);
   const pageCount = Math.max(1, Math.ceil(items.length / 25));
   const shown = items.slice((page - 1) * 25, page * 25);
   return (

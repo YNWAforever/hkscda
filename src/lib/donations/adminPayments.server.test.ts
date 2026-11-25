@@ -2,14 +2,48 @@ import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { listAdminPaymentExportRows, listAdminPaymentPage } from "./adminPayments.server";
-import { PAYMENT_EXPORT_ROW_CAP } from "./adminPayments.server";
+import {
+  PAYMENT_EXPORT_ROW_CAP,
+  PAYMENT_SEARCH_CANDIDATE_LIMIT,
+  PAYMENT_SEARCH_TOO_BROAD_CODE,
+  PAYMENT_SUMMARY_RPC,
+} from "./adminPayments.server";
+import { AdminApiError } from "../admin/session";
+import {
+  isPaymentSearchTooBroad,
+  summarizePayments,
+  type AdminReceiptRow,
+  type SummarizablePaymentRow,
+} from "./adminPayments";
+
+const ACTOR = "00000000-0000-4000-8000-000000000001";
+
+function listPage(client: SupabaseClient, search: Record<string, string>) {
+  return listAdminPaymentPage(client, search, ACTOR);
+}
 
 type QueryCall = { table: string; method: string; payload?: unknown; options?: unknown };
+
+/** PostgREST `ilike` operand as a RegExp: `%` any run, `_` one char, `\\x` a literal x. */
+function ilikePattern(operand: string) {
+  let source = "";
+  for (let index = 0; index < operand.length; index += 1) {
+    const char = operand[index];
+    if (char === "\\" && index + 1 < operand.length) {
+      index += 1;
+      source += operand[index].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    } else if (char === "%") source += ".*";
+    else if (char === "_") source += ".";
+    else source += char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`, "is");
+}
 
 class FakeQuery {
   private eqFilters: Array<{ column: string; value: unknown }> = [];
   private inFilters: Array<{ column: string; value: unknown[] }> = [];
   private overlapFilters: Array<{ column: string; value: unknown[] }> = [];
+  private orFilters: Array<Array<{ column: string; pattern: RegExp }>> = [];
   private orderings: Array<{ column: string; ascending: boolean }> = [];
   private rangeBounds: { from: number; to: number } | null = null;
   private selectedOptions: { count?: string } | null = null;
@@ -41,6 +75,12 @@ class FakeQuery {
 
   or(filters: string) {
     this.calls.push({ table: this.table, method: "or", payload: filters });
+    this.orFilters.push(
+      filters.split(",").map((filter) => {
+        const [column, , ...pattern] = filter.split(".");
+        return { column, pattern: ilikePattern(pattern.join(".")) };
+      }),
+    );
     return this;
   }
 
@@ -84,6 +124,11 @@ class FakeQuery {
     );
     rows = rows.filter((row) =>
       this.inFilters.every((filter) => filter.value.includes(row[filter.column])),
+    );
+    rows = rows.filter((row) =>
+      this.orFilters.every((group) =>
+        group.some((filter) => filter.pattern.test(String(row[filter.column] ?? ""))),
+      ),
     );
     rows = rows.filter((row) =>
       this.overlapFilters.every((filter) => {
@@ -147,6 +192,28 @@ function createClient(
 ) {
   const calls: QueryCall[] = [];
   const client = {
+    /**
+     * Reference model of public.admin_payment_summary: the same filters applied to the fake
+     * rows, then summarizePayments(), whose semantics the SQL mirrors.
+     */
+    async rpc(name: string, args: Record<string, unknown>) {
+      calls.push({ table: `rpc:${name}`, method: "rpc", payload: args });
+      if (name !== PAYMENT_SUMMARY_RPC) throw new Error(`unexpected rpc ${name}`);
+      const ids = args.p_payment_ids as string[] | null;
+      const payments = (options.tableRows?.payment ?? rows).filter(
+        (row) =>
+          (args.p_status === "all" || row.status === args.p_status) &&
+          (args.p_provider === "all" || row.provider === args.p_provider) &&
+          (ids === null || ids.includes(String(row.id))),
+      );
+      return {
+        data: summarizePayments(
+          payments as unknown as SummarizablePaymentRow[],
+          (options.tableRows?.receipt ?? receipts) as unknown as AdminReceiptRow[],
+        ),
+        error: null,
+      };
+    },
     from(table: string) {
       calls.push({ table, method: "from" });
       const tableRows =
@@ -167,7 +234,7 @@ describe("listAdminPaymentPage", () => {
   test("list response shape is stable for the payments route", async () => {
     const { client } = createClient([paymentRow("a")]);
 
-    const result = await listAdminPaymentPage(client, {});
+    const result = await listPage(client, {});
 
     expect(Object.keys(result).sort()).toEqual([
       "page",
@@ -203,7 +270,7 @@ describe("listAdminPaymentPage", () => {
       }),
     ]);
 
-    const result = await listAdminPaymentPage(client, {
+    const result = await listPage(client, {
       provider: "fps",
       page: "2",
       pageSize: "1",
@@ -221,16 +288,20 @@ describe("listAdminPaymentPage", () => {
     expect(
       calls.filter((call) => call.table === "payment" && call.method === "range"),
     ).toContainEqual({ table: "payment", method: "range", payload: { from: 1, to: 1 } });
+    // The summary is one aggregate RPC with the list filters, not a second read of every row.
+    expect(calls.filter((call) => call.method === "rpc")).toEqual([
+      {
+        table: `rpc:${PAYMENT_SUMMARY_RPC}`,
+        method: "rpc",
+        payload: { p_actor: ACTOR, p_status: "all", p_provider: "fps", p_payment_ids: null },
+      },
+    ]);
     expect(
-      calls
-        .filter((call) => call.table === "payment" && call.method === "select")
-        .map((call) => call.payload),
-    ).toContain(
-      "id,provider,amount_cents,refunded_cents,status,donation:donation_id(id,receipt_requested,status)",
-    );
+      calls.filter((call) => call.table === "payment" && call.method === "select"),
+    ).toHaveLength(1);
   });
 
-  test("reads the complete filter-wide summary when the server caps each response", async () => {
+  test("a page load reads one page of payments and its receipts, not the whole table", async () => {
     const rows = Array.from({ length: 1001 }, (_, index) =>
       paymentRow(`p-${String(index).padStart(4, "0")}`, {
         status: "succeeded",
@@ -243,12 +314,166 @@ describe("listAdminPaymentPage", () => {
         },
       }),
     );
-    const { client } = createClient(rows, [], { serverRowCap: 250 });
+    const { client, calls } = createClient(rows, [], { serverRowCap: 250 });
 
-    const result = await listAdminPaymentPage(client, { page: "1", pageSize: "25" });
+    const result = await listPage(client, { page: "1", pageSize: "25" });
 
     expect(result.total).toBe(1001);
     expect(result.summary.confirmedAmountCents).toBe(100100);
+    // Before: every payment in chunks of 1000 plus every receipt in chunks of 200, per load.
+    expect(calls.filter((call) => call.table === "payment" && call.method === "range")).toEqual([
+      { table: "payment", method: "range", payload: { from: 0, to: 24 } },
+    ]);
+    const receiptFilters = calls.filter(
+      (call) => call.table === "receipt" && call.method === "overlaps",
+    );
+    expect(receiptFilters).toHaveLength(1);
+    expect((receiptFilters[0]?.payload as { value: unknown[] }).value).toHaveLength(25);
+  });
+
+  test("passes the resolved search ids to the summary RPC", async () => {
+    const { client, calls } = createClient([
+      paymentRow("a", { provider_ref: "NEEDLE-1", status: "succeeded" }),
+      paymentRow("b", { provider_ref: "OTHER", status: "succeeded" }),
+    ]);
+
+    const result = await listPage(client, { q: "NEEDLE", status: "succeeded" });
+
+    expect(result.payments.map((row) => row.id)).toEqual(["a"]);
+    expect(result.summary.confirmedAmountCents).toBe(10000);
+    expect(calls.find((call) => call.method === "rpc")?.payload).toEqual({
+      p_actor: ACTOR,
+      p_status: "succeeded",
+      p_provider: "all",
+      p_payment_ids: ["a"],
+    });
+  });
+
+  test("a search with no match answers an empty summary without calling the RPC", async () => {
+    const { client, calls } = createClient([paymentRow("a")]);
+
+    const result = await listPage(client, { q: "nothing-matches" });
+
+    expect(result.total).toBe(0);
+    expect(result.summary).toEqual({
+      awaitingReconcile: 0,
+      awaitingReceipt: 0,
+      confirmedAmountCents: 0,
+    });
+    expect(calls.some((call) => call.method === "rpc")).toBe(false);
+  });
+
+  test("a summary RPC failure fails the load instead of showing zeros", async () => {
+    const { client } = createClient([paymentRow("a")]);
+    (client as unknown as { rpc: unknown }).rpc = async () => ({
+      data: null,
+      error: { message: "boom" },
+    });
+
+    await expect(listPage(client, {})).rejects.toEqual({ message: "boom" });
+  });
+
+  // Broad search cap: a single page never loads whole supporter/donation/payment tables.
+  const supporters = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `sup-${String(index).padStart(5, "0")}`,
+      name: `Supporter ${index}`,
+      email: `donor${index}@example.test`,
+    }));
+
+  async function captureFailure(run: () => Promise<unknown>) {
+    try {
+      await run();
+    } catch (error) {
+      return error;
+    }
+    return null;
+  }
+
+  test("refuses a search matching more supporters than the cap, before reading donations", async () => {
+    const { client, calls } = createClient([], [], {
+      serverRowCap: 1000,
+      tableRows: { supporter: supporters(PAYMENT_SEARCH_CANDIDATE_LIMIT + 1) },
+    });
+
+    const failure = await captureFailure(() => listPage(client, { q: "@" }));
+
+    expect(failure).toBeInstanceOf(Response);
+    const response = failure as Response;
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as {
+      error: { code: string; message: string };
+      limit: number;
+    };
+    expect(body.error.code).toBe(PAYMENT_SEARCH_TOO_BROAD_CODE);
+    expect(body.limit).toBe(PAYMENT_SEARCH_CANDIDATE_LIMIT);
+    // Refused on the first batch's exact count: no paging through the table, no donation reads.
+    expect(calls.filter((call) => call.table === "supporter" && call.method === "range")).toEqual([
+      { table: "supporter", method: "range", payload: { from: 0, to: 999 } },
+    ]);
+    expect(calls.some((call) => call.table === "donation")).toBe(false);
+    expect(calls.some((call) => call.method === "rpc")).toBe(false);
+  });
+
+  test("refuses when the supporters' donations pass the cap", async () => {
+    const donations = Array.from({ length: PAYMENT_SEARCH_CANDIDATE_LIMIT + 1 }, (_, index) => ({
+      id: `don-${String(index).padStart(5, "0")}`,
+      supporter_id: "sup-00000",
+    }));
+    const { client, calls } = createClient([], [], {
+      tableRows: { supporter: supporters(1), donation: donations },
+    });
+
+    const failure = await captureFailure(() => listPage(client, { q: "donor0@" }));
+
+    expect((failure as Response).status).toBe(400);
+    expect(calls.some((call) => call.table === "payment" && call.method === "in")).toBe(false);
+  });
+
+  test("a search exactly at the cap still answers a page", async () => {
+    const rows = Array.from({ length: PAYMENT_SEARCH_CANDIDATE_LIMIT }, (_, index) =>
+      paymentRow(`p-${String(index).padStart(4, "0")}`, { provider_ref: `NEEDLE-${index}` }),
+    );
+    const { client } = createClient(rows, [], { serverRowCap: 250 });
+
+    const result = await listPage(client, { q: "NEEDLE", page: "1", pageSize: "25" });
+
+    expect(result.total).toBe(PAYMENT_SEARCH_CANDIDATE_LIMIT);
+    expect(result.payments).toHaveLength(25);
+  });
+
+  test("the admin client recognises the refusal by its structured code", async () => {
+    const { client } = createClient([], [], {
+      tableRows: { supporter: supporters(PAYMENT_SEARCH_CANDIDATE_LIMIT + 1) },
+    });
+    const response = (await captureFailure(() => listPage(client, { q: "@" }))) as Response;
+    const body = (await response.json()) as { error: { code: string; message: string } };
+
+    // fetchAdminJson turns a `{ error: { code, message } }` body into an AdminApiError.
+    const asThrown = new AdminApiError({
+      status: response.status,
+      code: body.error.code,
+      message: body.error.message,
+    });
+    expect(isPaymentSearchTooBroad(asThrown)).toBe(true);
+    expect(isPaymentSearchTooBroad(new AdminApiError({ status: 500, message: "x" }))).toBe(false);
+    expect(isPaymentSearchTooBroad(null)).toBe(false);
+  });
+
+  test("the export keeps its larger cap and answers 413 for a broader search", async () => {
+    const { client } = createClient([], [], {
+      tableRows: { supporter: supporters(PAYMENT_EXPORT_ROW_CAP + 1) },
+    });
+
+    const failure = await captureFailure(() => listAdminPaymentExportRows(client, { q: "@" }));
+
+    expect((failure as Response).status).toBe(413);
+    const body = (await (failure as Response).json()) as { limit: number; total: number };
+    expect(body).toMatchObject({
+      limit: PAYMENT_EXPORT_ROW_CAP,
+      total: PAYMENT_EXPORT_ROW_CAP + 1,
+    });
   });
 
   test("loads receipts for page donations beyond the first capped receipt response", async () => {
@@ -272,7 +497,7 @@ describe("listAdminPaymentPage", () => {
     }));
     const { client } = createClient(rows, receipts, { serverRowCap: 250 });
 
-    const result = await listAdminPaymentPage(client, { page: "41", pageSize: "25" });
+    const result = await listPage(client, { page: "41", pageSize: "25" });
 
     expect(result.payments).toHaveLength(1);
     expect(result.receipts.map((receipt) => receipt.donation_ids[0])).toEqual([
@@ -289,7 +514,7 @@ describe("listAdminPaymentPage", () => {
       paymentRow("b", { created_at: createdAt }),
     ]);
 
-    const result = await listAdminPaymentPage(client, { page: "1", pageSize: "2" });
+    const result = await listPage(client, { page: "1", pageSize: "2" });
 
     expect(result.payments.map((payment) => payment.id)).toEqual(["c", "b"]);
   });
@@ -297,7 +522,7 @@ describe("listAdminPaymentPage", () => {
   test("sanitizes grammar-sensitive q input before building .or filters", async () => {
     const { client, calls } = createClient([]);
 
-    await listAdminPaymentPage(client, {
+    await listPage(client, {
       q: "a,b(vip)",
       provider: "all",
       page: "1",
@@ -318,7 +543,7 @@ describe("listAdminPaymentPage", () => {
       }),
     ]);
 
-    const result = await listAdminPaymentPage(client, {
+    const result = await listPage(client, {
       q: "a,b(vip)",
       provider: "all",
       page: "1",
@@ -336,7 +561,7 @@ describe("listAdminPaymentPage", () => {
     );
     const { client } = createClient(rows, [], { serverRowCap: 250 });
 
-    const result = await listAdminPaymentPage(client, {
+    const result = await listPage(client, {
       q: "FINAL-NEEDLE",
       page: "1",
       pageSize: "25",
@@ -346,18 +571,18 @@ describe("listAdminPaymentPage", () => {
   });
 
   test("chunks large search and receipt ID filters while preserving every match", async () => {
-    const rows = Array.from({ length: 1001 }, (_, index) =>
+    const rows = Array.from({ length: PAYMENT_SEARCH_CANDIDATE_LIMIT }, (_, index) =>
       paymentRow(`p-${String(index).padStart(4, "0")}`, { provider_ref: `NEEDLE-${index}` }),
     );
     const { client, calls } = createClient(rows, [], { serverRowCap: 250 });
 
-    const result = await listAdminPaymentPage(client, {
+    const result = await listPage(client, {
       q: "NEEDLE",
       page: "1",
       pageSize: "25",
     });
 
-    expect(result.total).toBe(1001);
+    expect(result.total).toBe(PAYMENT_SEARCH_CANDIDATE_LIMIT);
     const arrayFilters = calls.filter((call) => call.method === "in" || call.method === "overlaps");
     expect(arrayFilters.length).toBeGreaterThan(1);
     expect(
@@ -448,7 +673,7 @@ test("COD filter selects only AlipayHK payments in finance list and export", asy
     paymentRow("cod-paid", { provider: "cod", status: "succeeded" }),
     paymentRow("stripe-paid", { provider: "stripe", status: "succeeded" }),
   ]);
-  const page = await listAdminPaymentPage(client, { provider: "cod" });
+  const page = await listPage(client, { provider: "cod" });
   expect(page.total).toBe(1);
   expect(page.payments.map((row) => row.id)).toEqual(["cod-paid"]);
   const exported = await listAdminPaymentExportRows(client, { provider: "cod" });
@@ -494,6 +719,12 @@ describe("listAdminPaymentPage past the last page", () => {
   test("BUG-18: a page past the end (PGRST103) is an empty page with the real total, not an error", async () => {
     const rows = [paymentRow("a"), paymentRow("bb")];
     const client = {
+      async rpc() {
+        return {
+          data: { awaitingReconcile: 2, awaitingReceipt: 0, confirmedAmountCents: 0 },
+          error: null,
+        };
+      },
       from(table: string) {
         const tableRows = table === "payment" ? rows : [];
         return new RangeCheckedQuery(table, tableRows, [], Number.POSITIVE_INFINITY);
@@ -503,7 +734,7 @@ describe("listAdminPaymentPage past the last page", () => {
     let result: Awaited<ReturnType<typeof listAdminPaymentPage>> | null = null;
     let failure: unknown = null;
     try {
-      result = await listAdminPaymentPage(client, { page: "3", pageSize: "25" });
+      result = await listPage(client, { page: "3", pageSize: "25" });
     } catch (error) {
       failure = error;
     }

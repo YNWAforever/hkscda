@@ -262,6 +262,8 @@ export function AccessManagement() {
               type="button"
               size="sm"
               variant="outline"
+              // A second click while the first is in flight sent the invite email twice.
+              disabled={resendMutation.isPending}
               onClick={() => resendMutation.mutate(user.id)}
             >
               <RefreshCw aria-hidden />
@@ -274,6 +276,7 @@ export function AccessManagement() {
               type="button"
               size="sm"
               variant="outline"
+              disabled={reinviteMutation.isPending}
               onClick={() => reinviteMutation.mutate(user)}
             >
               <MailPlus aria-hidden />
@@ -284,6 +287,7 @@ export function AccessManagement() {
               type="button"
               size="sm"
               variant="outline"
+              disabled={updateMutation.isPending}
               onClick={() =>
                 updateMutation.mutate(
                   { id: user.id, input: { status: "active" } },
@@ -469,10 +473,12 @@ export function AccessManagement() {
           </Button>
         </nav>
         <div className="mt-3 space-y-2">
-          {(auditQuery.data?.audit ?? []).length === 0 ? (
+          {/* "No audit entries" is an answer only a successful read can give: while loading
+              or after a failure it claimed the access log was empty. */}
+          {!auditQuery.data ? null : auditQuery.data.audit.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">{t.noAudit}</p>
           ) : (
-            auditQuery.data!.audit.map((row) => (
+            auditQuery.data.audit.map((row) => (
               <div
                 key={row.id}
                 className="flex flex-col gap-1 rounded-md bg-[var(--color-surface-2)] px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"

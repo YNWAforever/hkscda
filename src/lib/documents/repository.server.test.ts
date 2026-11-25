@@ -357,7 +357,11 @@ describe("createSupabaseDocumentRepository", () => {
       expect.arrayContaining([
         ["eq", "kind", "annual_report"],
         ["eq", "language", "bilingual"],
-        ["or", "", 'title.ilike."%board,(draft)\\%\\_%",object_path.ilike."%board,(draft)\\%\\_%"'],
+        [
+          "or",
+          "",
+          'title.ilike."%board,(draft)\\\\%\\\\_%",object_path.ilike."%board,(draft)\\\\%\\\\_%"',
+        ],
       ]),
     );
     expect(query.rangeArgs).toEqual([10, 19]);

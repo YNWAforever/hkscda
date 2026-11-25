@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { AdminUser } from "../donations/supabase.server";
 import { createAdoptionCoordinatorHandlers } from "./http.server";
+import { animalPipelineSearchSchema } from "./schemas";
 import { createAdoptionCoordinatorService } from "./service";
 import type { CoordinatorStatus } from "./types";
 
@@ -386,6 +387,25 @@ describe("createAdoptionCoordinatorHandlers", () => {
     expect(await response.json()).toEqual({
       error: "Too many animal pipeline candidates; narrow the search or filters",
     });
+  });
+
+  test("a non-UUID animal pipeline animalId answers 400, not 500", async () => {
+    const { service } = createFakeService({
+      async listAnimalPipeline(rawSearch) {
+        animalPipelineSearchSchema.parse(rawSearch);
+        return { animals: [], total: 0, page: 1, pageSize: 25 };
+      },
+    });
+    const handlers = createHandlers({ service });
+
+    const response = await handlers.listAnimalPipeline({
+      request: new Request(
+        "https://example.test/api/admin/adoptions/animals/pipeline?animalId=foo",
+      ),
+    });
+
+    expect(response.status).toBe(400);
+    expectNoStoreJson(response);
   });
 
   test("returns no-store JSON for statuses", async () => {

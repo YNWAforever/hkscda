@@ -604,6 +604,41 @@ describe("createSupabaseSponsorshipAdminRepository", () => {
     expect(page2.pledges.map((pledge) => pledge.id)).toEqual([ids[0]]);
   });
 
+  test("a broad search keeps each pledge id filter bounded and still pages in order", async () => {
+    // One `.in()` of every candidate id grew the URL by ~39 bytes per match (~39 KB at the
+    // 1,000-candidate limit), past what the API gateway accepts. Each read now carries <= 100.
+    const count = 250;
+    const { client, state } = createFakeClient({
+      pledgeRows: Array.from({ length: count }, (_, n) =>
+        pledgeRow({
+          id: `pledge-${String(n).padStart(3, "0")}`,
+          supporter_id: `supporter-${n}`,
+          created_at: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(),
+        }),
+      ),
+      supporterRows: Array.from({ length: count }, (_, n) =>
+        supporterRow({ id: `supporter-${n}`, name: "陳", email: `c${n}@gmail.com` }),
+      ),
+    });
+    const repo = createSupabaseSponsorshipAdminRepository(client);
+
+    const page = await repo.listPledges({ q: "gmail", page: 2, pageSize: 25 });
+    expect(page.total).toBe(count);
+    expect(page.pledges.map((pledge) => pledge.id)).toEqual(
+      Array.from({ length: 25 }, (_, n) => `pledge-${String(224 - n).padStart(3, "0")}`),
+    );
+    const pledgeIdFilters = state.calls.filter(
+      (call) =>
+        call.table === "sponsorship_pledge" &&
+        call.method === "in" &&
+        (call.payload as { column: string }).column === "id",
+    );
+    expect(pledgeIdFilters.length).toBeGreaterThan(1);
+    for (const call of pledgeIdFilters) {
+      expect((call.payload as { values: unknown[] }).values.length).toBeLessThanOrEqual(100);
+    }
+  });
+
   test("listPledges treats a non-reference-shaped q as a supporter-only search", async () => {
     // "spare" starts with "sp" but isn't a valid reference query (has non-hex
     // trailing characters), so it must not be treated as an id search.

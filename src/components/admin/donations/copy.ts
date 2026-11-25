@@ -90,6 +90,8 @@ export const paymentsCopy = defineAdminCopy({
     voidReceipt: "作廢收條",
     confirmVoid: (receiptNo: string) => `確定作廢收條 ${receiptNo}？`,
     noPayments: "沒有收款紀錄",
+    searchTooBroad: (limit: number) =>
+      `符合這個搜尋的紀錄超過 ${formatAdminNumber(limit, "zh")} 筆，請輸入更具體的姓名、電郵或參考，或先篩選收款狀態或方式。`,
     range: (start: number, end: number, total: number) => `${start}-${end} / ${total}`,
     pageIndicator: (page: number, totalPages: number) => `${page} / ${totalPages}`,
     previousPage: "Previous payments page",
@@ -150,6 +152,8 @@ export const paymentsCopy = defineAdminCopy({
     voidReceipt: "Void receipt",
     confirmVoid: (receiptNo: string) => `Void receipt ${receiptNo}?`,
     noPayments: "No payment records",
+    searchTooBroad: (limit: number) =>
+      `This search matches more than ${formatAdminNumber(limit, "en")} records. Enter a more specific name, email or reference, or filter by payment status or method first.`,
     range: (start: number, end: number, total: number) =>
       `${formatAdminNumber(start, "en")}-${formatAdminNumber(end, "en")} of ${formatAdminNumber(total, "en")}`,
     pageIndicator: (page: number, totalPages: number) => `Page ${page} of ${totalPages}`,

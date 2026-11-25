@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/faq")({
   component: AdminFaqPage,
 });
 
-export function AdminFaqPage() {
+function AdminFaqPage() {
   return (
     <AdminLayout activeSection="content">
       <FaqManagement />

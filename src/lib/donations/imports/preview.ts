@@ -162,6 +162,11 @@ export function previewExceedsBatchLimit(summary: PreviewSummary): boolean {
   return summary.totalHkdCents > IMPORT_BATCH_MAX_CENTS;
 }
 
+/** Whether the rows actually being imported together exceed the per-batch HKD ceiling. */
+export function selectionExceedsBatchLimit(rows: readonly Pick<PreviewRow, "hkdCents">[]): boolean {
+  return rows.reduce((sum, row) => sum + (row.hkdCents ?? 0), 0) > IMPORT_BATCH_MAX_CENTS;
+}
+
 export function selectableRows(rows: PreviewRow[]): PreviewRow[] {
   return rows.filter((row) => row.status === "ok");
 }

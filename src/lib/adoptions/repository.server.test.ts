@@ -67,6 +67,8 @@ type FakeState = {
   supporterRows: Record<string, unknown>[];
   auditRows: Record<string, unknown>[];
   serverRowCap?: number;
+  /** Answer a counted page that starts past the last row as PostgREST does (416 / PGRST103). */
+  rangeNotSatisfiable?: boolean;
   rpcResult: Record<string, unknown> | null;
   summaryCounts: SummaryCounts;
   followupRow: Record<string, unknown> | null;
@@ -347,6 +349,18 @@ class FakeQuery {
   private collection(rows: Record<string, unknown>[]) {
     const filtered = this.applyFilters(rows);
     const count = filtered.length;
+    if (
+      this.state.rangeNotSatisfiable &&
+      this.selectedOptions?.count === "exact" &&
+      this.rangeBounds &&
+      this.rangeBounds.from > count
+    ) {
+      return {
+        data: null,
+        error: { code: "PGRST103", message: "Requested range not satisfiable" },
+        count: null,
+      };
+    }
     const ranged = this.rangeBounds
       ? filtered.slice(this.rangeBounds.from, this.rangeBounds.to + 1)
       : filtered;
@@ -431,6 +445,7 @@ function createFakeClient(
     supporterRows?: Record<string, unknown>[];
     auditRows?: Record<string, unknown>[];
     serverRowCap?: number;
+    rangeNotSatisfiable?: boolean;
     rpcResult?: Record<string, unknown> | null;
     summaryCounts?: Partial<SummaryCounts>;
     followupRow?: Record<string, unknown> | null;
@@ -463,6 +478,7 @@ function createFakeClient(
     supporterRows: options.supporterRows ?? [],
     auditRows: options.auditRows ?? [],
     serverRowCap: options.serverRowCap,
+    rangeNotSatisfiable: options.rangeNotSatisfiable,
     rpcResult: options.rpcResult ?? null,
     summaryCounts: {
       publicIntakeCases: 0,
@@ -540,6 +556,10 @@ function createLookupStubClient(result: { data: unknown; error: { message: strin
         },
         in(column: string, value: unknown) {
           calls.push({ table, method: "in", payload: { column, value } });
+          return query;
+        },
+        is(column: string, value: unknown) {
+          calls.push({ table, method: "is", payload: { column, value } });
           return query;
         },
         order(column: string, options?: unknown) {
@@ -1087,6 +1107,64 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
 
     expect(result.total).toBe(26);
     expect(result.items.map((item) => item.id)).toEqual(["intake-26"]);
+  });
+
+  test("a stale page past the last row is empty with the current total, not a 500", async () => {
+    const { repo } = setupRepository({
+      rangeNotSatisfiable: true,
+      intakeRows: [intakeRow({ id: "intake-1" })],
+      caseRows: [{ ...caseRow(), id: adoptionCaseId }],
+      followupRows: [followupRow()],
+      animalRows: [animalRow()],
+      adopterRows: [adopterRow()],
+      auditRows: [
+        {
+          id: "aaaaaaaa-bbbb-4333-8444-555555555555",
+          actor_user_id: createdSupporterId,
+          action: "coordinator_export.cases",
+          entity: "coordinator_export",
+          entity_id: "cases",
+          timestamp: "2026-06-28T01:00:00.000Z",
+          detail: { kind: "cases", filters: {}, rowCount: 1 },
+        },
+      ],
+    });
+
+    const intake = await repo.listIntakeItems({ openOnly: false, page: 3, pageSize: 25 });
+    expect(intake).toEqual({ items: [], total: 1 });
+
+    const cases = await repo.listCases({ openOnly: false, page: 3, pageSize: 25 });
+    expect(cases).toEqual({ cases: [], total: 1 });
+
+    const tasks = await repo.listTasks({ due: "all", openOnly: false, page: 3, pageSize: 25 });
+    expect(tasks).toEqual({ tasks: [], total: 1 });
+
+    const adopters = await repo.listAdopters({
+      blacklisted: "all",
+      hasOpenCases: false,
+      hasOpenTasks: false,
+      page: 3,
+      pageSize: 25,
+    });
+    expect(adopters).toEqual({ adopters: [], total: 1 });
+
+    const animals = await repo.listAnimalPipeline({
+      status: "all",
+      type: "all",
+      adoptable: "all",
+      supportPool: "all",
+      positionId: "all",
+      page: 3,
+      pageSize: 25,
+    });
+    expect(animals).toEqual({ animals: [], total: 1, page: 3, pageSize: 25 });
+
+    const history = await repo.listCoordinatorExportHistory({
+      month: "2026-06",
+      page: 3,
+      pageSize: 25,
+    });
+    expect(history).toEqual({ exports: [], total: 1 });
   });
 
   test("lists coordinator export history from audit log details", async () => {
@@ -2108,12 +2186,29 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
     expect(callsFor(calls, "animal_profile_internal", "select")).toHaveLength(1);
   });
 
-  test("listMatchableAnimals reads available and fostered animals in type, then name order", async () => {
+  test("listMatchableAnimals reads unarchived available and fostered animals in type, then name order", async () => {
     const { repo, calls } = setupRepository({
       animalRows: [
-        animalRow({ id: animalId, status: "available" }),
-        animalRow({ id: "99999999-aaaa-4bbb-8ccc-dddddddddddd", name: "Boba", status: "fostered" }),
-        animalRow({ id: "88888888-aaaa-4bbb-8ccc-dddddddddddd", name: "Taro", status: "adopted" }),
+        animalRow({ id: animalId, status: "available", retired_at: null }),
+        animalRow({
+          id: "99999999-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Boba",
+          status: "fostered",
+          retired_at: null,
+        }),
+        animalRow({
+          id: "88888888-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Taro",
+          status: "adopted",
+          retired_at: null,
+        }),
+        // Archived animals keep their last status; they still must not be offered.
+        animalRow({
+          id: "77777777-aaaa-4bbb-8ccc-dddddddddddd",
+          name: "Retired",
+          status: "available",
+          retired_at: "2026-11-01T00:00:00.000Z",
+        }),
       ],
     });
 
@@ -2133,6 +2228,7 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
         method: "in",
         payload: { column: "status", value: ["available", "fostered"] },
       },
+      { table: "animals", method: "is", payload: { column: "retired_at", value: null } },
     ]);
     expect(callsFor(calls, "animals", "order").map((call) => [call.payload, call.options])).toEqual(
       [

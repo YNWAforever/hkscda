@@ -19,6 +19,16 @@ describe("trailingMonths", () => {
     expect(months[0].month).toBe("2025-02");
     expect(months[11].month).toBe("2026-01");
   });
+
+  test("ends at the Hong Kong month in the first hours of the 1st (UTC still the month before)", () => {
+    // 2026-12-01 03:00 in Hong Kong.
+    const months = trailingMonths(new Date("2026-11-30T19:00:00.000Z"));
+
+    expect(months[11].month).toBe("2026-12");
+    expect(months[11].start).toBe("2026-12-01");
+    expect(months[11].end).toBe("2027-01-01");
+    expect(months[11].label).toBe("2026年12月");
+  });
 });
 
 describe("buildAdoptionImpactReport", () => {

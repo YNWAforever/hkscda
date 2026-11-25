@@ -13,9 +13,14 @@ export type AdoptionImpactReport = {
   asOf: string; // ISO
 };
 
+const HONG_KONG_UTC_OFFSET_MS = 8 * 60 * 60 * 1000;
+
 export function trailingMonths(now: Date, count = 12): TrailingMonth[] {
-  const nowYear = now.getUTCFullYear();
-  const nowMonth = now.getUTCMonth();
+  // The window ends at the current Hong Kong month (UTC+8, no daylight saving). Reading the
+  // UTC month dropped the new month for the first eight hours of each 1st, in Hong Kong time.
+  const hongKongNow = new Date(now.getTime() + HONG_KONG_UTC_OFFSET_MS);
+  const nowYear = hongKongNow.getUTCFullYear();
+  const nowMonth = hongKongNow.getUTCMonth();
   const months: TrailingMonth[] = [];
 
   for (let i = count - 1; i >= 0; i--) {

@@ -115,6 +115,18 @@ describe("task overview in English", () => {
 
     tasks = { data: { cards: cardsFor("staff") } };
     expectNoChineseText(renderAdminInEnglish(<TaskOverview />));
+
+    // A failed background refetch of an identity already on hand keeps the cards.
+    identity = { ...ACTIVE, isError: true, error: new Error("offline") };
+    const kept = renderAdminInEnglish(<TaskOverview />);
+    expect(kept).not.toContain("Could not confirm an active staff account");
+    expect(kept).toContain("<ol");
+
+    // With no identity at all, the page still says it could not confirm one.
+    identity = { isError: true, error: new Error("offline") };
+    expect(renderAdminInEnglish(<TaskOverview />)).toContain(
+      "Could not confirm an active staff account. Sign in again.",
+    );
   });
 
   test("has no Chinese anywhere in the English copy", () => {

@@ -23,6 +23,7 @@ import type {
   CareTopic,
   DogFriendlyEstate,
 } from "./types";
+import { quotedContainsOperand } from "../postgrestLike";
 
 const FEE_COLUMNS = "id,animal_type,item_name,price_hkd,sort_order,is_published,version";
 const ESTATE_COLUMNS = "id,estate_name,district,notes,sort_order,is_published,version";
@@ -140,15 +141,6 @@ function throwRepositoryError(error: unknown): never {
   throw error;
 }
 
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  return `"%${escaped}%"`;
-}
-
 function feeRow(input: AdoptionFeeInput) {
   return {
     animal_type: input.animalType,
@@ -254,7 +246,7 @@ export function createSupabaseAdoptionInformationRepository(
       if ((input.resource === "fees" || input.resource === "careTopics") && input.animalType)
         query = query.eq("animal_type", input.animalType);
       if (input.q) {
-        const like = postgrestLikeOperand(input.q);
+        const like = quotedContainsOperand(input.q);
         const orExpr =
           input.resource === "fees"
             ? `item_name.ilike.${like},price_hkd.ilike.${like}`

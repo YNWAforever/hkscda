@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { policyDraftSchema } from "./schemas";
 import type { BookingRepository, PolicySession, VolunteerMe } from "./booking";
+import { quotedContainsOperand } from "../../postgrestLike";
 export function createBookingRepository(
   client: SupabaseClient,
   now = () => new Date(),
@@ -42,8 +43,11 @@ export function createBookingRepository(
           .lt("starts_at", new Date(start.getTime() + 86400000).toISOString());
       }
       if (query.query) {
-        const escaped = query.query.replace(/[,%().*\\]/g, " ").trim();
-        if (escaped) request = request.or(`title.ilike.%${escaped}%,location.ilike.%${escaped}%`);
+        const term = query.query.trim();
+        if (term) {
+          const like = quotedContainsOperand(term);
+          request = request.or(`title.ilike.${like},location.ilike.${like}`);
+        }
       }
       const { data, error } = await request.range((query.page - 1) * 25, query.page * 25);
       if (error) throw error;

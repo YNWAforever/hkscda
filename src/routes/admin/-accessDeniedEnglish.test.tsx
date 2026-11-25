@@ -15,7 +15,7 @@ mock.module("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { admin: { role: "treasurer" } } }),
 }));
 
-const { AccessDeniedContent } = await import("./access-denied");
+const { AccessDeniedContent } = await import("./-accessDeniedContent");
 
 describe("access denied page", () => {
   test("is in English without Chinese, and links back to the first allowed page", () => {

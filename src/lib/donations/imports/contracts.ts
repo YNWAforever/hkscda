@@ -36,6 +36,15 @@ export type ImportApplyResponse = {
   }>;
 };
 
+/** One resume call: the rows it recorded and how many of the batch are still pending. */
+export type ImportResumeResponse = {
+  batchId: string;
+  importedCount: number;
+  failedCount: number;
+  remainingCount: number;
+  rows: ImportApplyResponse["rows"];
+};
+
 export type ImportReceiptsResponse = {
   batchId: string;
   issuedCount: number;
@@ -59,6 +68,8 @@ export type ImportBatchSummary = {
   status: string;
   fx_rate: number | null;
   created_at: string;
+  /** Rows still `pending` (an apply that stopped partway); the panel offers a resume. */
+  pending_count: number;
 };
 
 export type ImportBatchesResponse = { batches: ImportBatchSummary[] };

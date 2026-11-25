@@ -4,7 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { MATCHABLE_ANIMAL_STATUSES } from "../../../lib/adoptions/matchableAnimals";
 import type { CoordinatorStatus } from "../../../lib/adoptions/types";
-import { formatAnimalOptionLabel, getDefaultMatchStatusId } from "./matchPanelLogic";
+import { AdminApiError } from "../../../lib/admin/session";
+import { matchPanelCopy } from "./copy";
+import {
+  codedMatchErrorMessage,
+  formatAnimalOptionLabel,
+  getDefaultMatchStatusId,
+} from "./matchPanelLogic";
 
 process.env.VITE_SUPABASE_URL ??= "https://example.supabase.co";
 process.env.VITE_SUPABASE_ANON_KEY ??= "test-anon-key";
@@ -46,6 +52,33 @@ describe("MatchPanel helpers", () => {
         status: "fostered",
       }),
     ).toBe("Mochi / Momo (cat · fostered)");
+  });
+
+  test("translates the archived-animal refusal in both languages", () => {
+    const archived = new AdminApiError({
+      status: 409,
+      code: "animal_archived",
+      message: "Archived animal cannot be matched",
+    });
+    expect(codedMatchErrorMessage(archived, matchPanelCopy.zh)).toBe(
+      matchPanelCopy.zh.animalArchived,
+    );
+    expect(codedMatchErrorMessage(archived, matchPanelCopy.en)).toBe(
+      matchPanelCopy.en.animalArchived,
+    );
+    expect(matchPanelCopy.en.animalArchived).toContain("archived");
+  });
+
+  test("leaves other match errors to the server message", () => {
+    expect(codedMatchErrorMessage(new Error("Adoption case is closed"), matchPanelCopy.en)).toBe(
+      null,
+    );
+    expect(
+      codedMatchErrorMessage(
+        new AdminApiError({ status: 409, code: "other", message: "x" }),
+        matchPanelCopy.en,
+      ),
+    ).toBe(null);
   });
 
   test("prefers proposed as the default match status", () => {

@@ -136,19 +136,27 @@ export function contentSummaryTotals(responses: {
   };
 }
 
+// Hong Kong has no daylight saving: its wall clock is always UTC+08:00.
+const HONG_KONG_OFFSET_MS = 8 * 60 * 60_000;
+const DATETIME_LOCAL_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
+
+/**
+ * A stored instant as a `datetime-local` value on the Hong Kong wall clock. The admin shows every
+ * time in Hong Kong (`formatAdminDateTime`), so the editor fields must too: reading the browser's
+ * zone made a machine outside Hong Kong (or the UTC server render) show and save shifted times.
+ */
 export function formatIsoForDatetimeLocal(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
+  return new Date(date.getTime() + HONG_KONG_OFFSET_MS).toISOString().slice(0, 16);
 }
 
+/** A `datetime-local` value, read as Hong Kong wall-clock time, as an ISO instant. */
 export function parseDatetimeLocalToIso(value: string) {
   const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (!DATETIME_LOCAL_SHAPE.test(trimmed)) return null;
 
-  const date = new Date(trimmed);
+  const date = new Date(`${trimmed}+08:00`);
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
 }

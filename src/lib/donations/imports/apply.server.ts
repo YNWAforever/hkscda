@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ImportPlatform } from "./profiles";
+import { selectionExceedsBatchLimit } from "./preview";
 import { buildStoredPreview } from "./previewService.server";
 
 export class ImportConflictError extends Error {
@@ -14,6 +15,20 @@ export class ImportConflictError extends Error {
     this.name = "ImportConflictError";
   }
 }
+
+export class ImportBatchNotFoundError extends Error {
+  constructor() {
+    super("import_batch_not_found");
+    this.name = "ImportBatchNotFoundError";
+  }
+}
+
+/**
+ * Rows one resume request records. Apply writes one RPC per row, so a 2,000-row apply can time
+ * out partway; each resume call stays well inside a function's time limit and reports how many
+ * rows are still pending, and the panel calls it again until none are.
+ */
+export const IMPORT_RESUME_ROW_LIMIT = 100;
 
 export type ImportRowOutcome = {
   ordinal: number;
@@ -31,6 +46,15 @@ export type ImportApplyResult = {
   rows: ImportRowOutcome[];
 };
 
+export type ImportResumeResult = {
+  batchId: string;
+  importedCount: number;
+  failedCount: number;
+  /** Rows of the batch still `pending` after this call; 0 means the batch is fully processed. */
+  remainingCount: number;
+  rows: ImportRowOutcome[];
+};
+
 const RPC_ERROR_MESSAGES: Record<string, string> = {
   import_admin_required: "not_allowed",
   import_row_not_found: "row_missing",
@@ -40,6 +64,8 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
   import_row_invalid_date: "invalid_date",
   import_supporter_unavailable: "supporter_unavailable",
   import_duplicate_payment: "duplicate_row",
+  // Another import row with the same fingerprint was imported first (20261125150100).
+  import_duplicate_row: "duplicate_row",
 };
 
 function rpcErrorCode(error: unknown): string {
@@ -51,6 +77,40 @@ function rpcErrorCode(error: unknown): string {
     if (message.includes(needle)) return code;
   }
   return "import_failed";
+}
+
+/**
+ * One row through the atomic RPC. A refusal marks only that row failed, and only while it is
+ * still `pending`: a concurrent apply or resume may have imported it, or recorded its own
+ * outcome, in the meantime, and that outcome must not be overwritten.
+ */
+async function recordImportRow(
+  client: SupabaseClient,
+  actorUserId: string,
+  row: { rowId: string; ordinal: number },
+): Promise<ImportRowOutcome> {
+  const { data, error } = await client.rpc("record_imported_donation_with_audit", {
+    p_row_id: row.rowId,
+    p_actor: actorUserId,
+  });
+  if (error) {
+    const errorCode = rpcErrorCode(error);
+    const { error: markError } = await client
+      .from("donation_import_row")
+      .update({ status: "failed", error_code: errorCode })
+      .eq("id", row.rowId)
+      .eq("status", "pending");
+    // The row stays `pending` if this fails, so a resume retries it; the batch carries on.
+    if (markError) console.error("Could not record the import row outcome", markError);
+    return { ...row, status: "failed", donationId: null, errorCode };
+  }
+  const payload = (data ?? {}) as { donationId?: string };
+  return { ...row, status: "imported", donationId: payload.donationId ?? null, errorCode: null };
+}
+
+function countOutcomes(outcomes: ImportRowOutcome[]) {
+  const importedCount = outcomes.filter((outcome) => outcome.status === "imported").length;
+  return { importedCount, failedCount: outcomes.length - importedCount };
 }
 
 export async function applyDonationImport(
@@ -77,6 +137,9 @@ export async function applyDonationImport(
     (row) => row.status === "ok" && (wanted.size === 0 || wanted.has(row.ordinal)),
   );
   if (selected.length === 0) throw new ImportConflictError("nothing_to_import");
+  // The HK$5,000,000 batch ceiling was declared (and its 409 message written) but never
+  // checked, so one confirm could credit any total. Refuse before writing anything.
+  if (selectionExceedsBatchLimit(selected)) throw new ImportConflictError("batch_limit_exceeded");
 
   const { data: batch, error: batchError } = await client
     .from("donation_import_batch")
@@ -134,35 +197,64 @@ export async function applyDonationImport(
   for (const row of selected) {
     const rowId = rowIdByOrdinal.get(row.ordinal);
     if (!rowId) continue;
-    const { data, error } = await client.rpc("record_imported_donation_with_audit", {
-      p_row_id: rowId,
-      p_actor: actorUserId,
-    });
-    if (error) {
-      const errorCode = rpcErrorCode(error);
-      await client
-        .from("donation_import_row")
-        .update({ status: "failed", error_code: errorCode })
-        .eq("id", rowId);
-      outcomes.push({ ordinal: row.ordinal, rowId, status: "failed", donationId: null, errorCode });
-      continue;
-    }
-    const payload = (data ?? {}) as { donationId?: string };
-    outcomes.push({
-      ordinal: row.ordinal,
-      rowId,
-      status: "imported",
-      donationId: payload.donationId ?? null,
-      errorCode: null,
-    });
+    outcomes.push(await recordImportRow(client, actorUserId, { rowId, ordinal: row.ordinal }));
   }
 
-  const importedCount = outcomes.filter((outcome) => outcome.status === "imported").length;
+  return { batchId, sha256: preview.sha256, ...countOutcomes(outcomes), rows: outcomes };
+}
+
+async function countPendingRows(client: SupabaseClient, batchId: string) {
+  const { count, error } = await client
+    .from("donation_import_row")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batchId)
+    .eq("status", "pending");
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/**
+ * Continues a batch whose apply stopped partway (a timeout, a closed tab): records up to
+ * `limit` of its still-`pending` rows, in row order, through the same atomic RPC. It needs no
+ * file: every row's payload was stored when the batch was created. Re-running it is safe: an
+ * imported row is never pending again, the RPC replays a row imported meanwhile, and a batch
+ * with nothing pending answers an empty result.
+ */
+export async function resumeDonationImport(
+  client: SupabaseClient,
+  actorUserId: string,
+  batchId: string,
+  options: { limit?: number } = {},
+): Promise<ImportResumeResult> {
+  const limit = Math.min(Math.max(options.limit ?? IMPORT_RESUME_ROW_LIMIT, 1), 500);
+  const { data: batch, error: batchError } = await client
+    .from("donation_import_batch")
+    .select("id")
+    .eq("id", batchId)
+    .maybeSingle();
+  if (batchError) throw batchError;
+  if (!batch) throw new ImportBatchNotFoundError();
+
+  const { data: pendingRows, error: rowsError } = await client
+    .from("donation_import_row")
+    .select("id,ordinal")
+    .eq("batch_id", batchId)
+    .eq("status", "pending")
+    .order("ordinal", { ascending: true })
+    .limit(limit);
+  if (rowsError) throw rowsError;
+
+  const outcomes: ImportRowOutcome[] = [];
+  for (const row of (pendingRows ?? []) as Array<{ id: string; ordinal: number }>) {
+    outcomes.push(
+      await recordImportRow(client, actorUserId, { rowId: row.id, ordinal: row.ordinal }),
+    );
+  }
+
   return {
     batchId,
-    sha256: preview.sha256,
-    importedCount,
-    failedCount: outcomes.length - importedCount,
+    ...countOutcomes(outcomes),
+    remainingCount: await countPendingRows(client, batchId),
     rows: outcomes,
   };
 }

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { latestConsentByChannel } from "../crm/consent";
 import type { ConsentChannel, ConsentHistoryRow, ConsentStatus } from "../crm/types";
 
+import { isRangeNotSatisfiable } from "../postgrestRange";
 import { MATCHABLE_ANIMAL_STATUSES } from "./matchableAnimals";
 import type {
   AdoptionCoordinatorRepository,
@@ -290,6 +291,34 @@ type AdoptionIntakeItemRow = {
 
 function escapeLike(value: string) {
   return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+type CountedRangeResult<Row> = {
+  data: Row[] | null;
+  error: unknown;
+  count: number | null;
+};
+
+/**
+ * One counted page of a list. A count:"exact" read answers a page that starts past the last
+ * row with 416 / PGRST103 instead of an empty list, so a stale page number (the last row on
+ * the final page was closed, resolved or filtered out) became a 500 and a load failure on
+ * every coordinator list. Like the other admin lists (BUG-18), that page is empty and the
+ * total comes from a re-count, so the pager can step back.
+ */
+async function readCountedRange<Row>(
+  readRange: (from: number, to: number) => PromiseLike<CountedRangeResult<Row>>,
+  from: number,
+  to: number,
+): Promise<{ rows: Row[]; total: number }> {
+  const { data, error, count } = await readRange(from, to);
+  if (isRangeNotSatisfiable(error)) {
+    const first = await readRange(0, 0);
+    if (first.error) throw first.error;
+    return { rows: [], total: first.count ?? 0 };
+  }
+  if (error) throw error;
+  return { rows: data ?? [], total: count ?? 0 };
 }
 
 function sanitizeOrLikeValue(value: string) {
@@ -1534,30 +1563,33 @@ async function listAdopterSummaries(client: SupabaseClient, input: AdopterSearch
     return { adopters: [], total: 0 };
   }
 
-  let query = client
-    .from("adopter_profile")
-    .select(
-      "*,supporter:supporter_id(id,name,email,phone),living_area:living_area_id(name_zh,name_en)",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(from, from + input.pageSize - 1);
+  const { rows, total: count } = await readCountedRange<Record<string, unknown>>(
+    (rangeFrom, rangeTo) => {
+      let query = client
+        .from("adopter_profile")
+        .select(
+          "*,supporter:supporter_id(id,name,email,phone),living_area:living_area_id(name_zh,name_en)",
+          { count: "exact" },
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(rangeFrom, rangeTo);
 
-  if (input.blacklisted === "yes") query = query.eq("is_blacklisted", true);
-  if (input.blacklisted === "no") query = query.eq("is_blacklisted", false);
-  if (candidateIdSet) {
-    // TODO(Q1): Move large candidate ID filters to an indexed SQL/RPC search path.
-    query = query.in("id", [...candidateIdSet]);
-  }
+      if (input.blacklisted === "yes") query = query.eq("is_blacklisted", true);
+      if (input.blacklisted === "no") query = query.eq("is_blacklisted", false);
+      if (candidateIdSet) {
+        // TODO(Q1): Move large candidate ID filters to an indexed SQL/RPC search path.
+        query = query.in("id", [...candidateIdSet]);
+      }
+      return query;
+    },
+    from,
+    from + input.pageSize - 1,
+  );
 
-  const { data, error, count } = await query;
-  if (error) throw error;
-
-  const rows = (data ?? []) as Record<string, unknown>[];
   const adopterIds = rows.map((row) => row.id as string);
   if (adopterIds.length === 0) {
-    return { adopters: [], total: count ?? 0 };
+    return { adopters: [], total: count };
   }
 
   const [caseRows, successRows] = await Promise.all([
@@ -1631,7 +1663,7 @@ async function listAdopterSummaries(client: SupabaseClient, input: AdopterSearch
     };
   });
 
-  return { adopters, total: count ?? adopters.length };
+  return { adopters, total: count };
 }
 
 function mapAdopterExportRow(adopter: AdopterSummary): CoordinatorAdopterExportRow {
@@ -1652,49 +1684,54 @@ function mapAdopterExportRow(adopter: AdopterSummary): CoordinatorAdopterExportR
 
 async function listCoordinatorTasks(client: SupabaseClient, input: TaskListSearch) {
   const from = (input.page - 1) * input.pageSize;
-  let query = client
-    .from("adoption_followup")
-    .select(taskSelectColumns, { count: "exact" })
-    .order("due_at", { ascending: true })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(from, from + input.pageSize - 1);
+  // One clock reading for the page and its re-count, so both apply the same due window.
+  const now = new Date();
+  const { rows: data, total } = await readCountedRange(
+    (rangeFrom, rangeTo) => {
+      let query = client
+        .from("adoption_followup")
+        .select(taskSelectColumns, { count: "exact" })
+        .order("due_at", { ascending: true })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(rangeFrom, rangeTo);
 
-  if (input.statusId) query = query.eq("status_id", input.statusId);
-  if (input.priority) query = query.eq("priority", input.priority);
-  if (input.taskType) query = query.eq("task_type", input.taskType);
-  if (input.adoptionCaseId) query = query.eq("adoption_case_id", input.adoptionCaseId);
-  if (input.adopterProfileId) query = query.eq("adopter_profile_id", input.adopterProfileId);
-  if (input.animalId) query = query.eq("animal_id", input.animalId);
-  if (input.assignedTo) query = query.ilike("assigned_to", `%${escapeLike(input.assignedTo)}%`);
-  if (input.q) {
-    const like = `%${sanitizeOrLikeValue(input.q)}%`;
-    query = query.or(`title.ilike.${like},remarks.ilike.${like},outcome.ilike.${like}`);
-  }
+      if (input.statusId) query = query.eq("status_id", input.statusId);
+      if (input.priority) query = query.eq("priority", input.priority);
+      if (input.taskType) query = query.eq("task_type", input.taskType);
+      if (input.adoptionCaseId) query = query.eq("adoption_case_id", input.adoptionCaseId);
+      if (input.adopterProfileId) query = query.eq("adopter_profile_id", input.adopterProfileId);
+      if (input.animalId) query = query.eq("animal_id", input.animalId);
+      if (input.assignedTo) query = query.ilike("assigned_to", `%${escapeLike(input.assignedTo)}%`);
+      if (input.q) {
+        const like = `%${sanitizeOrLikeValue(input.q)}%`;
+        query = query.or(`title.ilike.${like},remarks.ilike.${like},outcome.ilike.${like}`);
+      }
 
-  let openOnly = input.openOnly;
-  if (input.due === "none") {
-    query = query.is("due_at", null);
-  } else if (input.due === "overdue") {
-    query = query.lt("due_at", new Date().toISOString());
-    openOnly = true;
-  } else if (input.due === "upcoming") {
-    const { end } = hongKongDayBounds(new Date());
-    query = query.gte("due_at", end);
-    openOnly = true;
-  } else if (input.due === "today") {
-    const now = new Date();
-    const { end } = hongKongDayBounds(now);
-    query = query.gte("due_at", now.toISOString()).lt("due_at", end);
-    openOnly = true;
-  }
+      let openOnly = input.openOnly;
+      if (input.due === "none") {
+        query = query.is("due_at", null);
+      } else if (input.due === "overdue") {
+        query = query.lt("due_at", now.toISOString());
+        openOnly = true;
+      } else if (input.due === "upcoming") {
+        const { end } = hongKongDayBounds(now);
+        query = query.gte("due_at", end);
+        openOnly = true;
+      } else if (input.due === "today") {
+        const { end } = hongKongDayBounds(now);
+        query = query.gte("due_at", now.toISOString()).lt("due_at", end);
+        openOnly = true;
+      }
 
-  if (openOnly) query = query.is("completed_at", null);
+      if (openOnly) query = query.is("completed_at", null);
+      return query;
+    },
+    from,
+    from + input.pageSize - 1,
+  );
 
-  const { data, error, count } = await query;
-  if (error) throw error;
-
-  const rows = (data ?? []) as unknown as FollowupRow[];
+  const rows = data as unknown as FollowupRow[];
   const [statuses, taskLinks] = await Promise.all([
     loadStatusesByIds(
       client,
@@ -1705,7 +1742,7 @@ async function listCoordinatorTasks(client: SupabaseClient, input: TaskListSearc
 
   return {
     tasks: rows.map((row) => mapCoordinatorTask(row, statuses, taskLinks)),
-    total: count ?? 0,
+    total,
   };
 }
 
@@ -1822,26 +1859,30 @@ export function createSupabaseAdoptionCoordinatorRepository(
       }
       const { includeIds, excludeIds } = candidateScope;
 
-      let animalQuery = client
-        .from("animals")
-        .select(animalPipelineAnimalColumns, { count: "exact" })
-        .order("updated_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, from + input.pageSize - 1);
+      const { rows: animalData, total: count } = await readCountedRange(
+        (rangeFrom, rangeTo) => {
+          let animalQuery = client
+            .from("animals")
+            .select(animalPipelineAnimalColumns, { count: "exact" })
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(rangeFrom, rangeTo);
 
-      if (input.status !== "all") animalQuery = animalQuery.eq("status", input.status);
-      if (input.type !== "all") animalQuery = animalQuery.eq("type", input.type);
-      if (includeIds) animalQuery = animalQuery.in("id", [...includeIds]);
-      if (excludeIds.size > 0)
-        animalQuery = animalQuery.not("id", "in", postgrestInList([...excludeIds]));
+          if (input.status !== "all") animalQuery = animalQuery.eq("status", input.status);
+          if (input.type !== "all") animalQuery = animalQuery.eq("type", input.type);
+          if (includeIds) animalQuery = animalQuery.in("id", [...includeIds]);
+          if (excludeIds.size > 0)
+            animalQuery = animalQuery.not("id", "in", postgrestInList([...excludeIds]));
+          return animalQuery;
+        },
+        from,
+        from + input.pageSize - 1,
+      );
 
-      const { data: animalData, error: animalError, count } = await animalQuery;
-      if (animalError) throw animalError;
-
-      const animalRows = (animalData ?? []) as Record<string, unknown>[];
+      const animalRows = animalData as unknown as Record<string, unknown>[];
       const animalIds = animalRows.map((row) => row.id as string);
       if (animalIds.length === 0) {
-        return { animals: [], total: count ?? 0, page: input.page, pageSize: input.pageSize };
+        return { animals: [], total: count, page: input.page, pageSize: input.pageSize };
       }
 
       const { data: profileData, error: profileError } = await client
@@ -1889,7 +1930,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
             sourcesById,
           ),
         ),
-        total: count ?? 0,
+        total: count,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -1900,6 +1941,9 @@ export function createSupabaseAdoptionCoordinatorRepository(
         .from("animals")
         .select("id,name,name_en,type,status")
         .in("status", [...MATCHABLE_ANIMAL_STATUSES])
+        // An archived (retired) animal keeps its last status but cannot be matched; the
+        // match-create RPC refuses it too (migration 20261125170000).
+        .is("retired_at", null)
         .order("type")
         .order("name", { ascending: true });
       if (error) throw error;
@@ -1928,27 +1972,31 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
     async listCases(input) {
       const from = (input.page - 1) * input.pageSize;
-      let query = client
-        .from("adoption_case")
-        .select("*", { count: "exact" })
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, from + input.pageSize - 1);
+      const { rows: data, total: count } = await readCountedRange(
+        (rangeFrom, rangeTo) => {
+          let query = client
+            .from("adoption_case")
+            .select("*", { count: "exact" })
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(rangeFrom, rangeTo);
 
-      if (input.statusId) query = query.eq("status_id", input.statusId);
-      if (input.animalType) query = query.eq("animal_type", input.animalType);
-      if (input.openOnly) query = query.is("closed_at", null);
-      if (input.q) {
-        const like = `%${sanitizeOrLikeValue(input.q)}%`;
-        query = query.or(
-          `applicant_name.ilike.${like},applicant_phone.ilike.${like},applicant_email.ilike.${like}`,
-        );
-      }
+          if (input.statusId) query = query.eq("status_id", input.statusId);
+          if (input.animalType) query = query.eq("animal_type", input.animalType);
+          if (input.openOnly) query = query.is("closed_at", null);
+          if (input.q) {
+            const like = `%${sanitizeOrLikeValue(input.q)}%`;
+            query = query.or(
+              `applicant_name.ilike.${like},applicant_phone.ilike.${like},applicant_email.ilike.${like}`,
+            );
+          }
+          return query;
+        },
+        from,
+        from + input.pageSize - 1,
+      );
 
-      const { data, error, count } = await query;
-      if (error) throw error;
-
-      const rows = (data ?? []) as AdoptionCaseRow[];
+      const rows = data as AdoptionCaseRow[];
       const [statuses, animals] = await Promise.all([
         loadStatusesByIds(
           client,
@@ -1962,7 +2010,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
       return {
         cases: rows.map((row) => mapCaseSummary(row, statuses, animals)),
-        total: count ?? 0,
+        total: count,
       };
     },
 
@@ -2093,23 +2141,27 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
     async listIntakeItems(input) {
       const from = (input.page - 1) * input.pageSize;
-      let query = client
-        .from("adoption_intake_item")
-        .select("*", { count: "exact" })
-        .order("due_at", { ascending: true })
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, from + input.pageSize - 1);
+      const { rows, total } = await readCountedRange(
+        (rangeFrom, rangeTo) => {
+          let query = client
+            .from("adoption_intake_item")
+            .select("*", { count: "exact" })
+            .order("due_at", { ascending: true })
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(rangeFrom, rangeTo);
 
-      if (input.lane) query = query.eq("lane", input.lane);
-      if (input.openOnly) query = query.is("resolved_at", null);
-
-      const { data, error, count } = await query;
-      if (error) throw error;
+          if (input.lane) query = query.eq("lane", input.lane);
+          if (input.openOnly) query = query.is("resolved_at", null);
+          return query;
+        },
+        from,
+        from + input.pageSize - 1,
+      );
 
       return {
-        items: ((data ?? []) as AdoptionIntakeItemRow[]).map(mapIntakeItem),
-        total: count ?? 0,
+        items: (rows as AdoptionIntakeItemRow[]).map(mapIntakeItem),
+        total,
       };
     },
 
@@ -2289,10 +2341,13 @@ export function createSupabaseAdoptionCoordinatorRepository(
       };
 
       if (!input.kind) {
-        const { data, error, count } = await queryPage(from, input.pageSize);
-        if (error) throw error;
-        const exports = ((data ?? []) as Record<string, unknown>[]).map(mapExportAuditRow);
-        return { exports, total: count ?? exports.length };
+        const { rows, total } = await readCountedRange(
+          (rangeFrom, rangeTo) => queryPage(rangeFrom, rangeTo - rangeFrom + 1),
+          from,
+          from + input.pageSize - 1,
+        );
+        const exports = (rows as Record<string, unknown>[]).map(mapExportAuditRow);
+        return { exports, total };
       }
 
       // A filtered month can exceed PostgREST's row cap. Scan bounded pages

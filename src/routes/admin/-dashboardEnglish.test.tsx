@@ -42,7 +42,7 @@ mock.module("../../components/admin/sponsorship/PledgeReviewLane", () => ({
   PledgeReviewLane: () => <p>pledge review lane</p>,
 }));
 
-const { AdminDashboardContent } = await import("./index");
+const { AdminDashboardContent } = await import("./-dashboardContent");
 
 const search: AdminListSearch = { section: "cat", q: "", archived: false, status: "all", page: 1 };
 

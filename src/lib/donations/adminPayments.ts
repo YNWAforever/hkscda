@@ -5,6 +5,23 @@ import { isReceiptEligible } from "./domain";
 
 export const PAYMENT_RECONCILE_PAGE_SIZE = 25;
 
+/**
+ * A free-text payments search resolves to payment ids before the page is read. Above this many
+ * candidate rows at any step the server refuses it as too broad (400, `error.code` below) rather
+ * than loading whole supporter, donation and payment tables for one page.
+ */
+export const PAYMENT_SEARCH_CANDIDATE_LIMIT = 1000;
+export const PAYMENT_SEARCH_TOO_BROAD_CODE = "payment_search_too_broad";
+
+/** True for the server's "search too broad" refusal of the payments list. */
+export function isPaymentSearchTooBroad(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error as { status?: unknown }).status === 400 &&
+    (error as { code?: unknown }).code === PAYMENT_SEARCH_TOO_BROAD_CODE
+  );
+}
+
 export const paymentStatuses = ["pending", "succeeded", "failed", "refunded"] as const;
 export const paymentProviders = ["stripe", "paypal", "cod", "fps", "payme", "manual"] as const;
 

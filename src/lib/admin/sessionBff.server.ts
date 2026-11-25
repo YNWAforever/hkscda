@@ -209,7 +209,10 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
         );
       } catch (error) {
         const response = providerFailure(error);
-        if (response.status === 401 || response.status === 503) {
+        // Only a refresh token Supabase refused is dropped. A 503 (Auth unreachable, timed out
+        // or 5xx) leaves a still-valid refresh token in place: clearing it signed every admin
+        // whose access token happened to need rotating out for good over a transient outage.
+        if (response.status === 401) {
           response.headers.append("set-cookie", clearSessionCookie(ADMIN_ACCESS_COOKIE));
           response.headers.append("set-cookie", clearSessionCookie(ADMIN_REFRESH_COOKIE));
         }

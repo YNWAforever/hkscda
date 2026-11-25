@@ -18,6 +18,7 @@ import type {
   AdoptionGuideReleaseState,
   AdoptionGuideSpecies,
 } from "./types";
+import { quotedContainsOperand } from "../postgrestLike";
 
 const RELEASE_COLUMNS =
   "id,topic,species,zh_hk_asset_id,en_asset_id,knowledge_post_id,knowledge_title,knowledge_topic,knowledge_short_intro,knowledge_source_name,sort_order,state,version,created_by,updated_by,submitted_by,submitted_at,published_by,published_at,archived_by,archived_at,created_at,updated_at";
@@ -299,18 +300,6 @@ function releaseValues(input: AdoptionGuideDraftInput | AdoptionGuideMutationInp
   };
 }
 
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_")
-    .replaceAll(",", "\\,")
-    .replaceAll("(", "\\(")
-    .replaceAll(")", "\\)");
-  return `"%${escaped}%"`;
-}
-
 export function createSupabaseAdoptionGuideReleaseRepository(
   client: SupabaseClient,
 ): AdoptionGuideReleaseRepository {
@@ -347,7 +336,7 @@ export function createSupabaseAdoptionGuideReleaseRepository(
       if (query.species) request = request.eq("species", query.species);
       if (query.state) request = request.eq("state", query.state);
       if (query.q?.trim()) {
-        const operand = postgrestLikeOperand(query.q.trim());
+        const operand = quotedContainsOperand(query.q.trim());
         request = request.or(
           `topic.ilike.${operand},knowledge_title.ilike.${operand},knowledge_topic.ilike.${operand}`,
         );

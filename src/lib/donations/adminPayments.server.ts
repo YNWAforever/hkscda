@@ -8,16 +8,38 @@ import {
   type AdminPaymentListResult,
   type AdminPaymentRow,
   type AdminReceiptRow,
-  type SummarizablePaymentRow,
-  summarizePayments,
+  type PaymentsSummary,
+  PAYMENT_SEARCH_CANDIDATE_LIMIT,
+  PAYMENT_SEARCH_TOO_BROAD_CODE,
 } from "./adminPayments";
 
 const PAYMENT_SELECT =
   "id,provider,provider_ref,amount_cents,refunded_cents,status,received_at,bank_reference,created_at,donation_id,donation:donation_id(id,purpose,custom_purpose,receipt_requested,status,supporter:supporter_id(id,name,email,phone,language))";
-const PAYMENT_SUMMARY_SELECT =
-  "id,provider,amount_cents,refunded_cents,status,donation:donation_id(id,receipt_requested,status)";
 const READ_BATCH_SIZE = 1000;
 const FILTER_VALUE_CHUNK_SIZE = 200;
+
+/**
+ * The page's three summary figures come from this read-only RPC
+ * (20261125150000_admin_payment_summary_rpc.sql), which mirrors summarizePayments() in
+ * adminPayments.ts. The list used to read every matching payment and every receipt for them on
+ * each load just to compute these.
+ */
+export const PAYMENT_SUMMARY_RPC = "admin_payment_summary";
+
+// PAYMENT_SEARCH_CANDIDATE_LIMIT caps every step of a search (payments, supporters, their
+// donations, their payments), as sponsorshipAdmin's pledge search does. The CSV export keeps its
+// own, larger ceiling (PAYMENT_EXPORT_ROW_CAP).
+export { PAYMENT_SEARCH_CANDIDATE_LIMIT, PAYMENT_SEARCH_TOO_BROAD_CODE };
+
+export class PaymentSearchTooBroadError extends Error {
+  constructor(
+    readonly limit: number,
+    readonly matched: number | null,
+  ) {
+    super("Payment search matches too many records");
+    this.name = "PaymentSearchTooBroadError";
+  }
+}
 
 /**
  * The payments CSV export is synchronous: it reads every matching payment, with the supporter's
@@ -36,8 +58,6 @@ type CountedRangeResult<Row> = {
 type CountedRangeQuery<Row> = {
   range: (from: number, to: number) => PromiseLike<CountedRangeResult<Row>>;
 };
-
-type SummarizablePaymentReadRow = SummarizablePaymentRow & { id: string };
 
 function uniqueChunks(values: string[]) {
   const uniqueValues = [...new Set(values)];
@@ -181,21 +201,36 @@ async function selectAllPaymentRows(
   return dedupeRowsById(rows).sort(comparePaymentRows);
 }
 
-async function selectPaymentSummaryRows(
-  client: SupabaseClient,
-  filters: { status: string; provider: string },
-) {
-  const result = await readCountedRange<SummarizablePaymentReadRow>(() => {
-    let query = client
-      .from("payment")
-      .select(PAYMENT_SUMMARY_SELECT, { count: "exact" })
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false });
-    query = applyPaymentFilters(query, filters);
-    return query;
-  });
+function summaryFigure(value: unknown) {
+  const figure = typeof value === "string" ? Number(value) : value;
+  if (typeof figure !== "number" || !Number.isSafeInteger(figure)) {
+    throw new Error("Payment summary RPC returned a malformed figure");
+  }
+  return figure;
+}
 
-  return dedupeRowsById(result.rows);
+async function readPaymentSummary(
+  client: SupabaseClient,
+  actorUserId: string,
+  filters: { status: string; provider: string },
+  paymentIds?: string[],
+): Promise<PaymentsSummary> {
+  if (paymentIds && paymentIds.length === 0) {
+    return { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 };
+  }
+  const { data, error } = await client.rpc(PAYMENT_SUMMARY_RPC, {
+    p_actor: actorUserId,
+    p_status: filters.status,
+    p_provider: filters.provider,
+    p_payment_ids: paymentIds ?? null,
+  });
+  if (error) throw error;
+  const summary = (data ?? {}) as Record<string, unknown>;
+  return {
+    awaitingReconcile: summaryFigure(summary.awaitingReconcile),
+    awaitingReceipt: summaryFigure(summary.awaitingReceipt),
+    confirmedAmountCents: summaryFigure(summary.confirmedAmountCents),
+  };
 }
 
 async function listReceiptsForDonationIds(client: SupabaseClient, donationIds: string[]) {
@@ -226,7 +261,42 @@ function matchesSearch(text: string | null | undefined, search: string) {
     .includes(search.toLowerCase());
 }
 
-async function resolveSearchPaymentIds(client: SupabaseClient, q?: string) {
+/**
+ * Reads one search candidate set, refusing it as too broad as soon as the exact count reported
+ * with the first batch passes `limit`, so a broad term ("@") never pages through a whole table.
+ */
+async function readSearchCandidates(
+  buildQuery: () => unknown,
+  limit: number,
+): Promise<Array<Record<string, unknown>>> {
+  const rows: Array<Record<string, unknown>> = [];
+  let from = 0;
+  for (;;) {
+    const { data, error, count } = await (
+      buildQuery() as CountedRangeQuery<Record<string, unknown>>
+    ).range(from, from + READ_BATCH_SIZE - 1);
+    if (error) throw error;
+    if (count === null || count > limit) throw new PaymentSearchTooBroadError(limit, count);
+    const batch = data ?? [];
+    rows.push(...batch);
+    from += batch.length;
+    if (from >= count) break;
+    if (batch.length === 0) {
+      throw new Error("Payment search returned no rows before the reported count was exhausted");
+    }
+  }
+  return rows;
+}
+
+function assertWithinCandidateLimit(size: number, limit: number) {
+  if (size > limit) throw new PaymentSearchTooBroadError(limit, size);
+}
+
+async function resolveSearchPaymentIds(
+  client: SupabaseClient,
+  q: string | undefined,
+  limit: number,
+) {
   const trimmed = q?.trim();
   if (!trimmed) return undefined;
 
@@ -234,26 +304,28 @@ async function resolveSearchPaymentIds(client: SupabaseClient, q?: string) {
   const pattern = searchPatternFor(trimmed);
 
   const [paymentResult, supporterResult] = await Promise.all([
-    readCountedRange<Record<string, unknown>>(() =>
-      client
-        .from("payment")
-        .select("id,provider_ref,bank_reference", { count: "exact" })
-        .or(`provider_ref.ilike.${pattern},bank_reference.ilike.${pattern}`)
-        .order("id", { ascending: true }),
+    readSearchCandidates(
+      () =>
+        client
+          .from("payment")
+          .select("id,provider_ref,bank_reference", { count: "exact" })
+          .or(`provider_ref.ilike.${pattern},bank_reference.ilike.${pattern}`)
+          .order("id", { ascending: true }),
+      limit,
     ),
-    readCountedRange<Record<string, unknown>>(() =>
-      client
-        .from("supporter")
-        .select("id,name,email", { count: "exact" })
-        .or(`name.ilike.${pattern},email.ilike.${pattern}`)
-        .order("id", { ascending: true }),
+    readSearchCandidates(
+      () =>
+        client
+          .from("supporter")
+          .select("id,name,email", { count: "exact" })
+          .or(`name.ilike.${pattern},email.ilike.${pattern}`)
+          .order("id", { ascending: true }),
+      limit,
     ),
   ]);
-  const paymentRows = dedupeRowsById(
-    paymentResult.rows.map((row) => ({ ...row, id: String(row.id) })),
-  );
+  const paymentRows = dedupeRowsById(paymentResult.map((row) => ({ ...row, id: String(row.id) })));
   const supporterRows = dedupeRowsById(
-    supporterResult.rows.map((row) => ({ ...row, id: String(row.id) })),
+    supporterResult.map((row) => ({ ...row, id: String(row.id) })),
   );
 
   const ids = new Set<string>();
@@ -279,66 +351,91 @@ async function resolveSearchPaymentIds(client: SupabaseClient, q?: string) {
 
   if (supporterIds.length === 0) return [...ids];
 
-  const donationRows: Array<{ id: string }> = [];
+  const donationIds = new Set<string>();
   for (const supporterIdChunk of uniqueChunks(supporterIds)) {
-    const result = await readCountedRange<Record<string, unknown>>(() =>
-      client
-        .from("donation")
-        .select("id", { count: "exact" })
-        .in("supporter_id", supporterIdChunk)
-        .order("id", { ascending: true }),
+    const rows = await readSearchCandidates(
+      () =>
+        client
+          .from("donation")
+          .select("id", { count: "exact" })
+          .in("supporter_id", supporterIdChunk)
+          .order("id", { ascending: true }),
+      limit,
     );
-    donationRows.push(...result.rows.map((row) => ({ id: String(row.id) })));
+    for (const row of rows) donationIds.add(String(row.id));
+    assertWithinCandidateLimit(donationIds.size, limit);
   }
 
-  const donationIds = dedupeRowsById(donationRows).map((row) => row.id);
-  if (donationIds.length === 0) return [...ids];
+  if (donationIds.size === 0) return [...ids];
 
-  const linkedPayments: Array<{ id: string }> = [];
-  for (const donationIdChunk of uniqueChunks(donationIds)) {
-    const result = await readCountedRange<Record<string, unknown>>(() =>
-      client
-        .from("payment")
-        .select("id,donation_id", { count: "exact" })
-        .in("donation_id", donationIdChunk)
-        .order("id", { ascending: true }),
+  for (const donationIdChunk of uniqueChunks([...donationIds])) {
+    const rows = await readSearchCandidates(
+      () =>
+        client
+          .from("payment")
+          .select("id,donation_id", { count: "exact" })
+          .in("donation_id", donationIdChunk)
+          .order("id", { ascending: true }),
+      limit,
     );
-    linkedPayments.push(...result.rows.map((row) => ({ id: String(row.id) })));
+    for (const row of rows) ids.add(String(row.id));
+    assertWithinCandidateLimit(ids.size, limit);
   }
 
-  for (const row of dedupeRowsById(linkedPayments)) ids.add(row.id);
   return [...ids];
 }
 
+function searchTooBroadResponse(error: PaymentSearchTooBroadError) {
+  return Response.json(
+    {
+      error: {
+        code: PAYMENT_SEARCH_TOO_BROAD_CODE,
+        message: `Payment search matches more than ${error.limit} records. Use a longer search term or narrow the status or provider filter.`,
+      },
+      limit: error.limit,
+    },
+    { status: 400, headers: { "cache-control": "no-store" } },
+  );
+}
+
+/**
+ * One page of payments, the receipts for that page's donations, and the filter-wide summary.
+ * Reads are bounded by the page (or, for a search, by PAYMENT_SEARCH_CANDIDATE_LIMIT); the
+ * summary is aggregated in the database. `actorUserId` is the requireAdmin result's auth user,
+ * which the summary RPC re-checks.
+ */
 export async function listAdminPaymentPage(
   client: SupabaseClient,
   rawSearch: Record<string, string>,
+  actorUserId: string,
 ): Promise<AdminPaymentListResult> {
   const filters = adminPaymentSearchSchema.parse(rawSearch);
-  const paymentIds = await resolveSearchPaymentIds(client, filters.q);
+  let paymentIds: string[] | undefined;
+  try {
+    paymentIds = await resolveSearchPaymentIds(client, filters.q, PAYMENT_SEARCH_CANDIDATE_LIMIT);
+  } catch (error) {
+    if (error instanceof PaymentSearchTooBroadError) throw searchTooBroadResponse(error);
+    throw error;
+  }
   const from = (filters.page - 1) * filters.pageSize;
 
   let pageResult: { rows: AdminPaymentRow[]; count: number };
-  let summaryRows: SummarizablePaymentRow[];
   if (paymentIds) {
     const filteredRows = await selectAllPaymentRows(client, filters, paymentIds);
     pageResult = {
       rows: filteredRows.slice(from, from + filters.pageSize),
       count: filteredRows.length,
     };
-    summaryRows = filteredRows;
   } else {
     pageResult = await selectPaymentRows(client, filters, {
       from,
       to: from + filters.pageSize - 1,
     });
-    summaryRows = await selectPaymentSummaryRows(client, filters);
   }
-  const summaryReceipts = await listReceiptsForDonationIds(client, donationIdsFor(summaryRows));
-  const pageDonationIds = new Set(donationIdsFor(pageResult.rows));
-  const pageReceipts = summaryReceipts.filter((receipt) =>
-    receipt.donation_ids.some((donationId) => pageDonationIds.has(donationId)),
-  );
+  const [pageReceipts, summary] = await Promise.all([
+    listReceiptsForDonationIds(client, donationIdsFor(pageResult.rows)),
+    readPaymentSummary(client, actorUserId, filters, paymentIds),
+  ]);
 
   return {
     payments: pageResult.rows,
@@ -346,7 +443,7 @@ export async function listAdminPaymentPage(
     total: pageResult.count,
     page: filters.page,
     pageSize: filters.pageSize,
-    summary: summarizePayments(summaryRows, summaryReceipts),
+    summary,
   };
 }
 
@@ -355,7 +452,23 @@ export async function listAdminPaymentExportRows(
   rawSearch: Record<string, string>,
 ): Promise<PaymentExportRow[]> {
   const filters = adminPaymentExportSearchSchema.parse(rawSearch);
-  const paymentIds = await resolveSearchPaymentIds(client, filters.q);
+  let paymentIds: string[] | undefined;
+  try {
+    paymentIds = await resolveSearchPaymentIds(client, filters.q, PAYMENT_EXPORT_ROW_CAP);
+  } catch (error) {
+    // A search broader than the export cap could never be exported in one file anyway.
+    if (error instanceof PaymentSearchTooBroadError) {
+      throw Response.json(
+        {
+          error: `Payments export matches more than ${PAYMENT_EXPORT_ROW_CAP} rows. Narrow the status, provider or search filters and try again.`,
+          total: error.matched,
+          limit: PAYMENT_EXPORT_ROW_CAP,
+        },
+        { status: 413, headers: { "cache-control": "no-store" } },
+      );
+    }
+    throw error;
+  }
   const rows = await selectAllPaymentRows(client, filters, paymentIds, PAYMENT_EXPORT_ROW_CAP);
 
   // BUG-19: a synchronous CSV of every matching payment has no safe upper bound without one.

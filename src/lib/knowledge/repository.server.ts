@@ -10,6 +10,7 @@ import type {
   KnowledgePostInput,
   KnowledgeRepository,
 } from "./types";
+import { quotedContainsOperand } from "../postgrestLike";
 
 const SITE_DOCUMENTS_BUCKET = "site-documents";
 const ASSET_COLUMNS = "id,bucket_name,object_path,mime_type,is_published,language";
@@ -150,15 +151,6 @@ function mapPost(raw: Row, publicOnly = false): KnowledgePost | null {
   };
 }
 
-function postgrestLikeOperand(value: string) {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  return `"%${escaped}%"`;
-}
-
 function toRow(input: KnowledgePostInput) {
   return {
     ...(input.id ? { id: input.id } : {}),
@@ -254,7 +246,7 @@ export function createSupabaseKnowledgeRepository(client: SupabaseClient): Knowl
       if (input.status === "published") query = query.eq("is_published", true);
       if (input.status === "draft") query = query.eq("is_published", false);
       if (input.q) {
-        const like = postgrestLikeOperand(input.q);
+        const like = quotedContainsOperand(input.q);
         query = query.or(
           `title.ilike.${like},topic.ilike.${like},short_intro.ilike.${like},source_name.ilike.${like}`,
         );
