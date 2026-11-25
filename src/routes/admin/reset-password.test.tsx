@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AdminLanguageProvider } from "../../components/admin/adminI18n";
 import { renderAdminInEnglish } from "../../components/admin/i18n/testing";
-import { AdminResetPasswordForm } from "./reset-password";
+import { AdminResetPasswordForm } from "./-resetPasswordContent";
 
 function render(status: "checking" | "ready" | "invalid", error: string | null = null) {
   return renderToStaticMarkup(

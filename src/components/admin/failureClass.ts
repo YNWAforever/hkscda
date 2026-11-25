@@ -42,10 +42,32 @@ export function isLapsedSession(error: unknown): boolean {
 /** React Query's own default number of query retries in the browser. */
 const QUERY_RETRIES = 3;
 
+function numericStatus(value: unknown): number | null {
+  if (typeof value !== "object" || value === null || !("status" in value)) return null;
+  const status = (value as { status: unknown }).status;
+  return typeof status === "number" ? status : null;
+}
+
+/**
+ * Whether the server answered with a client error that asking again cannot change: a 403, a
+ * 404, a 409, a 422 and the like (read through one level of `cause`, like `failureClass`).
+ * 408 and 429 are about timing, so they stay retryable.
+ */
+function isSettledClientError(error: unknown): boolean {
+  const status =
+    numericStatus(error) ??
+    (typeof error === "object" && error !== null && "cause" in error
+      ? numericStatus((error as { cause: unknown }).cause)
+      : null);
+  return status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 /**
  * The query retry policy: up to three retries as React Query would do by default, but none for
- * a lapsed session, which a retry cannot fix and which only delays the sign-in redirect.
+ * a lapsed session, which a retry cannot fix and which only delays the sign-in redirect, and
+ * none for any other settled 4xx answer: a missing record or a refused area used to sit on a
+ * loading state for about seven seconds of back-off before its failure was shown.
  */
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
-  return failureCount < QUERY_RETRIES && !isLapsedSession(error);
+  return failureCount < QUERY_RETRIES && !isLapsedSession(error) && !isSettledClientError(error);
 }

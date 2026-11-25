@@ -60,6 +60,8 @@ export interface AdminCopy {
     submit: string;
     loading: string;
     error: string;
+    rateLimited: string;
+    unavailable: string;
     noAdminAccess: string;
     forgotPassword: string;
     resetTitle: string;
@@ -267,6 +269,8 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       submit: "登入",
       loading: "登入中...",
       error: "電郵或密碼錯誤",
+      rateLimited: "登入嘗試次數過多，請稍候一分鐘再試。",
+      unavailable: "登入服務暫時未能使用，請稍後再試。",
       noAdminAccess: "此帳戶沒有管理後台權限，或已被停用。如需協助，請聯絡管理員。",
       forgotPassword: "忘記密碼？",
       resetTitle: "重設密碼",
@@ -443,6 +447,8 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       submit: "Sign in",
       loading: "Signing in...",
       error: "Email or password is incorrect",
+      rateLimited: "Too many sign-in attempts. Wait a minute and try again.",
+      unavailable: "Sign-in is temporarily unavailable. Please try again later.",
       noAdminAccess:
         "This account has no admin access or has been disabled. Contact an admin if you need help.",
       forgotPassword: "Forgot password?",

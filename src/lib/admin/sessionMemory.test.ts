@@ -126,6 +126,27 @@ describe("admin session memory store", () => {
     unsubscribe();
   });
 
+  test("a refresh that fails for a temporary reason keeps the session", async () => {
+    let cleared = 0;
+    const unsubscribe = subscribeAdminSessionCleared(() => {
+      cleared++;
+    });
+    setAdminSession(tokens);
+    for (const [status, reason] of [
+      [503, "unavailable"],
+      [429, "rate_limited"],
+    ] as const) {
+      globalThis.fetch = mock(async () =>
+        json({ error: "later" }, status),
+      ) as unknown as typeof fetch;
+      const error = await refreshAdminSession().catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ reason });
+    }
+    expect(adminSessionSnapshot()?.accessToken).toBe("access-1");
+    expect(cleared).toBe(0);
+    unsubscribe();
+  });
+
   test("a rate-limited login is reported as such", async () => {
     globalThis.fetch = mock(async () =>
       json({ error: "slow down" }, 429),

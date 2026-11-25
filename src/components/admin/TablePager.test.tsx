@@ -71,4 +71,15 @@ describe("TablePager", () => {
   test("labels the nav region for screen readers", () => {
     expect(render({ label: "報名" })).toContain("報名分頁");
   });
+
+  test("keeps a way back when the total shrinks below the current page", () => {
+    // Page 2 was open when the queue drained to 20 rows: the pager used to vanish and leave an
+    // empty table with no control back to page 1.
+    const markup = render({ page: 2, pageSize: 25, total: 20 });
+    expect(markup).not.toBe("");
+    expect((markup.match(/disabled=""/g) ?? []).length).toBe(1); // next only
+    expect(markup).toContain("2 / 1");
+    // No "26–20 of 20" range for rows that are not there.
+    expect(markup).not.toContain("26");
+  });
 });

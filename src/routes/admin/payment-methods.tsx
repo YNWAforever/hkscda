@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/payment-methods")({
   component: AdminPaymentMethodsPage,
 });
 
-export function AdminPaymentMethodsPage() {
+function AdminPaymentMethodsPage() {
   return (
     <AdminLayout activeSection="payments">
       <PaymentMethodsManagement />

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ListTodo, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { useRef, useState, type ReactNode, type MouseEvent } from "react";
 
 import { getFirstAllowedAdminRoute } from "../../lib/admin/access";
 import { logoutAdminSession } from "../../lib/admin/sessionMemory";
@@ -18,9 +18,8 @@ import { getAdminNavigation, getActiveAdminNavItemIds } from "./adminNav";
 import type { AdminNavigationGroup, AdminSection } from "./adminNav";
 import { adminLanguageTag } from "./i18n/pageLanguage";
 import { focusPageHeading } from "./focusPageHeading";
+import { readCollapsed, writeCollapsed } from "./sidebarPreference";
 import { useSessionExpiryRedirect } from "./useSessionExpiryRedirect";
-
-const COLLAPSE_KEY = "hkscda-admin-sidebar-collapsed";
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -190,7 +189,10 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { copy, language } = useAdminLanguage();
-  const [collapsed, setCollapsed] = useState(false);
+  // Read on first render, not in an effect: every admin page mounts its own layout, so an
+  // effect re-expanded a collapsed sidebar and animated it shut again on each navigation. The
+  // admin routes render on the client only (`ssr: false`), so there is no markup to match.
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   // The record name a child page reports once it has loaded (see `useBreadcrumbRecordName`).
   const [reportedRecordName, setReportedRecordName] = useState<string | null>(null);
@@ -204,16 +206,10 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const email = identity?.admin.email ?? null;
   const adminRole = identity?.admin.role ?? null;
 
-  useEffect(() => {
-    setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
-  }, []);
-
   function toggleCollapsed() {
-    setCollapsed((prev) => {
-      const next = !prev;
-      localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
-      return next;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    writeCollapsed(next);
   }
 
   async function handleLogout() {

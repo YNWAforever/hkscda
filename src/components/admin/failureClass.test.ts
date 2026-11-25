@@ -51,4 +51,23 @@ describe("shouldRetryQuery", () => {
     ]);
     expect(shouldRetryQuery(0, new Error("offline"))).toBe(true);
   });
+
+  test("does not retry a 4xx answer a retry cannot change", () => {
+    for (const status of [400, 403, 404, 409, 422]) {
+      expect(shouldRetryQuery(0, new AdminHttpError("no", status))).toBe(false);
+      expect(shouldRetryQuery(0, new AdminApiError({ status, message: "no" }))).toBe(false);
+      expect(
+        shouldRetryQuery(
+          0,
+          new Error("lookup failed", { cause: new AdminHttpError("no", status) }),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  test("still retries timing failures and requests that got no answer", () => {
+    expect(shouldRetryQuery(0, new AdminHttpError("slow down", 429))).toBe(true);
+    expect(shouldRetryQuery(0, new AdminHttpError("timeout", 408))).toBe(true);
+    expect(shouldRetryQuery(0, new AdminHttpError("offline", null))).toBe(true);
+  });
 });

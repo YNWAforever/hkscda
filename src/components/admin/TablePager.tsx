@@ -52,11 +52,15 @@ export function TablePager({
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = knownTotal ? Math.min(page * pageSize, total) : page * pageSize;
 
+  // The total can shrink under the current page (rows were processed, archived or deleted
+  // while it was open), leaving the operator on a page past the last one.
+  const pastEnd = knownTotal && page > (lastPage ?? 1);
   const hasPrevious = page > 1;
   const hasNext = failed ? false : knownTotal ? page < (lastPage ?? 1) : true;
 
-  // A single page of results needs no controls.
-  if (knownTotal && (lastPage ?? 1) <= 1) return null;
+  // A single page of results needs no controls, unless the operator is stranded beyond it:
+  // hiding the pager there left an empty table with no way back to the rows.
+  if (knownTotal && (lastPage ?? 1) <= 1 && page <= 1) return null;
 
   return (
     <nav
@@ -68,7 +72,11 @@ export function TablePager({
         aria-atomic="true"
         className="text-xs tabular-nums text-[var(--color-text-muted)]"
       >
-        {knownTotal ? copy.range(first, last, total) : copy.rangeOfUnknownTotal(page, first, last)}
+        {pastEnd
+          ? null
+          : knownTotal
+            ? copy.range(first, last, total)
+            : copy.rangeOfUnknownTotal(page, first, last)}
       </p>
       <div className="flex items-center gap-2">
         <Button
@@ -76,7 +84,7 @@ export function TablePager({
           size="sm"
           variant="outline"
           disabled={!hasPrevious || busy}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
+          onClick={() => onPageChange(pastEnd ? (lastPage ?? 1) : Math.max(1, page - 1))}
         >
           <ChevronLeft className="h-4 w-4" />
           {copy.previous}

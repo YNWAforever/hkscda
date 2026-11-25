@@ -152,6 +152,12 @@ describe("access management in English", () => {
     expect(markup).toContain("Could not load");
     expect(markup).toContain("Could not load the history.");
     expect(markup).toContain(">Retry<");
+    // A history that was never read is not an empty one.
+    expect(markup).not.toContain("No access management history yet.");
+    audit = { isLoading: true };
+    expect(renderAdminInEnglish(<AccessManagement />)).not.toContain(
+      "No access management history yet.",
+    );
   });
 
   test("has no Chinese anywhere in the English copy", () => {

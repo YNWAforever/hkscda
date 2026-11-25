@@ -133,7 +133,9 @@ async function postSession(path: string, body?: Record<string, unknown>): Promis
 }
 
 function failureFor(status: number): AdminSessionRequestError {
-  if (status === 401) return new AdminSessionRequestError("invalid_credentials");
+  // 400 is a sign-in request the BFF would not accept (an address it does not take as an
+  // email): to the person signing in, that is still a wrong email or password.
+  if (status === 400 || status === 401) return new AdminSessionRequestError("invalid_credentials");
   if (status === 429) return new AdminSessionRequestError("rate_limited");
   return new AdminSessionRequestError("unavailable");
 }
@@ -144,8 +146,13 @@ export async function refreshAdminSession(): Promise<AdminSessionTokenSet> {
     try {
       const response = await postSession(ADMIN_SESSION_REFRESH_PATH);
       if (!response.ok) {
-        clearAdminSession();
-        throw failureFor(response.status);
+        const failure = failureFor(response.status);
+        // Only a refused refresh token ends the session. A rate limit or an auth outage says
+        // nothing about the session itself: the BFF keeps the refresh cookie for those, so the
+        // next attempt can still succeed, and clearing here would sign the tab out (and send
+        // staff to sign-in, past any unsaved-changes guard) over a transient failure.
+        if (failure.reason === "invalid_credentials") clearAdminSession();
+        throw failure;
       }
       const tokens = parseTokenSet(await response.json());
       setAdminSession(tokens);

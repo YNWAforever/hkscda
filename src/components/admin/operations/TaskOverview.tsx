@@ -61,7 +61,11 @@ export function TaskOverview() {
   const copy = pickAdminCopy(operationsCopy, language).states;
   const identity = useQuery(adminIdentityQueryOptions());
   const admin = identity.data?.admin;
-  const enabled = !identity.isError && admin?.status === "active";
+  // The identity already confirmed stays confirmed when a background refetch of it fails (a
+  // refocused tab during a network blip): `isError` with data on hand replaced every card with
+  // "could not confirm an active staff account". An account refused outright is signed out by
+  // the session watcher; the task API still checks the role on every read.
+  const enabled = admin?.status === "active";
   const query = useQuery({
     queryKey: ["admin-task-overview", admin?.authUserId, admin?.role, admin?.status],
     queryFn: ({ signal }) =>

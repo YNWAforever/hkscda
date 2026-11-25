@@ -13,7 +13,11 @@ mock.module("react", () => ({
   },
 }));
 
-const { AdminLanguageProvider } = await import("./adminI18n");
+const { AdminLanguageProvider, useAdminLanguage } = await import("./adminI18n");
+
+function ShownLanguage() {
+  return <p>{useAdminLanguage().language}</p>;
+}
 
 type Globals = { document?: unknown; window?: unknown };
 const globals = globalThis as unknown as Globals;
@@ -96,5 +100,32 @@ describe("AdminLanguageProvider effects", () => {
       </AdminLanguageProvider>,
     );
     expect(outerOnly).toBe(effects.length);
+  });
+
+  // Kept last: it leaves this tab's remembered language set for the rest of the file.
+  test("a page mounted after the stored language was read starts in it, with no zh flash", () => {
+    const blank = () =>
+      renderToStaticMarkup(
+        <AdminLanguageProvider>
+          <ShownLanguage />
+        </AdminLanguageProvider>,
+      );
+    stored = "en";
+    mount();
+    // The next admin page (a client-side navigation) renders English on its first paint.
+    stored = null;
+    effects = [];
+    expect(blank()).toBe("<p>en</p>");
+  });
+
+  test("blocked storage does not break the page", () => {
+    globals.window = {
+      localStorage: {
+        getItem: () => {
+          throw new Error("SecurityError");
+        },
+      },
+    };
+    expect(() => mount()).not.toThrow();
   });
 });

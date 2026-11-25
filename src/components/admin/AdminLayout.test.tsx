@@ -46,6 +46,7 @@ mock.module("@tanstack/react-query", () => ({
 }));
 
 const { AdminLayout } = await import("./AdminLayout");
+const { readCollapsed } = await import("./sidebarPreference");
 
 function layout(activeSection: Parameters<typeof AdminLayout>[0]["activeSection"] = "cat") {
   return (
@@ -224,5 +225,35 @@ describe("AdminLayout", () => {
       expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
       expect(markup).toContain("Sign out");
     });
+  });
+});
+
+describe("sidebar collapse preference", () => {
+  const globals = globalThis as unknown as { window?: unknown };
+
+  test("a collapsed sidebar renders collapsed on its first paint", () => {
+    // Read in an effect, every navigation re-expanded it and animated it shut again.
+    globals.window = { localStorage: { getItem: () => "1" } };
+    try {
+      expect(readCollapsed()).toBe(true);
+      expect(renderToStaticMarkup(layout())).toContain("w-16");
+    } finally {
+      delete globals.window;
+    }
+  });
+
+  test("blocked storage leaves the sidebar expanded instead of failing the page", () => {
+    globals.window = {
+      localStorage: {
+        getItem: () => {
+          throw new Error("SecurityError");
+        },
+      },
+    };
+    try {
+      expect(readCollapsed()).toBe(false);
+    } finally {
+      delete globals.window;
+    }
   });
 });

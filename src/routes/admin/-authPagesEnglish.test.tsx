@@ -16,14 +16,19 @@ mock.module("@tanstack/react-router", () => ({
   ...realRouter,
   createFileRoute: () => (options: Record<string, unknown>) => ({
     ...options,
+    options,
     useSearch: () => search,
   }),
   useNavigate: () => async () => {},
   useRouter: () => ({ history: { push: () => {} } }),
 }));
 
-const { AdminLoginPage } = await import("./login");
-const { AdminResetPasswordForm, AdminResetPasswordPage } = await import("./reset-password");
+// The route files export only `Route`, so their pages stay in a code-split chunk.
+const { Route: LoginRoute } = await import("./login");
+const { Route: ResetPasswordRoute } = await import("./reset-password");
+const { AdminResetPasswordForm } = await import("./-resetPasswordContent");
+const AdminLoginPage = LoginRoute.options.component!;
+const AdminResetPasswordPage = ResetPasswordRoute.options.component!;
 
 // The login page reads the query cache to find the signed-in admin after sign-in.
 function LoginPage() {
