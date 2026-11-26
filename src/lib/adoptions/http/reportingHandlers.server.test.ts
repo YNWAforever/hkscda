@@ -76,7 +76,7 @@ describe("createReportingHandlers", () => {
       },
     ]);
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe("adopter_profile_id\nprofile-1");
+    expect(await response.text()).toBe("\uFEFFadopter_profile_id\nprofile-1");
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toBe(
       'attachment; filename="coordinator-adopters.csv"',

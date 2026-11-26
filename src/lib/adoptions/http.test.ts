@@ -453,7 +453,7 @@ describe("createAdoptionCoordinatorHandlers", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("content-type")).toContain("text/csv");
     expect(response.headers.get("content-disposition")).toContain("coordinator-adopters.csv");
-    expect(await response.text()).toBe("adopter_profile_id\nprofile-1");
+    expect(await response.text()).toBe("\uFEFFadopter_profile_id\nprofile-1");
   });
 
   test("manual identity search requires coordinator auth and returns no-store JSON", async () => {

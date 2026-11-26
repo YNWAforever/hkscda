@@ -3,6 +3,7 @@ import { readAdminJson } from "../../http/adminJson.server";
 import { RequestBodyTooLargeError } from "../../http/publicJson.server";
 
 import type { AdminUser } from "../../donations/supabase.server";
+import { withCsvBom } from "../../crm/csv";
 
 export type AdoptionCoordinatorService = ReturnType<
   typeof import("../service").createAdoptionCoordinatorService
@@ -37,7 +38,8 @@ export function jsonResponse(body: unknown, init?: ResponseInit) {
 }
 
 export function csvResponse(csv: string, filename: string) {
-  return new Response(csv, {
+  // The BOM makes Excel read the file as UTF-8, so Chinese names are not garbled.
+  return new Response(withCsvBom(csv), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename}"`,

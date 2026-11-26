@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { jsonResponse, queryParams, requiredUuid, withErrors } from "./shared.server";
+import { csvResponse, jsonResponse, queryParams, requiredUuid, withErrors } from "./shared.server";
 
 test("shared JSON responses retain headers and force no-store", async () => {
   const response = jsonResponse(
@@ -290,4 +290,12 @@ test("OPS-04: only the supporter email constraint consults the manual-intake loo
   expect(lookups).toBe(0);
   expect(response.status).toBe(409);
   expect(typeof ((await response.json()) as { error: unknown }).error).toBe("string");
+});
+
+test("adoption CSV exports start with a UTF-8 BOM so Excel reads Chinese correctly", async () => {
+  const response = csvResponse("姓名\n陳大文", "cases.csv");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  expect(new TextDecoder().decode(bytes.slice(3))).toBe("姓名\n陳大文");
+  expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
 });
