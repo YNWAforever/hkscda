@@ -721,7 +721,8 @@ export const releaseManifest: SchemaRequirement[] = [
     name: "mutate_admin_content_with_audit",
     feature: "content",
     required: true,
-    arguments: "p_actor_user_id uuid, p_entity text, p_operation text, p_id uuid, p_payload jsonb",
+    arguments:
+      "p_actor_user_id uuid, p_entity text, p_operation text, p_id uuid, p_payload jsonb, p_expected_revision bigint",
     returns: "jsonb",
     executeRoles: ["service_role"],
   },
