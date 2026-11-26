@@ -54,7 +54,9 @@ export const donationRequestSchema = z.object({
       .email()
       .max(254)
       .transform((email) => email.toLowerCase()),
-    phone: optionalTrimmed,
+    // resolve_public_supporter_identity refuses a phone over 40 characters with 22023,
+    // which reached the donor as a 500 after the checkout had been admitted.
+    phone: optionalTrimmed.pipe(z.string().max(40).optional()),
     language: z.enum(donationLanguages),
   }),
   consents: z.object({

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createBookingService, bookingCommandSchema } from "./booking";
+import { createBookingService, bookingCommandSchema, profileClaimSchema } from "./booking";
 const id = "00000000-0000-4000-8000-000000000001";
 test("booking command refuses actor, tier and time injection", () => {
   for (const extra of [{ actor: id }, { tier: "senior" }, { now: "2099-01-01" }])
@@ -41,4 +41,11 @@ test("service sends authenticated actor and unchanged retry key to one admission
   };
   await service.command(id, command);
   expect(calls).toEqual([{ actor: id, command: { ...command, role: "volunteer" } }]);
+});
+test("profile claim refuses an impossible birth date before it reaches ::date", () => {
+  const claim = { action: "claim", display_name: "Ada" };
+  expect(profileClaimSchema.safeParse({ ...claim, birth_date: "2001-02-28" }).success).toBe(true);
+  expect(profileClaimSchema.safeParse({ ...claim, birth_date: "2000-02-29" }).success).toBe(true);
+  for (const birth_date of ["2001-02-29", "2001-02-30", "2001-13-01", "2001-00-10"])
+    expect(profileClaimSchema.safeParse({ ...claim, birth_date }).success).toBe(false);
 });

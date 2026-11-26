@@ -705,6 +705,7 @@ export function DonatePage({
                     aria-describedby={undefined}
                     type="number"
                     min="10"
+                    max="10000"
                     step="1"
                     value={customAmount}
                     onChange={(event) => setCustomAmount(event.target.value)}
@@ -761,6 +762,7 @@ export function DonatePage({
                     aria-invalid={false}
                     aria-describedby={undefined}
                     required
+                    maxLength={120}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 text-sm focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
@@ -776,6 +778,7 @@ export function DonatePage({
                     aria-describedby={undefined}
                     required
                     type="email"
+                    maxLength={254}
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 text-sm focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
@@ -789,6 +792,7 @@ export function DonatePage({
                     id="donor-phone"
                     aria-invalid={false}
                     aria-describedby={undefined}
+                    maxLength={40}
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 text-sm focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"

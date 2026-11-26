@@ -63,6 +63,9 @@ type FakeState = {
   calls: QueryCall[];
   existingSupporter: { id: string } | null;
   supporterByEmailRow: { id: string; deleted_at: string | null } | null;
+  /** The row any email lookup without a deleted_at filter finds (an archived supporter). */
+  supporterIncludingDeleted?: { id: string } | null;
+  supporterInsertError?: { code: string; message: string } | null;
   existingProfile: Record<string, unknown> | null;
   supporterRows: Record<string, unknown>[];
   auditRows: Record<string, unknown>[];
@@ -236,6 +239,12 @@ class FakeQuery {
       if (this.selectedColumns === "id,deleted_at") {
         return { data: this.state.supporterByEmailRow, error: null };
       }
+      if (
+        this.state.supporterIncludingDeleted !== undefined &&
+        !this.isFilters.some((filter) => filter.column === "deleted_at")
+      ) {
+        return { data: this.state.supporterIncludingDeleted, error: null };
+      }
       return { data: this.state.existingSupporter, error: null };
     }
     if (this.table === "adopter_profile") {
@@ -266,6 +275,9 @@ class FakeQuery {
   }
 
   private executeSingle() {
+    if (this.table === "supporter" && this.state.supporterInsertError) {
+      return { data: null, error: this.state.supporterInsertError };
+    }
     if (this.table === "supporter") return { data: { id: createdSupporterId }, error: null };
     if (this.table === "adopter_profile") return { data: { id: createdProfileId }, error: null };
     if (this.table === "adoption_case") return { data: { id: adoptionCaseId }, error: null };
@@ -441,6 +453,8 @@ function createFakeClient(
   options: {
     existingSupporter?: { id: string } | null;
     supporterByEmailRow?: { id: string; deleted_at: string | null } | null;
+    supporterIncludingDeleted?: { id: string } | null;
+    supporterInsertError?: { code: string; message: string } | null;
     existingProfile?: Record<string, unknown> | null;
     supporterRows?: Record<string, unknown>[];
     auditRows?: Record<string, unknown>[];
@@ -474,6 +488,8 @@ function createFakeClient(
     calls: [],
     existingSupporter: options.existingSupporter ?? null,
     supporterByEmailRow: options.supporterByEmailRow ?? null,
+    supporterIncludingDeleted: options.supporterIncludingDeleted,
+    supporterInsertError: options.supporterInsertError ?? null,
     existingProfile: options.existingProfile ?? null,
     supporterRows: options.supporterRows ?? [],
     auditRows: options.auditRows ?? [],
@@ -2787,7 +2803,7 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
         name: "Ada",
         email: "ada@example.com",
         phone: "9123 4567",
-        language: "zh-HK",
+        language: "en",
         source: "adoption_form",
       },
     });
@@ -2839,6 +2855,51 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
         language: "en",
         rankedAnimals: [{ animalName: "Mochi", rank: 1 }],
       },
+    });
+  });
+
+  test("records a Chinese-language applicant's supporter language as zh-HK", async () => {
+    const { client, calls } = createFakeClient();
+    const repo = createSupabaseAdoptionCoordinatorRepository(client);
+
+    await repo.createCaseFromPublicApplication(
+      publicCaseInput({ preferences: { animalName: "Mochi", language: "zh-HK" } }),
+    );
+
+    expect(callsFor(calls, "supporter", "insert")[0]?.payload).toMatchObject({
+      language: "zh-HK",
+    });
+  });
+
+  test("links the archived supporter holding the email instead of failing the case", async () => {
+    // supporter.email is unique across archived rows, so the insert fails; before the fix
+    // every public retry of this application ended in 503 with no case created.
+    const { client, calls } = createFakeClient({
+      existingSupporter: null,
+      supporterIncludingDeleted: { id: existingSupporterId },
+      supporterInsertError: {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "supporter_email_key"',
+      },
+    });
+    const repo = createSupabaseAdoptionCoordinatorRepository(client);
+
+    await expect(repo.createCaseFromPublicApplication(publicCaseInput())).resolves.toEqual({
+      id: adoptionCaseId,
+    });
+
+    expect(callsFor(calls, "supporter", "update")).toHaveLength(0);
+    expect(caseInsertPayload(calls)).toMatchObject({ supporter_id: existingSupporterId });
+  });
+
+  test("still surfaces a supporter insert failure that is not an email conflict", async () => {
+    const { client } = createFakeClient({
+      supporterInsertError: { code: "23514", message: "check constraint" },
+    });
+    const repo = createSupabaseAdoptionCoordinatorRepository(client);
+
+    await expect(repo.createCaseFromPublicApplication(publicCaseInput())).rejects.toMatchObject({
+      code: "23514",
     });
   });
 

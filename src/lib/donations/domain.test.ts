@@ -39,6 +39,36 @@ describe("donation domain", () => {
     expect(parsed.donor.phone).toBe("9123 4567");
   });
 
+  test("rejects a donor phone longer than the supporter identity allows (was a 500)", () => {
+    const input = {
+      idempotencyKey: "e15e9832-469b-4710-b2ea-244d8a39aa12",
+      amountCents: 30000,
+      expectedConfigVersion: 1,
+      currency: "HKD" as const,
+      purpose: "medical" as const,
+      method: "stripe" as const,
+      receiptRequested: true,
+      donor: { name: "Ada", email: "ada@example.com", language: "en" as const },
+      consents: { email: true, whatsapp: false },
+    };
+
+    expect(
+      donationRequestSchema.parse({
+        ...input,
+        donor: { ...input.donor, phone: ` ${"9".repeat(40)} ` },
+      }).donor.phone,
+    ).toBe("9".repeat(40));
+    expect(
+      donationRequestSchema.safeParse({
+        ...input,
+        donor: { ...input.donor, phone: "9".repeat(41) },
+      }).success,
+    ).toBe(false);
+    expect(
+      donationRequestSchema.parse({ ...input, donor: { ...input.donor, phone: "  " } }).donor.phone,
+    ).toBeUndefined();
+  });
+
   test("accepts AlipayHK and validates its checkout experience", () => {
     const input = {
       idempotencyKey: "e15e9832-469b-4710-b2ea-244d8a39aa12",

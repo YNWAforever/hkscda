@@ -55,6 +55,50 @@ describe("sponsorshipPledgeSubmissionSchema", () => {
     expect(result.customAmountCents).toBe(20000);
   });
 
+  test("rejects amounts that overflow the integer amount columns (was a 500)", () => {
+    const tooLarge = 2_147_483_648;
+    expect(
+      sponsorshipPledgeSubmissionSchema.safeParse(
+        basePayload({ monthlyTier: "custom", customAmountCents: tooLarge }),
+      ).error?.issues[0]?.path,
+    ).toEqual(["customAmountCents"]);
+    expect(
+      sponsorshipPledgeSubmissionSchema.safeParse(
+        basePayload({
+          proofMetadata: {
+            paymentMethod: "fps",
+            amountCents: tooLarge,
+            paymentDate: "2026-11-01",
+          },
+        }),
+      ).error?.issues[0]?.path,
+    ).toEqual(["proofMetadata", "amountCents"]);
+    expect(
+      sponsorshipPledgeSubmissionSchema.parse(
+        basePayload({ monthlyTier: "custom", customAmountCents: tooLarge - 1 }),
+      ).customAmountCents,
+    ).toBe(tooLarge - 1);
+  });
+
+  test("applies the supporter identity limits to the contact as field errors", () => {
+    const contact = { supporterName: "陳小姐", email: "chan@example.com", phone: "91234567" };
+    const fieldOf = (override: Record<string, unknown>) =>
+      sponsorshipPledgeSubmissionSchema
+        .safeParse(basePayload({ contact: { ...contact, ...override } }))
+        .error?.issues.map((issue) => issue.path.join("."));
+
+    expect(fieldOf({ supporterName: "名".repeat(121) })).toEqual(["contact.supporterName"]);
+    expect(fieldOf({ phone: "9".repeat(41) })).toEqual(["contact.phone"]);
+    const longEmail = `${"a".repeat(60)}@${Array.from({ length: 4 }, () => "b".repeat(60)).join(".")}.hk`;
+    expect(longEmail.length).toBeGreaterThan(254);
+    expect(fieldOf({ email: longEmail })).toEqual(["contact.email"]);
+    expect(fieldOf({ supporterName: "名".repeat(120), phone: "9".repeat(40) })).toBeUndefined();
+    expect(
+      sponsorshipPledgeSubmissionSchema.parse(basePayload({ contact: { ...contact, phone: "" } }))
+        .contact.phone,
+    ).toBeNull();
+  });
+
   test("rejects customAmountCents on a preset tier", () => {
     expect(() =>
       sponsorshipPledgeSubmissionSchema.parse(

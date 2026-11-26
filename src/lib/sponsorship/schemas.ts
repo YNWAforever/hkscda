@@ -40,10 +40,16 @@ export const sponsorshipAnimalPreferenceSchema = z.object({
   animalType: z.enum(["cat", "dog", "sponsor"]),
 });
 
+/**
+ * amount_cents is a Postgres integer on the pledge and its payment proof. A larger amount
+ * (a mistyped extra zero) failed the insert and reached the supporter as a 500.
+ */
+export const MAX_SPONSORSHIP_AMOUNT_CENTS = 2_147_483_647;
+
 export const sponsorshipPaymentProofMetadataSchema = z.object({
   paymentMethod: paymentMethodSchema,
   reference: optionalTrimmed,
-  amountCents: z.number().int().positive(),
+  amountCents: z.number().int().positive().max(MAX_SPONSORSHIP_AMOUNT_CENTS),
   paymentDate: isoDate,
 });
 
@@ -54,15 +60,20 @@ const createSponsorshipPledgeSchema = (termsVersion: z.ZodType<string, unknown>)
     .object({
       language: sponsorshipLanguageSchema,
       monthlyTier: monthlyTierSchema,
-      customAmountCents: z.number().int().min(1000).optional(),
+      customAmountCents: z.number().int().min(1000).max(MAX_SPONSORSHIP_AMOUNT_CENTS).optional(),
       animalPreferences: z
         .array(sponsorshipAnimalPreferenceSchema)
         .min(1)
         .max(MAX_SPONSORSHIP_PREFERENCES),
+      // The limits resolve_public_supporter_identity enforces; beyond them it raised 22023
+      // and the pledge failed with a 500 instead of a field error.
       contact: z.object({
-        supporterName: trimmed.min(1),
-        email: trimmed.email().transform((email) => email.toLowerCase()),
-        phone: optionalTrimmed,
+        supporterName: trimmed.min(1).max(120),
+        email: trimmed
+          .email()
+          .max(254)
+          .transform((email) => email.toLowerCase()),
+        phone: optionalTrimmed.pipe(z.string().max(40).nullable()),
       }),
       consents: z.object({
         email: z.boolean(),

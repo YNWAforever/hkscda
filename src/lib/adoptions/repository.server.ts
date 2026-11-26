@@ -1204,6 +1204,11 @@ async function findActiveSupporterByEmail(client: SupabaseClient, email: string)
   return data ? { id: (data as { id: string }).id } : null;
 }
 
+/** The language the applicant filled the form in; anything else keeps the zh-HK default. */
+function publicApplicationLanguage(input: CaseFromPublicApplicationInput): "zh-HK" | "en" {
+  return input.preferences.language === "en" ? "en" : "zh-HK";
+}
+
 async function createPublicApplicationSupporter(
   client: SupabaseClient,
   input: CaseFromPublicApplicationInput,
@@ -1214,23 +1219,40 @@ async function createPublicApplicationSupporter(
       name: input.applicantName,
       email: input.applicantEmail,
       phone: input.applicantPhone,
-      language: "zh-HK",
+      language: publicApplicationLanguage(input),
       source: "adoption_form",
     })
     .select("id")
     .single();
-  if (error) throw error;
-  return { id: (data as { id: string }).id };
+  if (error) return { id: null, error };
+  return { id: (data as { id: string }).id, error: null };
 }
 
+/**
+ * supporter.email is unique across archived rows too, so an applicant whose supporter was
+ * archived in the CRM (or a concurrent application with the same email) hits a unique
+ * violation on insert. That failure happened after the application was saved, so every
+ * retry dead-ended on 503. Link the row that holds the email instead, as the other public
+ * forms do through resolve_public_supporter_identity; the CRM record is never modified.
+ */
 async function ensurePublicApplicationSupporter(
   client: SupabaseClient,
   input: CaseFromPublicApplicationInput,
 ) {
-  return (
-    (await findActiveSupporterByEmail(client, input.applicantEmail)) ??
-    (await createPublicApplicationSupporter(client, input))
-  );
+  const active = await findActiveSupporterByEmail(client, input.applicantEmail);
+  if (active) return active;
+  const created = await createPublicApplicationSupporter(client, input);
+  if (created.id) return { id: created.id };
+  const error = created.error as { code?: unknown } | null;
+  if (error?.code !== "23505") throw created.error;
+  const { data, error: lookupError } = await client
+    .from("supporter")
+    .select("id")
+    .eq("email", input.applicantEmail)
+    .maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!data) throw created.error;
+  return { id: (data as { id: string }).id };
 }
 
 async function ensureAdopterRole(client: SupabaseClient, supporterId: string) {

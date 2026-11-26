@@ -67,4 +67,16 @@ describe("group enquiry schemas", () => {
       }).success,
     ).toBe(false);
   });
+
+  test("accepts an enquiry without a challenge token; the route verifies the challenge", () => {
+    const parsed = publicGroupEnquirySchema.parse({
+      organisationName: "Happy School",
+      contactPerson: "Ms Chan",
+      email: "lead@example.com",
+      phone: "91234567",
+      activityType: "school_talk",
+      idempotencyKey: "11111111-2222-4333-8444-555555555555",
+    });
+    expect(parsed.organisationName).toBe("Happy School");
+  });
 });

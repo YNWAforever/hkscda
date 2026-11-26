@@ -59,7 +59,10 @@ export const publicGroupEnquirySchema = z
     preferredDateNotes: optionalTrimmed.pipe(z.string().max(300).nullable()),
     message: optionalTrimmed.pipe(z.string().max(2000).nullable()),
     idempotencyKey: z.string().uuid(),
-    turnstileToken: trimmed.min(1),
+    // The route verifies the challenge before parsing. Requiring a token here as well
+    // rejected every enquiry wherever Turnstile is not configured (the form renders no
+    // widget and sends none), while the other public forms went through.
+    turnstileToken: z.string().optional(),
   })
   .strip()
   .superRefine(requireOtherDescription)

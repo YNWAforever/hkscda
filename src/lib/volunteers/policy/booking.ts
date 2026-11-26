@@ -36,11 +36,20 @@ export const bookingCommandSchema = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+function isCalendarDate(value: string) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 export const profileClaimSchema = z
   .object({
     action: z.literal("claim"),
     display_name: z.string().trim().min(1).max(120),
-    birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    // A shaped but impossible date (2001-02-30) reached `::date` in volunteer_profile_command
+    // and failed with 22008, a 500, instead of the invalid_profile refusal.
+    birth_date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine(isCalendarDate, "Invalid birth date"),
   })
   .strict();
 export type BookingCommand = z.infer<typeof bookingCommandSchema>;

@@ -42,6 +42,23 @@ function weddingSlot(language: "zh-HK" | "en", fileUrl: string): DocumentSlot {
   };
 }
 
+test("bounds the donor fields to what the checkout API accepts", async () => {
+  // The API takes HK$10–10,000 and a donor phone of at most 40 characters. Without these
+  // bounds the browser let a larger gift or a longer phone through and the donor saw only
+  // the generic "could not start checkout" error.
+  const { DonatePage } = await import("./donate");
+  const { donationRequestSchema } = await import("@/lib/donations/domain");
+  const html = renderToStaticMarkup(
+    <DonatePage initialSlots={[]} initialMethods={ALL_METHODS} initialSearch={{}} />,
+  );
+  const shape = donationRequestSchema.shape;
+  expect(shape.amountCents.maxValue).toBe(1_000_000);
+  expect(html).toMatch(/id="donation-custom-amount"[^>]*min="10"[^>]*max="10000"/);
+  expect(html).toMatch(/id="donor-phone"[^>]*maxLength="40"/i);
+  expect(html).toMatch(/id="donor-name"[^>]*maxLength="120"/i);
+  expect(html).toMatch(/id="donor-email"[^>]*maxLength="254"/i);
+});
+
 test("renders the optional purpose note and language-aware wedding forms", async () => {
   const { DonatePage } = await import("./donate");
   const zhWedding = weddingSlot("zh-HK", "https://documents.example/wedding-zh.pdf");
