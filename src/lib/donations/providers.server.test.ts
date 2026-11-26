@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   assertPayPalCaptureCompleted,
+  buildPayPalVerificationBody,
   createPayPalOrder,
   stripeCheckoutPaymentMethodTypes,
 } from "./providers.server";
@@ -166,5 +167,32 @@ describe("PayPal capture completion", () => {
         details: [{ issue: "INSTRUMENT_DECLINED" }],
       }),
     ).toThrow("PayPal capture did not complete");
+  });
+});
+
+describe("PayPal webhook verification body", () => {
+  test("forwards the delivered event bytes instead of a re-serialised copy", () => {
+    // Escapes, spacing and number spelling that JSON.parse + JSON.stringify would rewrite.
+    const raw =
+      '{"id":"WH-1", "event_type":"PAYMENT.CAPTURE.COMPLETED","resource":{"payer":"Ren\\u00e9","href":"https:\\/\\/x","n":1.0}}';
+    const headers = new Headers({
+      "paypal-auth-algo": "SHA256withRSA",
+      "paypal-cert-url": "https://api.paypal.com/cert",
+      "paypal-transmission-id": "tx-1",
+      "paypal-transmission-sig": "sig",
+      "paypal-transmission-time": "2026-11-26T00:00:00Z",
+    });
+    const body = buildPayPalVerificationBody(headers, "WH-ID", raw);
+    expect(body.endsWith(`"webhook_event":${raw}}`)).toBe(true);
+    expect(body).not.toContain(JSON.stringify(JSON.parse(raw)));
+    expect(JSON.parse(body)).toEqual({
+      auth_algo: "SHA256withRSA",
+      cert_url: "https://api.paypal.com/cert",
+      transmission_id: "tx-1",
+      transmission_sig: "sig",
+      transmission_time: "2026-11-26T00:00:00Z",
+      webhook_id: "WH-ID",
+      webhook_event: JSON.parse(raw),
+    });
   });
 });

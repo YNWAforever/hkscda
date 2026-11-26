@@ -91,7 +91,11 @@ export function createVolunteerRuntimeJobs(repo: VolunteerJobRepository, clock =
         stage = "assess";
         const assessment = await repo.assess(now);
         stage = "defer";
-        const deferred = await repo.deferNotifications(now);
+        // Read the clock again: the notification lease is "now + 5 minutes", and the
+        // stages above can outlast that. A lease stamped from the run's start time
+        // could already be expired at claim, so every accepted send then failed to
+        // settle (lease lost) and the delivered message was later marked exhausted.
+        const deferred = await repo.deferNotifications(clock());
         const result = {
           kind: "complete" as const,
           generated,

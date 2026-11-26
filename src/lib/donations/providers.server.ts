@@ -192,7 +192,28 @@ export async function getPayPalCapture(captureId: string): Promise<PayPalCapture
   if (capture.id !== captureId) throw new Error("PayPal capture lookup returned another capture");
   return capture;
 }
-export async function verifyPayPalWebhook(request: Request, body: unknown) {
+// PayPal checks the signature against the event exactly as it was delivered.
+// Splice the raw body into the request instead of re-serialising a parsed copy:
+// JSON.parse + JSON.stringify rewrites escapes (\u00e9, \/), number spelling and
+// precision, so a genuine event could fail verification and never be processed.
+// `rawBody` must already have been parsed as JSON by the caller.
+export function buildPayPalVerificationBody(
+  headers: Headers,
+  webhookId: string,
+  rawBody: string,
+): string {
+  const envelope = JSON.stringify({
+    auth_algo: headers.get("paypal-auth-algo"),
+    cert_url: headers.get("paypal-cert-url"),
+    transmission_id: headers.get("paypal-transmission-id"),
+    transmission_sig: headers.get("paypal-transmission-sig"),
+    transmission_time: headers.get("paypal-transmission-time"),
+    webhook_id: webhookId,
+  });
+  return `${envelope.slice(0, -1)},"webhook_event":${rawBody}}`;
+}
+
+export async function verifyPayPalWebhook(request: Request, rawBody: string) {
   const config = getPayPalConfig();
   if (!config.webhookId) throw new Error("Missing PAYPAL_WEBHOOK_ID");
   const token = await getPayPalAccessToken();
@@ -202,15 +223,7 @@ export async function verifyPayPalWebhook(request: Request, body: unknown) {
       authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      auth_algo: request.headers.get("paypal-auth-algo"),
-      cert_url: request.headers.get("paypal-cert-url"),
-      transmission_id: request.headers.get("paypal-transmission-id"),
-      transmission_sig: request.headers.get("paypal-transmission-sig"),
-      transmission_time: request.headers.get("paypal-transmission-time"),
-      webhook_id: config.webhookId,
-      webhook_event: body,
-    }),
+    body: buildPayPalVerificationBody(request.headers, config.webhookId, rawBody),
   });
 
   if (!response.ok) return false;

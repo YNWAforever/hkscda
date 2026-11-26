@@ -37,3 +37,18 @@ test("due jobs continue after one failure and report bounded partial results", a
     errors: 1,
   });
 });
+
+test("cron reports a run with failed job attempts as 500, not success", async () => {
+  const request = new Request("https://example.invalid", {
+    headers: { authorization: "Bearer synthetic-secret" },
+  });
+  const cron = (errors: number) =>
+    createDonationDeliveryCron({
+      secret: () => "synthetic-secret",
+      run: async () => ({ selected: 2, complete: 2 - errors, errors }),
+    });
+  const failed = await cron(1)(request.clone());
+  expect(failed.status).toBe(500);
+  expect(await failed.json()).toEqual({ selected: 2, complete: 1, errors: 1 });
+  expect((await cron(0)(request.clone())).status).toBe(200);
+});

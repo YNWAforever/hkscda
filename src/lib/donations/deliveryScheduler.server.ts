@@ -45,7 +45,15 @@ export function createDonationDeliveryCron(deps: {
         { status: 401, headers: { "cache-control": "no-store" } },
       );
     try {
-      return Response.json(await deps.run(), { headers: { "cache-control": "no-store" } });
+      const summary = await deps.run();
+      // A job whose attempt threw (claim or fail could not be written) stays leased
+      // until its lease expires; report the run as failed rather than a 200 success.
+      const errors =
+        typeof summary === "object" && summary !== null && "errors" in summary ? summary.errors : 0;
+      return Response.json(summary, {
+        status: typeof errors === "number" && errors > 0 ? 500 : 200,
+        headers: { "cache-control": "no-store" },
+      });
     } catch {
       return Response.json(
         { error: "delivery_dispatch_failed" },

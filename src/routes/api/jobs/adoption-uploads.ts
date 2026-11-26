@@ -12,6 +12,7 @@ type Dependencies = {
   createClient: typeof createSupabaseServiceClient;
   createPort: typeof createSupabaseAdoptionUploadCleanupPort;
   cleanup: typeof cleanupExpiredAdoptionUploads;
+  logger: Pick<Console, "error">;
 };
 
 export function createAdoptionUploadCleanupHandler(overrides: Partial<Dependencies> = {}) {
@@ -20,6 +21,7 @@ export function createAdoptionUploadCleanupHandler(overrides: Partial<Dependenci
     createClient = createSupabaseServiceClient,
     createPort = createSupabaseAdoptionUploadCleanupPort,
     cleanup = cleanupExpiredAdoptionUploads,
+    logger = console,
   } = overrides;
 
   return async (request: Request): Promise<Response> => {
@@ -29,8 +31,21 @@ export function createAdoptionUploadCleanupHandler(overrides: Partial<Dependenci
         { status: 401, headers: { "cache-control": "no-store" } },
       );
     }
-    const summary = await cleanup(createPort(createClient()));
-    return Response.json(summary, { headers: { "cache-control": "no-store" } });
+    // Report per-item failures and a failed listing as 500 (as /api/jobs/public-uploads
+    // does), so the cron run is not shown as a success while uploads were left behind.
+    try {
+      const summary = await cleanup(createPort(createClient()));
+      return Response.json(summary, {
+        status: summary.failed > 0 ? 500 : 200,
+        headers: { "cache-control": "no-store" },
+      });
+    } catch (error) {
+      logger.error("Adoption upload cleanup failed", error);
+      return Response.json(
+        { error: "adoption_upload_cleanup_failed" },
+        { status: 500, headers: { "cache-control": "no-store" } },
+      );
+    }
   };
 }
 

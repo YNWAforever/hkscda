@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getStripeConfig } from "../../../lib/donations/config.server";
 import {
   failProviderPayment,
+  flagProviderWebhookForReview,
   reconcileProviderPayment,
   refundProviderPayment,
 } from "../../../lib/donations/reconcile.server";
@@ -80,6 +81,80 @@ export async function recordUnmappedStripeRefund(
   });
   if (error) throw error;
 }
+type StripeRefundDependencies = {
+  client: SupabaseClient;
+  resolveSessionId: (charge: Stripe.Charge) => Promise<string | null>;
+  refund?: typeof refundProviderPayment;
+  review?: typeof flagProviderWebhookForReview;
+  recordUnmapped?: typeof recordUnmappedStripeRefund;
+};
+
+// charge.refunded fires for every refund on a charge, partial or full.
+export async function handleStripeChargeRefunded(
+  event: Stripe.Event,
+  {
+    client,
+    resolveSessionId,
+    refund = refundProviderPayment,
+    review = flagProviderWebhookForReview,
+    recordUnmapped = recordUnmappedStripeRefund,
+  }: StripeRefundDependencies,
+) {
+  const charge = event.data.object as Stripe.Charge;
+  const base = {
+    client,
+    provider: "stripe" as const,
+    providerEventId: event.id,
+    eventType: event.type,
+    payload: event,
+  };
+  if (!isFullRefund(charge)) {
+    // Partial refund: leave the donation credited and the receipt valid, but
+    // flag it for manual review like PayPal and COD do, so the treasurer
+    // records the refunded amount and corrects the receipt. Acknowledging it
+    // with no record left the receipt overstating the gift unnoticed.
+    const sessionId = await resolveSessionId(charge);
+    await review(
+      { ...base, providerRef: sessionId ?? "" },
+      {
+        reason: "partial_refund",
+        detail: {
+          chargeId: charge.id ?? null,
+          amountCents: charge.amount ?? null,
+          amountRefundedCents: charge.amount_refunded ?? null,
+          currency: charge.currency ?? null,
+        },
+      },
+    );
+    return { received: true, skipped: "partial_refund" };
+  }
+  const sessionId = await resolveSessionId(charge);
+  if (!sessionId) {
+    // A full refund we can't map to a Checkout Session: the donation and
+    // its tax receipt can't be auto-reversed. Do NOT silently 200-ack
+    // (the refunded donor would keep a valid IRD receipt). Flag it for
+    // manual review and alert; retrying won't resolve it, so still
+    // acknowledge to stop the provider retry storm.
+    const paymentIntent =
+      typeof charge.payment_intent === "string"
+        ? charge.payment_intent
+        : (charge.payment_intent?.id ?? null);
+    console.error("Stripe full refund could not be mapped to a payment; manual review required", {
+      chargeId: charge.id,
+      paymentIntent,
+      eventId: event.id,
+    });
+    await recordUnmapped(client, {
+      chargeId: charge.id ?? "unknown",
+      paymentIntent,
+      eventId: event.id,
+    });
+    return { received: true, skipped: "session_not_found_flagged" };
+  }
+  await refund({ ...base, providerRef: sessionId });
+  return { received: true };
+}
+
 export const Route = createFileRoute("/api/webhooks/stripe")({
   server: {
     handlers: {
@@ -154,39 +229,12 @@ export const Route = createFileRoute("/api/webhooks/stripe")({
           }
 
           // action === "refund"
-          const charge = event.data.object as Stripe.Charge;
-          if (!isFullRefund(charge)) {
-            // Partial refund: leave the donation credited and the receipt valid.
-            return Response.json({ received: true, skipped: "partial_refund" });
-          }
-          const sessionId = await resolveChargeSessionId(stripe, charge);
-          if (!sessionId) {
-            // A full refund we can't map to a Checkout Session: the donation and
-            // its tax receipt can't be auto-reversed. Do NOT silently 200-ack
-            // (the refunded donor would keep a valid IRD receipt). Flag it for
-            // manual review and alert; retrying won't resolve it, so still
-            // acknowledge to stop the provider retry storm.
-            const paymentIntent =
-              typeof charge.payment_intent === "string"
-                ? charge.payment_intent
-                : (charge.payment_intent?.id ?? null);
-            console.error(
-              "Stripe full refund could not be mapped to a payment; manual review required",
-              {
-                chargeId: charge.id,
-                paymentIntent,
-                eventId: event.id,
-              },
-            );
-            await recordUnmappedStripeRefund(base.client, {
-              chargeId: charge.id ?? "unknown",
-              paymentIntent,
-              eventId: event.id,
-            });
-            return Response.json({ received: true, skipped: "session_not_found_flagged" });
-          }
-          await refundProviderPayment({ ...base, providerRef: sessionId });
-          return Response.json({ received: true });
+          return Response.json(
+            await handleStripeChargeRefunded(event, {
+              client: base.client,
+              resolveSessionId: (charge) => resolveChargeSessionId(stripe, charge),
+            }),
+          );
         } catch (error) {
           console.error(error);
           return new Response("Webhook handler failed", { status: 500 });

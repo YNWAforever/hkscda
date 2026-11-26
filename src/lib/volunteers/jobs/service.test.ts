@@ -189,3 +189,32 @@ test("finish failure never replaces the first domain error or stores private mes
   expect(results[0]).toMatchObject({ error: "22P02", stage: "generate" });
   expect(JSON.stringify(results)).not.toContain("private");
 });
+test("notification leases start from the time the defer stage begins, not the run start", async () => {
+  let tick = Date.parse("2026-09-13T01:00:00Z");
+  // Each clock read is eight minutes later, as when generate/promote take a while.
+  const clock = () => {
+    const at = new Date(tick);
+    tick += 8 * 60_000;
+    return at;
+  };
+  const seen: Record<string, string> = {};
+  const r: VolunteerJobRepository = {
+    claim: async () => true,
+    preflight: async () => {},
+    finish: async () => {},
+    generate: async (now) => {
+      seen.generate = now.toISOString();
+      return 0;
+    },
+    persistReleases: async () => 0,
+    promote: async () => 0,
+    assess: async () => false,
+    deferNotifications: async (now) => {
+      seen.defer = now.toISOString();
+      return 0;
+    },
+  };
+  await createVolunteerRuntimeJobs(r, clock).run();
+  expect(seen.generate).toBe("2026-09-13T01:00:00.000Z");
+  expect(Date.parse(seen.defer ?? "")).toBeGreaterThan(Date.parse(seen.generate ?? ""));
+});

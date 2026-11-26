@@ -242,15 +242,19 @@ export const Route = createFileRoute("/api/webhooks/paypal")({
         }
 
         let payload: PayPalWebhook;
+        let body: string | null;
         try {
-          const body = await readPaymentWebhookBody(request);
+          body = await readPaymentWebhookBody(request);
           if (body === null) return new Response("PayPal webhook too large", { status: 413 });
-          payload = JSON.parse(body) as PayPalWebhook;
+          const parsed: unknown = JSON.parse(body);
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+            return new Response("Invalid PayPal webhook body", { status: 400 });
+          payload = parsed as PayPalWebhook;
         } catch {
           return new Response("Invalid PayPal webhook body", { status: 400 });
         }
 
-        const verified = await verifyPayPalWebhook(request, payload);
+        const verified = await verifyPayPalWebhook(request, body);
         if (!verified) return new Response("Invalid PayPal webhook signature", { status: 400 });
 
         try {
