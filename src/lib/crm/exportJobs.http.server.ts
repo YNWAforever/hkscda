@@ -9,6 +9,7 @@ import {
   enqueueCrmExportJob,
   getCrmExportJob,
 } from "./exportJobs.server";
+import { withCsvBom } from "./csv";
 
 const idSchema = z.string().uuid();
 const requestSchema = z.object({
@@ -86,7 +87,7 @@ export function createCrmExportJobHandlers({
         if (!job || job.status !== "ready") return json({ error: "Export not available" }, 404);
         const csv = await downloadCrmExportJob(client, actor.authUserId, id);
         if (csv === null) return json({ error: "Export not available" }, 404);
-        return new Response(csv, {
+        return new Response(withCsvBom(csv), {
           headers: {
             "content-type": "text/csv; charset=utf-8",
             "content-disposition": "attachment; filename=" + JSON.stringify(job.kind + ".csv"),

@@ -113,6 +113,56 @@ function countOutcomes(outcomes: ImportRowOutcome[]) {
   return { importedCount, failedCount: outcomes.length - importedCount };
 }
 
+/**
+ * The batch row for this apply. The batch and its rows are two inserts, so a failed row insert
+ * leaves a batch with no rows; `file_sha256` is unique, so that batch is claimed and reused
+ * rather than refusing the same file forever. The claim is conditional on the `updated_at` the
+ * preview read, so two applies racing for the same empty batch cannot both take it.
+ */
+async function createOrReuseBatch(
+  client: SupabaseClient,
+  actorUserId: string,
+  input: {
+    platform: ImportPlatform;
+    sha256: string;
+    fileName: string;
+    fxRate: number | null;
+    rowCount: number;
+    emptyBatch: { id: string; updatedAt: string } | null;
+  },
+): Promise<string> {
+  const values = {
+    platform: input.platform,
+    file_name: input.fileName,
+    fx_rate: input.fxRate,
+    row_count: input.rowCount,
+    created_by: actorUserId,
+  };
+  if (input.emptyBatch) {
+    const { data: claimed, error: claimError } = await client
+      .from("donation_import_batch")
+      .update({ ...values, updated_at: new Date().toISOString() })
+      .eq("id", input.emptyBatch.id)
+      .eq("updated_at", input.emptyBatch.updatedAt)
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw claimError;
+    // Another apply claimed it first and is importing this file now.
+    if (!claimed) throw new ImportConflictError("duplicate_file");
+    return (claimed as { id: string }).id;
+  }
+  const { data: batch, error: batchError } = await client
+    .from("donation_import_batch")
+    .insert({ ...values, file_sha256: input.sha256 })
+    .select("id")
+    .single();
+  if (batchError) {
+    if (batchError.code === "23505") throw new ImportConflictError("duplicate_file");
+    throw batchError;
+  }
+  return (batch as { id: string }).id;
+}
+
 export async function applyDonationImport(
   client: SupabaseClient,
   actorUserId: string,
@@ -141,23 +191,14 @@ export async function applyDonationImport(
   // checked, so one confirm could credit any total. Refuse before writing anything.
   if (selectionExceedsBatchLimit(selected)) throw new ImportConflictError("batch_limit_exceeded");
 
-  const { data: batch, error: batchError } = await client
-    .from("donation_import_batch")
-    .insert({
-      platform: input.platform,
-      file_sha256: preview.sha256,
-      file_name: input.fileName,
-      fx_rate: input.fxRate,
-      row_count: selected.length,
-      created_by: actorUserId,
-    })
-    .select("id")
-    .single();
-  if (batchError) {
-    if (batchError.code === "23505") throw new ImportConflictError("duplicate_file");
-    throw batchError;
-  }
-  const batchId = (batch as { id: string }).id;
+  const batchId = await createOrReuseBatch(client, actorUserId, {
+    platform: input.platform,
+    sha256: preview.sha256,
+    fileName: input.fileName,
+    fxRate: input.fxRate,
+    rowCount: selected.length,
+    emptyBatch: preview.emptyBatch,
+  });
 
   const { data: insertedRows, error: insertError } = await client
     .from("donation_import_row")

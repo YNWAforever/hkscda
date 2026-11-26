@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildDonationCsv, buildPaymentCsv, buildSupporterCsv, escapeCsvValue } from "./csv";
+import {
+  buildDonationCsv,
+  buildPaymentCsv,
+  buildSupporterCsv,
+  escapeCsvValue,
+  withCsvBom,
+} from "./csv";
 
 describe("crm csv", () => {
   test("escapes commas, quotes, and newlines", () => {
@@ -89,5 +95,14 @@ describe("crm csv", () => {
     expect(csv).toContain("500.00");
     expect(csv).toContain("FPS-9988");
     expect(csv).toContain("個案 A");
+  });
+});
+
+describe("withCsvBom", () => {
+  test("prefixes one UTF-8 byte-order mark, never two", () => {
+    const once = withCsvBom("name\n陳大文");
+    expect(once).toBe("﻿name\n陳大文");
+    expect(withCsvBom(once)).toBe(once);
+    expect(Array.from(new TextEncoder().encode(once).slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
   });
 });

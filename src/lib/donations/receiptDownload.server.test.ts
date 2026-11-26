@@ -19,7 +19,10 @@ function fakeClient(options: {
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: options.receipt, error: null }),
+          maybeSingle: async () => ({
+            data: options.receipt ? { ...options.receipt, donation_ids: ["don-1"] } : null,
+            error: null,
+          }),
         }),
       }),
     }),
@@ -144,4 +147,27 @@ test("re-issues the PDF for a receipt that was allocated before its file existed
   expect(lookups).toBe(1);
   expect(issued).toEqual(["HKSCDA-2026-000005"]);
   expect(link.url).toContain("HKSCDA-2026-000005.pdf");
+});
+
+test("a voided receipt is refused without issuing a new receipt for its donation", async () => {
+  // Another treasurer voided it after this page loaded; the donation is still eligible.
+  const { client } = fakeClient({
+    receipt: {
+      id: "11111111-1111-4111-8111-111111111111",
+      receipt_no: "HKSCDA-2026-000006",
+      status: "void",
+      pdf_url: null,
+    },
+  });
+  const issued: string[] = [];
+
+  await expect(
+    ensureReceiptDownloadLink(client, "11111111-1111-4111-8111-111111111111", "actor-1", {
+      issue: async (_client, donationId) => {
+        issued.push(donationId);
+        return { receiptNo: "HKSCDA-2026-000099" };
+      },
+    }),
+  ).rejects.toBeInstanceOf(ReceiptNotDownloadableError);
+  expect(issued).toEqual([]);
 });

@@ -3,6 +3,7 @@ import { readAdminJson } from "../http/adminJson.server";
 import { RequestBodyTooLargeError } from "../http/publicJson.server";
 
 import type { AdminUser } from "../donations/supabase.server";
+import { withCsvBom } from "./csv";
 import { createCrmService } from "./service";
 import { supporterUpdateSchema } from "./schemas";
 
@@ -45,7 +46,7 @@ function jsonResponse(body: unknown, init?: ResponseInit) {
 }
 
 function csvResponse(csv: string, filename: "supporters.csv" | "donations.csv") {
-  return new Response(csv, {
+  return new Response(withCsvBom(csv), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename}"`,

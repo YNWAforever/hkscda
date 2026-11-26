@@ -94,7 +94,10 @@ describe("createCrmHandlers", () => {
       'attachment; filename="supporters.csv"',
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.text()).toContain("supporter_id,name");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    // A UTF-8 BOM first, or Excel reads the Chinese columns in the legacy code page.
+    expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toContain("supporter_id,name");
     expect(service.calls).toEqual(["exportSupporters"]);
   });
 

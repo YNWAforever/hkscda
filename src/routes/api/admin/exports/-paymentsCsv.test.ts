@@ -95,7 +95,9 @@ test("BUG-19: the payments CSV export writes an export.payments audit row", asyn
   writes.length = 0;
   const response = await exportPayments();
   expect(response.status).toBe(200);
-  expect(await response.text()).toContain("ada@example.org");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+  expect(new TextDecoder().decode(bytes)).toContain("ada@example.org");
   const audited = writes.some((write) => JSON.stringify(write.payload).includes("export.payments"));
   expect(audited, "no write carries the export.payments audit action").toBe(true);
 });

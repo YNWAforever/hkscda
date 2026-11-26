@@ -51,17 +51,25 @@ export async function createReceiptDownloadLink(
   };
 }
 
-async function findReceiptDonationId(
+/**
+ * The donation whose PDF the repair may re-store: only for a receipt that is still issued.
+ * A void receipt also has no downloadable PDF, and re-running the issue path for its donation
+ * allocated a brand-new receipt number (audited to whoever clicked Download) whenever the
+ * donation was still eligible, e.g. a download from a page loaded before another treasurer
+ * voided the receipt.
+ */
+async function findRepairableReceiptDonationId(
   client: SupabaseClient,
   receiptId: string,
 ): Promise<string | null> {
   const { data, error } = await client
     .from("receipt")
-    .select("donation_ids")
+    .select("status,pdf_url,donation_ids")
     .eq("id", receiptId)
-    .maybeSingle<{ donation_ids: string[] | null }>();
+    .maybeSingle<{ status: string; pdf_url: string | null; donation_ids: string[] | null }>();
   if (error) throw error;
-  return data?.donation_ids?.[0] ?? null;
+  if (!data || data.status !== "issued" || data.pdf_url) return null;
+  return data.donation_ids?.[0] ?? null;
 }
 
 /**
@@ -79,7 +87,7 @@ export async function ensureReceiptDownloadLink(
     return await createReceiptDownloadLink(client, receiptId);
   } catch (error) {
     if (!(error instanceof ReceiptNotDownloadableError)) throw error;
-    const donationId = await findReceiptDonationId(client, receiptId);
+    const donationId = await findRepairableReceiptDonationId(client, receiptId);
     if (!donationId) throw error;
     try {
       await (deps.issue ?? issueReceiptForDonation)(client, donationId, actorUserId);

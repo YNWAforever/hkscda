@@ -3,7 +3,12 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFName } from "pdf-lib";
 import { expect, test } from "bun:test";
 
-import { formatReceiptDate, generateReceiptPdf, wrapReceiptDonorText } from "./receipt-pdf.server";
+import {
+  fitReceiptDonorName,
+  formatReceiptDate,
+  generateReceiptPdf,
+  wrapReceiptDonorText,
+} from "./receipt-pdf.server";
 
 test("receipt donor lines fit the printable page width without losing a long Chinese name", async () => {
   const pdf = await PDFDocument.create();
@@ -69,4 +74,35 @@ test("wraps a supported uncommon Han glyph and a long mixed-script donor name", 
   expect(lines.length).toBeGreaterThan(1);
   expect(lines.join("")).toBe("Donor: " + name);
   expect(lines.every((line) => font.widthOfTextAtSize(line, 12) <= 595.28 - 144)).toBe(true);
+});
+
+test("a long donor name is printed whole, in up to three lines that clear the next field", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const font = await pdf.embedFont(
+    readFileSync(new URL("../../assets/fonts/NotoSansHK-Regular.ttf", import.meta.url)),
+    { subset: false },
+  );
+  // Only the first wrapped line used to be drawn: everything past ~25 Chinese characters,
+  // or a long English organisation name, was missing from the receipt.
+  for (const name of [
+    "陳大文",
+    "Hong Kong Society for the Prevention of Cruelty to Animals (Kowloon Branch) Limited",
+    "王".repeat(120),
+  ]) {
+    const fit = fitReceiptDonorName(name, font, 250);
+    expect(fit.lines.join("")).toBe(name.replace(/\s+/gu, " "));
+    expect(fit.lines.length).toBeLessThanOrEqual(3);
+    expect(fit.lines.every((line) => font.widthOfTextAtSize(line, fit.size) <= 250)).toBe(true);
+    // The last line's rule stays above the "Date of Donation" field at y=516.
+    expect(548 - (fit.lines.length - 1) * fit.lineGap - 3).toBeGreaterThan(516 + 7);
+  }
+  expect(fitReceiptDonorName("陳大文", font, 250)).toMatchObject({ size: 10, lines: ["陳大文"] });
+
+  const tooLong = fitReceiptDonorName("王".repeat(400), font, 250);
+  expect(tooLong.lines).toHaveLength(3);
+  expect(tooLong.lines[2]?.endsWith("…")).toBe(true);
+  expect(tooLong.lines.every((line) => font.widthOfTextAtSize(line, tooLong.size) <= 250)).toBe(
+    true,
+  );
 });

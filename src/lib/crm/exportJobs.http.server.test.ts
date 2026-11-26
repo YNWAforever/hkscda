@@ -45,7 +45,10 @@ test("direct download checks live role, then actor-bound job and artifact", asyn
   const response = await handlers.download(request, id);
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(await response.text()).toBe("id,name\n1,Synthetic");
+  // Bytes, not text(): text() strips a BOM. Excel needs it to read Chinese as UTF-8.
+  expect(Array.from(new Uint8Array(await response.arrayBuffer()).slice(0, 3))).toEqual([
+    0xef, 0xbb, 0xbf,
+  ]);
   permitted = false;
   expect((await handlers.download(request, id)).status).toBe(403);
   expect(calls).toEqual([

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { buildPaymentCsv } from "../../../../lib/crm/csv";
+import { buildPaymentCsv, withCsvBom } from "../../../../lib/crm/csv";
 import { listAdminPaymentExportRows } from "../../../../lib/donations/adminPayments.server";
 import {
   createSupabaseServiceClient,
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/api/admin/exports/payments.csv")({
           });
           if (auditError) throw auditError;
           const csv = buildPaymentCsv(rows);
-          return new Response(csv, {
+          return new Response(withCsvBom(csv), {
             headers: {
               "content-type": "text/csv; charset=utf-8",
               "content-disposition": 'attachment; filename="payments.csv"',

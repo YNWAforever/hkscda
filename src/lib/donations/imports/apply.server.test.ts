@@ -314,3 +314,136 @@ describe("applyDonationImport duplicate rows", () => {
     expect(result.rows[0]).toMatchObject({ status: "failed", errorCode: "duplicate_row" });
   });
 });
+
+/**
+ * A batch for the file already exists. `rowCount` is how many rows it holds; `claimWins` is
+ * whether the conditional claim update finds the batch still at the `updated_at` preview read.
+ */
+function existingBatchClient(options: { rowCount: number; claimWins?: boolean }) {
+  const calls: Array<{ table: string; op: string; values?: unknown; filters: string[] }> = [];
+  const rpcs: string[] = [];
+  function builder(table: string) {
+    const filters: string[] = [];
+    let op = "select";
+    let values: unknown;
+    let head = false;
+    const record = () => calls.push({ table, op, values, filters });
+    const chain: Record<string, unknown> = {
+      select: (_columns: string, selectOptions?: { head?: boolean }) => {
+        head = Boolean(selectOptions?.head);
+        return chain;
+      },
+      eq: (column: string, value: unknown) => {
+        filters.push(`${column}=${String(value)}`);
+        return chain;
+      },
+      in: () => chain,
+      insert: (rows: unknown) => {
+        op = "insert";
+        values = rows;
+        return chain;
+      },
+      update: (next: unknown) => {
+        op = "update";
+        values = next;
+        return chain;
+      },
+      maybeSingle: async () => {
+        record();
+        if (table === "donation_import_batch" && op === "select") {
+          return {
+            data: { id: "batch-old", updated_at: "2026-11-25T01:00:00.123456+00:00" },
+            error: null,
+          };
+        }
+        if (table === "donation_import_batch" && op === "update") {
+          return { data: options.claimWins === false ? null : { id: "batch-old" }, error: null };
+        }
+        return { data: null, error: null };
+      },
+      single: async () => {
+        record();
+        return { data: { id: "batch-new" }, error: null };
+      },
+      then: (resolve: (value: unknown) => unknown) => {
+        record();
+        if (head) return resolve({ data: null, error: null, count: options.rowCount });
+        if (op === "insert") {
+          const rows = values as Array<{ ordinal: number }>;
+          return resolve({
+            data: rows.map((row) => ({ id: `row-${row.ordinal}`, ordinal: row.ordinal })),
+            error: null,
+          });
+        }
+        return resolve({ data: [], error: null });
+      },
+    };
+    return chain;
+  }
+  const client = {
+    from: (table: string) => builder(table),
+    rpc: async (_name: string, args: { p_row_id: string }) => {
+      rpcs.push(args.p_row_id);
+      return { data: { donationId: `don-${args.p_row_id}` }, error: null };
+    },
+  } as unknown as SupabaseClient;
+  return { client, calls, rpcs };
+}
+
+describe("applyDonationImport after a batch whose row insert failed", () => {
+  const input = () => ({
+    platform: "give_asia" as const,
+    fileName: "retry.csv",
+    bytes: giveAsiaCsv(["100", "200"]),
+    fxRate: null,
+  });
+
+  test("a batch with no rows is not a duplicate: the same file is re-imported into it", async () => {
+    const { client, calls, rpcs } = existingBatchClient({ rowCount: 0 });
+
+    const result = await applyDonationImport(client, "actor-2", input());
+
+    expect(result.batchId).toBe("batch-old");
+    expect(result.importedCount).toBe(2);
+    expect(rpcs).toEqual(["row-1", "row-2"]);
+    const claim = calls.find(
+      (call) => call.table === "donation_import_batch" && call.op === "update",
+    );
+    // Claimed only while still at the updated_at the preview read.
+    expect(claim?.filters).toEqual(["id=batch-old", "updated_at=2026-11-25T01:00:00.123456+00:00"]);
+    expect(claim?.values).toMatchObject({ row_count: 2, created_by: "actor-2" });
+    // No second batch insert (file_sha256 is unique, so it would fail).
+    expect(
+      calls.some((call) => call.table === "donation_import_batch" && call.op === "insert"),
+    ).toBe(false);
+    const rowInsert = calls.find(
+      (call) => call.table === "donation_import_row" && call.op === "insert",
+    );
+    expect((rowInsert?.values as Array<{ batch_id: string }>).map((row) => row.batch_id)).toEqual([
+      "batch-old",
+      "batch-old",
+    ]);
+  });
+
+  test("a batch that holds rows still refuses the file as duplicate_file", async () => {
+    const { client, calls, rpcs } = existingBatchClient({ rowCount: 2 });
+
+    const attempt = applyDonationImport(client, "actor", input());
+
+    await expect(attempt).rejects.toMatchObject({ code: "duplicate_file" });
+    expect(calls.some((call) => call.op !== "select")).toBe(false);
+    expect(rpcs).toEqual([]);
+  });
+
+  test("losing the claim to a concurrent apply is duplicate_file, with no rows written", async () => {
+    const { client, calls, rpcs } = existingBatchClient({ rowCount: 0, claimWins: false });
+
+    const attempt = applyDonationImport(client, "actor", input());
+
+    await expect(attempt).rejects.toMatchObject({ code: "duplicate_file" });
+    expect(calls.some((call) => call.table === "donation_import_row" && call.op === "insert")).toBe(
+      false,
+    );
+    expect(rpcs).toEqual([]);
+  });
+});

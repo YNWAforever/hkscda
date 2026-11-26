@@ -58,21 +58,56 @@ function proofRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Postgres ILIKE: `%` and `_` are wildcards, a backslash makes the next character literal. */
 function matchesLike(value: unknown, pattern: string) {
   if (value === null || value === undefined) return false;
-  const needle = pattern
-    .replace(/^%/, "")
-    .replace(/%$/, "")
-    .replaceAll("\\%", "%")
-    .replaceAll("\\_", "_")
-    .toLowerCase();
-  return String(value).toLowerCase().includes(needle);
+  let source = "";
+  for (let index = 0; index < pattern.length; index += 1) {
+    const character = pattern[index];
+    if (character === "\\" && index + 1 < pattern.length) {
+      index += 1;
+      source += pattern[index].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    } else if (character === "%") source += "[\\s\\S]*";
+    else if (character === "_") source += "[\\s\\S]";
+    else source += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`, "iu").test(String(value));
+}
+
+/**
+ * Splits a PostgREST `.or()` list into `column.ilike.operand` parts. A double-quoted operand
+ * may hold commas, and PostgREST drops the backslash before any character inside it.
+ */
+function orParts(filter: string): Array<{ column: string; pattern: string }> {
+  const parts: Array<{ column: string; pattern: string }> = [];
+  let rest = filter;
+  while (rest.length > 0) {
+    const marker = rest.indexOf(".ilike.");
+    if (marker < 0) break;
+    const column = rest.slice(0, marker);
+    rest = rest.slice(marker + ".ilike.".length);
+    let pattern = "";
+    if (rest.startsWith('"')) {
+      let index = 1;
+      for (; index < rest.length && rest[index] !== '"'; index += 1) {
+        if (rest[index] === "\\") index += 1;
+        pattern += rest[index];
+      }
+      rest = rest.slice(index + 1);
+    } else {
+      const comma = rest.indexOf(",");
+      pattern = comma < 0 ? rest : rest.slice(0, comma);
+      rest = comma < 0 ? "" : rest.slice(comma);
+    }
+    parts.push({ column, pattern });
+    if (rest.startsWith(",")) rest = rest.slice(1);
+  }
+  return parts;
 }
 
 function matchesOrFilter(row: Record<string, unknown>, filter: string) {
-  return filter.split(",").some((part) => {
-    const [column, pattern] = part.split(".ilike.");
-    if (!column || !pattern || column.includes(".")) return false;
+  return orParts(filter).some(({ column, pattern }) => {
+    if (!column || column.includes(".")) return false;
     return matchesLike(row[column], pattern);
   });
 }
@@ -536,6 +571,31 @@ describe("createSupabaseSponsorshipAdminRepository", () => {
     expect(result.pledges).toHaveLength(1);
     expect(result.pledges[0].id).toBe("pledge-1");
     expect(result.total).toBe(1);
+  });
+
+  test("listPledges finds a supporter by a term with a comma, and keeps % literal", async () => {
+    const { client, state } = createFakeClient({
+      pledgeRows: [
+        pledgeRow({ id: "pledge-1", supporter_id: "supporter-1" }),
+        pledgeRow({ id: "pledge-2", supporter_id: "supporter-2" }),
+      ],
+      supporterRows: [
+        supporterRow({ id: "supporter-1", name: "CHAN, Tai Man", email: "tm@example.com" }),
+        supporterRow({ id: "supporter-2", name: "CHAN Tai Ming 100%", email: "ming@example.com" }),
+      ],
+    });
+    const repo = createSupabaseSponsorshipAdminRepository(client);
+
+    // The comma used to become a space, so this matched neither supporter.
+    const byComma = await repo.listPledges({ q: "CHAN, Tai", page: 1, pageSize: 25 });
+    expect(byComma.pledges.map((pledge) => pledge.id)).toEqual(["pledge-1"]);
+    const orPayload = state.calls.find(
+      (call) => call.table === "supporter" && call.method === "or",
+    )?.payload;
+    expect(orPayload).toBe('name.ilike."%CHAN, Tai%",email.ilike."%CHAN, Tai%"');
+
+    const byPercent = await repo.listPledges({ q: "100%", page: 1, pageSize: 25 });
+    expect(byPercent.pledges.map((pledge) => pledge.id)).toEqual(["pledge-2"]);
   });
 
   test("listPledges search includes candidates beyond a capped response", async () => {

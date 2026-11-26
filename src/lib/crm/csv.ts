@@ -27,6 +27,17 @@ export function escapeCsvValue(value: unknown) {
   return text;
 }
 
+/**
+ * Excel opens a CSV without a byte-order mark in the machine's legacy code page, so every
+ * Chinese name, purpose and the `其他用途` header arrive garbled. Prefixed once, when the file
+ * is sent; never inside `buildCsv`, because the export job concatenates pages.
+ */
+export const CSV_UTF8_BOM = "\uFEFF";
+
+export function withCsvBom(csv: string) {
+  return csv.startsWith(CSV_UTF8_BOM) ? csv : CSV_UTF8_BOM + csv;
+}
+
 export function buildCsv(headers: string[], rows: unknown[][]) {
   return [headers.join(","), ...rows.map((row) => row.map(escapeCsvValue).join(","))].join("\n");
 }

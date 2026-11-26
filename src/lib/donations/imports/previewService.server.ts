@@ -85,10 +85,41 @@ export type StoredPreview = {
   platform: ImportPlatform;
   fxRate: number | null;
   duplicateFile: boolean;
+  /**
+   * A batch already holds this file's hash but has no rows: its row insert failed after the
+   * batch was created. It blocks nothing, and the confirm step reuses it (see `apply.server.ts`)
+   * because `file_sha256` is unique.
+   */
+  emptyBatch: { id: string; updatedAt: string } | null;
   rows: PreviewRow[];
   summary: PreviewSummary;
   parsed: ParsedImportFile;
 };
+
+/**
+ * The batch already created for this file, and whether it holds any row. A batch whose row
+ * insert failed has none: nothing was imported from it, resume has nothing to continue, so it
+ * must not refuse the same file as `duplicate_file`.
+ */
+async function findBatchForFile(
+  client: SupabaseClient,
+  sha256: string,
+): Promise<{ id: string; updatedAt: string; empty: boolean } | null> {
+  const { data, error } = await client
+    .from("donation_import_batch")
+    .select("id,updated_at")
+    .eq("file_sha256", sha256)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const batch = data as { id: string; updated_at: string };
+  const { count, error: countError } = await client
+    .from("donation_import_row")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batch.id);
+  if (countError) throw countError;
+  return { id: batch.id, updatedAt: batch.updated_at, empty: (count ?? 0) === 0 };
+}
 
 export async function buildStoredPreview(
   client: SupabaseClient,
@@ -101,12 +132,8 @@ export async function buildStoredPreview(
 ): Promise<StoredPreview> {
   const parsed = parseImportFile({ bytes: input.bytes, platform: input.platform });
 
-  const { data: existingBatch, error: batchError } = await client
-    .from("donation_import_batch")
-    .select("id")
-    .eq("file_sha256", parsed.sha256)
-    .maybeSingle();
-  if (batchError) throw batchError;
+  const batchForFile = await findBatchForFile(client, parsed.sha256);
+  const duplicateFile = Boolean(batchForFile && !batchForFile.empty);
 
   const providerRefs = parsed.rows
     .map((row) => row.providerRef)
@@ -159,7 +186,7 @@ export async function buildStoredPreview(
     platform: input.platform,
     rows: parsed.rows,
     fxRate: input.fxRate,
-    duplicateFile: Boolean(existingBatch),
+    duplicateFile,
     importedProviderRefs: new Set([...importedProviderRefs, ...paidProviderRefs]),
     importedFingerprints,
   });
@@ -169,7 +196,11 @@ export async function buildStoredPreview(
     fileName: input.fileName,
     platform: input.platform,
     fxRate: input.fxRate,
-    duplicateFile: Boolean(existingBatch),
+    duplicateFile,
+    emptyBatch:
+      batchForFile && batchForFile.empty
+        ? { id: batchForFile.id, updatedAt: batchForFile.updatedAt }
+        : null,
     rows: preview.rows,
     summary: preview.summary,
     parsed,

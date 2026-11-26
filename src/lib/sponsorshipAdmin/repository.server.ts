@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { quotedContainsOperand } from "../postgrestLike";
 import { selectReviewTargetProof } from "./proofReview";
 import type { CandidateAnimalState } from "./autoAssign";
 
@@ -158,21 +159,6 @@ function unique(values: Array<string | null | undefined>) {
   return [...new Set(values.filter(Boolean) as string[])];
 }
 
-function escapeLike(value: string) {
-  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-}
-
-function sanitizeOrLikeValue(value: string) {
-  // PostgREST .or() uses comma and parentheses for grammar, so keep search terms literal.
-  return escapeLike(
-    value
-      .replace(/[(),]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .replace(/\s+([%_])/g, "$1"),
-  );
-}
-
 // Matches the human-facing reference format from `pledgeReference()`
 // (src/lib/sponsorship/statusSummary.ts): "SP-" followed by the first 8 hex
 // characters of the pledge id with dashes removed, which is always exactly
@@ -223,7 +209,9 @@ async function readPledgeSearchIds(
 }
 
 async function searchPledgeIds(client: SupabaseClient, q: string): Promise<string[]> {
-  const like = `%${sanitizeOrLikeValue(q)}%`;
+  // Quoted, so a comma, bracket or dot in the term stays literal: the old helper turned
+  // "CHAN, Tai Man" (how HK ID names are written) into "CHAN Tai Man", which matched nobody.
+  const like = quotedContainsOperand(q.trim());
   const hexPrefix = referenceSearchHexPrefix(q);
 
   const [directIds, supporterIds] = await Promise.all([

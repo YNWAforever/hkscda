@@ -83,6 +83,38 @@ export function wrapReceiptText(
   return lines;
 }
 
+/**
+ * The donor line has room for two lines at the field's 10pt, or three in a smaller size,
+ * before it would run into "Date of Donation". Only the first line used to be drawn, so a
+ * long name (a company, a couple, a 30-character Chinese name) was silently cut short on a
+ * tax receipt. The largest size that fits wins; a name too long even at 6pt keeps three
+ * lines and ends with an ellipsis rather than overprinting the next field.
+ */
+const DONOR_NAME_FITS = [
+  { size: 10, maxLines: 2 },
+  { size: 9, maxLines: 2 },
+  { size: 8, maxLines: 2 },
+  { size: 7, maxLines: 3 },
+  { size: 6, maxLines: 3 },
+] as const;
+
+export function fitReceiptDonorName(
+  name: string,
+  font: PDFFont,
+  maxWidth: number,
+): { size: number; lineGap: number; lines: string[] } {
+  for (const { size, maxLines } of DONOR_NAME_FITS) {
+    const lines = wrapReceiptText(name, font, size, maxWidth);
+    if (lines.length <= maxLines) return { size, lineGap: size + 1.5, lines };
+  }
+  const { size, maxLines } = DONOR_NAME_FITS[DONOR_NAME_FITS.length - 1];
+  const lines = wrapReceiptText(name, font, size, maxWidth).slice(0, maxLines);
+  let last = lines[maxLines - 1] ?? "";
+  while (last && font.widthOfTextAtSize(last + "…", size) > maxWidth) last = last.slice(0, -1);
+  lines[maxLines - 1] = last + "…";
+  return { size, lineGap: size + 1.5, lines };
+}
+
 const hongKongDateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
   day: "numeric",
@@ -271,11 +303,28 @@ export async function generateReceiptPdf(input: ReceiptPdfInput) {
     valueFont: latin,
     color: black,
   });
-  const donorLines = wrapReceiptText(input.donorName, font, 10, 250);
-  drawField(page, RECEIPT_TEXT.labels.donor, donorLines[0] ?? "", {
+  const donor = fitReceiptDonorName(input.donorName, font, 250);
+  page.drawText(RECEIPT_TEXT.labels.donor, {
+    x: MARGIN,
     y: 548,
-    labelFont: latinBold,
-    valueFont: font,
+    size: 10,
+    font: latinBold,
+    color: black,
+  });
+  donor.lines.forEach((line, index) => {
+    page.drawText(line, {
+      x: 214,
+      y: 548 - index * donor.lineGap,
+      size: donor.size,
+      font,
+      color: black,
+    });
+  });
+  const donorRuleY = 548 - (donor.lines.length - 1) * donor.lineGap - 3;
+  page.drawLine({
+    start: { x: 210, y: donorRuleY },
+    end: { x: 470, y: donorRuleY },
+    thickness: 0.8,
     color: black,
   });
   const donationDate = input.donationDate ?? input.issuedAt;
