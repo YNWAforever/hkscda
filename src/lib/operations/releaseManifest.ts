@@ -1808,4 +1808,25 @@ export const releaseManifest: SchemaRequirement[] = [
     returns: "jsonb",
     executeRoles: ["service_role"],
   },
+  {
+    kind: "function",
+    schema: "public",
+    name: "insert_donation_import_batch_with_rows",
+    feature: "finance-external-donation-import",
+    required: true,
+    arguments:
+      "p_platform text, p_file_sha256 text, p_file_name text, p_fx_rate numeric, p_created_by uuid, p_rows jsonb",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
+    name: "volunteer_refuse_closed_registration_without_policy",
+    feature: "volunteers",
+    required: true,
+    arguments: "",
+    returns: "trigger",
+    executeRoles: ["service_role"],
+  },
 ];

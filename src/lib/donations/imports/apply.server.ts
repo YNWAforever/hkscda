@@ -1,7 +1,8 @@
 /**
- * Confirm step: one batch, its selected rows, then one RPC per row. The row payload is
+ * Confirm step: one atomic batch write, then one RPC per row. The row payload is
  * re-derived from the uploaded bytes, so the browser cannot change an amount between
- * preview and confirm.
+ * preview and confirm. The batch and its rows commit together, so a failed row write
+ * cannot leave an empty batch that the next upload of the same file sees as a duplicate.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -141,29 +142,15 @@ export async function applyDonationImport(
   // checked, so one confirm could credit any total. Refuse before writing anything.
   if (selectionExceedsBatchLimit(selected)) throw new ImportConflictError("batch_limit_exceeded");
 
-  const { data: batch, error: batchError } = await client
-    .from("donation_import_batch")
-    .insert({
-      platform: input.platform,
-      file_sha256: preview.sha256,
-      file_name: input.fileName,
-      fx_rate: input.fxRate,
-      row_count: selected.length,
-      created_by: actorUserId,
-    })
-    .select("id")
-    .single();
-  if (batchError) {
-    if (batchError.code === "23505") throw new ImportConflictError("duplicate_file");
-    throw batchError;
-  }
-  const batchId = (batch as { id: string }).id;
-
-  const { data: insertedRows, error: insertError } = await client
-    .from("donation_import_row")
-    .insert(
-      selected.map((row) => ({
-        batch_id: batchId,
+  const { data: inserted, error: insertError } = await client.rpc(
+    "insert_donation_import_batch_with_rows",
+    {
+      p_platform: input.platform,
+      p_file_sha256: preview.sha256,
+      p_file_name: input.fileName,
+      p_fx_rate: input.fxRate,
+      p_created_by: actorUserId,
+      p_rows: selected.map((row) => ({
         ordinal: row.ordinal,
         fingerprint: row.fingerprint,
         provider_ref: row.providerRef,
@@ -180,18 +167,16 @@ export async function applyDonationImport(
           sourceCurrency: row.currency,
           fxRate: input.fxRate,
         },
-        status: "pending",
       })),
-    )
-    .select("id,ordinal");
-  if (insertError) throw insertError;
-
-  const rowIdByOrdinal = new Map<number, string>(
-    ((insertedRows ?? []) as Array<{ id: string; ordinal: number }>).map((row) => [
-      row.ordinal,
-      row.id,
-    ]),
+    },
   );
+  if (insertError) {
+    if (insertError.code === "23505") throw new ImportConflictError("duplicate_file");
+    throw insertError;
+  }
+  const written = readInsertedBatch(inserted);
+
+  const rowIdByOrdinal = new Map<number, string>(written.rows.map((row) => [row.ordinal, row.id]));
 
   const outcomes: ImportRowOutcome[] = [];
   for (const row of selected) {
@@ -200,7 +185,32 @@ export async function applyDonationImport(
     outcomes.push(await recordImportRow(client, actorUserId, { rowId, ordinal: row.ordinal }));
   }
 
-  return { batchId, sha256: preview.sha256, ...countOutcomes(outcomes), rows: outcomes };
+  return {
+    batchId: written.batchId,
+    sha256: preview.sha256,
+    ...countOutcomes(outcomes),
+    rows: outcomes,
+  };
+}
+
+function readInsertedBatch(data: unknown): {
+  batchId: string;
+  rows: Array<{ id: string; ordinal: number }>;
+} {
+  const payload = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  const rows = Array.isArray(payload?.rows) ? payload.rows : null;
+  if (!payload || typeof payload.batchId !== "string" || !rows) {
+    throw new Error("import batch write returned no batch");
+  }
+  return {
+    batchId: payload.batchId,
+    rows: rows.flatMap((row) => {
+      if (!row || typeof row !== "object") return [];
+      const record = row as { id?: unknown; ordinal?: unknown };
+      if (typeof record.id !== "string" || typeof record.ordinal !== "number") return [];
+      return [{ id: record.id, ordinal: record.ordinal }];
+    }),
+  };
 }
 
 async function countPendingRows(client: SupabaseClient, batchId: string) {

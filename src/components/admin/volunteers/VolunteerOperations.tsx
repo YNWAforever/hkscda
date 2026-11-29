@@ -6,6 +6,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseClient } from "../../../lib/supabase";
 import { fetchAdminJson } from "../../../lib/admin/http";
+import {
+  adminSessionUsable,
+  ensureAdminSession,
+  subscribeAdminSession,
+} from "../../../lib/admin/sessionMemory";
 import type { AdminLanguage } from "../../../lib/admin/language";
 import { volunteerAdminErrorMessage } from "../../../lib/volunteers/adminErrors";
 import { TurnstileWidget, turnstileEnabled } from "../../site/TurnstileWidget";
@@ -113,9 +118,37 @@ function readSession(session: { user: { id: string } } | null): SessionState {
   return session ? { status: "signedIn", userId: session.user.id } : signedOut;
 }
 
+function sessionFromAdmin(tokens: { authUserId: string } | null): SessionState {
+  return tokens ? { status: "signedIn", userId: tokens.authUserId } : signedOut;
+}
+
 export function VolunteerOperations({ publicMode = false }: { publicMode?: boolean }) {
-  const [session, setSession] = useState<SessionState>({ status: "checking" });
+  // Admin sign-in lives in the BFF memory session. The public page is the only caller that
+  // still has a Supabase browser session, so the first paint has to read the right one.
+  const [session, setSession] = useState<SessionState>(() => {
+    if (publicMode) return { status: "checking" };
+    const tokens = adminSessionUsable();
+    return tokens ? sessionFromAdmin(tokens) : { status: "checking" };
+  });
   useEffect(() => {
+    if (!publicMode) {
+      let cancelled = false;
+      void ensureAdminSession()
+        .then((tokens) => {
+          if (!cancelled) setSession(sessionFromAdmin(tokens));
+        })
+        .catch(() => {
+          if (!cancelled) setSession(signedOut);
+        });
+      const unsubscribe = subscribeAdminSession(() => {
+        if (cancelled) return;
+        setSession(sessionFromAdmin(adminSessionUsable()));
+      });
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
+    }
     const client = getSupabaseClient();
     void client.auth
       .getSession()
@@ -123,7 +156,7 @@ export function VolunteerOperations({ publicMode = false }: { publicMode?: boole
       .catch(() => setSession(signedOut));
     const { data } = client.auth.onAuthStateChange((_event, s) => setSession(readSession(s)));
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [publicMode]);
   if (session.status !== "signedIn")
     return (
       <OperationsSignInGate publicMode={publicMode} checking={session.status === "checking"} />

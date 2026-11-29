@@ -10,9 +10,10 @@ import {
 } from "./apply.server";
 
 /** Answers every read with no rows and records each write, so the test sees what apply wrote. */
-function fakeClient() {
+function fakeClient(options?: { batchError?: { code: string; message: string } }) {
   const writes: string[] = [];
   const rpcs: string[] = [];
+  const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   function builder(table: string) {
     const result = { data: [] as unknown[], error: null };
     const chain: Record<string, unknown> = {};
@@ -40,12 +41,27 @@ function fakeClient() {
   }
   const client = {
     from: (table: string) => builder(table),
-    rpc: async (name: string) => {
+    rpc: async (name: string, args: Record<string, unknown> = {}) => {
       rpcs.push(name);
+      rpcCalls.push({ name, args });
+      if (name === "insert_donation_import_batch_with_rows") {
+        if (options?.batchError) return { data: null, error: options.batchError };
+        const rows = Array.isArray(args.p_rows) ? args.p_rows : [];
+        return {
+          data: {
+            batchId: "batch-1",
+            rows: rows.map((row, index) => ({
+              id: `donation_import_row-${index}`,
+              ordinal: (row as { ordinal?: number }).ordinal,
+            })),
+          },
+          error: null,
+        };
+      }
       return { data: { donationId: "d" }, error: null };
     },
   } as unknown as SupabaseClient;
-  return { client, writes, rpcs };
+  return { client, writes, rpcs, rpcCalls };
 }
 
 function giveAsiaCsv(amounts: string[]) {
@@ -87,7 +103,7 @@ describe("applyDonationImport batch ceiling", () => {
       fxRate: null,
     });
     // Every row reaches the per-row RPC; the ceiling did not refuse the batch.
-    expect(rpcs).toHaveLength(10);
+    expect(rpcs.filter((name) => name === "record_imported_donation_with_audit")).toHaveLength(10);
   });
 });
 
@@ -291,15 +307,89 @@ describe("resumeDonationImport", () => {
   });
 });
 
+describe("applyDonationImport batch write", () => {
+  test("stores the batch and its rows in one call, before any donation is recorded", async () => {
+    const { client, rpcCalls } = fakeClient();
+    const bytes = giveAsiaCsv(["100", "200"]);
+
+    await applyDonationImport(client, "actor-1", {
+      platform: "give_asia",
+      fileName: "gifts.csv",
+      bytes,
+      fxRate: null,
+    });
+
+    expect(rpcCalls.map((call) => call.name)).toEqual([
+      "insert_donation_import_batch_with_rows",
+      "record_imported_donation_with_audit",
+      "record_imported_donation_with_audit",
+    ]);
+    const batch = rpcCalls[0].args;
+    expect(batch.p_created_by).toBe("actor-1");
+    expect(batch.p_platform).toBe("give_asia");
+    expect(batch.p_file_name).toBe("gifts.csv");
+    expect(Array.isArray(batch.p_rows)).toBe(true);
+    expect(batch.p_rows).toHaveLength(2);
+  });
+
+  test("a failed batch write records no donation and is not a stored duplicate", async () => {
+    const { client, rpcCalls } = fakeClient({
+      batchError: { code: "23514", message: "donation_import_row_check" },
+    });
+
+    await expect(
+      applyDonationImport(client, "actor-1", {
+        platform: "give_asia",
+        fileName: "gifts.csv",
+        bytes: giveAsiaCsv(["100"]),
+        fxRate: null,
+      }),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(rpcCalls.map((call) => call.name)).toEqual(["insert_donation_import_batch_with_rows"]);
+  });
+
+  test("a unique file hash from the batch write is duplicate_file", async () => {
+    const { client, rpcCalls } = fakeClient({
+      batchError: { code: "23505", message: "donation_import_batch_file_sha256_key" },
+    });
+
+    const attempt = applyDonationImport(client, "actor-1", {
+      platform: "give_asia",
+      fileName: "gifts.csv",
+      bytes: giveAsiaCsv(["100"]),
+      fxRate: null,
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ImportConflictError);
+    await attempt.catch((error: ImportConflictError) => expect(error.code).toBe("duplicate_file"));
+    expect(rpcCalls.map((call) => call.name)).toEqual(["insert_donation_import_batch_with_rows"]);
+  });
+});
+
 describe("applyDonationImport duplicate rows", () => {
   test("maps the fingerprint refusal to duplicate_row and keeps importing the rest", async () => {
     const { client } = fakeClient();
-    let call = 0;
-    (client as unknown as { rpc: unknown }).rpc = async () => {
-      call += 1;
-      return call === 1
+    let recorded = 0;
+    (client as unknown as { rpc: unknown }).rpc = async (
+      name: string,
+      args: Record<string, unknown> = {},
+    ) => {
+      if (name === "insert_donation_import_batch_with_rows") {
+        const rows = Array.isArray(args.p_rows) ? args.p_rows : [];
+        return {
+          data: {
+            batchId: "batch-1",
+            rows: rows.map((row, index) => ({
+              id: `row-${index}`,
+              ordinal: (row as { ordinal?: number }).ordinal,
+            })),
+          },
+          error: null,
+        };
+      }
+      recorded += 1;
+      return recorded === 1
         ? { data: null, error: { code: "23505", message: "import_duplicate_row" } }
-        : { data: { donationId: `d-${call}` }, error: null };
+        : { data: { donationId: `d-${recorded}` }, error: null };
     };
 
     const result = await applyDonationImport(client, "actor", {
