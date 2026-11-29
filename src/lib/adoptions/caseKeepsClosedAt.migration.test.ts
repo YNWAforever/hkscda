@@ -65,7 +65,7 @@ describe("a case keeps its original closed_at", () => {
           "create or replace function public.change_adoption_case_status(",
         ),
       );
-    expect(later).toEqual([]);
+    expect(later).toEqual(["20261129130000_returned_adoption_releases_case.sql"]);
   });
 
   test("execution stays limited to service_role", () => {

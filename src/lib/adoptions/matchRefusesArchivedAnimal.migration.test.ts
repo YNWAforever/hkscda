@@ -65,7 +65,7 @@ describe("match creation refuses an archived animal", () => {
           "create or replace function public.mutate_adoption_coordinator_with_audit(",
         ),
       );
-    expect(later).toEqual([]);
+    expect(later).toEqual(["20261129130000_returned_adoption_releases_case.sql"]);
   });
 
   test("execution stays limited to service_role", () => {

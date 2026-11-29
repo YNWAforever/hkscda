@@ -1454,9 +1454,9 @@ describe("admin animal and adoption RPC regressions", () => {
         /from\s+public\.successful_adoption\s+where\s+animal_id\s*=\s*v_animal_id\s+and\s+returned_at\s+is\s+null\s*\)\s*then\s+raise\s+exception\s+'Animal already has a successful adoption'/i.test(
           finalizeBody,
         ),
-      // The per-case guard and the other BUG-02 refusals are unchanged.
+      // A returned placement does not keep the case finalised. An unreturned one still does.
       finalizeKeepsCaseGuard:
-        /from\s+public\.successful_adoption\s+where\s+adoption_case_id\s*=\s*p_adoption_case_id\s*\)/i.test(
+        /from\s+public\.successful_adoption\s+where\s+adoption_case_id\s*=\s*p_adoption_case_id\s+and\s+returned_at\s+is\s+null/i.test(
           finalizeBody,
         ) &&
         finalizeBody.includes("'Adoption case already finalized'") &&
