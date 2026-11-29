@@ -348,6 +348,26 @@ describe("applyDonationImport batch write", () => {
     expect(rpcCalls.map((call) => call.name)).toEqual(["insert_donation_import_batch_with_rows"]);
   });
 
+  test("a row unique violation is not reported as a duplicate file", async () => {
+    const { client } = fakeClient({
+      batchError: {
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "donation_import_row_batch_id_fingerprint_key"',
+      },
+    });
+
+    const attempt = applyDonationImport(client, "actor-1", {
+      platform: "give_asia",
+      fileName: "gifts.csv",
+      bytes: giveAsiaCsv(["100"]),
+      fxRate: null,
+    });
+
+    await expect(attempt).rejects.toMatchObject({ code: "23505" });
+    await expect(attempt).rejects.not.toBeInstanceOf(ImportConflictError);
+  });
+
   test("a unique file hash from the batch write is duplicate_file", async () => {
     const { client, rpcCalls } = fakeClient({
       batchError: { code: "23505", message: "donation_import_batch_file_sha256_key" },

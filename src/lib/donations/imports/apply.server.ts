@@ -171,7 +171,11 @@ export async function applyDonationImport(
     },
   );
   if (insertError) {
-    if (insertError.code === "23505") throw new ImportConflictError("duplicate_file");
+    // A row collision rolls the whole write back. Only the file hash means this file is
+    // already stored; any other unique violation must not be told to staff as duplicate_file.
+    if (insertError.code === "23505" && insertError.message.includes("file_sha256")) {
+      throw new ImportConflictError("duplicate_file");
+    }
     throw insertError;
   }
   const written = readInsertedBatch(inserted);
