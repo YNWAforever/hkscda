@@ -46,7 +46,7 @@ describe("joint finalisation reads each animal's active match", () => {
           "create or replace function public.finalize_successful_adoption(",
         ),
       );
-    expect(later).toEqual([]);
+    expect(later).toEqual(["20261129130000_returned_adoption_releases_case.sql"]);
   });
 
   test("execution stays limited to service_role", () => {

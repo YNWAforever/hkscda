@@ -2406,6 +2406,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
           client
             .from("successful_adoption")
             .select("id", { count: "exact", head: true })
+            .is("returned_at", null)
             .gte("approval_date", startDate)
             .lt("approval_date", endDate),
         ),
@@ -2492,6 +2493,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
       const { data, error } = await client
         .from("successful_adoption")
         .select("*")
+        .is("returned_at", null)
         .order("approval_date", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + input.pageSize - 1);

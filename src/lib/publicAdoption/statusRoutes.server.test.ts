@@ -20,6 +20,7 @@ function fixture(
     closing?: boolean;
     closedAt?: string | null;
     completed?: boolean;
+    returned?: boolean;
     caseError?: boolean;
   } = {},
 ) {
@@ -58,7 +59,9 @@ function fixture(
             key: options.statusKey ?? "new",
             is_closing: options.closing ?? false,
           },
-          successful_adoption: options.completed ? { id: "success-1" } : null,
+          successful_adoption: options.completed
+            ? { id: "success-1", returned_at: options.returned ? "2026-11-01T00:00:00Z" : null }
+            : null,
           sponsorship_pledge: {
             id: "pledge-1",
             created_at: "2026-10-28T00:00:00Z",
@@ -70,6 +73,17 @@ function fixture(
           sponsorship_payment_proof: null,
         };
         if (!(table in rows)) throw new Error("Unexpected status query: " + table);
+        const row = rows[table];
+        if (
+          table === "successful_adoption" &&
+          call.filters.returned_at === null &&
+          row &&
+          typeof row === "object" &&
+          "returned_at" in row &&
+          row.returned_at
+        ) {
+          return { data: null, error: null };
+        }
         return {
           data: rows[table],
           error:
@@ -82,6 +96,10 @@ function fixture(
           return query;
         },
         eq(key: string, value: unknown) {
+          call.filters[key] = value;
+          return query;
+        },
+        is(key: string, value: unknown) {
           call.filters[key] = value;
           return query;
         },
@@ -150,6 +168,7 @@ test("adoption public progress follows staff work and requires a recorded adopti
     [{ statusKey: "approved", closing: true }, "closed"],
     [{ statusKey: "rejected", closing: true }, "closed"],
     [{ statusKey: "approved", closing: true, completed: true }, "completed"],
+    [{ statusKey: "approved", closing: true, completed: true, returned: true }, "closed"],
   ] as const) {
     const queries = fixture(options);
     const response = await getStatus("adoption");
@@ -172,6 +191,7 @@ test("adoption public progress follows staff work and requires a recorded adopti
     if (!("missingCase" in options && options.missingCase)) {
       expect(queries.find((q) => q.table === "successful_adoption")?.filters).toEqual({
         adoption_case_id: "case-1",
+        returned_at: null,
       });
     }
   }

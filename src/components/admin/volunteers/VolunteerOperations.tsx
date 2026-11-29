@@ -6,6 +6,18 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseClient } from "../../../lib/supabase";
 import { fetchAdminJson } from "../../../lib/admin/http";
+import {
+  adminSessionSnapshot,
+  adminSessionUsable,
+  ensureAdminSession,
+  subscribeAdminSession,
+} from "../../../lib/admin/sessionMemory";
+import { fetchPublicVolunteerOperations } from "../../../lib/volunteers/publicOperationsRequest";
+import {
+  sessionAfterAdminRefreshFailure,
+  sessionFromAdmin,
+  type OperationsSessionState,
+} from "./operationsSession";
 import type { AdminLanguage } from "../../../lib/admin/language";
 import { volunteerAdminErrorMessage } from "../../../lib/volunteers/adminErrors";
 import { TurnstileWidget, turnstileEnabled } from "../../site/TurnstileWidget";
@@ -53,11 +65,7 @@ function useOperationsLanguage(publicMode: boolean) {
   return publicMode ? "zh" : adminLanguage;
 }
 
-/** Who is signed in: not known yet, nobody, or a person. */
-type SessionState =
-  | { status: "checking" }
-  | { status: "signedOut" }
-  | { status: "signedIn"; userId: string };
+type SessionState = OperationsSessionState;
 
 /** What the page says to staff in place of the workspace while nobody is known to be signed in. */
 function StaffSignInStatus({ checking, language }: { checking: boolean; language: AdminLanguage }) {
@@ -114,8 +122,32 @@ function readSession(session: { user: { id: string } } | null): SessionState {
 }
 
 export function VolunteerOperations({ publicMode = false }: { publicMode?: boolean }) {
-  const [session, setSession] = useState<SessionState>({ status: "checking" });
+  // Admin sign-in lives in the BFF memory session. The public page is the only caller that
+  // still has a Supabase browser session, so the first paint has to read the right one.
+  const [session, setSession] = useState<SessionState>(() => {
+    if (publicMode) return { status: "checking" };
+    const tokens = adminSessionUsable();
+    return tokens ? sessionFromAdmin(tokens) : { status: "checking" };
+  });
   useEffect(() => {
+    if (!publicMode) {
+      let cancelled = false;
+      void ensureAdminSession()
+        .then((tokens) => {
+          if (!cancelled) setSession(sessionFromAdmin(tokens));
+        })
+        .catch(() => {
+          if (!cancelled) setSession(sessionAfterAdminRefreshFailure(adminSessionSnapshot()));
+        });
+      const unsubscribe = subscribeAdminSession(() => {
+        if (cancelled) return;
+        setSession(sessionFromAdmin(adminSessionUsable()));
+      });
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
+    }
     const client = getSupabaseClient();
     void client.auth
       .getSession()
@@ -123,7 +155,7 @@ export function VolunteerOperations({ publicMode = false }: { publicMode?: boole
       .catch(() => setSession(signedOut));
     const { data } = client.auth.onAuthStateChange((_event, s) => setSession(readSession(s)));
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [publicMode]);
   if (session.status !== "signedIn")
     return (
       <OperationsSignInGate publicMode={publicMode} checking={session.status === "checking"} />
@@ -160,15 +192,18 @@ export function OperationsWorkspace({
   const [registrationId, setRegistrationId] = useState("");
   const [destinationId, setDestinationId] = useState("");
   const [role, setRole] = useState("volunteer");
-  const endpoint = publicMode ? "/api/volunteer/operations" : "/api/admin/volunteers/operations";
   const api = <T,>(command: object, signal?: AbortSignal) =>
-    fetchAdminJson<T>(endpoint, {
-      method: "POST",
-      signal,
-      body: JSON.stringify(
-        publicMode ? { command, turnstileToken: captcha || undefined } : command,
-      ),
-    });
+    publicMode
+      ? fetchPublicVolunteerOperations<T>(command, {
+          turnstileToken: captcha || undefined,
+          signal,
+          readSession: () => getSupabaseClient().auth.getSession(),
+        })
+      : fetchAdminJson<T>("/api/admin/volunteers/operations", {
+          method: "POST",
+          signal,
+          body: JSON.stringify(command),
+        });
   const listing = useQuery({
     queryKey: volunteerQueryKeys.key("operations", publicMode, userId),
     queryFn: ({ signal }) => api<OperationListing>({ action: "list" }, signal),

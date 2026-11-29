@@ -21,10 +21,12 @@ export async function loadPublicAdoptionProgress(
       .eq("id", adoptionCase.status_id)
       .eq("category", "adoption_case")
       .maybeSingle<{ key: string; is_closing: boolean }>(),
+    // A later return is not a completed public adoption (same rule as the public counts).
     client
       .from("successful_adoption")
       .select("id")
       .eq("adoption_case_id", adoptionCase.id)
+      .is("returned_at", null)
       .limit(1)
       .maybeSingle<{ id: string }>(),
   ]);

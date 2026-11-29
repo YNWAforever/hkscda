@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { AdminApiError } from "../../../lib/admin/session";
+import {
+  resetAdminSessionForTests,
+  seedAdminSessionForTests,
+} from "../../../lib/admin/sessionMemory";
 import {
   expectNoChineseInCopy,
   expectNoChineseText,
@@ -18,6 +22,10 @@ const { VolunteerTasks } = await import("./VolunteerTasks");
 const { volunteerTasksCopy } = await import("./volunteerTasksCopy");
 
 const { FIXTURE } = kit;
+
+afterEach(() => {
+  resetAdminSessionForTests();
+});
 const ALLOW = [
   FIXTURE.organisation,
   FIXTURE.contact,
@@ -235,6 +243,18 @@ describe("the group requests and rescheduling screen in English", () => {
     );
     expect(publicMove).toContain("I have read and agree to the destination session terms");
     expect(publicMove).toContain('checked=""');
+  });
+
+  test("an admin session opens the workspace while the Supabase browser session stays signed out", () => {
+    seedAdminSessionForTests({ authUserId: "staff-1" });
+    const admin = renderAdminInEnglish(<VolunteerOperations />);
+    expect(admin).toContain("All times are Hong Kong time");
+    expect(admin).toContain("Back to the volunteer calendar");
+    expect(admin).not.toContain("Not signed in");
+    expect(admin).not.toContain('href="/admin/login"');
+    const publicPage = renderAdminInEnglish(<VolunteerOperations publicMode />);
+    expect(publicPage).not.toContain("所有時間為香港時間");
+    expect(publicPage).toContain("前往團體查詢表格");
   });
 
   test("shows the names of the checking state, and keeps the public page in Chinese", () => {

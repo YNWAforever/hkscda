@@ -715,6 +715,7 @@ function successfulAdoptionRow(overrides: Record<string, unknown> = {}) {
     adoption_fee_cents: 80000,
     approval_date: "2026-06-28",
     pickup_date: null,
+    returned_at: null,
     ...overrides,
   };
 }
@@ -2507,6 +2508,10 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
             orders.push({ column, ascending: options?.ascending !== false });
             return query;
           },
+          is: (column: string, value: unknown) => {
+            filters.push((row) => (row[column] ?? null) === value);
+            return query;
+          },
           range: (start: number, end: number) => {
             from = start;
             to = end;
@@ -3338,7 +3343,7 @@ describe("coordinator reporting regressions", () => {
     { approvalDate: "2026-10-31", expected: 1 },
     { approvalDate: "2026-11-01", expected: 0 },
   ])(
-    "monthly summary counts approval date $approvalDate in October as $expected",
+    "monthly summary counts an unreturned approval date $approvalDate in October as $expected",
     async ({ approvalDate, expected }) => {
       const { repo } = setupRepository({
         successRows: [successfulAdoptionRow({ approval_date: approvalDate })],
@@ -3349,6 +3354,37 @@ describe("coordinator reporting regressions", () => {
       expect(summary.successfulAdoptions).toBe(expected);
     },
   );
+
+  test("monthly summary leaves out an adoption that was later returned", async () => {
+    const { repo } = setupRepository({
+      successRows: [
+        successfulAdoptionRow({ id: "kept", approval_date: "2026-10-15", returned_at: null }),
+        successfulAdoptionRow({
+          id: "returned",
+          approval_date: "2026-10-16",
+          returned_at: "2026-10-20T00:00:00.000Z",
+        }),
+      ],
+    });
+
+    const summary = await repo.getCoordinatorMonthlySummary({ month: "2026-10" });
+
+    expect(summary.successfulAdoptions).toBe(1);
+  });
+
+  test("successful adoption export leaves out returned adoptions", async () => {
+    const { repo } = setupRepository({
+      successRows: [
+        successfulAdoptionRow({ id: "kept", returned_at: null }),
+        successfulAdoptionRow({ id: "returned", returned_at: "2026-10-20T00:00:00.000Z" }),
+      ],
+      animalRows: [animalRow()],
+    });
+
+    const rows = await repo.listSuccessfulAdoptionExportRows({ page: 1, pageSize: 50 });
+
+    expect(rows.map((row) => row.successfulAdoptionId)).toEqual(["kept"]);
+  });
 
   test("BUG-09: monthly summary counts a case created 03:00 HKT on 1 Oct in October", async () => {
     const { repo, calls } = setupRepository({
