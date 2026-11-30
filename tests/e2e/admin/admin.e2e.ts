@@ -322,6 +322,78 @@ describe("lists, locale and injection", () => {
   );
 });
 
+describe("coordinator navigation and search", () => {
+  test(
+    "the case list uses statuses loaded by the animal pipeline",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let statusReads = 0;
+      await page.route("**/api/admin/adoptions/statuses", async (route) => {
+        statusReads++;
+        await route.fulfill({
+          json: {
+            statuses: [
+              {
+                id: "00000000-0000-4000-8000-000000000001",
+                key: "fixture",
+                labelZh: "測試狀態",
+                labelEn: "Fixture status",
+                category: "adoption_case",
+                sortOrder: 1,
+                isActive: true,
+              },
+            ],
+          },
+        });
+      });
+      const loaded = page.waitForResponse((response) =>
+        response.url().endsWith("/api/admin/adoptions/statuses"),
+      );
+      await page.goto(`${APP}/admin/coordinator/animals`);
+      await (await loaded).finished();
+      await page.locator('a[href="/admin/applications"]:visible').first().click();
+      await page.getByRole("combobox", { name: "按個案狀態篩選" }).click();
+      await page.getByRole("option", { name: /測試狀態/ }).waitFor();
+      expect(statusReads).toBe(1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "adopter search waits for the committed text and keeps it in memory",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const searches: string[] = [];
+      await page.route("**/api/admin/adoptions/adopters?*", async (route) => {
+        searches.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+        await route.fulfill({ json: { adopters: [], total: 0 } });
+      });
+      await page.goto(`${APP}/admin/coordinator/adopters`);
+      const input = page.getByRole("textbox", { name: "搜尋領養人" });
+      const typed = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("q") === "kitten",
+      );
+      await input.pressSequentially("kitten", { delay: 30 });
+      await typed;
+      await input.dispatchEvent("compositionstart");
+      await input.fill("香港");
+      await page.waitForTimeout(420);
+      expect(searches.filter(Boolean)).toEqual(["kitten"]);
+      const committed = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("q") === "香港",
+      );
+      await input.dispatchEvent("compositionend");
+      await committed;
+      expect(searches.filter(Boolean)).toEqual(["kitten", "香港"]);
+      expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+      await page.reload();
+      await input.waitFor();
+      expect(await input.inputValue()).toBe("");
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("errors and loading", () => {
   test(
     "an API failure shows a friendly retry, and retry recovers",

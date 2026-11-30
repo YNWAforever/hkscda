@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
+import { useListQueryState } from "../../../lib/admin/useListQueryState";
 import type { AdopterSummary } from "../../../lib/adoptions/types";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
@@ -98,12 +99,16 @@ function LatestCaseCell({ latestCase }: { latestCase: AdopterSummary["latestCase
 export function AdopterList() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.adopters;
-  const [query, setQuery] = useState("");
-  const [blacklisted, setBlacklisted] = useState<BlacklistFilter>("all");
-  const [hasOpenCases, setHasOpenCases] = useState(false);
-  const [hasOpenTasks, setHasOpenTasks] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof ADOPTER_PAGE_SIZE_OPTIONS)[number]>(25);
+  const list = useListQueryState({
+    initialFilters: {
+      blacklisted: "all" as BlacklistFilter,
+      hasOpenCases: false,
+      hasOpenTasks: false,
+      pageSize: 25 as (typeof ADOPTER_PAGE_SIZE_OPTIONS)[number],
+    },
+  });
+  const { query, page, setPage, filters, changeFilter } = list;
+  const { blacklisted, hasOpenCases, hasOpenTasks, pageSize } = filters;
 
   const searchParams = useMemo(
     () =>
@@ -120,16 +125,14 @@ export function AdopterList() {
 
   const { data, error, isLoading, isFetching, refetch } = useQuery<AdopterListResponse, Error>({
     queryKey: ["adopters", searchParams.toString()],
-    queryFn: () =>
-      fetchCoordinatorJson<AdopterListResponse>(`/api/admin/adoptions/adopters?${searchParams}`),
+    queryFn: ({ signal }) =>
+      fetchCoordinatorJson<AdopterListResponse>(`/api/admin/adoptions/adopters?${searchParams}`, {
+        signal,
+      }),
   });
 
   const adopters = data?.adopters ?? [];
   const total = data?.total ?? 0;
-
-  function resetToFirstPage() {
-    setPage(1);
-  }
 
   const adopterColumns: DataTableColumn<AdopterSummary>[] = [
     {
@@ -271,7 +274,12 @@ export function AdopterList() {
           <p className="text-sm text-[var(--color-text-muted)]">{copy.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ExportButton kind="adopters" searchParams={searchParams} label={copy.exportCsv} />
+          <ExportButton
+            kind="adopters"
+            busy={list.isDebouncing}
+            searchParams={searchParams}
+            label={copy.exportCsv}
+          />
           <Button type="button" variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className="h-4 w-4" />
             {pageCopy.common.refresh}
@@ -284,11 +292,7 @@ export function AdopterList() {
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                resetToFirstPage();
-              }}
+              {...list.queryInput}
               aria-label={copy.searchLabel}
               className="h-9 pl-9"
               placeholder={copy.searchPlaceholder}
@@ -298,8 +302,7 @@ export function AdopterList() {
           <Select
             value={blacklisted}
             onValueChange={(value) => {
-              setBlacklisted(value as BlacklistFilter);
-              resetToFirstPage();
+              changeFilter({ blacklisted: value as BlacklistFilter });
             }}
           >
             <SelectTrigger aria-label={copy.blacklistLabel} className="h-9">
@@ -322,8 +325,7 @@ export function AdopterList() {
             <Checkbox
               checked={hasOpenCases}
               onCheckedChange={(checked) => {
-                setHasOpenCases(checked === true);
-                resetToFirstPage();
+                changeFilter({ hasOpenCases: checked === true });
               }}
               aria-label={copy.openCasesLabel}
             />
@@ -334,8 +336,7 @@ export function AdopterList() {
             <Checkbox
               checked={hasOpenTasks}
               onCheckedChange={(checked) => {
-                setHasOpenTasks(checked === true);
-                resetToFirstPage();
+                changeFilter({ hasOpenTasks: checked === true });
               }}
               aria-label={copy.openTasksLabel}
             />
@@ -370,8 +371,9 @@ export function AdopterList() {
             <Select
               value={String(pageSize)}
               onValueChange={(value) => {
-                setPageSize(Number(value) as (typeof ADOPTER_PAGE_SIZE_OPTIONS)[number]);
-                resetToFirstPage();
+                changeFilter({
+                  pageSize: Number(value) as (typeof ADOPTER_PAGE_SIZE_OPTIONS)[number],
+                });
               }}
             >
               <SelectTrigger id="adopter-page-size" className="h-8 w-20">

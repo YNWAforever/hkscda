@@ -1157,7 +1157,7 @@ describe("animal pipeline in English", () => {
       "coordinator-animal-pipeline": { data: { animals: rows, total: 41, page: 2, pageSize: 10 } },
       "animal-positions": { data: [] },
       "arrival-sources": { data: [] },
-      "coordinator-statuses": { data: statuses },
+      "coordinator-statuses": { data: { statuses } },
     };
   };
 

@@ -2,11 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import type {
-  CoordinatorStatus,
-  CoordinatorTask,
-  CoordinatorTaskPriority,
-} from "../../../lib/adoptions/types";
+import type { CoordinatorTask, CoordinatorTaskPriority } from "../../../lib/adoptions/types";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -16,6 +12,7 @@ import { Switch } from "../../ui/switch";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
 import { TablePager } from "../TablePager";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import { ExportButton } from "./ExportButton";
 import { TaskPanel } from "./TaskPanel";
@@ -32,10 +29,6 @@ import {
 type TaskListResponse = {
   tasks: CoordinatorTask[];
   total: number;
-};
-
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
 };
 
 const PRIORITY_OPTIONS: TaskCenterPriorityFilter[] = ["all", "urgent", "high", "normal", "low"];
@@ -67,10 +60,7 @@ export function TaskCenter() {
     [assignedTo, due, openOnly, page, priority, q],
   );
 
-  const statusesQuery = useQuery<StatusesResponse, Error>({
-    queryKey: ["coordinator-statuses"],
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses"),
-  });
+  const statusesQuery = useQuery(coordinatorStatusesQuery);
 
   const tasksQuery = useQuery<TaskListResponse, Error>({
     queryKey: ["coordinator-tasks", searchParams.toString()],
