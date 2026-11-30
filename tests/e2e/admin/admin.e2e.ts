@@ -218,7 +218,7 @@ describe("receipt recovery", () => {
       try {
         await page.keyboard.press("Escape");
         expect(await dialog.isVisible()).toBe(true);
-        expect(await dialog.getByRole("button", { name: "取消" }).isDisabled()).toBe(true);
+        await dialog.getByRole("button", { name: "取消" }).and(page.locator(":disabled")).waitFor();
       } finally {
         finishReconciliation();
       }
