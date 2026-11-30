@@ -8,11 +8,10 @@ import { asContextFreeRouteLoader } from "@/lib/documents/routeLoaders.server";
 import { resilientPublicLoader } from "@/lib/routing/resilientLoader";
 import type { AnnualReport } from "@/lib/documents/types";
 import { annualReportErratum, hasAnnualReportErratum } from "@/lib/documents/annualReportErratum";
-import { legacyAuditArchiveUrl, legacyAuditReports } from "@/lib/documents/legacyAuditReports";
 import { jsonLdScript, datasetSchema } from "@/lib/schema";
 
 const pageTitle = "年報及審計報告 Annual and Audit Reports";
-const pageDescription = "查閱協會年度工作回顧及過往核數報告。";
+const pageDescription = "查閱協會年度工作回顧。";
 const annualReportSchema = datasetSchema("HKSCDA 年度報告", pageDescription);
 
 export const Route = createFileRoute("/report/audit")({
@@ -119,37 +118,6 @@ export function AnnualReportPage({
                 ) : null}
               </div>
             )}
-          </section>
-
-          <section
-            aria-labelledby="audit-reports-title"
-            className="border-t border-[var(--color-border)] pt-8"
-          >
-            <h2 id="audit-reports-title" className="font-display text-2xl font-bold">
-              核數報告 <span lang="en">Auditor’s Reports</span>
-            </h2>
-            <ul className="mt-4 divide-y divide-[var(--color-border)]">
-              {legacyAuditReports.map(({ year, href }) => (
-                <li key={year}>
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${year} 年核數報告（PDF，在新分頁開啟） / ${year} Auditor’s Report (PDF, opens in a new tab)`}
-                    className="text-link flex min-h-11 flex-wrap items-center gap-2 py-3"
-                  >
-                    {year} 年核數報告 <span lang="en">/ {year} Auditor’s Report (PDF)</span>
-                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <a
-              href={legacyAuditArchiveUrl}
-              className="text-link mt-3 inline-flex min-h-11 items-center"
-            >
-              查看協會原有核數報告庫
-            </a>
           </section>
         </div>
       </section>
