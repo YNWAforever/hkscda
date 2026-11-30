@@ -78,6 +78,12 @@ const PROVIDER_VALUES: PaymentFilters["provider"][] = ["all", ...paymentProvider
 
 export function PaymentsReconcile() {
   const liveActor = useLiveAdminActor();
+  const reconcileCopy = useAdminCopy(reconcileDialogCopy);
+  const [reconcileTarget, setReconcileTarget] = useState<{
+    payment: AdminPaymentRow;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
@@ -88,12 +94,6 @@ export function PaymentsReconcile() {
     search: "",
   });
   const [page, setPage] = useState(1);
-  const reconcileCopy = useAdminCopy(reconcileDialogCopy);
-  const [reconcileTarget, setReconcileTarget] = useState<{
-    payment: AdminPaymentRow;
-    trigger: HTMLButtonElement;
-  } | null>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
   const [voidTarget, setVoidTarget] = useState<{ id: string; receiptNo: string } | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   // The caught error, written for the current language when it is shown.
@@ -500,11 +500,11 @@ export function PaymentsReconcile() {
 
       <section className="flex flex-wrap items-center gap-2">
         <Input
-          ref={searchInput}
           value={filters.search}
           onChange={(event) => updateFilters({ search: event.target.value })}
           placeholder={copy.searchPlaceholder}
           className="max-w-xs"
+          ref={searchInput}
         />
         <Select
           value={filters.status}
