@@ -76,7 +76,9 @@ test("renders annual reports and removes all sensitive audit summaries", async (
 
   expect(html).toContain("年報及審計報告 Annual and Audit Reports");
   expect(html).toContain("年度報告");
-  expect(html).toContain("Auditor’s Reports");
+  expect(html).not.toContain("Auditor’s Reports");
+  expect(html).not.toContain("核數報告");
+  expect(html).not.toContain("audit_reports/HKSCDA_Audit_Report");
   expect(html).toContain("2025-2026 Annual Report");
   expect(html).toContain("2024-2025 Year-End Review Winter Edition");
   expect(html).not.toContain("Unavailable report");
@@ -89,22 +91,19 @@ test("renders annual reports and removes all sensitive audit summaries", async (
   expect(html).toContain(
     'aria-label="查看 2025-2026 Annual Report（在新分頁開啟） / View report in a new tab"',
   );
-  expect(html.match(/target="_blank"/g)).toHaveLength(5);
-  expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(5);
+  expect(html.match(/target="_blank"/g)).toHaveLength(2);
+  expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
 });
 
-test("verified audit downloads remain available when the annual-report query fails", async () => {
+test("the load error offers a retry without any legacy auditor report links", async () => {
   const { AnnualReportLoadError } = await import("./audit");
   const html = renderToString(<AnnualReportLoadError />);
   expect(html).toContain('role="alert"');
   expect(html).toContain("暫時未能載入年度報告");
-  expect(html).toContain('href="https://hkscda.com/report/audit"');
-  for (const year of [2019, 2018, 2017]) {
-    expect(html).toContain(
-      `href="https://hkscda.com/storage/audit_reports/HKSCDA_Audit_Report_${year}.pdf"`,
-    );
-    expect(html).toContain(`${year} 年核數報告`);
-  }
+  expect(html).toContain('href="/report/audit"');
+  expect(html).not.toContain("audit_reports/HKSCDA_Audit_Report");
+  expect(html).not.toContain("核數報告");
+  expect(html).not.toContain("查看協會原有核數報告庫");
 });
 
 test("keeps the report and erratum links without displaying the erratum wording", async () => {
