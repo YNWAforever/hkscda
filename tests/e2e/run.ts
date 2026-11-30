@@ -8,7 +8,9 @@
  * `bun run build` cannot be reused here.
  */
 
-const root = new URL("../../", import.meta.url).pathname;
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const fakeUrl = "http://127.0.0.1:54331";
 const env = {
   ...process.env,

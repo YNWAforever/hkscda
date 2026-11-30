@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
 
 import { E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
 
@@ -41,7 +42,7 @@ beforeAll(async () => {
   await requireFreePort(APP_PORT);
   await requireFreePort(APP_PORT + 1);
   fake = startFakeSupabase(E2E_SUPABASE_PORT);
-  const root = new URL("../../../", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
   // Own the actual preview process so SIGTERM reaches its server/child cleanup.
   // Killing a package-script wrapper can leave an old build listening for the next run.
   preview = Bun.spawn(["node", "scripts/nitro-preview-fast.mjs"], {
@@ -271,6 +272,8 @@ describe("authorization", () => {
     async () => {
       await signIn("treasurer@e2e.test");
       await page.waitForURL(/\/admin\?section=payments/);
+      await page.goto(`${APP}/admin?section=payments#delivery-jobs`);
+      await page.locator("#delivery-jobs").waitFor();
       await page.goto(`${APP}/admin/access`);
       await page.waitForURL(/\/admin\/access-denied/);
     },
@@ -300,6 +303,29 @@ describe("lists, locale and injection", () => {
   );
 
   test(
+    "the missing-photo filter can be bookmarked, cleared and restored with Back",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const checkbox = page.getByRole("checkbox", { name: "待補相片" });
+      await checkbox.check();
+      await page.waitForURL((url) => url.searchParams.get("missingPhoto") === "true");
+      await page.reload();
+      await checkbox.waitFor();
+      expect(await checkbox.isChecked()).toBe(true);
+      await page.getByRole("button", { name: "清除篩選" }).click();
+      await page.waitForURL((url) => !url.searchParams.has("missingPhoto"));
+      await page.goBack();
+      await page.waitForFunction(
+        () =>
+          location.search.includes("missingPhoto=true") &&
+          document.querySelector("input[type=checkbox]:checked"),
+      );
+      expect(await checkbox.isChecked()).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
     "Traditional Chinese, emoji and an HTML payload in a record render as text",
     async () => {
       const payload = '<img src=x onerror="window.__xss=1">';
@@ -312,8 +338,10 @@ describe("lists, locale and injection", () => {
         ),
       );
       await signInAsAdminAndOpenDashboard();
-      // Desktop table and mobile cards both render, so each name appears twice.
-      await page.getByText("小白🐾 貓貓").first().waitFor();
+      await page.getByText("小白🐾 貓貓").waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("table").filter({ hasText: "小白🐾 貓貓" }).waitFor({ state: "detached" });
+      await page.getByText("小白🐾 貓貓").waitFor();
       await page.getByText(payload).first().waitFor();
       expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
       expect(consoleErrors).toEqual([]);

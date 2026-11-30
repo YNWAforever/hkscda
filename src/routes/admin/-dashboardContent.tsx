@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   animalListDefaults,
   rememberAnimalTab,
@@ -16,11 +16,16 @@ import { AdminHttpError } from "../../lib/admin/session";
 import type { Animal } from "../../types/animal";
 import { useAdminLanguage } from "../../components/admin/adminI18n";
 import { useAdminCopy } from "../../components/admin/i18n/copy";
-import { PaymentsReconcile } from "../../components/admin/donations/PaymentsReconcile";
-import { PledgeReviewLane } from "../../components/admin/sponsorship/PledgeReviewLane";
 import { canRoleAccessAdminArea } from "../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../lib/admin/identity";
 import { dashboardCopy } from "./-dashboardCopy";
+
+import { PaymentsPanel } from "./-paymentsPanel";
+
+const PledgeReviewLane = lazyRouteComponent(
+  () => import("../../components/admin/sponsorship/PledgeReviewLane"),
+  "PledgeReviewLane",
+);
 
 /**
  * The dashboard's content, kept out of the route file: an extra export from a route file is
@@ -62,9 +67,9 @@ export function AdminDashboardContent({
   const [sponsorView, setSponsorView] = useState<"animals" | "pledges">("animals");
   const showPledgeReview = section === "sponsor" && canReviewPledges && sponsorView === "pledges";
 
-  const [missingPhoto, setMissingPhoto] = useState(false);
+  const missingPhoto = search.missingPhoto === true;
   const animalsQuery = useQuery({
-    queryKey: ["admin-animals", section, identity?.admin.id, search, missingPhoto],
+    queryKey: ["admin-animals", section, identity?.admin.id, search],
     queryFn: ({ signal }) =>
       fetchAdminJson<{ animals: Animal[]; total: number; page: number }>(
         `/api/admin/animals/list?${new URLSearchParams({ section, q: search.q, archived: String(search.archived), status: search.status, page: String(search.page), missingPhoto: String(missingPhoto) })}`,
@@ -165,7 +170,9 @@ export function AdminDashboardContent({
       ) : null}
 
       {section === "payments" ? (
-        <PaymentsReconcile />
+        <Suspense fallback={<p role="status">{copy.common.loading}</p>}>
+          <PaymentsPanel />
+        </Suspense>
       ) : section === "applications" ? (
         <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
           <h2 className="text-lg font-semibold text-[var(--color-panel)]">
@@ -182,20 +189,11 @@ export function AdminDashboardContent({
           </Link>
         </section>
       ) : showPledgeReview ? (
-        <PledgeReviewLane />
+        <Suspense fallback={<p role="status">{copy.common.loading}</p>}>
+          <PledgeReviewLane />
+        </Suspense>
       ) : (
         <>
-          <label className="block text-sm">
-            <input
-              type="checkbox"
-              checked={missingPhoto}
-              onChange={(event) => {
-                setMissingPhoto(event.target.checked);
-                changeListState({ ...search, page: 1 });
-              }}
-            />{" "}
-            {page.missingPhoto}
-          </label>
           {missingPhoto && animalsQuery.isSuccess ? (
             <p
               role="status"
@@ -207,6 +205,7 @@ export function AdminDashboardContent({
           <AnimalsTable
             key={section}
             animals={animals}
+            missingPhotoLabel={page.missingPhoto}
             serverTotal={animalsQuery.data?.total}
             state={search}
             onStateChange={changeListState}
@@ -229,9 +228,7 @@ export function AdminDashboardContent({
                       }
                     : { kind: "ready" }
             }
-            onDeleted={() =>
-              queryClient.invalidateQueries({ queryKey: ["admin-animals", section] })
-            }
+            onDeleted={() => queryClient.invalidateQueries({ queryKey: ["admin-animals"] })}
           />
         </>
       )}

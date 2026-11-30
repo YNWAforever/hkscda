@@ -25,6 +25,7 @@ import { englishAlongside, localizedText } from "./i18n/localizedText";
 interface AnimalsTableProps {
   animals: Animal[];
   serverTotal?: number;
+  missingPhotoLabel?: string;
   state: AnimalListState;
   onStateChange: (state: AnimalListState) => void;
   onDeleted: () => void;
@@ -84,6 +85,7 @@ function AnimalAvatar({ animal }: { animal: Animal }) {
 export function AnimalsTable({
   animals,
   serverTotal,
+  missingPhotoLabel,
   onDeleted,
   state,
   onStateChange,
@@ -300,7 +302,19 @@ export function AnimalsTable({
             ))}
           </select>
         </label>
-        {search.input.value || state.archived || state.status !== "all" ? (
+        {missingPhotoLabel && (
+          <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+            <input
+              type="checkbox"
+              checked={!!state.missingPhoto}
+              onChange={(event) =>
+                changeFilters({ missingPhoto: event.target.checked || undefined })
+              }
+            />
+            {missingPhotoLabel}
+          </label>
+        )}
+        {search.input.value || state.archived || state.missingPhoto || state.status !== "all" ? (
           <button
             type="button"
             onClick={() => {
@@ -350,7 +364,9 @@ export function AnimalsTable({
             columns={columns}
             rows={list.rows}
             getRowKey={(animal) => animal.id}
-            empty={state.q || state.status !== "all" ? text.noResults : text.empty}
+            empty={
+              state.q || state.missingPhoto || state.status !== "all" ? text.noResults : text.empty
+            }
             renderMobileCard={(animal) => (
               <div className="flex items-start gap-3">
                 <AnimalAvatar animal={animal} />

@@ -8,6 +8,7 @@ export const animalListStatuses = ["all", "available", "adopted", "fostered"] as
 export const adminListSearchSchema = z.object({
   section: z.enum(["cat", "dog", "sponsor", "applications", "payments"]).catch("cat"),
   q: z.string().max(200).catch(""),
+  missingPhoto: z.preprocess((value) => value === true || value === "true", z.boolean()).optional(),
   archived: z.preprocess((value) => value === true || value === "true", z.boolean()),
   status: z.enum(animalListStatuses).catch("all"),
   page: z.preprocess(
@@ -25,7 +26,13 @@ export function rememberAnimalTab(
 ): AnimalTabMemory {
   return {
     ...memory,
-    [section]: { q: state.q, archived: state.archived, status: state.status, page: state.page },
+    [section]: {
+      ...(state.missingPhoto && { missingPhoto: true }),
+      q: state.q,
+      archived: state.archived,
+      status: state.status,
+      page: state.page,
+    },
   };
 }
 export function updateAnimalListFilters(
@@ -36,7 +43,9 @@ export function updateAnimalListFilters(
 }
 export function getAnimalListPage(animals: Animal[], state: AnimalListState) {
   const filtered = filterAdminAnimals(animals, state.q, { includeArchived: state.archived }).filter(
-    (animal) => state.status === "all" || animal.status === state.status,
+    (animal) =>
+      (state.status === "all" || animal.status === state.status) &&
+      (!state.missingPhoto || !animal.image_url),
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / 20));
   const page = Math.min(state.page, pageCount);

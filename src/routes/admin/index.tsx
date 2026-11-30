@@ -5,6 +5,7 @@ import { adminListSearchSchema } from "../../lib/animals/adminListState";
 import { AdminLayout } from "../../components/admin/AdminLayout";
 import { getAdminAreaForLocation } from "../../lib/admin/access";
 import { requireAdminPageAccess } from "../../lib/admin/pageAccess";
+import { PaymentsPanel } from "./-paymentsPanel";
 import { AdminDashboardContent } from "./-dashboardContent";
 
 export const Route = createFileRoute("/admin/")({
@@ -15,6 +16,11 @@ export const Route = createFileRoute("/admin/")({
       getAdminAreaForLocation({ pathname: "/admin", section: search.section }),
       context.queryClient,
     );
+  },
+  loaderDeps: ({ search }) => ({ section: search.section }),
+  loader: async ({ deps }) => {
+    // A payments deep link can target #delivery-jobs. Load the panel before router scroll restoration.
+    if (deps.section === "payments") await PaymentsPanel.preload?.();
   },
   component: AdminDashboard,
 });
