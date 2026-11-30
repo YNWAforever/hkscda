@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ContentReviewPanel } from "./content/ContentReview";
+import { PublishBar, type PublishRequest } from "./content/PublishBar";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -71,13 +71,6 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   const [gallery, setGallery] = useState<EditableGalleryItem[]>(() => existing?.gallery ?? []);
   const [saving, setSaving] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
-  // The saved editorial review of the current draft revision (CMS-06), tagged with the revision
-  // it belongs to so a later save cannot show the previous revision's approval.
-  const [savedReview, setSavedReview] = useState<{
-    revision: number;
-    classification: "approved" | "demo" | "needs_review";
-    evidence: string;
-  } | null>(null);
   const [copyingVersion, setCopyingVersion] = useState(false);
   const [dirty, setDirty] = useState(false);
   const editVersion = useRef(0);
@@ -92,7 +85,11 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   };
   const leaveDialog = useLeaveConfirm({ dirty, consequence: formCopy.leaveConfirm });
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [publishReason, setPublishReason] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState(false);
+  const [publishStale, setPublishStale] = useState(false);
+  const [publishMediaPending, setPublishMediaPending] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [versions, setVersions] = useState<
     Array<{ id: string; revision: number; created_at: string }>
   >([]);
@@ -192,9 +189,6 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           typeof body.draft_image_path === "string" ? body.draft_image_path : null,
         );
         setDraftRevision(result.draft.revision);
-        setSavedReview(
-          result.review ? { ...result.review, revision: result.draft.revision } : null,
-        );
         setProfileFields(toPublicProfileFields(body.public_profile as Animal["public_profile"]));
         setGallery(Array.isArray(body.gallery) ? (body.gallery as EditableGalleryItem[]) : []);
         reset({
@@ -414,33 +408,80 @@ export function AnimalForm({ existing }: AnimalFormProps) {
       setError(formCopy.publish.previewFailed);
     }
   }
-  async function publishDraft() {
-    if (dirty || saving || !previewId || !publishReason.trim()) return;
+  async function publishWithReview({ source, note }: PublishRequest) {
+    if (dirty || saving || publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    setPublishStale(false);
+    setPublished(false);
     try {
       const result = await fetchAdminJson<{ media_pending?: boolean }>(
         "/api/admin/animals/publication/",
         {
           method: "POST",
           body: JSON.stringify({
-            kind: "publish",
+            kind: "publish_with_review",
             animal_id: animalId,
-            preview_id: previewId,
-            reason: publishReason.trim(),
+            expected_revision: draftRevision,
+            source,
+            note,
           }),
         },
       );
-      if (result.media_pending) {
-        setPreviewId(null);
-        setError(formCopy.publish.mediaPending);
-        return;
-      }
-      navigate({ to: "/admin" });
+      setPublished(true);
+      setPreviewId(null);
+      setPublishMediaPending(Boolean(result?.media_pending));
+      void refreshDraftRevision();
     } catch (error) {
-      const failure = animalPublishFailure(error);
-      setError(formCopy.publish[failure.notice]);
-      if (!failure.keepPreview) setPreviewId(null);
+      setPreviewId(null);
+      if (error instanceof AdminApiError && error.status === 409) {
+        setPublishStale(true);
+        void refreshDraftRevision();
+      } else {
+        setPublishError(formCopy.publish.failed);
+      }
+    } finally {
+      setPublishing(false);
     }
   }
+
+  async function markUnpublishable() {
+    if (dirty || saving || publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      await fetchAdminJson("/api/admin/animals/publication/", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "mark_unpublishable",
+          classification: "demo",
+          animal_id: animalId,
+          expected_revision: draftRevision,
+        }),
+      });
+      setPublishError(null);
+    } catch {
+      setPublishError(formCopy.publish.failed);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function refreshDraftRevision() {
+    try {
+      const result = await fetchAdminJson<{ draft: { revision: number } | null }>(
+        "/api/admin/animals/publication/",
+        { method: "POST", body: JSON.stringify({ kind: "read", animal_id: animalId }) },
+      );
+      if (result?.draft && typeof result.draft.revision === "number") {
+        setDraftRevision(result.draft.revision);
+        setDirty(false);
+      }
+    } catch {
+      // The read is a refresh only; the publish result stays on screen.
+    }
+  }
+
   const field =
     "w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm shadow-sm placeholder:text-[var(--color-text-faint)] focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-highlight)]";
   const selectField = `${field} cursor-pointer`;
@@ -927,54 +968,20 @@ export function AnimalForm({ existing }: AnimalFormProps) {
         </p>
 
         {draftRevision > 0 && (
-          <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
-            <h2 className="font-bold">{formCopy.publish.heading}</h2>
-            <div onChange={(event) => event.stopPropagation()}>
-              <ContentReviewPanel
-                key={draftRevision}
-                kind="animal"
-                id={animalId}
-                revision={String(draftRevision)}
-                disabled={dirty || saving}
-                savedClassification={
-                  savedReview?.revision === draftRevision ? savedReview.classification : undefined
-                }
-                savedEvidence={
-                  savedReview?.revision === draftRevision ? savedReview.evidence : null
-                }
-              />
-            </div>
-            {dirty && <p role="status">{formCopy.publish.dirty}</p>}
-            {previewBody && <SavedVersionPreview body={previewBody} revision={draftRevision} />}
-            <button
-              type="button"
-              onClick={previewDraft}
-              disabled={dirty || saving}
-              className="rounded-lg border px-4 py-2 text-sm"
-            >
-              {formCopy.publish.createPreview}
-            </button>
-            <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="animal-publish-reason">
-                {formCopy.publish.reason}
-              </label>
-              <input
-                id="animal-publish-reason"
-                className={field}
-                value={publishReason}
-                onChange={(event) => setPublishReason(event.target.value)}
-              />
-            </div>
-            <button
-              type="button"
-              disabled={dirty || saving || !previewId || !publishReason.trim()}
-              onClick={publishDraft}
-              className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
-            >
-              {formCopy.publish.publishVersion}
-            </button>
-          </section>
+          <PublishBar
+            disabled={dirty || saving}
+            pending={publishing}
+            stale={publishStale}
+            mediaPending={publishMediaPending}
+            published={published}
+            previewed={previewId !== null}
+            onPreview={previewDraft}
+            onPublish={publishWithReview}
+            onMarkUnpublishable={markUnpublishable}
+            errorText={publishError ?? undefined}
+          />
         )}
+        {previewBody && <SavedVersionPreview body={previewBody} revision={draftRevision} />}
 
         <div className="flex gap-3 pt-2">
           <button

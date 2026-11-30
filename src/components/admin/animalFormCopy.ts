@@ -79,6 +79,7 @@ export const animalFormCopy = defineAdminCopy({
       previewFailed: "未能建立預覽。",
       reason: "發布原因",
       publishVersion: "發布此版本",
+      failed: "未能發布，請再試一次。",
       mediaPending: "動物資料已發布，圖片仍在處理中；請稍後重新整理。",
       conflict: "草稿已變更或發布失敗，請重新預覽。",
       reviewRequired: "此已儲存版本尚未通過來源審核。請在上方「來源審核」核准此版本，然後再發布。",
@@ -179,6 +180,7 @@ export const animalFormCopy = defineAdminCopy({
       previewFailed: "Could not create the preview. Try again.",
       reason: "Reason for publishing",
       publishVersion: "Publish this version",
+      failed: "Could not publish. Try again.",
       mediaPending:
         "The animal was published but its images are still processing. Refresh in a few minutes.",
       conflict: "The draft has changed or publishing failed. Preview the draft again.",
