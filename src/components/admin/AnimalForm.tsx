@@ -974,6 +974,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
             stale={publishStale}
             mediaPending={publishMediaPending}
             published={published}
+            publishedHref={`/animals/${watch("type")}/${animalId}`}
             previewed={previewId !== null}
             onPreview={previewDraft}
             onPublish={publishWithReview}

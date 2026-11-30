@@ -16,6 +16,8 @@ export type PublishBarProps = {
   stale?: boolean;
   mediaPending?: boolean;
   published?: boolean;
+  /** Public page of the published record, offered after a successful publish. */
+  publishedHref?: string;
   onPreview?: () => void;
   previewed?: boolean;
   onPublish: (request: PublishRequest) => void | Promise<void>;
@@ -35,6 +37,7 @@ export function PublishBar({
   stale = false,
   mediaPending = false,
   published = false,
+  publishedHref,
   onPreview,
   previewed = false,
   onPublish,
@@ -116,6 +119,14 @@ export function PublishBar({
       {published ? (
         <p role="status" className="text-sm text-[var(--color-success)]">
           {copy.published}
+          {publishedHref ? (
+            <>
+              {" "}
+              <a className="underline" href={publishedHref} target="_blank" rel="noreferrer">
+                {copy.viewPublic}
+              </a>
+            </>
+          ) : null}
         </p>
       ) : null}
       {noticeText ? (

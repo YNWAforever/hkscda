@@ -48,3 +48,9 @@ test("preview stays available next to publishing", () => {
   expect(html).toContain(">預覽</button>");
   expect(html).toContain("預覽已建立");
 });
+
+test("offers the published record's public page after publishing", () => {
+  const html = markup({ published: true, publishedHref: "/animals/dog/animal-1" });
+  expect(html).toContain('href="/animals/dog/animal-1"');
+  expect(html).toContain("查看公開頁面");
+});
