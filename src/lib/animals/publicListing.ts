@@ -41,6 +41,7 @@ export interface PublicAnimalListingInput {
   genderFilter: GenderFilter;
   page: number;
   pageSize: number;
+  sort?: "newest" | "oldest";
   withPhoto?: boolean;
   q?: string;
   neutered?: NeuteredFilter;
@@ -55,14 +56,21 @@ export interface PublicAnimalListing {
   totalPages: number;
 }
 
-/**
- * Public animal order is newest record first, then UUID ascending as a
- * deterministic tie-break. Keep the matching order clauses in the data query.
- */
-export function comparePublicAnimals(left: Animal, right: Animal) {
-  const createdDifference =
-    new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
-  return createdDifference || left.id.localeCompare(right.id);
+// Mirrors public_animal_listing_page before pagination. Both orders break ties by UUID.
+export function comparePublicAnimals(
+  left: Animal,
+  right: Animal,
+  sort: "newest" | "oldest" = "newest",
+) {
+  const leftCreated = new Date(left.created_at).getTime();
+  const rightCreated = new Date(right.created_at).getTime();
+  if (sort === "oldest") return leftCreated - rightCreated || left.id.localeCompare(right.id);
+  const leftLatest = Math.max(leftCreated, new Date(left.updated_at ?? left.created_at).getTime());
+  const rightLatest = Math.max(
+    rightCreated,
+    new Date(right.updated_at ?? right.created_at).getTime(),
+  );
+  return rightLatest - leftLatest || left.id.localeCompare(right.id);
 }
 
 /**
@@ -77,6 +85,7 @@ export function buildPublicAnimalListing({
   genderFilter,
   page,
   pageSize,
+  sort = "newest",
   withPhoto = false,
   q = "",
   neutered = "all",
@@ -112,7 +121,7 @@ export function buildPublicAnimalListing({
           ? animal.public_profile?.suitability == null
           : animal.public_profile?.suitability === suitability),
     )
-    .sort(comparePublicAnimals);
+    .sort((left, right) => comparePublicAnimals(left, right, sort));
 
   const total = filtered.length;
   const from = (normalizedPage - 1) * normalizedPageSize;
