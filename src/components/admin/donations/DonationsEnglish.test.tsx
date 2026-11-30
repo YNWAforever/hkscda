@@ -298,6 +298,23 @@ describe("payments reconcile in English", () => {
     expect(empty).toContain("0-0 of 0");
   });
 
+  test("waits for real payment totals and distinguishes an activity outage from empty history", () => {
+    loadPayments("staff");
+    queries["admin-payments"] = { isLoading: true };
+    queries["admin-finance-activity"] = { isLoading: true };
+    const loading = renderAdminInEnglish(<PaymentsReconcile />);
+    expect(loading).toContain("Loading...");
+    expect(loading).not.toContain("No activity yet.");
+    expect(loading).not.toContain("0-0 of 0");
+    expect(loading).not.toContain("Page 1 of 1");
+
+    queries["admin-finance-activity"] = { isError: true, error: new Error("unavailable") };
+    const failed = renderAdminInEnglish(<PaymentsReconcile />);
+    expect(failed).toContain("Could not load");
+    expect(failed).toContain("Retry");
+    expect(failed).not.toContain("No activity yet.");
+  });
+
   test("keeps the Chinese payments page as it was", () => {
     loadPayments();
     const markup = renderAdminInChinese(<PaymentsReconcile />);

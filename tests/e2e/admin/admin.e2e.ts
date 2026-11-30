@@ -345,6 +345,56 @@ describe("errors and loading", () => {
   );
 
   test(
+    "payment pagination survives a failed load and resets only for a committed search",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let failPageTwo = true;
+      const reads: string[] = [];
+      await page.route("**/api/admin/payments?*", async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const currentPage = params.get("page");
+        reads.push(`${currentPage}/${params.get("q") ?? ""}`);
+        if (currentPage === "2" && failPageTwo) {
+          await route.fulfill({ status: 503, json: { error: "unavailable" } });
+          return;
+        }
+        await route.fulfill({
+          json: {
+            payments: [],
+            receipts: [],
+            total: 75,
+            summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+          },
+        });
+      });
+      await page.goto(`${APP}/admin?section=payments`);
+      await page.getByRole("button", { name: "Next payments page" }).click();
+      const tableRetry = page
+        .getByRole("table")
+        .filter({
+          has: page.getByRole("columnheader", { name: "收款狀態", exact: true }),
+        })
+        .getByRole("button", { name: "重試", exact: true });
+      await tableRetry.waitFor();
+      failPageTwo = false;
+      await tableRetry.click();
+      await page.getByText("2 / 3", { exact: true }).waitFor();
+      reads.length = 0;
+      const search = page.getByRole("textbox", { name: "搜尋姓名 / 電郵 / 參考" });
+      await search.dispatchEvent("compositionstart");
+      await search.fill("香");
+      await page.waitForTimeout(400);
+      expect(reads).toEqual([]);
+      expect(await page.getByRole("button", { name: "匯出 CSV" }).isDisabled()).toBe(true);
+      await search.fill("香港");
+      await search.dispatchEvent("compositionend");
+      await page.getByText("1 / 3", { exact: true }).waitFor();
+      expect(reads).toEqual(["1/香港"]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
     "a malformed database response becomes a friendly failure, not a crash",
     async () => {
       fake.respond(
