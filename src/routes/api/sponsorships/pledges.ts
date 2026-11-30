@@ -15,11 +15,11 @@ import {
   type SponsorshipPledgeRetry,
 } from "../../../lib/sponsorship/submission.server";
 import {
-  enforceRateLimit,
   getClientIp,
   retryAfterSeconds,
   type RateLimitResult,
 } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../lib/security/turnstile.server";
 import { verifyProofUploadIntent } from "../../../lib/sponsorship/proofIntent.server";
 import { loadCurrentSponsorshipTerms } from "../../../lib/sponsorship/terms.server";
@@ -71,7 +71,7 @@ function retryResponse(result: SponsorshipPledgeRetry) {
 
 export function createSponsorshipPledgesHandler({
   rateLimit = (ip) =>
-    enforceRateLimit(ip, {
+    enforceRateLimitWithFallback(ip, {
       prefix: "sponsorship",
       max: 5,
       window: "1 m",

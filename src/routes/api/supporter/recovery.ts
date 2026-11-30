@@ -7,7 +7,8 @@ import {
   requestRecovery,
   type RecoveryDependencies,
 } from "../../../lib/supporters/recovery.server";
-import { enforceRateLimit, getClientIp } from "../../../lib/security/rate-limit.server";
+import { getClientIp } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../lib/security/turnstile.server";
 
 function reply(body: unknown, status: number, retryAfter?: number) {
@@ -75,7 +76,7 @@ function createLiveDependencies(request: Request): RecoveryDependencies {
   return {
     ip: getClientIp(request),
     rate: (key) =>
-      enforceRateLimit(key, {
+      enforceRateLimitWithFallback(key, {
         prefix: "supporter-recovery",
         max: key.startsWith("ip:") ? 5 : 3,
         window: "1 h",

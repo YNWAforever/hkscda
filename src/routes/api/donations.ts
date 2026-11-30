@@ -17,11 +17,8 @@ import {
   createSupabaseDonationRepository,
   createSupabaseServiceClient,
 } from "../../lib/donations/supabase.server";
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../lib/security/turnstile.server";
 
 export const Route = createFileRoute("/api/donations")({
@@ -29,7 +26,7 @@ export const Route = createFileRoute("/api/donations")({
     handlers: {
       POST: async ({ request }) => {
         const ip = getClientIp(request);
-        const limit = await enforceRateLimit(ip, {
+        const limit = await enforceRateLimitWithFallback(ip, {
           prefix: "donations",
           max: 5,
           window: "1 m",

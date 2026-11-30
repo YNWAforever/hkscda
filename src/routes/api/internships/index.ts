@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { internshipHandlers } from "../../../lib/internships/handlers.server";
-import { enforceRateLimit, getClientIp } from "../../../lib/security/rate-limit.server";
+import { getClientIp } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 export const Route = createFileRoute("/api/internships/")({
   server: {
     handlers: {
       GET: () => internshipHandlers().get(),
       POST: async ({ request }) => {
-        const limit = await enforceRateLimit(getClientIp(request), {
+        const limit = await enforceRateLimitWithFallback(getClientIp(request), {
           prefix: "internship-intake",
           max: 20,
           window: "1 m",

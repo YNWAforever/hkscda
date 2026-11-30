@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { createRecoveryVerificationHandler } from "../../../../lib/supporters/recoveryVerify.http.server";
 import { createLiveRecoveryBroker } from "../../../../lib/supporters/recoveryRepository.server";
-import { enforceRateLimit, getClientIp } from "../../../../lib/security/rate-limit.server";
+import { getClientIp } from "../../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../../lib/security/turnstile.server";
 
 export const Route = createFileRoute("/api/supporter/recovery/verify")({
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/api/supporter/recovery/verify")({
         return {
           ip: getClientIp(request),
           rate: (key) =>
-            enforceRateLimit(key, {
+            enforceRateLimitWithFallback(key, {
               prefix: "supporter-recovery-verify",
               max: key.startsWith("ip:") ? 20 : 10,
               window: "1 h",

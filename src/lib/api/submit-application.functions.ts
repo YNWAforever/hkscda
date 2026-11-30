@@ -226,7 +226,8 @@ export const submitApplication = createServerFn({ method: "POST" })
     // Server-only modules are imported lazily so this file (re-exported into the
     // client route bundle) never pulls server code to the browser.
     const { getRequestHeader } = await import("@tanstack/react-start/server");
-    const { clientIpFromHeaders, enforceRateLimit } = await import("../security/rate-limit.server");
+    const { clientIpFromHeaders } = await import("../security/rate-limit.server");
+    const { enforceRateLimitWithFallback } = await import("../security/rateLimitFallback.server");
     const { verifyTurnstile } = await import("../security/turnstile.server");
 
     // Resolve the client IP from platform-trusted headers, identically to the
@@ -234,7 +235,7 @@ export const submitApplication = createServerFn({ method: "POST" })
     // leftmost x-forwarded-for entry, which is client-spoofable and would let
     // an attacker mint a fresh rate-limit bucket per request.
     const ip = clientIpFromHeaders((name) => getRequestHeader(name) ?? null);
-    const limit = await enforceRateLimit(ip, {
+    const limit = await enforceRateLimitWithFallback(ip, {
       prefix: "adoption",
       max: 5,
       window: "1 m",
