@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -35,6 +35,9 @@ export function ReconcileDialog({
   const [bankReference, setBankReference] = useState("");
   const [deliveryJobId, setDeliveryJobId] = useState<string | null>(null);
 
+  // A key or pointer event can arrive before the mutation observer renders its pending state.
+  const requestInFlight = useRef(false);
+
   const trimmed = bankReference.trim();
   const canSubmit = trimmed.length >= 1 && trimmed.length <= 120;
 
@@ -56,6 +59,9 @@ export function ReconcileDialog({
       }
       onReconciled();
     },
+    onSettled: () => {
+      requestInFlight.current = false;
+    },
     // BUG-28: a 409 means someone else reconciled this payment, so the row is stale.
     onError: (error) => {
       if (paymentActionNeedsRefresh(error)) onReconciled();
@@ -73,6 +79,9 @@ export function ReconcileDialog({
         onReconciled();
       }
     },
+    onSettled: () => {
+      requestInFlight.current = false;
+    },
   });
 
   const busy = mutation.isPending || retryDelivery.isPending;
@@ -81,17 +90,25 @@ export function ReconcileDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (canConfirm) mutation.mutate();
+    if (!canConfirm || requestInFlight.current) return;
+    requestInFlight.current = true;
+    mutation.mutate();
   }
 
   return (
     <Dialog
       open
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !busy) onClose();
+        if (!nextOpen && !requestInFlight.current && !busy) onClose();
       }}
     >
       <DialogContent
+        onEscapeKeyDown={(event) => {
+          if (requestInFlight.current) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (requestInFlight.current) event.preventDefault();
+        }}
         onCloseAutoFocus={
           restoreFocus
             ? (event) => {
@@ -136,7 +153,14 @@ export function ReconcileDialog({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if (!requestInFlight.current) onClose();
+              }}
+            >
               {deliveryJobId ? copy.close : copy.cancel}
             </Button>
             {deliveryJobId && (
@@ -144,7 +168,11 @@ export function ReconcileDialog({
                 type="button"
                 variant="outline"
                 disabled={retryDelivery.isPending}
-                onClick={() => retryDelivery.mutate()}
+                onClick={() => {
+                  if (requestInFlight.current) return;
+                  requestInFlight.current = true;
+                  retryDelivery.mutate();
+                }}
               >
                 {retryDelivery.isPending ? copy.processing : copy.retry}
               </Button>
