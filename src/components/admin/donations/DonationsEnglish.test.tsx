@@ -317,8 +317,6 @@ describe("payments reconcile in English", () => {
       "發收條",
       "作廢收條",
       "標記已收款",
-      "銀行 / PayMe / FPS 參考編號",
-      "確認收款",
       "1-3 / 3",
       "1 / 1",
       'aria-label="Previous payments page"',
@@ -346,6 +344,7 @@ describe("mark as received dialog in English", () => {
         paymentId="pay-1"
         supporterName="Ada Wong"
         amountLabel="HK$1,000.00"
+        onClose={() => {}}
         onReconciled={() => {}}
       />,
     );
@@ -368,6 +367,7 @@ describe("mark as received dialog in English", () => {
         paymentId="pay-1"
         supporterName="Ada Wong"
         amountLabel="HK$1,000"
+        onClose={() => {}}
         onReconciled={() => {}}
       />,
     );

@@ -142,6 +142,115 @@ function animalRow(overrides: Record<string, unknown>) {
   };
 }
 
+describe("receipt recovery", () => {
+  test(
+    "retains delivery recovery after the payment row changes and reports receipt failures",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let credited = false;
+      let reconcilePosts = 0;
+      let deliveryPosts = 0;
+      let finishReconciliation!: () => void;
+      const release = new Promise<void>((resolve) => {
+        finishReconciliation = resolve;
+      });
+      const receiptNo = "E2E-001";
+      await page.route("**/api/admin/payments?*", (route) => {
+        const status = credited ? "succeeded" : "pending";
+        return route.fulfill({
+          json: {
+            payments: [
+              {
+                id: "pay-1",
+                provider: "fps",
+                status,
+                amount_cents: 10000,
+                donation: {
+                  id: "don-1",
+                  status,
+                  purpose: "general",
+                  receipt_requested: true,
+                  supporter: { name: "Fixture Donor", email: "donor@example.org" },
+                },
+              },
+            ],
+            receipts: credited
+              ? [
+                  {
+                    id: "receipt-1",
+                    receipt_no: receiptNo,
+                    donation_ids: ["don-1"],
+                    status: "issued",
+                    published_at: null,
+                  },
+                ]
+              : [],
+            total: 1,
+            page: 1,
+            pageSize: 25,
+            summary: {
+              awaitingReconcile: credited ? 0 : 1,
+              awaitingReceipt: 0,
+              confirmedAmountCents: credited ? 10000 : 0,
+            },
+          },
+        });
+      });
+      await page.route("**/api/admin/payments/pay-1/reconcile", async (route) => {
+        reconcilePosts++;
+        await release;
+        credited = true;
+        await route.fulfill({
+          json: { kind: "applied", deliveryJobId: "job-1", deliveryStatus: "retryable" },
+        });
+      });
+      await page.route("**/api/admin/donations/delivery/job-1/retry", (route) => {
+        deliveryPosts++;
+        return route.fulfill({ json: { deliveryStatus: "complete" } });
+      });
+      await page.goto(`${APP}/admin?section=payments`);
+      await page.getByRole("button", { name: "標記已收款", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("FIXTURE-FPS");
+      const submitted = page.waitForRequest((req) => req.url().endsWith("/pay-1/reconcile"));
+      await dialog.getByRole("button", { name: "確認收款" }).click();
+      await submitted;
+      try {
+        await page.keyboard.press("Escape");
+        expect(await dialog.isVisible()).toBe(true);
+        expect(await dialog.getByRole("button", { name: "取消" }).isDisabled()).toBe(true);
+      } finally {
+        finishReconciliation();
+      }
+      await dialog.getByRole("alert").filter({ hasText: "收款及稽核已記錄" }).waitFor();
+      // The refreshed row has lost the reconcile button while its recovery dialog stays mounted.
+      await page.getByText("核對後發佈", { exact: true }).first().waitFor({ state: "attached" });
+      expect(await dialog.getByRole("button", { name: "確認收款" }).isDisabled()).toBe(true);
+      await dialog.getByRole("button", { name: "重試收條及電郵" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect([reconcilePosts, deliveryPosts]).toEqual([1, 1]);
+
+      await page.route("**/api/admin/receipts/receipt-1/publish", (route) =>
+        route.fulfill({ status: 503, json: { error: "unavailable" } }),
+      );
+      await page.getByRole("button", { name: "核對後發佈" }).click();
+      await page
+        .getByRole("alert")
+        .filter({ hasText: `未能確認收條 ${receiptNo}` })
+        .waitFor();
+      await page.route("**/api/admin/receipts/receipt-1/download", (route) =>
+        route.fulfill({ status: 503, json: { error: "unavailable" } }),
+      );
+      await page.getByRole("button", { name: "下載收據" }).click();
+      await page
+        .getByRole("alert")
+        .filter({ hasText: `${receiptNo} · 無法準備收據下載` })
+        .waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("authentication", () => {
   test(
     "an anonymous visitor to /admin is sent to the login page",
