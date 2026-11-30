@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { TrustedPartners } from "../components/site/home/PartnerLogos";
+import { originalPartnerLogos } from "../lib/site/partnerLogos/originals";
 import { ImpactBand } from "../components/site/home/ImpactBand";
 
 const source = () => readFileSync(join(process.cwd(), "src/routes/index.tsx"), "utf8");
@@ -110,16 +112,10 @@ describe("homepage review-safe presentation", () => {
   test("includes the association’s trusted partner logos", () => {
     expect(source()).toContain("<TrustedPartners logos={partnerLogos} />");
     expect(homeModules()).toContain("鳴謝及信賴伙伴");
-    for (const asset of [
-      "maple-vet",
-      "primeview",
-      "cat-plus",
-      "buddy-bites",
-      "brabanconne",
-      "astkatta",
-      "strayless",
-    ]) {
-      expect(homeModules()).toContain(`assets/partners/${asset}.`);
+    expect(originalPartnerLogos).toHaveLength(7);
+    for (const { url } of originalPartnerLogos) {
+      expect(readFileSync(join(process.cwd(), "public", url)).length).toBeGreaterThan(0);
     }
+    expect(renderToStaticMarkup(createElement(TrustedPartners, { logos: [] }))).toBe("");
   });
 });
