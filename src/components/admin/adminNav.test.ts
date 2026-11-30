@@ -262,7 +262,7 @@ describe("the volunteer workspace pages in the navigation model", () => {
 
   test("keeps the top level at one entry per destination", () => {
     expect(ADMIN_NAV_ITEMS.filter((item) => item.children)).toHaveLength(1);
-    expect(ADMIN_NAV_ITEMS).toHaveLength(25);
+    expect(ADMIN_NAV_ITEMS).toHaveLength(26);
   });
 
   test("gives every child the roles that access.ts grants for its path", () => {

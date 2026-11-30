@@ -109,6 +109,7 @@ const NAV_ITEM_AREAS: Record<string, AdminAccessArea> = {
   payments: "payments",
   "payment-methods": "payments",
   content: "contentManagement",
+  "partner-logos": "contentManagement",
   "adoption-information": "contentManagement",
   knowledge: "contentManagement",
   governance: "governanceManagement",
@@ -179,6 +180,7 @@ export function getAdminAreaForLocation(input: {
   if (input.pathname.startsWith("/admin/volunteers")) return "volunteerManagement";
   if (input.pathname.startsWith("/admin/supporters")) return "supporters";
   if (input.pathname.startsWith("/admin/content")) return "contentManagement";
+  if (input.pathname.startsWith("/admin/site")) return "contentManagement";
   if (input.pathname.startsWith("/admin/governance")) return "governanceManagement";
   if (input.pathname.startsWith("/admin/faq")) return "faqManagement";
   if (input.pathname.startsWith("/admin/access")) return "accessManagement";

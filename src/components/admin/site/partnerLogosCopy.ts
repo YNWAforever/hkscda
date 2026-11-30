@@ -1,0 +1,113 @@
+import { defineAdminCopy } from "../i18n/copy";
+
+/**
+ * Copy for the home-page partner logos screen. The names staff type are data; only the
+ * interface text lives here so both languages stay in step.
+ */
+export const partnerLogosCopy = defineAdminCopy({
+  zh: {
+    title: "首頁伙伴標誌",
+    description: "顯示於首頁「鳴謝及信賴伙伴」的標誌。隱藏後即時從首頁移除，紀錄仍會保留。",
+    add: "新增標誌",
+    loading: "載入中…",
+    loadFailed: "未能載入伙伴標誌。",
+    retry: "重新載入",
+    empty: "尚未有伙伴標誌。新增第一個。",
+    columns: {
+      logo: "標誌",
+      name: "名稱",
+      size: "顯示尺寸",
+      order: "次序",
+      status: "狀態",
+      actions: "操作",
+    },
+    status: {
+      active: "顯示中",
+      inactive: "已隱藏",
+    },
+    actions: {
+      edit: "編輯",
+      activate: "顯示",
+      deactivate: "隱藏",
+      moveUp: "上移",
+      moveDown: "下移",
+    },
+    form: {
+      newTitle: "新增伙伴標誌",
+      editTitle: "編輯伙伴標誌",
+      name: "名稱",
+      image: "標誌圖片",
+      keepImage: "不更換圖片",
+      imageHint: "支援 PNG、JPEG 或 WebP，上限 8 MB。",
+      width: "顯示寬度（像素）",
+      height: "顯示高度（像素）",
+      sortOrder: "次序（0 最先）",
+      active: "在首頁顯示",
+      save: "儲存",
+      saving: "儲存中…",
+      cancel: "取消",
+    },
+    errors: {
+      save: "未能儲存標誌，請再試。",
+      reorder: "未能更新次序，請再試。",
+      upload: "未能上載圖片，請再試。",
+      missingImage: "新增標誌時必須選擇圖片。",
+      imageType: "只支援 PNG、JPEG 或 WebP。",
+      imageSize: "圖片不可超過 8 MB。",
+      name: "請輸入名稱。",
+    },
+  },
+  en: {
+    title: "Home page partner logos",
+    description:
+      "Logos shown in the home page “Acknowledgements and trusted partners” section. Hidden logos disappear from the home page immediately; the record stays.",
+    add: "Add logo",
+    loading: "Loading…",
+    loadFailed: "Could not load the partner logos.",
+    retry: "Reload",
+    empty: "No partner logos yet. Add the first one.",
+    columns: {
+      logo: "Logo",
+      name: "Name",
+      size: "Display size",
+      order: "Order",
+      status: "Status",
+      actions: "Actions",
+    },
+    status: {
+      active: "Shown",
+      inactive: "Hidden",
+    },
+    actions: {
+      edit: "Edit",
+      activate: "Show",
+      deactivate: "Hide",
+      moveUp: "Move up",
+      moveDown: "Move down",
+    },
+    form: {
+      newTitle: "Add partner logo",
+      editTitle: "Edit partner logo",
+      name: "Name",
+      image: "Logo image",
+      keepImage: "Keep the current image",
+      imageHint: "PNG, JPEG or WebP, up to 8 MB.",
+      width: "Display width (px)",
+      height: "Display height (px)",
+      sortOrder: "Order (0 first)",
+      active: "Show on the home page",
+      save: "Save",
+      saving: "Saving…",
+      cancel: "Cancel",
+    },
+    errors: {
+      save: "Could not save the logo. Try again.",
+      reorder: "Could not update the order. Try again.",
+      upload: "Could not upload the image. Try again.",
+      missingImage: "Choose an image when adding a logo.",
+      imageType: "Only PNG, JPEG or WebP images are supported.",
+      imageSize: "The image must be 8 MB or smaller.",
+      name: "Enter a name.",
+    },
+  },
+});

@@ -25,6 +25,7 @@ process.env.VITE_SUPABASE_ANON_KEY ??= "test-anon-key";
  * What every `useQuery` answers. `loading` is a request that has not come back, `empty` is one
  * that came back with nothing, `error` is one that failed.
  */
+import { PartnerLogosManagement } from "./site/PartnerLogosManagement";
 export type QueryState = "loading" | "empty" | "error";
 let queryState: QueryState = "loading";
 
@@ -188,6 +189,10 @@ export async function loadDestinations() {
   }
 
   const DESTINATIONS: Record<AdminNavItemId, Destination> = {
+    "partner-logos": {
+      page: () => <PartnerLogosManagement />,
+      shows: "Home page partner logos",
+    },
     "sponsorship-pledges": {
       page: () => <SponsorshipsContent />,
       shows: "Sponsorship payments and matching",

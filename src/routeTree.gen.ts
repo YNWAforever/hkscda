@@ -74,6 +74,7 @@ import { Route as AdminCoordinatorIntakeRouteImport } from './routes/admin/coord
 import { Route as AdminCoordinatorReportsRouteImport } from './routes/admin/coordinator/reports'
 import { Route as AdminCoordinatorStatusesRouteImport } from './routes/admin/coordinator/statuses'
 import { Route as AdminCoordinatorTasksRouteImport } from './routes/admin/coordinator/tasks'
+import { Route as AdminSitePartnerLogosRouteImport } from './routes/admin/site/partner-logos'
 import { Route as AdminSupportersIdRouteImport } from './routes/admin/supporters/$id'
 import { Route as AdminVolunteersActivitiesRouteImport } from './routes/admin/volunteers/activities'
 import { Route as AdminVolunteersAssessmentsRouteImport } from './routes/admin/volunteers/assessments'
@@ -183,6 +184,7 @@ import { Route as ApiAdminPaymentMethodsIdRouteImport } from './routes/api/admin
 import { Route as ApiAdminSessionLoginRouteImport } from './routes/api/admin/session/login'
 import { Route as ApiAdminSessionLogoutRouteImport } from './routes/api/admin/session/logout'
 import { Route as ApiAdminSessionRefreshRouteImport } from './routes/api/admin/session/refresh'
+import { Route as ApiAdminSitePartnerLogosRouteImport } from './routes/api/admin/site/partner-logos'
 import { Route as ApiAdminSponsorshipsAnimalsRouteImport } from './routes/api/admin/sponsorships/animals'
 import { Route as ApiAdminSponsorshipsDeliveriesRouteImport } from './routes/api/admin/sponsorships/deliveries'
 import { Route as ApiAdminSponsorshipsFollowupAssigneesRouteImport } from './routes/api/admin/sponsorships/followup-assignees'
@@ -264,6 +266,7 @@ import { Route as ApiAdminPaymentsIdReconcileRouteImport } from './routes/api/ad
 import { Route as ApiAdminReceiptsIdDownloadRouteImport } from './routes/api/admin/receipts/$id/download'
 import { Route as ApiAdminReceiptsIdPublishRouteImport } from './routes/api/admin/receipts/$id/publish'
 import { Route as ApiAdminReceiptsIdVoidRouteImport } from './routes/api/admin/receipts/$id/void'
+import { Route as ApiAdminSitePartnerLogosUploadTargetRouteImport } from './routes/api/admin/site/partner-logos/upload-target'
 import { Route as ApiAdminSponsorshipsPledgesIdRouteImport } from './routes/api/admin/sponsorships/pledges/$id'
 import { Route as ApiAdminSupportersIdConsentsRouteImport } from './routes/api/admin/supporters/$id/consents'
 import { Route as ApiAdminVolunteersActivitiesIdRouteImport } from './routes/api/admin/volunteers/activities/$id'
@@ -636,6 +639,11 @@ const AdminCoordinatorStatusesRoute =
 const AdminCoordinatorTasksRoute = AdminCoordinatorTasksRouteImport.update({
   id: '/admin/coordinator/tasks',
   path: '/admin/coordinator/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSitePartnerLogosRoute = AdminSitePartnerLogosRouteImport.update({
+  id: '/admin/site/partner-logos',
+  path: '/admin/site/partner-logos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSupportersIdRoute = AdminSupportersIdRouteImport.update({
@@ -1222,6 +1230,12 @@ const ApiAdminSessionRefreshRoute = ApiAdminSessionRefreshRouteImport.update({
   path: '/api/admin/session/refresh',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminSitePartnerLogosRoute =
+  ApiAdminSitePartnerLogosRouteImport.update({
+    id: '/api/admin/site/partner-logos',
+    path: '/api/admin/site/partner-logos',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAdminSponsorshipsAnimalsRoute =
   ApiAdminSponsorshipsAnimalsRouteImport.update({
     id: '/api/admin/sponsorships/animals',
@@ -1698,6 +1712,12 @@ const ApiAdminReceiptsIdVoidRoute = ApiAdminReceiptsIdVoidRouteImport.update({
   path: '/$id/void',
   getParentRoute: () => ApiAdminReceiptsRoute,
 } as any)
+const ApiAdminSitePartnerLogosUploadTargetRoute =
+  ApiAdminSitePartnerLogosUploadTargetRouteImport.update({
+    id: '/upload-target',
+    path: '/upload-target',
+    getParentRoute: () => ApiAdminSitePartnerLogosRoute,
+  } as any)
 const ApiAdminSponsorshipsPledgesIdRoute =
   ApiAdminSponsorshipsPledgesIdRouteImport.update({
     id: '/$id',
@@ -2022,6 +2042,7 @@ export interface FileRoutesByFullPath {
   '/admin/coordinator/reports': typeof AdminCoordinatorReportsRoute
   '/admin/coordinator/statuses': typeof AdminCoordinatorStatusesRoute
   '/admin/coordinator/tasks': typeof AdminCoordinatorTasksRoute
+  '/admin/site/partner-logos': typeof AdminSitePartnerLogosRoute
   '/admin/supporters/$id': typeof AdminSupportersIdRoute
   '/admin/volunteers/activities': typeof AdminVolunteersActivitiesRoute
   '/admin/volunteers/assessments': typeof AdminVolunteersAssessmentsRoute
@@ -2132,6 +2153,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
   '/api/admin/session/refresh': typeof ApiAdminSessionRefreshRoute
+  '/api/admin/site/partner-logos': typeof ApiAdminSitePartnerLogosRouteWithChildren
   '/api/admin/sponsorships/animals': typeof ApiAdminSponsorshipsAnimalsRoute
   '/api/admin/sponsorships/deliveries': typeof ApiAdminSponsorshipsDeliveriesRoute
   '/api/admin/sponsorships/followup-assignees': typeof ApiAdminSponsorshipsFollowupAssigneesRoute
@@ -2210,6 +2232,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
   '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
+  '/api/admin/site/partner-logos/upload-target': typeof ApiAdminSitePartnerLogosUploadTargetRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
   '/api/admin/volunteers/activities/$id': typeof ApiAdminVolunteersActivitiesIdRouteWithChildren
@@ -2321,6 +2344,7 @@ export interface FileRoutesByTo {
   '/admin/coordinator/reports': typeof AdminCoordinatorReportsRoute
   '/admin/coordinator/statuses': typeof AdminCoordinatorStatusesRoute
   '/admin/coordinator/tasks': typeof AdminCoordinatorTasksRoute
+  '/admin/site/partner-logos': typeof AdminSitePartnerLogosRoute
   '/admin/supporters/$id': typeof AdminSupportersIdRoute
   '/admin/volunteers/activities': typeof AdminVolunteersActivitiesRoute
   '/admin/volunteers/assessments': typeof AdminVolunteersAssessmentsRoute
@@ -2431,6 +2455,7 @@ export interface FileRoutesByTo {
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
   '/api/admin/session/refresh': typeof ApiAdminSessionRefreshRoute
+  '/api/admin/site/partner-logos': typeof ApiAdminSitePartnerLogosRouteWithChildren
   '/api/admin/sponsorships/animals': typeof ApiAdminSponsorshipsAnimalsRoute
   '/api/admin/sponsorships/deliveries': typeof ApiAdminSponsorshipsDeliveriesRoute
   '/api/admin/sponsorships/followup-assignees': typeof ApiAdminSponsorshipsFollowupAssigneesRoute
@@ -2509,6 +2534,7 @@ export interface FileRoutesByTo {
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
   '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
+  '/api/admin/site/partner-logos/upload-target': typeof ApiAdminSitePartnerLogosUploadTargetRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
   '/api/admin/volunteers/activities/$id': typeof ApiAdminVolunteersActivitiesIdRouteWithChildren
@@ -2622,6 +2648,7 @@ export interface FileRoutesById {
   '/admin/coordinator/reports': typeof AdminCoordinatorReportsRoute
   '/admin/coordinator/statuses': typeof AdminCoordinatorStatusesRoute
   '/admin/coordinator/tasks': typeof AdminCoordinatorTasksRoute
+  '/admin/site/partner-logos': typeof AdminSitePartnerLogosRoute
   '/admin/supporters/$id': typeof AdminSupportersIdRoute
   '/admin/volunteers/activities': typeof AdminVolunteersActivitiesRoute
   '/admin/volunteers/assessments': typeof AdminVolunteersAssessmentsRoute
@@ -2732,6 +2759,7 @@ export interface FileRoutesById {
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
   '/api/admin/session/refresh': typeof ApiAdminSessionRefreshRoute
+  '/api/admin/site/partner-logos': typeof ApiAdminSitePartnerLogosRouteWithChildren
   '/api/admin/sponsorships/animals': typeof ApiAdminSponsorshipsAnimalsRoute
   '/api/admin/sponsorships/deliveries': typeof ApiAdminSponsorshipsDeliveriesRoute
   '/api/admin/sponsorships/followup-assignees': typeof ApiAdminSponsorshipsFollowupAssigneesRoute
@@ -2810,6 +2838,7 @@ export interface FileRoutesById {
   '/api/admin/receipts/$id/download': typeof ApiAdminReceiptsIdDownloadRoute
   '/api/admin/receipts/$id/publish': typeof ApiAdminReceiptsIdPublishRoute
   '/api/admin/receipts/$id/void': typeof ApiAdminReceiptsIdVoidRoute
+  '/api/admin/site/partner-logos/upload-target': typeof ApiAdminSitePartnerLogosUploadTargetRoute
   '/api/admin/sponsorships/pledges/$id': typeof ApiAdminSponsorshipsPledgesIdRouteWithChildren
   '/api/admin/supporters/$id/consents': typeof ApiAdminSupportersIdConsentsRoute
   '/api/admin/volunteers/activities/$id': typeof ApiAdminVolunteersActivitiesIdRouteWithChildren
@@ -2924,6 +2953,7 @@ export interface FileRouteTypes {
     | '/admin/coordinator/reports'
     | '/admin/coordinator/statuses'
     | '/admin/coordinator/tasks'
+    | '/admin/site/partner-logos'
     | '/admin/supporters/$id'
     | '/admin/volunteers/activities'
     | '/admin/volunteers/assessments'
@@ -3034,6 +3064,7 @@ export interface FileRouteTypes {
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
     | '/api/admin/session/refresh'
+    | '/api/admin/site/partner-logos'
     | '/api/admin/sponsorships/animals'
     | '/api/admin/sponsorships/deliveries'
     | '/api/admin/sponsorships/followup-assignees'
@@ -3112,6 +3143,7 @@ export interface FileRouteTypes {
     | '/api/admin/receipts/$id/download'
     | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
+    | '/api/admin/site/partner-logos/upload-target'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
     | '/api/admin/volunteers/activities/$id'
@@ -3223,6 +3255,7 @@ export interface FileRouteTypes {
     | '/admin/coordinator/reports'
     | '/admin/coordinator/statuses'
     | '/admin/coordinator/tasks'
+    | '/admin/site/partner-logos'
     | '/admin/supporters/$id'
     | '/admin/volunteers/activities'
     | '/admin/volunteers/assessments'
@@ -3333,6 +3366,7 @@ export interface FileRouteTypes {
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
     | '/api/admin/session/refresh'
+    | '/api/admin/site/partner-logos'
     | '/api/admin/sponsorships/animals'
     | '/api/admin/sponsorships/deliveries'
     | '/api/admin/sponsorships/followup-assignees'
@@ -3411,6 +3445,7 @@ export interface FileRouteTypes {
     | '/api/admin/receipts/$id/download'
     | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
+    | '/api/admin/site/partner-logos/upload-target'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
     | '/api/admin/volunteers/activities/$id'
@@ -3523,6 +3558,7 @@ export interface FileRouteTypes {
     | '/admin/coordinator/reports'
     | '/admin/coordinator/statuses'
     | '/admin/coordinator/tasks'
+    | '/admin/site/partner-logos'
     | '/admin/supporters/$id'
     | '/admin/volunteers/activities'
     | '/admin/volunteers/assessments'
@@ -3633,6 +3669,7 @@ export interface FileRouteTypes {
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
     | '/api/admin/session/refresh'
+    | '/api/admin/site/partner-logos'
     | '/api/admin/sponsorships/animals'
     | '/api/admin/sponsorships/deliveries'
     | '/api/admin/sponsorships/followup-assignees'
@@ -3711,6 +3748,7 @@ export interface FileRouteTypes {
     | '/api/admin/receipts/$id/download'
     | '/api/admin/receipts/$id/publish'
     | '/api/admin/receipts/$id/void'
+    | '/api/admin/site/partner-logos/upload-target'
     | '/api/admin/sponsorships/pledges/$id'
     | '/api/admin/supporters/$id/consents'
     | '/api/admin/volunteers/activities/$id'
@@ -3811,6 +3849,7 @@ export interface RootRouteChildren {
   AdminCoordinatorReportsRoute: typeof AdminCoordinatorReportsRoute
   AdminCoordinatorStatusesRoute: typeof AdminCoordinatorStatusesRoute
   AdminCoordinatorTasksRoute: typeof AdminCoordinatorTasksRoute
+  AdminSitePartnerLogosRoute: typeof AdminSitePartnerLogosRoute
   AdoptionStatusTokenRoute: typeof AdoptionStatusTokenRoute
   AnimalsCatIdRoute: typeof AnimalsCatIdRoute
   AnimalsDogIdRoute: typeof AnimalsDogIdRoute
@@ -3887,6 +3926,7 @@ export interface RootRouteChildren {
   ApiAdminSessionLoginRoute: typeof ApiAdminSessionLoginRoute
   ApiAdminSessionLogoutRoute: typeof ApiAdminSessionLogoutRoute
   ApiAdminSessionRefreshRoute: typeof ApiAdminSessionRefreshRoute
+  ApiAdminSitePartnerLogosRoute: typeof ApiAdminSitePartnerLogosRouteWithChildren
   ApiAdminSponsorshipsAnimalsRoute: typeof ApiAdminSponsorshipsAnimalsRoute
   ApiAdminSponsorshipsDeliveriesRoute: typeof ApiAdminSponsorshipsDeliveriesRoute
   ApiAdminSponsorshipsFollowupAssigneesRoute: typeof ApiAdminSponsorshipsFollowupAssigneesRoute
@@ -4397,6 +4437,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/coordinator/tasks'
       fullPath: '/admin/coordinator/tasks'
       preLoaderRoute: typeof AdminCoordinatorTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/site/partner-logos': {
+      id: '/admin/site/partner-logos'
+      path: '/admin/site/partner-logos'
+      fullPath: '/admin/site/partner-logos'
+      preLoaderRoute: typeof AdminSitePartnerLogosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/supporters/$id': {
@@ -5162,6 +5209,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminSessionRefreshRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/site/partner-logos': {
+      id: '/api/admin/site/partner-logos'
+      path: '/api/admin/site/partner-logos'
+      fullPath: '/api/admin/site/partner-logos'
+      preLoaderRoute: typeof ApiAdminSitePartnerLogosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/sponsorships/animals': {
       id: '/api/admin/sponsorships/animals'
       path: '/api/admin/sponsorships/animals'
@@ -5728,6 +5782,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/admin/receipts/$id/void'
       preLoaderRoute: typeof ApiAdminReceiptsIdVoidRouteImport
       parentRoute: typeof ApiAdminReceiptsRoute
+    }
+    '/api/admin/site/partner-logos/upload-target': {
+      id: '/api/admin/site/partner-logos/upload-target'
+      path: '/upload-target'
+      fullPath: '/api/admin/site/partner-logos/upload-target'
+      preLoaderRoute: typeof ApiAdminSitePartnerLogosUploadTargetRouteImport
+      parentRoute: typeof ApiAdminSitePartnerLogosRoute
     }
     '/api/admin/sponsorships/pledges/$id': {
       id: '/api/admin/sponsorships/pledges/$id'
@@ -6671,6 +6732,21 @@ const ApiAdminExportsJobsRouteChildren: ApiAdminExportsJobsRouteChildren = {
 const ApiAdminExportsJobsRouteWithChildren =
   ApiAdminExportsJobsRoute._addFileChildren(ApiAdminExportsJobsRouteChildren)
 
+interface ApiAdminSitePartnerLogosRouteChildren {
+  ApiAdminSitePartnerLogosUploadTargetRoute: typeof ApiAdminSitePartnerLogosUploadTargetRoute
+}
+
+const ApiAdminSitePartnerLogosRouteChildren: ApiAdminSitePartnerLogosRouteChildren =
+  {
+    ApiAdminSitePartnerLogosUploadTargetRoute:
+      ApiAdminSitePartnerLogosUploadTargetRoute,
+  }
+
+const ApiAdminSitePartnerLogosRouteWithChildren =
+  ApiAdminSitePartnerLogosRoute._addFileChildren(
+    ApiAdminSitePartnerLogosRouteChildren,
+  )
+
 interface ApiAdminSponsorshipsPledgesIdAssignmentsRouteChildren {
   ApiAdminSponsorshipsPledgesIdAssignmentsAssignmentIdEndRoute: typeof ApiAdminSponsorshipsPledgesIdAssignmentsAssignmentIdEndRoute
 }
@@ -6882,6 +6958,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminCoordinatorReportsRoute: AdminCoordinatorReportsRoute,
   AdminCoordinatorStatusesRoute: AdminCoordinatorStatusesRoute,
   AdminCoordinatorTasksRoute: AdminCoordinatorTasksRoute,
+  AdminSitePartnerLogosRoute: AdminSitePartnerLogosRoute,
   AdoptionStatusTokenRoute: AdoptionStatusTokenRoute,
   AnimalsCatIdRoute: AnimalsCatIdRoute,
   AnimalsDogIdRoute: AnimalsDogIdRoute,
@@ -6962,6 +7039,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminSessionLoginRoute: ApiAdminSessionLoginRoute,
   ApiAdminSessionLogoutRoute: ApiAdminSessionLogoutRoute,
   ApiAdminSessionRefreshRoute: ApiAdminSessionRefreshRoute,
+  ApiAdminSitePartnerLogosRoute: ApiAdminSitePartnerLogosRouteWithChildren,
   ApiAdminSponsorshipsAnimalsRoute: ApiAdminSponsorshipsAnimalsRoute,
   ApiAdminSponsorshipsDeliveriesRoute: ApiAdminSponsorshipsDeliveriesRoute,
   ApiAdminSponsorshipsFollowupAssigneesRoute:

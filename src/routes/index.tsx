@@ -15,6 +15,7 @@ import { useRevealOnScroll } from "../components/site/revealOnScroll";
 import { getPublicAnimalListing } from "../lib/animals/publicListing.functions";
 import { getPublicImpactItems } from "../lib/animals/publicImpact.functions";
 import { getFeaturedPublicStory } from "../lib/content/publicStoriesPage.functions";
+import { getPublicPartnerLogos } from "../lib/site/partnerLogos/public.functions";
 import heroImg from "@/assets/dog-smiling.jpg";
 
 const FEATURED_PER_SPECIES = 2;
@@ -37,11 +38,12 @@ async function loadHome() {
       },
     }).catch(() => null);
 
-  const [cats, dogs, impact, featuredStory] = await Promise.all([
+  const [cats, dogs, impact, featuredStory, partnerLogos] = await Promise.all([
     listing("cat"),
     listing("dog"),
     getPublicImpactItems().catch(() => ({ items: [], asOf: null })),
     getFeaturedPublicStory().catch(() => null),
+    getPublicPartnerLogos().catch(() => []),
   ]);
 
   return {
@@ -53,6 +55,7 @@ async function loadHome() {
     animalLoadFailed: cats === null || dogs === null,
     impact,
     featuredStory,
+    partnerLogos,
   };
 }
 
@@ -82,7 +85,8 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { featuredAnimals, animalLoadFailed, impact, featuredStory } = Route.useLoaderData();
+  const { featuredAnimals, animalLoadFailed, impact, featuredStory, partnerLogos } =
+    Route.useLoaderData();
   const mainRef = useRef<HTMLElement>(null);
   useRevealOnScroll(mainRef);
 
@@ -94,7 +98,7 @@ function Index() {
       <AdoptionStepsBand />
       <FeaturedStory story={featuredStory} />
       <HelpCards />
-      <TrustedPartners />
+      <TrustedPartners logos={partnerLogos} />
       <TransparencyBand />
     </main>
   );

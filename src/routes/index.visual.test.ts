@@ -108,7 +108,7 @@ describe("homepage review-safe presentation", () => {
   });
 
   test("includes the association’s trusted partner logos", () => {
-    expect(source()).toContain("<TrustedPartners />");
+    expect(source()).toContain("<TrustedPartners logos={partnerLogos} />");
     expect(homeModules()).toContain("鳴謝及信賴伙伴");
     for (const asset of [
       "maple-vet",
