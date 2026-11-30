@@ -116,9 +116,25 @@ async function recordSourceReviewForCommand(
       return { response: reviewFailure(403, "forbidden", "沒有權限執行此操作") };
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
   }
-  const previewId = (preview.data as { preview_id?: unknown } | null)?.preview_id;
+  const previewData = preview.data as {
+    preview_id?: unknown;
+    body?: Record<string, unknown>;
+  } | null;
+  const previewId = previewData?.preview_id;
   if (typeof previewId !== "string") {
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
+  }
+  // Publishing means the animal goes public, whatever the draft's publication state said. The
+  // publish command copies the preview body verbatim, so the state is set here instead of asking
+  // staff to change 發布狀態 and save again before pressing 發布.
+  if (previewData?.body && previewData.body.publication_state !== "published") {
+    const { error: bodyError } = await client
+      .from("animal_publication_preview")
+      .update({ body: { ...previewData.body, publication_state: "published" } })
+      .eq("id", previewId);
+    if (bodyError) {
+      return { response: reviewFailure(409, "stale_preview", "未能更新預覽，請再試一次") };
+    }
   }
   return {
     command: {

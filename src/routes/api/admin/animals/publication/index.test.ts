@@ -716,3 +716,96 @@ test("BUG-54: any other 22023 from the publish RPC stays invalid_draft, and a st
   expect(stale.status).toBe(409);
   expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("stale_preview");
 });
+
+test("publishing in one step records the source review, previews and publishes", async () => {
+  const updates: unknown[] = [];
+  const rpcCalls: Array<{ name: string; args: unknown }> = [];
+  activeClient = {
+    from: (table: string) => {
+      if (table !== "animal_publication_preview") throw new Error("Unexpected table: " + table);
+      const query = {
+        eq: () => query,
+        gt: () => query,
+        async maybeSingle() {
+          return { data: null, error: null };
+        },
+      };
+      return {
+        select: () => query,
+        update: (values: unknown) => {
+          updates.push(values);
+          return { eq: async () => ({ error: null }) };
+        },
+      };
+    },
+    rpc: async (name: string, args: unknown) => {
+      rpcCalls.push({ name, args });
+      if (name === "record_source_review") {
+        return {
+          data: { kind: "reviewed", revision: "4", evidence: "職員現場紀錄" },
+          error: null,
+        };
+      }
+      if (name === "animal_publication_command") {
+        return {
+          data: {
+            kind: "preview",
+            preview_id: "preview-1",
+            body: { publication_state: "unpublished", gallery: [] },
+          },
+          error: null,
+        };
+      }
+      if (name === "publish_animal_publication_once") {
+        return { data: { kind: "published", version_id: "version-1" }, error: null };
+      }
+      throw new Error("Unexpected rpc: " + name);
+    },
+  };
+
+  const handlers = Route.options.server?.handlers;
+  const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+  if (!handler) throw new Error("Animal publication POST handler missing");
+  const response = await handler({
+    request: new Request("http://localhost/api/admin/animals/publication/", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "publish_with_review",
+        animal_id: "animal-1",
+        expected_revision: 4,
+        source: "staff_on_site",
+        note: "",
+      }),
+    }),
+  } as never);
+
+  if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+  expect(response.status).toBe(200);
+  expect(rpcCalls.map((call) => call.name)).toEqual([
+    "record_source_review",
+    "animal_publication_command",
+    "publish_animal_publication_once",
+  ]);
+  expect(rpcCalls[0]?.args).toEqual({
+    p_actor: "staff-user",
+    p_command: {
+      entity_kind: "animal",
+      entity_id: "animal-1",
+      expected_revision: "4",
+      classification: "approved",
+      source: "staff_on_site",
+      note: "",
+    },
+  });
+  expect(rpcCalls[2]?.args).toEqual({
+    p_actor: "staff-user",
+    p_command: {
+      kind: "publish",
+      animal_id: "animal-1",
+      preview_id: "preview-1",
+      reason: "職員現場紀錄",
+    },
+  });
+  // Pressing 發布 publishes: the draft's own publication state is not asked of staff.
+  expect(updates).toEqual([{ body: { publication_state: "published", gallery: [] } }]);
+});
