@@ -131,6 +131,7 @@ test.skipIf(!enabled)(
           type: "cat",
           ageFilter: "adult",
           genderFilter: "female",
+          sort: "oldest",
           page: 20,
           pageSize: 25,
           withPhoto: true,
@@ -140,21 +141,8 @@ test.skipIf(!enabled)(
         expect(large.page.items).toHaveLength(25);
         expect(new Set(large.page.items.map((item) => item.id)).size).toBe(25);
         expect(JSON.stringify(large.page).length).toBeLessThan(50_000);
-        const orderedNewest = buildPublicAnimalListing({
-          animals: all.map((animal) => projectPublicAnimal(animal)),
-          type: "cat",
-          ageFilter: "adult",
-          genderFilter: "female",
-          page: 1,
-          pageSize: 10_000,
-          withPhoto: true,
-          q: "T21",
-        }).animals;
         expect(large.page.items.map((item) => item.id)).toEqual(
-          [...orderedNewest]
-            .reverse()
-            .slice(19 * 25, 20 * 25)
-            .map((item) => item.id),
+          expectedLarge.animals.map((item) => item.id),
         );
         const [ageBands] = (await tx.unsafe(
           "select private.normalize_public_animal_age('18 months') as adult, private.normalize_public_animal_age('rescue 2026') as unknown, private.normalize_public_animal_age('約 8 個月') as baby",

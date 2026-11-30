@@ -166,65 +166,37 @@ export function AnimalGrid({
         className={`public-filter-shell grid gap-5 p-5 ${genderFilterEnabled ? "md:grid-cols-2" : ""}`}
       >
         {profileFiltersEnabled ? (
-          <>
-            <form
-              className="animal-profile-search md:col-span-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                updateSearch({
-                  q: String(data.get("q") ?? "")
-                    .trim()
-                    .slice(0, 80),
-                  page: 1,
-                });
-              }}
-            >
-              <label htmlFor="animal-name-search">名字或編號</label>
-              <div className="flex gap-2">
-                <input
-                  key={q}
-                  id="animal-name-search"
-                  type="search"
-                  name="q"
-                  maxLength={80}
-                  defaultValue={q}
-                  placeholder="搜尋名字或編號"
-                />
-                <button type="submit" className="btn-primary min-h-11 px-5">
-                  搜尋
-                </button>
-              </div>
-            </form>
-            <label className="animal-profile-select">
-              絕育記錄
-              <select
-                value={neutered}
-                onChange={(event) =>
-                  updateSearch({ neutered: event.target.value as NeuteredFilter, page: 1 })
-                }
-              >
-                <option value="all">全部絕育記錄</option>
-                <option value="yes">已絕育</option>
-                <option value="no">未絕育</option>
-                <option value="unknown">未有記錄</option>
-              </select>
-            </label>
-            <label className="animal-profile-select">
-              領養經驗
-              <select
-                value={suitability}
-                onChange={(event) =>
-                  updateSearch({ suitability: event.target.value as SuitabilityFilter, page: 1 })
-                }
-              >
-                <option value="all">全部領養經驗</option>
-                <option value="newbie">適合新手</option>
-                <option value="experienced">適合有經驗人士</option>
-                <option value="unknown">未有記錄</option>
-              </select>
-            </label>
-          </>
+          <form
+            className="animal-profile-search md:col-span-2"
+            role="search"
+            aria-label="搜尋待領養動物"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              updateSearch({
+                q: String(data.get("q") ?? "")
+                  .trim()
+                  .slice(0, 80),
+                page: 1,
+              });
+            }}
+          >
+            <label htmlFor="animal-name-search">名字或編號</label>
+            <div className="flex gap-2">
+              <input
+                key={q}
+                id="animal-name-search"
+                type="search"
+                name="q"
+                maxLength={80}
+                defaultValue={q}
+                placeholder="搜尋名字或編號"
+              />
+              <button type="submit" className="btn-primary min-h-11 px-5">
+                搜尋
+              </button>
+            </div>
+          </form>
         ) : null}
         <fieldset className="min-w-0">
           <legend className="mb-3 text-sm font-bold text-[var(--color-text)]">年齡</legend>
@@ -269,11 +241,55 @@ export function AnimalGrid({
             </div>
           </fieldset>
         ) : null}
+        {profileFiltersEnabled ? (
+          <details
+            className="border-t border-[var(--color-border)] pt-2 md:col-span-2"
+            open={neutered !== "all" || suitability !== "all"}
+          >
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-bold text-[var(--color-primary)]">
+              更多篩選（絕育、領養經驗）
+            </summary>
+            <div className="grid gap-4 pt-2 sm:grid-cols-2">
+              <label className="animal-profile-select">
+                絕育記錄
+                <select
+                  value={neutered}
+                  onChange={(event) =>
+                    updateSearch({ neutered: event.target.value as NeuteredFilter, page: 1 })
+                  }
+                >
+                  <option value="all">全部絕育記錄</option>
+                  <option value="yes">已絕育</option>
+                  <option value="no">未絕育</option>
+                  <option value="unknown">未有記錄</option>
+                </select>
+              </label>
+              <label className="animal-profile-select">
+                領養經驗
+                <select
+                  value={suitability}
+                  onChange={(event) =>
+                    updateSearch({ suitability: event.target.value as SuitabilityFilter, page: 1 })
+                  }
+                >
+                  <option value="all">全部領養經驗</option>
+                  <option value="newbie">適合新手</option>
+                  <option value="experienced">適合有經驗人士</option>
+                  <option value="unknown">未有記錄</option>
+                </select>
+              </label>
+            </div>
+          </details>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-[var(--color-text-muted)]" aria-live="polite">
           共 {total} 隻{animalLabel}
+          {totalPages > 1 && animals.length > 0
+            ? ` · 顯示第 ${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + animals.length} 隻`
+            : ""}
+          {profileFiltersEnabled && total > 0 ? " · 最近更新優先" : ""}
           {isRefreshing ? " · 正在更新結果" : ""}
         </span>
         {activeFilters.length > 0 ? (

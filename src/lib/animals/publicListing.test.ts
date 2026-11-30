@@ -51,6 +51,34 @@ describe("buildPublicAnimalListing", () => {
     expect(result.animals.map(({ id }) => id)).toEqual(["c"]);
   });
 
+  test("pages recent edits and new arrivals together but orders oldest by intake", () => {
+    const animals = [
+      { ...animal("c"), updated_at: "2026-08-05T00:00:00Z" },
+      animal("b", { created_at: "2026-08-04T00:00:00Z" }),
+      {
+        ...animal("a", { created_at: "2026-08-03T00:00:00Z" }),
+        updated_at: "2026-08-05T00:00:00Z",
+      },
+    ];
+    const input = {
+      animals,
+      type: "cat" as const,
+      ageFilter: "all" as const,
+      genderFilter: "all" as const,
+      page: 1,
+      pageSize: 2,
+    };
+    expect(buildPublicAnimalListing(input).animals.map(({ id }) => id)).toEqual(["a", "c"]);
+    expect(buildPublicAnimalListing({ ...input, page: 2 }).animals.map(({ id }) => id)).toEqual([
+      "b",
+    ]);
+    expect(
+      buildPublicAnimalListing({ ...input, sort: "oldest", pageSize: 3 }).animals.map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["c", "a", "b"]);
+  });
+
   test("recognises Chinese and English month ages as 幼年 and keeps a stable tie-break", () => {
     const animals = [
       animal("b", { age: "About 9 months old" }),
