@@ -25,6 +25,14 @@ export function AnimalCard({
       ? "/sponsors/" + animal.id
       : "/animals/" + animal.type + "/" + animal.id;
   const profile = animal.public_profile;
+  /**
+   * An animal edited a week or more after intake is shown as refreshed, so a rescue that was
+   * re-photographed or updated months later reads as current instead of ancient.
+   */
+  const refreshedAfterIntake =
+    typeof animal.updated_at === "string" &&
+    typeof animal.created_at === "string" &&
+    Date.parse(animal.updated_at) - Date.parse(animal.created_at) >= 7 * 24 * 60 * 60 * 1000;
   return (
     <article className="public-animal-card animal-profile-card">
       <Link
@@ -50,6 +58,9 @@ export function AnimalCard({
           <PublicStatusBadge tone="info" icon={CheckCircle2}>
             {intent === "sponsorship" ? "待助養" : "待領養"}
           </PublicStatusBadge>
+          {refreshedAfterIntake ? (
+            <PublicStatusBadge tone="info">最近更新</PublicStatusBadge>
+          ) : null}
           {intent === "adoption" && animal.sponsorship_eligible ? (
             <PublicStatusBadge tone="info">可助養</PublicStatusBadge>
           ) : null}

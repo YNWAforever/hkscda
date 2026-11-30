@@ -196,3 +196,29 @@ test("first visible public card reserves image space and requests its photo eage
   expect(markup).toContain('loading="eager"');
   expect(markup).toContain('sizes="(max-width: 640px) 100vw');
 });
+
+describe("recently refreshed animal", () => {
+  test("shows a 最近更新 badge when the record was edited a week after intake", async () => {
+    const { AnimalCard } = await import("./AnimalCard");
+    const html = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalCard
+          animal={{ ...animal, created_at: "2026-01-01", updated_at: "2026-01-15" } as never}
+        />
+      </ShortlistProvider>,
+    );
+    expect(html).toContain("最近更新");
+  });
+
+  test("does not badge an animal that has not been edited since intake", async () => {
+    const { AnimalCard } = await import("./AnimalCard");
+    const html = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalCard
+          animal={{ ...animal, created_at: "2026-01-01", updated_at: "2026-01-02" } as never}
+        />
+      </ShortlistProvider>,
+    );
+    expect(html).not.toContain("最近更新");
+  });
+});
