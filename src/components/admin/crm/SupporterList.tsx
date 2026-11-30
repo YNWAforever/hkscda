@@ -1,5 +1,6 @@
+import { useBulkSelectionRequest } from "../../../lib/admin/useBulkSelectionRequest";
 import { useLiveAdminActor } from "../../../lib/admin/useLiveAdminActor";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { TablePager } from "../TablePager";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,7 +9,11 @@ import { Search } from "lucide-react";
 import { supporterRoles, type SupporterRole, type SupporterSummary } from "../../../lib/crm/types";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { adminErrorMessage } from "../../../lib/admin/session";
-import { collectMatchingSupporterIds } from "../../../lib/crm/tagBulkSelection";
+import {
+  addSupporterSelection,
+  collectMatchingSupporterIds,
+  MAX_SELECTED_SUPPORTERS,
+} from "../../../lib/crm/tagBulkSelection";
 import {
   parseListPage,
   useListQueryState,
@@ -33,8 +38,8 @@ type SupporterListResponse = {
   total: number;
 };
 
-/** Why the last "select all matching" did not finish, kept as a code so it reads in the current language. */
-type SelectionError = { code: "filters_changed" } | { code: "lock_failed"; cause: unknown };
+/** Keep the cause so a visible selection error follows the active language. */
+type SelectionError = { code: "too_many" } | { code: "lock_failed"; cause: unknown };
 
 type SupporterFilters = { roleFilter: SupporterRole | "all" };
 
@@ -75,12 +80,10 @@ export function SupporterList() {
   const roleFilter = filters.roleFilter;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
-  const [selectionBusy, setSelectionBusy] = useState(false);
   const [selectionError, setSelectionError] = useState<SelectionError | null>(null);
   const selectionScope = JSON.stringify([query, roleFilter]);
   const effectiveSelectedIds = selectedScope === selectionScope ? selectedIds : [];
-  const selectionScopeRef = useRef(selectionScope);
-  selectionScopeRef.current = selectionScope;
+  const { selectionBusy, collectSelection } = useBulkSelectionRequest(selectionScope);
   useEffect(() => {
     setSelectedIds([]);
     setSelectedScope(selectionScope);
@@ -118,49 +121,43 @@ export function SupporterList() {
 
   const visibleData = error ? undefined : data;
   const selectionDisabled =
-    selectionBusy || isFetching || listState.isDebouncing || !listState.hydrated;
+    selectionBusy || isFetching || listState.isDebouncing || !listState.hydrated || !visibleData;
+  function addSelected(ids: string[]) {
+    const next = addSupporterSelection(effectiveSelectedIds, ids);
+    if (!next) {
+      setSelectionError({ code: "too_many" });
+      return;
+    }
+    setSelectionError(null);
+    setSelectedIds(next);
+  }
   function toggleSelected(id: string) {
-    setSelectedScope(selectionScope);
-    setSelectedIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
+    if (selectionDisabled) return;
+    if (effectiveSelectedIds.includes(id)) {
+      setSelectionError(null);
+      setSelectedIds(effectiveSelectedIds.filter((item) => item !== id));
+    } else addSelected([id]);
   }
   function selectVisible() {
     if (!visibleData || selectionDisabled) return;
-    setSelectedScope(selectionScope);
-    setSelectedIds((current) => [
-      ...new Set([...current, ...visibleData.supporters.map((item) => item.id)]),
-    ]);
+    addSelected(visibleData.supporters.map((item) => item.id));
   }
   async function selectAllMatching() {
     if (!visibleData || selectionDisabled) return;
-    const scope = selectionScope;
-    setSelectionBusy(true);
     setSelectionError(null);
-    try {
-      const ids = await collectMatchingSupporterIds(
-        visibleData.total,
-        async (nextPage, pageSize) => {
-          const params = new URLSearchParams({
-            page: String(nextPage),
-            pageSize: String(pageSize),
+    await collectSelection(
+      (signal) =>
+        collectMatchingSupporterIds(visibleData.total, (nextPage, pageSize) => {
+          const params = new URLSearchParams(search);
+          params.set("page", String(nextPage));
+          params.set("pageSize", String(pageSize));
+          return fetchAdminJson<SupporterListResponse>("/api/admin/supporters?" + params, {
+            signal,
           });
-          if (query) params.set("q", query);
-          if (roleFilter !== "all") params.set("role", roleFilter);
-          return fetchAdminJson<SupporterListResponse>("/api/admin/supporters?" + params);
-        },
-      );
-      if (selectionScopeRef.current !== scope) {
-        setSelectionError({ code: "filters_changed" });
-        return;
-      }
-      setSelectedScope(scope);
-      setSelectedIds(ids);
-    } catch (cause) {
-      setSelectionError({ code: "lock_failed", cause });
-    } finally {
-      setSelectionBusy(false);
-    }
+        }),
+      setSelectedIds,
+      (cause) => setSelectionError({ code: "lock_failed", cause }),
+    );
   }
 
   const supporterColumns: DataTableColumn<SupporterSummary>[] = [
@@ -347,7 +344,10 @@ export function SupporterList() {
           type="button"
           className="btn-secondary min-h-11"
           disabled={
-            selectionDisabled || !visibleData || visibleData.total < 1 || visibleData.total > 1000
+            selectionDisabled ||
+            !visibleData ||
+            visibleData.total < 1 ||
+            visibleData.total > MAX_SELECTED_SUPPORTERS
           }
           onClick={selectAllMatching}
         >
@@ -357,15 +357,18 @@ export function SupporterList() {
           type="button"
           className="btn-secondary min-h-11"
           disabled={selectionBusy || effectiveSelectedIds.length === 0}
-          onClick={() => setSelectedIds([])}
+          onClick={() => {
+            setSelectedIds([]);
+            setSelectionError(null);
+          }}
         >
           {listCopy.clearSelection}
         </button>
         {selectionBusy && <span role="status">{listCopy.lockingSelection}</span>}
         {selectionError && (
           <span role="alert" className="text-[var(--color-error)]">
-            {selectionError.code === "filters_changed"
-              ? listCopy.filtersChanged
+            {selectionError.code === "too_many"
+              ? listCopy.tooMany
               : (adminErrorMessage(selectionError.cause, language) ?? listCopy.lockFailed)}
           </span>
         )}

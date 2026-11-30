@@ -1,3 +1,11 @@
+export const MAX_SELECTED_SUPPORTERS = 1000;
+
+/** Reject the whole addition if it would exceed the limit shared by the bulk actions. */
+export function addSupporterSelection(current: string[], additions: string[]): string[] | null {
+  const next = [...new Set([...current, ...additions])];
+  return next.length <= MAX_SELECTED_SUPPORTERS ? next : null;
+}
+
 type SupporterPage = { total: number; supporters: Array<{ id: string }> };
 
 export async function collectMatchingSupporterIds(
@@ -5,7 +13,11 @@ export async function collectMatchingSupporterIds(
   fetchPage: (page: number, pageSize: number) => Promise<SupporterPage>,
   pageSize = 100,
 ): Promise<string[]> {
-  if (!Number.isInteger(expectedTotal) || expectedTotal < 1 || expectedTotal > 1000) {
+  if (
+    !Number.isInteger(expectedTotal) ||
+    expectedTotal < 1 ||
+    expectedTotal > MAX_SELECTED_SUPPORTERS
+  ) {
     throw new Error("Bulk selection must contain 1 to 1000 supporters");
   }
   const ids: string[] = [];

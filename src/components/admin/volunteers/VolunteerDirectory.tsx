@@ -1,5 +1,6 @@
+import { useBulkSelectionRequest } from "../../../lib/admin/useBulkSelectionRequest";
 import { volunteerQueryKeys } from "../../../lib/volunteers/queryKeys";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import {
@@ -14,7 +15,6 @@ import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
   addVolunteerSelection,
   collectMatchingVolunteerIds,
-  VolunteerSelectionError,
 } from "../../../lib/volunteers/directory/reviewerBulkSelection";
 import type { DirectoryList } from "../../../lib/volunteers/directory/types";
 import { useAdminLanguage } from "../adminI18n";
@@ -181,12 +181,10 @@ export function VolunteerDirectory({ search: initialSearch }: { search: Director
   const isAdmin = identity.data?.admin.role === "admin";
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
-  const [selectionBusy, setSelectionBusy] = useState(false);
   const [selectionProblem, setSelectionProblem] = useState<SelectionProblem | null>(null);
   const filterKey = JSON.stringify([search.q ?? "", search.status ?? "", search.tier ?? ""]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
-  const filterKeyRef = useRef(filterKey);
-  filterKeyRef.current = filterKey;
+  const { selectionBusy, collectSelection } = useBulkSelectionRequest(filterKey);
   useEffect(() => {
     setSelectedIds([]);
     setSelectedScope(filterKey);
@@ -236,24 +234,20 @@ export function VolunteerDirectory({ search: initialSearch }: { search: Director
   }
   async function selectAllMatching() {
     if (!query.data || selectionDisabled) return;
-    const scope = filterKey;
-    setSelectionBusy(true);
+    const total = query.data.total;
     setSelectionProblem(null);
-    try {
-      const ids = await collectMatchingVolunteerIds(query.data.total, async (page, limit) =>
-        fetchAdminJson<DirectoryList>("/api/admin/volunteers/people", {
-          method: "POST",
-          body: JSON.stringify({ ...search, page, limit }),
-        }),
-      );
-      if (filterKeyRef.current !== scope) throw new VolunteerSelectionError("filter_changed");
-      setSelectedScope(scope);
-      setSelectedIds(ids);
-    } catch (cause) {
-      setSelectionProblem({ code: "pin_failed", cause });
-    } finally {
-      setSelectionBusy(false);
-    }
+    await collectSelection(
+      (signal) =>
+        collectMatchingVolunteerIds(total, (page, limit) =>
+          fetchAdminJson<DirectoryList>("/api/admin/volunteers/people", {
+            method: "POST",
+            body: JSON.stringify({ ...search, page, limit }),
+            signal,
+          }),
+        ),
+      setSelectedIds,
+      (cause) => setSelectionProblem({ code: "pin_failed", cause }),
+    );
   }
   return (
     <section className="min-w-0 space-y-6">

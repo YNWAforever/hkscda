@@ -142,6 +142,69 @@ function animalRow(overrides: Record<string, unknown>) {
   };
 }
 
+describe("supporter bulk selection", () => {
+  test(
+    "changing filters releases a slow select-all and returning keeps only the new selection",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let finished!: () => void;
+      const settled = new Promise<void>((resolve) => {
+        finished = resolve;
+      });
+      const supporter = (name: string) => ({
+        id: name,
+        name,
+        email: `${name}@example.test`,
+        roles: [],
+        lifetimeAmountCents: 0,
+        lastGiftAmountCents: 0,
+      });
+      await page.route("**/api/admin/supporters?*", async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const supporters = params.get("q")
+          ? [supporter("Other")]
+          : [supporter("First"), supporter("Second")];
+        const json = { supporters, total: supporters.length };
+        if (params.get("pageSize") === "100") {
+          await gate;
+          try {
+            await route.fulfill({ json });
+          } finally {
+            finished();
+          }
+        } else await route.fulfill({ json });
+      });
+      await page.goto(`${APP}/admin/supporters`);
+      const started = page.waitForRequest(
+        (req) =>
+          new URL(req.url()).searchParams.get("pageSize") === "100" &&
+          new URL(req.url()).pathname === "/api/admin/supporters",
+      );
+      await page.getByRole("button", { name: /選取全部符合條件/ }).click();
+      await started;
+      const search = page.getByRole("textbox", { name: "搜尋支持者" });
+      const first = page.getByRole("checkbox", { name: "選取 First", exact: true });
+      const second = page.getByRole("checkbox", { name: "選取 Second", exact: true });
+      try {
+        await search.fill("Other");
+        await page.getByRole("checkbox", { name: "選取 Other" }).check();
+        await search.fill("");
+        await second.check();
+      } finally {
+        release();
+      }
+      await settled;
+      expect(await first.isChecked()).toBe(false);
+      expect(await second.isChecked()).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("authentication", () => {
   test(
     "an anonymous visitor to /admin is sent to the login page",
