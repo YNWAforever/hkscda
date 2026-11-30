@@ -106,39 +106,27 @@ test("the load error offers a retry without any legacy auditor report links", as
   expect(html).not.toContain("查看協會原有核數報告庫");
 });
 
-test("keeps the report and erratum links without displaying the erratum wording", async () => {
+test("never advertises the report summary or erratum downloads", async () => {
   const { AnnualReportPage } = await import("./audit");
-  const original = {
-    ...report2526,
-    document: {
-      ...report2526.document,
-      id: annualReportErratum.assetId,
-      checksumSha256: annualReportErratum.checksumSha256,
-      fileUrl: `/api/documents/${annualReportErratum.assetId}`,
-    },
+  const erratumDocument = {
+    ...report2526.document,
+    id: annualReportErratum.assetId,
+    checksumSha256: annualReportErratum.checksumSha256,
+    fileUrl: `/api/documents/${annualReportErratum.assetId}`,
   };
-  const html = renderToString(<AnnualReportPage reports={[original, report2425]} />);
-  expect(html).not.toContain("2025–26 年報勘誤");
-  expect(html).not.toContain("2025–26 Annual Report erratum");
-  expect(html).not.toContain("英文統計截止年份誤列");
-  expect(html).not.toContain("The English text on PDF pages 3 and 4");
-  expect(html).toContain(`href="${annualReportErratum.sourcePath}"`);
-  expect(html).toContain(`href="${annualReportErratum.downloadPath}" download`);
-  expect(html.indexOf(annualReportErratum.downloadPath)).toBeLessThan(
-    html.indexOf(`/api/documents/${annualReportErratum.assetId}`),
-  );
-  expect(html).not.toContain('aria-describedby="annual-report-erratum"');
-  for (const change of [
-    { id: report2526.document.id },
-    { checksumSha256: "a".repeat(64) },
-    { checksumSha256: null },
-    { objectPath: "annual-reports/reissued.pdf" },
-    { fileUrl: null },
+  for (const reports of [
+    [report2526],
+    [report2425],
+    [{ ...report2526, document: erratumDocument }],
+    [{ ...report2526, document: erratumDocument }, report2425],
   ]) {
-    const replacement = { ...original, document: { ...original.document, ...change } };
-    expect(renderToString(<AnnualReportPage reports={[replacement]} />)).not.toContain(
-      annualReportErratum.downloadPath,
-    );
+    const html = renderToString(<AnnualReportPage reports={reports} />);
+    expect(html).not.toContain("年報摘要");
+    expect(html).not.toContain("Report summary");
+    expect(html).not.toContain("下載勘誤");
+    expect(html).not.toContain("Download erratum");
+    expect(html).not.toContain(annualReportErratum.sourcePath);
+    expect(html).not.toContain(annualReportErratum.downloadPath);
   }
 });
 
