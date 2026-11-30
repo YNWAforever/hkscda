@@ -64,6 +64,7 @@ const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
   ["documents", ["contentManagement"]],
   ["knowledge.ts", ["contentManagement"]],
   ["media-repairs.ts", ["contentManagement"]],
+  ["site/", ["contentManagement"]],
   ["faq", ["faqManagement"]],
   ["governance.ts", ["governanceManagement"]],
   ["internships.ts", ["internshipManagement"]],
