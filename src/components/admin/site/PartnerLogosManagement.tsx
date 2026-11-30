@@ -101,38 +101,38 @@ export function PartnerLogosManagement() {
       if (draft.file && !imagePath) {
         const uploaded = await uploadPartnerLogo(draft.file);
         if (!uploaded.ok) {
-          throw new Error(
-            uploaded.reason === "type"
-              ? copy.errors.imageType
-              : uploaded.reason === "size"
-                ? copy.errors.imageSize
-                : copy.errors.upload,
-          );
+          return uploaded.reason;
         }
         imagePath = uploaded.imagePath;
         // Keep the uploaded path if saving the record fails, so retrying doesn't upload again.
         uploadedPaths.current.set(draft.file, imagePath);
       }
       const { file: _file, ...logo } = draft;
-      try {
-        await fetchAdminJson("/api/admin/site/partner-logos", {
-          method: "POST",
-          body: JSON.stringify({
-            action: "save",
-            logo: { ...logo, name: logo.name.trim(), imagePath },
-          }),
-        });
-      } catch {
-        throw new Error(copy.errors.save);
-      }
+      await fetchAdminJson("/api/admin/site/partner-logos", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "save",
+          logo: { ...logo, name: logo.name.trim(), imagePath },
+        }),
+      });
     },
-    onSuccess: () => {
+    onSuccess: (uploadFailure) => {
+      if (uploadFailure) {
+        setError(
+          uploadFailure === "type"
+            ? copy.errors.imageType
+            : uploadFailure === "size"
+              ? copy.errors.imageSize
+              : copy.errors.upload,
+        );
+        return;
+      }
       setError("");
       setDraft(null);
       setNotice(copy.form.saved);
       return invalidate();
     },
-    onError: (failure) => setError(failure.message),
+    onError: () => setError(copy.errors.save),
   });
 
   const toggle = useMutation({
