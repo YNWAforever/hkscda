@@ -3,7 +3,10 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AdminLanguageProvider } from "../../src/components/admin/adminI18n";
 import { ReconcileDialog } from "../../src/components/admin/donations/ReconcileDialog";
+import { seedAdminSessionForTests } from "../../src/lib/admin/sessionMemory";
 import "../../src/styles.css";
+
+seedAdminSessionForTests();
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 });
