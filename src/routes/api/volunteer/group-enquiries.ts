@@ -10,11 +10,8 @@ import {
 } from "../../../lib/groupEnquiries/repository.server";
 import { createGroupEnquiryService } from "../../../lib/groupEnquiries/service";
 import type { RateLimitResult } from "../../../lib/security/rate-limit.server";
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../lib/security/turnstile.server";
 
 type HandlerContext = { request: Request };
@@ -65,7 +62,7 @@ export function createGroupEnquiryRouteHandler({
   submitPublicEnquiry,
   verifyTurnstileToken = async (token, ip) => verifyTurnstile(token, ip),
   enforceRateLimitForRequest = async (request) =>
-    enforceRateLimit(getClientIp(request), {
+    enforceRateLimitWithFallback(getClientIp(request), {
       prefix: "volunteer-group",
       max: 5,
       window: "1 m",

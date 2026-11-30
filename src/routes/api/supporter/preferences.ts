@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { RequestBodyTooLargeError, readPublicJson } from "../../../lib/http/publicJson.server";
-import { enforceRateLimit, type RateLimitResult } from "../../../lib/security/rate-limit.server";
+import { type RateLimitResult } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { createSupabaseServiceClient } from "../../../lib/supabase.server";
 import {
   requireVerifiedPrincipal,
@@ -62,7 +63,7 @@ function liveHandler() {
   return createPreferenceHandler({
     auth: client.auth,
     rate: (actor) =>
-      enforceRateLimit(actor, {
+      enforceRateLimitWithFallback(actor, {
         prefix: "supporter-marketing-preference",
         max: 10,
         window: "1 m",

@@ -1,10 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { createHandlers } from "./-handlers";
 
 function jsonNoStore(body: unknown, init: ResponseInit = {}) {
@@ -18,7 +15,7 @@ export const Route = createFileRoute("/api/volunteer/registrations")({
     handlers: {
       POST: async ({ request }) => {
         const ip = getClientIp(request);
-        const limit = await enforceRateLimit(ip, {
+        const limit = await enforceRateLimitWithFallback(ip, {
           prefix: "volunteer",
           max: 5,
           window: "1 m",

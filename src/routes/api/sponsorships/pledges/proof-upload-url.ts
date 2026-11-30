@@ -11,11 +11,11 @@ import {
 import { createSignedUploadUrls } from "../../../../lib/publicUploads/signedUpload.server";
 import { createSupabaseServiceClient } from "../../../../lib/donations/supabase.server";
 import {
-  enforceRateLimit,
   getClientIp,
   retryAfterSeconds,
   type RateLimitResult,
 } from "../../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../../lib/security/turnstile.server";
 
 export const SPONSORSHIP_PROOF_BUCKET = "sponsorship-payment-proof";
@@ -52,7 +52,7 @@ function jsonNoStore(body: unknown, init: ResponseInit = {}) {
 
 export function createProofUploadUrlHandler({
   rateLimit = (ip) =>
-    enforceRateLimit(ip, {
+    enforceRateLimitWithFallback(ip, {
       prefix: "sponsorship-proof-upload-url",
       max: 10,
       window: "1 m",
