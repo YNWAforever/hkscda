@@ -29,6 +29,107 @@ function reviewRequiredResponse() {
   );
 }
 
+const SOURCE_VALUES = new Set(["staff_on_site", "medical_report", "volunteer_report", "other"]);
+const UNPUBLISHABLE_VALUES = new Set(["demo", "needs_review"]);
+
+type ReviewAction = { command: Record<string, unknown> } | { response: Response };
+
+function reviewFailure(status: number, code: string, message: string) {
+  return Response.json(
+    { error: { code, message } },
+    { status, headers: { "cache-control": "no-store" } },
+  );
+}
+
+/**
+ * Records the source review of the current draft revision, then (for a publish) creates the
+ * preview the publish command needs. The review is keyed by revision, so it can never approve
+ * a different version than the one being published; the publication commands keep enforcing
+ * the review gate and the revision fence exactly as before.
+ */
+async function recordSourceReviewForCommand(
+  client: ReturnType<typeof createSupabaseServiceClient>,
+  actorUserId: string,
+  command: Record<string, unknown>,
+): Promise<ReviewAction> {
+  const animalId = command.animal_id;
+  const expected = command.expected_revision;
+  const source = command.source;
+  const note = typeof command.note === "string" ? command.note.trim() : "";
+  const unpublishable = command.kind === "mark_unpublishable";
+
+  if (
+    typeof animalId !== "string" ||
+    !animalId ||
+    typeof expected !== "number" ||
+    !Number.isSafeInteger(expected) ||
+    expected < 0
+  ) {
+    return { response: reviewFailure(422, "invalid_request", "動物的儲存版本資料不完整") };
+  }
+  if (!unpublishable && (typeof source !== "string" || !SOURCE_VALUES.has(source))) {
+    return { response: reviewFailure(422, "invalid_source", "請選擇來源") };
+  }
+  if (!unpublishable && source === "other" && !note) {
+    return { response: reviewFailure(422, "note_required", "選擇其他來源時必須填寫說明") };
+  }
+  const classification = unpublishable
+    ? typeof command.classification === "string" && UNPUBLISHABLE_VALUES.has(command.classification)
+      ? command.classification
+      : "demo"
+    : "approved";
+
+  const review = await client.rpc("record_source_review", {
+    p_actor: actorUserId,
+    p_command: {
+      entity_kind: "animal",
+      entity_id: animalId,
+      expected_revision: String(expected),
+      classification,
+      ...(typeof source === "string" ? { source } : {}),
+      note,
+    },
+  });
+  if (review.error) {
+    const code = String(review.error.code ?? "");
+    if (code === "42501")
+      return { response: reviewFailure(403, "forbidden", "沒有權限執行此操作") };
+    if (code === "P0002") return { response: reviewFailure(404, "not_found", "找不到動物資料") };
+    return { response: reviewFailure(422, "invalid_source", "無法記錄來源審核") };
+  }
+  const recorded = review.data as { kind?: unknown; revision?: unknown; evidence?: unknown } | null;
+  if (recorded?.kind === "conflict") {
+    return {
+      response: reviewFailure(409, "stale_draft", "資料已在其他位置更新，請重新載入後再試"),
+    };
+  }
+  if (unpublishable)
+    return { command: { kind: "mark_unpublishable", revision: recorded?.revision } };
+
+  const preview = await client.rpc("animal_publication_command", {
+    p_actor: actorUserId,
+    p_command: { kind: "preview", animal_id: animalId },
+  });
+  if (preview.error) {
+    const code = String(preview.error.code ?? "");
+    if (code === "42501")
+      return { response: reviewFailure(403, "forbidden", "沒有權限執行此操作") };
+    return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
+  }
+  const previewId = (preview.data as { preview_id?: unknown } | null)?.preview_id;
+  if (typeof previewId !== "string") {
+    return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
+  }
+  return {
+    command: {
+      kind: "publish",
+      animal_id: animalId,
+      preview_id: previewId,
+      reason: typeof recorded?.evidence === "string" ? recorded.evidence : "",
+    },
+  };
+}
+
 export const Route = createFileRoute("/api/admin/animals/publication/")({
   server: {
     handlers: {
@@ -69,6 +170,17 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
           delete command.published_image_url;
           delete command.publication_gallery;
           delete command.published_gallery;
+        }
+        if (command.kind === "publish_with_review" || command.kind === "mark_unpublishable") {
+          const reviewed = await recordSourceReviewForCommand(c, a.authUserId, command);
+          if ("response" in reviewed) return reviewed.response;
+          if (command.kind === "mark_unpublishable") {
+            return Response.json(
+              { result: reviewed.command },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+          command = reviewed.command;
         }
         const pendingCopies: AnimalPublicationMediaCopy[] = [];
         if (
