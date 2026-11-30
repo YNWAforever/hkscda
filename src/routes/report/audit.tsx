@@ -7,7 +7,6 @@ import { loadPublishedAnnualReports } from "@/lib/documents/public.server";
 import { asContextFreeRouteLoader } from "@/lib/documents/routeLoaders.server";
 import { resilientPublicLoader } from "@/lib/routing/resilientLoader";
 import type { AnnualReport } from "@/lib/documents/types";
-import { annualReportErratum, hasAnnualReportErratum } from "@/lib/documents/annualReportErratum";
 import { jsonLdScript, datasetSchema } from "@/lib/schema";
 
 const pageTitle = "年報及審計報告 Annual and Audit Reports";
@@ -79,7 +78,6 @@ export function AnnualReportPage({
                     <p className="mt-3 text-sm text-[var(--color-text-muted)]">
                       PDF · {formatFileSize(report.document.byteSize)}
                     </p>
-                    {hasAnnualReportErratum(report.document) ? <AnnualReportErratum /> : null}
                     <a
                       aria-label={`查看 ${report.title}（在新分頁開啟） / View report in a new tab`}
                       href={report.document.fileUrl!}
@@ -127,26 +125,6 @@ export function AnnualReportPage({
 
 export function AnnualReportLoadError() {
   return <AnnualReportPage reports={[]} loadFailed />;
-}
-
-function AnnualReportErratum() {
-  return (
-    <div className="my-4 text-sm">
-      <a
-        href={annualReportErratum.sourcePath}
-        className="text-link mt-2 flex min-h-11 flex-wrap items-center gap-1"
-      >
-        年報摘要 <span lang="en">/ Report summary</span>
-      </a>
-      <a
-        href={annualReportErratum.downloadPath}
-        download
-        className="text-link inline-flex min-h-11 flex-wrap items-center gap-1"
-      >
-        下載勘誤 <span lang="en">/ Download erratum (PDF)</span>
-      </a>
-    </div>
-  );
 }
 
 function formatReportYearLabel(yearLabel: string) {
