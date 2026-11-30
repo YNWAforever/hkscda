@@ -197,28 +197,25 @@ test("first visible public card reserves image space and requests its photo eage
   expect(markup).toContain('sizes="(max-width: 640px) 100vw');
 });
 
-describe("recently refreshed animal", () => {
-  test("shows a 最近更新 badge when the record was edited a week after intake", async () => {
+describe("profile update date", () => {
+  test("shows the Hong Kong calendar day and names the profile link", async () => {
     const { AnimalCard } = await import("./AnimalCard");
     const html = renderToStaticMarkup(
       <ShortlistProvider>
-        <AnimalCard
-          animal={{ ...animal, created_at: "2026-01-01", updated_at: "2026-01-15" } as never}
-        />
+        <AnimalCard animal={{ ...animal, updated_at: "2026-01-01T17:00:00Z" }} />
       </ShortlistProvider>,
     );
-    expect(html).toContain("最近更新");
+    expect(html).toContain('dateTime="2026-01-01T17:00:00Z">2026年1月2日</time>');
+    expect(html).toContain(`aria-label="查看${animal.name}的詳細資料"`);
   });
 
-  test("does not badge an animal that has not been edited since intake", async () => {
+  test("omits the date when the timestamp is unavailable", async () => {
     const { AnimalCard } = await import("./AnimalCard");
     const html = renderToStaticMarkup(
       <ShortlistProvider>
-        <AnimalCard
-          animal={{ ...animal, created_at: "2026-01-01", updated_at: "2026-01-02" } as never}
-        />
+        <AnimalCard animal={{ ...animal, updated_at: "" }} />
       </ShortlistProvider>,
     );
-    expect(html).not.toContain("最近更新");
+    expect(html).not.toContain("<time");
   });
 });

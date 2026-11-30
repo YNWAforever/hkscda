@@ -7,6 +7,13 @@ import { PublicStatusBadge } from "./PublicStatusBadge";
 import { ShortlistActionButton } from "./ShortlistActionButton";
 import { AnimalPhoto } from "./AnimalPhoto";
 
+const updateDate = new Intl.DateTimeFormat("zh-HK", {
+  timeZone: "Asia/Hong_Kong",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+
 interface AnimalCardProps {
   animal: Animal;
   intent?: "adoption" | "sponsorship";
@@ -25,19 +32,13 @@ export function AnimalCard({
       ? "/sponsors/" + animal.id
       : "/animals/" + animal.type + "/" + animal.id;
   const profile = animal.public_profile;
-  /**
-   * An animal edited a week or more after intake is shown as refreshed, so a rescue that was
-   * re-photographed or updated months later reads as current instead of ancient.
-   */
-  const refreshedAfterIntake =
-    typeof animal.updated_at === "string" &&
-    typeof animal.created_at === "string" &&
-    Date.parse(animal.updated_at) - Date.parse(animal.created_at) >= 7 * 24 * 60 * 60 * 1000;
+  const updatedAt = Date.parse(animal.updated_at);
   return (
     <article className="public-animal-card animal-profile-card">
       <Link
         to={detailHref}
         search={listingSearch}
+        aria-label={`查看${animal.name}的詳細資料`}
         className="animal-profile-card-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-inset"
       >
         {/* The photograph leads the card. It used to sit inside the identity
@@ -58,9 +59,6 @@ export function AnimalCard({
           <PublicStatusBadge tone="info" icon={CheckCircle2}>
             {intent === "sponsorship" ? "待助養" : "待領養"}
           </PublicStatusBadge>
-          {refreshedAfterIntake ? (
-            <PublicStatusBadge tone="info">最近更新</PublicStatusBadge>
-          ) : null}
           {intent === "adoption" && animal.sponsorship_eligible ? (
             <PublicStatusBadge tone="info">可助養</PublicStatusBadge>
           ) : null}
@@ -136,12 +134,19 @@ export function AnimalCard({
             ) : null}
           </dl>
         ) : null}
-        <span className="mt-auto inline-flex min-h-11 items-center text-sm font-bold text-[var(--color-primary)]">
-          查看詳細資料{" "}
-          <span className="ml-1" aria-hidden="true">
-            →
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3">
+          <span className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--color-primary)]">
+            查看詳細資料{" "}
+            <span className="ml-1" aria-hidden="true">
+              →
+            </span>
           </span>
-        </span>
+          {Number.isFinite(updatedAt) ? (
+            <span className="text-sm text-[var(--color-text-muted)]">
+              更新於 <time dateTime={animal.updated_at}>{updateDate.format(updatedAt)}</time>
+            </span>
+          ) : null}
+        </div>
       </Link>
       <div className="px-5 pb-5">
         <ShortlistActionButton intent={intent} animal={animal} compact />

@@ -78,3 +78,15 @@ test("exposes labelled profile controls, active filters and empty recovery", asy
   ])
     expect(markup).toContain(value);
 });
+
+test("detailed filters open for a filtered URL and start collapsed otherwise", async () => {
+  const { AnimalGrid } = await import("./AnimalGrid");
+  for (const suitability of ["all", "newbie"] as const) {
+    const html = renderToStaticMarkup(
+      <AnimalGrid animals={[]} total={0} page={1} ageFilter="all" q="" suitability={suitability} />,
+    );
+    expect(/<details[^>]* open=""/.test(html)).toBe(suitability === "newbie");
+    expect(html).toContain("更多篩選（絕育、領養經驗）");
+    expect(html.indexOf('type="search"')).toBeLessThan(html.indexOf("<details"));
+  }
+});
