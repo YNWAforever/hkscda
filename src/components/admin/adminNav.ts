@@ -14,6 +14,7 @@ import {
   HandCoins,
   HelpCircle,
   Heart,
+  Images,
   Inbox,
   ListTodo,
   Megaphone,
@@ -69,6 +70,7 @@ export type AdminNavItemId =
   | "payment-methods"
   | "supporters"
   | "content"
+  | "partner-logos"
   | "adoption-information"
   | "knowledge"
   | "governance"
@@ -301,6 +303,13 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     group: "promotion",
     icon: Megaphone,
     to: "/admin/content",
+  },
+  {
+    id: "partner-logos",
+    section: "content",
+    group: "promotion",
+    icon: Images,
+    to: "/admin/site/partner-logos",
   },
   {
     id: "adoption-information",
