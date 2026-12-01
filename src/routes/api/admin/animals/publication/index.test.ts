@@ -50,6 +50,43 @@ test("draft saves require an explicit safe revision before the mutation RPC", as
   expect(rpc).not.toHaveBeenCalled();
 });
 
+test("unpublishing sends only the verified actor, animal and revision to the audited RPC", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const rpc = mock(async () => ({
+    data: { kind: "visibility", revision: 7, publication_state: "unpublished" },
+    error: null,
+  }));
+  activeClient = { rpc };
+  const handlers = Route.options.server?.handlers;
+  const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+  if (!handler) throw new Error("Animal publication POST handler missing");
+  const request = (revision: unknown) =>
+    handler({
+      request: new Request("http://localhost/api/admin/animals/publication/", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "unpublish",
+          animal_id: id,
+          expected_revision: revision,
+          actor: "spoof",
+          body: { name: "Working copy" },
+        }),
+      }),
+    } as never);
+  const invalid = await request(null);
+  expect((invalid as Response).status).toBe(422);
+  expect(rpc).not.toHaveBeenCalled();
+  const result = await request(6);
+  expect((result as Response).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("unpublish_animal_with_audit", {
+    p_actor: "staff-user",
+    p_animal_id: id,
+    p_expected_revision: 6,
+  });
+  activeClient = { rpc: async () => ({ data: { kind: "conflict" }, error: null }) };
+  expect(((await request(6)) as Response).status).toBe(409);
+});
+
 test("valid draft revisions retain saved and stale-write responses", async () => {
   const handlers = Route.options.server?.handlers;
   const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
@@ -751,6 +788,7 @@ test("publishing in one step records the source review, previews and publishes",
           data: {
             kind: "preview",
             preview_id: "preview-1",
+            revision: 4,
             body: { publication_state: "unpublished", gallery: [] },
           },
           error: null,

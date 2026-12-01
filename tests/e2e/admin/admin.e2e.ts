@@ -724,6 +724,151 @@ describe("errors and loading", () => {
   );
 });
 
+describe("animal editor workflows", () => {
+  test(
+    "creates from each catalogue, keeps the draft URL, and resolves concurrent edits before publication",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const animal = animalRow({});
+      let revision = 0;
+      let draft: Record<string, unknown> = {};
+      let publicationState = "draft";
+      const savedIds: string[] = [];
+      const restored: string[] = [];
+      const sources: { source: string; note: string }[] = [];
+      await page.route("**/api/admin/animals/publication/", async (route) => {
+        const command = route.request().postDataJSON();
+        if (command.kind === "read")
+          return route.fulfill({
+            json: {
+              animal: {
+                ...animal,
+                ...draft,
+                id: command.animal_id,
+                publication_state: publicationState,
+              },
+              draft: { body: draft, revision },
+              versions: [{ id: "v1", revision: 1 }],
+            },
+          });
+        if (command.expected_revision !== revision)
+          return route.fulfill({
+            status: 409,
+            json: { error: { code: "stale_draft", message: "Changed" } },
+          });
+        if (command.kind === "save") {
+          savedIds.push(command.animal_id);
+          draft = command.body;
+          return route.fulfill({ json: { kind: "saved", revision: ++revision } });
+        }
+        if (command.kind === "copy") {
+          restored.push(command.version_id);
+          draft = { ...draft, name: "Restored" };
+          return route.fulfill({ json: { revision: ++revision } });
+        }
+        if (command.kind === "publish_with_review") {
+          sources.push({ source: command.source, note: command.note });
+          publicationState = "published";
+          return route.fulfill({ json: { kind: "published" } });
+        }
+        if (command.kind === "unpublish") {
+          publicationState = "unpublished";
+          return route.fulfill({
+            json: { kind: "visibility", publication_state: publicationState, revision: ++revision },
+          });
+        }
+        throw new Error(`Unexpected editor command ${command.kind}`);
+      });
+      for (const section of ["cat", "dog", "sponsor"]) {
+        await page.goto(`${APP}/admin?section=${section}`);
+        await page.locator('a[href*="/admin/animals/new"]').first().click();
+        const species = page.locator("#animal-type");
+        await species.waitFor();
+        expect(await species.inputValue()).toBe(section === "sponsor" ? "" : section);
+        expect(await page.locator("#animal-gender").inputValue()).toBe("");
+        expect(await page.locator("[name=sponsorship_eligible]").isChecked()).toBe(
+          section === "sponsor",
+        );
+        expect(await page.locator("[name=adoption_eligible]").isChecked()).toBe(
+          section !== "sponsor",
+        );
+      }
+      const save = page.getByRole("button", { name: "儲存草稿", exact: true });
+      const name = page.locator("input[name=name]");
+      for (const element of [save, page.locator("#animal-type")]) {
+        const box = await element.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(845);
+      }
+      expect(await page.locator("[name=name_en]").isVisible()).toBe(false);
+      await name.fill("First");
+      await page.locator("#animal-type").selectOption("dog");
+      await page.locator("#animal-gender").selectOption("male");
+      await page.locator("[name=age]").fill("2");
+      await save.click();
+      await page.waitForURL(/\/admin\/animals\/[\da-f-]+\/edit$/);
+      await page.reload();
+      await name.waitFor();
+      expect(await name.inputValue()).toBe("First");
+      draft = { ...draft, description: "Second editor story" };
+      revision++;
+      await name.fill("Changed");
+      await save.click();
+      await page.getByRole("alert").filter({ hasText: "合併後" }).waitFor();
+      expect(await page.locator("[name=description]").inputValue()).toBe("Second editor story");
+      await save.click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      expect(draft.description).toBe("Second editor story");
+      expect(new Set(savedIds).size).toBe(1);
+      draft = { ...draft, name: "Their name" };
+      revision++;
+      await name.fill("My name");
+      await save.click();
+      await page.getByRole("button", { name: /最新草稿.*Their name/ }).waitFor();
+      expect(await save.isDisabled()).toBe(true);
+      await page.getByRole("button", { name: /我的修改.*My name/ }).click();
+      await save.click();
+      const publish = page.getByRole("button", { name: "發布", exact: true });
+      const source = page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
+        .locator("select");
+      await source.selectOption("other");
+      await page.getByLabel("說明", { exact: true }).pressSequentially("abc");
+      await publish.click();
+      const link = page.getByRole("link", { name: "查看助養頁" });
+      await link.waitFor();
+      expect(await link.getAttribute("href")).toBe(`/sponsors/${savedIds[0]}`);
+      expect(sources).toEqual([{ source: "other", note: "abc" }]);
+      await name.fill("Uncommitted");
+      await page.getByRole("button", { name: "暫停公開", exact: true }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "暫停公開", exact: true })
+        .click();
+      await page.getByText("已暫停公開。", { exact: true }).waitFor();
+      expect(await name.inputValue()).toBe("Uncommitted");
+      expect(draft.name).toBe("My name");
+      const restore = page.getByRole("button", { name: "還原版本 1 為草稿", exact: true });
+      await restore.click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.waitFor();
+      expect(restored).toEqual([]);
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      expect(await name.inputValue()).toBe("Uncommitted");
+      await restore.click();
+      await dialog.getByRole("button", { name: "還原版本 1 為草稿", exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector<HTMLInputElement>("[name=name]")?.value === "Restored",
+      );
+      expect(restored).toEqual(["v1"]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("animal photo editing", () => {
   test(
     "validates gallery photos before upload and keeps their previews and uploads on retry",

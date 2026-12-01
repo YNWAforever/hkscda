@@ -7,6 +7,25 @@ import { defineAdminCopy } from "./i18n/copy";
  */
 export const animalFormCopy = defineAdminCopy({
   zh: {
+    editor: {
+      basics: "基本資料",
+      save: "儲存草稿",
+      hide: "暫停公開",
+      hideHint: "領養及助養頁會立即隱藏這隻動物。現有草稿會保留。",
+      hidden: "已暫停公開。",
+      restore: "還原版本為草稿",
+      restoreVersion: (revision: number) => `還原版本 ${revision} 為草稿`,
+      restoreHint: "所選版本會取代現有草稿，包括未儲存的修改。",
+      chooseType: "選擇動物類別",
+      chooseGender: "選擇性別",
+      conflict: "選擇要保留的修改",
+      merged: "其他職員已更新草稿。請核對合併後的內容，再儲存草稿。",
+      local: "我的修改",
+      remote: "最新草稿",
+      empty: "（空白）",
+      adoptionLink: "查看領養頁",
+      sponsorLink: "查看助養頁",
+    },
     leaveConfirm: "離開會捨棄未儲存的內容，確定離開？",
     draft: {
       loading: "正在載入已儲存草稿…",
@@ -121,6 +140,27 @@ export const animalFormCopy = defineAdminCopy({
     },
   },
   en: {
+    editor: {
+      basics: "Animal details",
+      save: "Save draft",
+      hide: "Unpublish",
+      hideHint:
+        "The adoption and sponsorship pages will hide this animal immediately. Your working draft will be kept.",
+      hidden: "Animal unpublished.",
+      restore: "Restore a version to draft",
+      restoreVersion: (revision: number) => `Restore version ${revision} to draft`,
+      restoreHint:
+        "The selected version will replace the current draft, including any unsaved edits.",
+      chooseType: "Choose a species",
+      chooseGender: "Choose a gender",
+      conflict: "Choose which changes to keep",
+      merged: "Another editor updated this draft. Review the combined changes and save the draft.",
+      local: "My edit",
+      remote: "Latest draft",
+      empty: "(empty)",
+      adoptionLink: "View adoption page",
+      sponsorLink: "View sponsorship page",
+    },
     leaveConfirm: "Leaving will discard your unsaved changes. Leave this page?",
     draft: {
       loading: "Loading the saved draft...",

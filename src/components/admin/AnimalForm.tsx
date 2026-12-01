@@ -1,3 +1,10 @@
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import {
+  chooseDraftValue,
+  mergeAnimalDraft,
+  type DraftBody,
+  type FieldConflict,
+} from "./animalDraftMerge";
 import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
 import {
   ANIMAL_GALLERY_LIMIT,
@@ -24,7 +31,7 @@ import type { Animal } from "../../types/animal";
 import { AnimalGalleryEditor, type EditableGalleryItem } from "./AnimalGalleryEditor";
 import { useAdminLanguage } from "./adminI18n";
 import { animalFormCopy } from "./animalFormCopy";
-import { animalPublishFailure } from "./animalPublishError";
+import { isPubliclyVisibleStatus } from "../../types/animal";
 import { saveAnimalDraft } from "./animalDraftSaveRecovery";
 import { uploadAnimalPhotoOnce, type UploadedAnimalPhotos } from "./animalPhotoUpload";
 import { useAdminCopy } from "./i18n/copy";
@@ -64,9 +71,13 @@ type FormValues = z.infer<ReturnType<typeof buildAnimalSchema>>;
 
 interface AnimalFormProps {
   existing?: Animal;
+  section?: "cat" | "dog" | "sponsor";
 }
 
-export function AnimalForm({ existing }: AnimalFormProps) {
+// The edit route remounts the form after its first save. Retain only this navigation's
+// local thumbnails until the canonical draft read has matched their private paths.
+let createdDraft: { id: string; files: Map<string, File> } | undefined;
+export function AnimalForm({ existing, section }: AnimalFormProps) {
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
   const formCopy = useAdminCopy(animalFormCopy);
@@ -81,6 +92,23 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   const [saving, setSaving] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
   const [copyingVersion, setCopyingVersion] = useState(false);
+  const [liveState, setLiveState] = useState(
+    existing?.publication_state ?? (existing ? "published" : "draft"),
+  );
+  const [confirmRestore, setConfirmRestore] = useState<{ id: string; revision: number } | null>(
+    null,
+  );
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+  const baseline = useRef<DraftBody>(existing ? { ...existing } : {});
+  const [created] = useState(() =>
+    existing && createdDraft?.id === existing.id ? createdDraft : undefined,
+  );
+  const previewFiles = useRef(created?.files ?? new Map<string, File>());
+  const [reconciliation, setReconciliation] = useState<{
+    body: DraftBody;
+    conflicts: FieldConflict[];
+  } | null>(null);
   const [dirty, setDirty] = useState(false);
   const editVersion = useRef(0);
   const [previewBody, setPreviewBody] = useState<Record<string, unknown> | null>(null);
@@ -89,6 +117,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   const markDirty = () => {
     editVersion.current += 1;
     setDirty(true);
+    setPublished(false);
     setPreviewId(null);
     setPreviewBody(null);
   };
@@ -107,7 +136,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   const [message, setMessage] = useState<{
     tone: "error" | "status" | "warning";
     text: string;
-  } | null>(null);
+  } | null>(created ? { tone: "status", text: formCopy.draft.saved } : null);
   const setError = useCallback(
     (text: string | null) => setMessage(text === null ? null : { tone: "error", text }),
     [],
@@ -133,6 +162,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
 
   const {
     register,
+    setValue,
     watch,
     handleSubmit,
     reset,
@@ -160,18 +190,57 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           sponsorship_eligible: existing.sponsorship_eligible ?? existing.type === "sponsor",
         }
       : {
-          type: "cat",
-          gender: "female",
+          type: section === "sponsor" ? undefined : (section ?? undefined),
+          gender: undefined,
           status: "available",
           // A new record starts as a draft: a profile should be prepared and
           // checked before it is on the public site, not the instant it is
           // created with a blank story and no photograph.
           publication_state: "draft",
-          adoption_eligible: true,
-          sponsorship_eligible: false,
+          adoption_eligible: section !== "sponsor",
+          sponsorship_eligible: section === "sponsor",
         },
   });
 
+  const applyBody = useCallback(
+    (body: DraftBody) => {
+      setSavedImage(typeof body.image_url === "string" ? body.image_url : null);
+      setSavedDraftImage(typeof body.draft_image_path === "string" ? body.draft_image_path : null);
+      setProfileFields(toPublicProfileFields(body.public_profile as Animal["public_profile"]));
+      const nextGallery = Array.isArray(body.gallery)
+        ? (body.gallery as EditableGalleryItem[])
+        : [];
+      setGallery(
+        nextGallery.map((item) => ({
+          ...item,
+          previewFile: item.draft_path ? previewFiles.current.get(item.draft_path) : undefined,
+        })),
+      );
+      setImageFile(null);
+      setSavedMainFile(
+        typeof body.draft_image_path === "string"
+          ? (previewFiles.current.get(body.draft_image_path) ?? null)
+          : null,
+      );
+      reset({
+        name: String(body.name ?? ""),
+        name_en: String(body.name_en ?? ""),
+        type: body.type as FormValues["type"],
+        gender: body.gender as FormValues["gender"],
+        age: String(body.age ?? ""),
+        age_en: String(body.age_en ?? ""),
+        notes: String(body.notes ?? ""),
+        notes_en: String(body.notes_en ?? ""),
+        description: String(body.description ?? ""),
+        description_en: String(body.description_en ?? ""),
+        status: body.status as FormValues["status"],
+        publication_state: body.publication_state as FormValues["publication_state"],
+        adoption_eligible: Boolean(body.adoption_eligible),
+        sponsorship_eligible: Boolean(body.sponsorship_eligible),
+      });
+    },
+    [reset],
+  );
   const hasExisting = Boolean(existing);
   // Read inside the effect without making a language change reload the draft.
   const draftLoadError = useRef(formCopy.draft.loadError);
@@ -181,6 +250,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     let cancelled = false;
     void fetchAdminJson<{
       draft: { body: Record<string, unknown>; revision: number } | null;
+      animal?: Animal | null;
       versions: Array<{ id: string; revision: number; created_at: string }>;
       review?: { classification: "approved" | "demo" | "needs_review"; evidence: string } | null;
     }>("/api/admin/animals/publication/", {
@@ -189,33 +259,15 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     })
       .then((result) => {
         if (cancelled) return;
+        if (createdDraft?.id === animalId) createdDraft = undefined;
         setVersions(result.versions ?? []);
         setDraftLoad("ready");
+        if (result.animal?.publication_state) setLiveState(result.animal.publication_state);
         if (!result.draft) return;
         const body = result.draft.body;
-        setSavedImage(typeof body.image_url === "string" ? body.image_url : null);
-        setSavedDraftImage(
-          typeof body.draft_image_path === "string" ? body.draft_image_path : null,
-        );
+        baseline.current = body;
         setDraftRevision(result.draft.revision);
-        setProfileFields(toPublicProfileFields(body.public_profile as Animal["public_profile"]));
-        setGallery(Array.isArray(body.gallery) ? (body.gallery as EditableGalleryItem[]) : []);
-        reset({
-          name: String(body.name ?? ""),
-          name_en: String(body.name_en ?? ""),
-          type: body.type as FormValues["type"],
-          gender: body.gender as FormValues["gender"],
-          age: String(body.age ?? ""),
-          age_en: String(body.age_en ?? ""),
-          notes: String(body.notes ?? ""),
-          notes_en: String(body.notes_en ?? ""),
-          description: String(body.description ?? ""),
-          description_en: String(body.description_en ?? ""),
-          status: body.status as FormValues["status"],
-          publication_state: body.publication_state as FormValues["publication_state"],
-          adoption_eligible: Boolean(body.adoption_eligible),
-          sponsorship_eligible: Boolean(body.sponsorship_eligible),
-        });
+        applyBody(body);
       })
       .catch(() => {
         if (cancelled) return;
@@ -225,7 +277,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [animalId, hasExisting, reset, setError]);
+  }, [animalId, hasExisting, applyBody, setError, reloadCount]);
 
   async function copyVersion(versionId: string) {
     if (copyingVersion) return;
@@ -244,7 +296,13 @@ export function AnimalForm({ existing }: AnimalFormProps) {
       setDraftRevision(result.revision);
       setPreviewId(null);
       setNotice(formCopy.versions.copied);
-      window.location.reload();
+      setDirty(false);
+      setReconciliation(null);
+      setPreviewBody(null);
+      setPublished(false);
+      setDraftLoad("loading");
+      setCopyingVersion(false);
+      setReloadCount((count) => count + 1);
     } catch (error) {
       setError(
         error instanceof AdminApiError && error.status === 409
@@ -260,6 +318,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   }
 
   async function onSubmit(values: FormValues) {
+    if (saving || publishing || reconciliation) return;
     const submittedVersion = editVersion.current;
     if (gallery.length > ANIMAL_GALLERY_LIMIT) {
       setError(formCopy.upload.limit);
@@ -316,6 +375,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
         return;
       }
       uploadedPath = uploaded.path;
+      previewFiles.current.set(uploaded.path, imageFile);
       // Private draft object is promoted to an immutable public path only after publish.
     }
 
@@ -331,6 +391,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           return;
         }
         draft_path = uploaded.path;
+        previewFiles.current.set(uploaded.path, item.file);
       }
       preparedGallery.push({
         id: item.id,
@@ -378,14 +439,18 @@ export function AnimalForm({ existing }: AnimalFormProps) {
             body: payload,
           }),
         }),
-      // The save was refused because the draft revision moved (another tab, a preview copy or a
-      // coordinator status change). Re-read only the revision; the local edits stay in the form,
-      // so the next save is rebased on the stored draft instead of retrying the stale one.
-      readDraft: () =>
-        fetchAdminJson<{ draft: { revision: number } | null }>("/api/admin/animals/publication/", {
+      // A new revision alone cannot identify another editor’s changes.
+      readDraft: async () => {
+        const result = await fetchAdminJson<{
+          animal?: Animal | null;
+          draft: { revision: number; body: DraftBody } | null;
+        }>("/api/admin/animals/publication/", {
           method: "POST",
           body: JSON.stringify({ kind: "read", animal_id: animalId }),
-        }),
+        });
+        if (result.animal?.publication_state) setLiveState(result.animal.publication_state);
+        return result;
+      },
     });
     if (outcome.status === "invalid") {
       setError(formCopy.upload.invalidDraft);
@@ -404,12 +469,16 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     setDraftRevision(outcome.revision);
     setPreviewId(null);
     if (outcome.status === "rebased") {
-      // Nothing of the local edits was saved, so they stay dirty. Say so plainly instead of
-      // showing the generic save failure that made staff reload and lose the typed work (CMS-01).
-      setWarning(formCopy.draft.staleSave);
+      const { merged, conflicts } = mergeAnimalDraft(baseline.current, payload, outcome.body);
+      baseline.current = outcome.body;
+      if (conflicts.length) setReconciliation({ body: merged, conflicts });
+      else applyBody(merged);
+      setDirty(true);
+      setWarning(formCopy.editor.merged);
       setSaving(false);
       return;
     }
+    baseline.current = payload;
     setSavedDraftImage(uploadedPath ?? savedDraftImage);
     if (imageFile) setSavedMainFile(imageFile);
     if (editVersion.current === submittedVersion) {
@@ -422,6 +491,15 @@ export function AnimalForm({ existing }: AnimalFormProps) {
       setImageFile(null);
       setDirty(false);
       reset(values);
+    }
+    if (!existing && submittedVersion === editVersion.current) {
+      createdDraft = { id: animalId, files: previewFiles.current };
+      await navigate({
+        to: "/admin/animals/$id/edit",
+        params: { id: animalId },
+        replace: true,
+        ignoreBlocker: true,
+      });
     }
     setNotice(formCopy.draft.saved);
     setSaving(false);
@@ -469,14 +547,15 @@ export function AnimalForm({ existing }: AnimalFormProps) {
         },
       );
       setPublished(true);
+      setLiveState("published");
       setPreviewId(null);
       setPublishMediaPending(Boolean(result?.media_pending));
-      void refreshDraftRevision();
     } catch (error) {
       setPreviewId(null);
       if (error instanceof AdminApiError && error.status === 409) {
         setPublishStale(true);
-        void refreshDraftRevision();
+        setDraftLoad("loading");
+        setReloadCount((count) => count + 1);
       } else {
         setPublishError(formCopy.publish.failed);
       }
@@ -507,21 +586,85 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     }
   }
 
-  async function refreshDraftRevision() {
+  async function unpublish() {
+    setPublishing(true);
     try {
-      const result = await fetchAdminJson<{ draft: { revision: number } | null }>(
-        "/api/admin/animals/publication/",
-        { method: "POST", body: JSON.stringify({ kind: "read", animal_id: animalId }) },
-      );
-      if (result?.draft && typeof result.draft.revision === "number") {
-        setDraftRevision(result.draft.revision);
-        setDirty(false);
-      }
-    } catch {
-      // The read is a refresh only; the publish result stays on screen.
+      const result = await fetchAdminJson<{
+        revision: number;
+        publication_state: "unpublished" | "draft";
+      }>("/api/admin/animals/publication/", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "unpublish",
+          animal_id: animalId,
+          expected_revision: draftRevision,
+        }),
+      });
+      setLiveState(result.publication_state);
+      setValue("publication_state", result.publication_state);
+      setDraftRevision(result.revision);
+      baseline.current = { ...baseline.current, publication_state: result.publication_state };
+      setPublished(false);
+      setPreviewId(null);
+      setPreviewBody(null);
+      setNotice(formCopy.editor.hidden);
+    } finally {
+      setPublishing(false);
     }
   }
-
+  function conflictLabel(key: string) {
+    const profileKey = key.split(".")[1];
+    if (profileKey && isPublicProfileField(profileKey))
+      return publicProfileLabel(profileKey, language);
+    const labels: Record<string, string> = {
+      name: copy.form.chineseName,
+      name_en: copy.form.englishName,
+      age: copy.form.chineseAge,
+      age_en: copy.form.englishAge,
+      description: copy.form.chineseDescription,
+      description_en: copy.form.englishDescription,
+      notes: copy.form.chineseNotes,
+      notes_en: copy.form.englishNotes,
+      type: copy.form.type,
+      gender: copy.form.gender,
+      status: copy.form.status,
+      adoption_eligible: formCopy.listing.adoption,
+      sponsorship_eligible: formCopy.listing.sponsorship,
+      gallery: formCopy.gallery.legend,
+      draft_image_path: copy.form.photo,
+      image_url: copy.form.photo,
+      publication_state: formCopy.publication.label,
+    };
+    return labels[key] ?? key;
+  }
+  function conflictValue(key: string, value: unknown): string {
+    if (Array.isArray(value))
+      return value.length ? JSON.stringify(value, null, 2) : formCopy.editor.empty;
+    if (key === "draft_image_path" || key === "image_url")
+      return typeof value === "string"
+        ? (value.split("/").pop() ?? copy.form.photo)
+        : formCopy.editor.empty;
+    return value == null || value === "" ? formCopy.editor.empty : String(value);
+  }
+  const visible = isPubliclyVisibleStatus(watch("status")) && !existing?.retired_at;
+  const publicLinks = [];
+  if (visible && watch("adoption_eligible") && ["cat", "dog"].includes(watch("type")))
+    publicLinks.push({
+      href: `/animals/${watch("type")}/${animalId}`,
+      label: formCopy.editor.adoptionLink,
+    });
+  if (visible && watch("sponsorship_eligible"))
+    publicLinks.push({ href: `/sponsors/${animalId}`, label: formCopy.editor.sponsorLink });
+  function resolveField(conflict: FieldConflict, selected: unknown) {
+    if (!reconciliation) return;
+    const body = chooseDraftValue(reconciliation.body, conflict.key, selected);
+    const conflicts = reconciliation.conflicts.filter((item) => item.key !== conflict.key);
+    if (conflicts.length) setReconciliation({ body, conflicts });
+    else {
+      applyBody(body);
+      setReconciliation(null);
+    }
+  }
   const field =
     "w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm shadow-sm placeholder:text-[var(--color-text-faint)] focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-highlight)]";
   const selectField = `${field} cursor-pointer`;
@@ -561,447 +704,494 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   return (
     <>
       {leaveDialog}
-      <form
-        onChange={(event) => {
-          if ((event.target as HTMLElement).id !== "animal-publish-reason") markDirty();
+      <ConfirmActionDialog
+        open={!!confirmRestore}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRestore(null);
         }}
-        onSubmit={handleSubmit(onSubmit)}
-        className="max-w-3xl space-y-5"
-      >
-        <fieldset className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <legend className="px-2 text-sm font-bold text-[var(--color-panel)]">
-            {copy.form.chineseGroup}
-          </legend>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.chineseName}</label>
-              <input
-                {...register("name")}
-                aria-label={copy.form.chineseName}
-                placeholder={copy.form.namePlaceholder}
-                className={field}
-              />
-              {errors.name && (
-                <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
-                  {errors.name.message}
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.chineseAge}</label>
-              <input
-                {...register("age")}
-                aria-label={copy.form.chineseAge}
-                placeholder={copy.form.agePlaceholder}
-                className={field}
-              />
-              {errors.age && (
-                <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
-                  {errors.age.message}
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.chineseNotes}</label>
-              <input
-                {...register("notes")}
-                aria-label={copy.form.chineseNotes}
-                placeholder={copy.form.notesPlaceholder}
-                className={field}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-1">
-                {copy.form.chineseDescription}
-              </label>
-              <textarea
-                {...register("description")}
-                aria-label={copy.form.chineseDescription}
-                rows={4}
-                placeholder={copy.form.descriptionPlaceholder}
-                className={field}
-              />
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <legend className="px-2 text-sm font-bold text-[var(--color-panel)]">
-            {copy.form.englishGroup}
-          </legend>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.englishName}</label>
-              <input
-                {...register("name_en")}
-                aria-label={copy.form.englishName}
-                placeholder={copy.form.englishNamePlaceholder}
-                className={field}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.englishAge}</label>
-              <input
-                {...register("age_en")}
-                aria-label={copy.form.englishAge}
-                placeholder={copy.form.englishAgePlaceholder}
-                className={field}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{copy.form.englishNotes}</label>
-              <input
-                {...register("notes_en")}
-                aria-label={copy.form.englishNotes}
-                placeholder={copy.form.englishNotesPlaceholder}
-                className={field}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-1">
-                {copy.form.englishDescription}
-              </label>
-              <textarea
-                {...register("description_en")}
-                aria-label={copy.form.englishDescription}
-                rows={4}
-                placeholder={copy.form.englishDescriptionPlaceholder}
-                className={field}
-              />
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <legend className="px-2 text-sm font-bold text-[var(--color-panel)]">
-            {copy.form.adminGroup}
-          </legend>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div>
-              <label htmlFor="animal-type" className="block text-sm font-medium mb-1">
-                {copy.form.type}
-              </label>
-              <select id="animal-type" {...register("type")} className={selectField}>
-                {typeOptions.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={Boolean("disabled" in option && option.disabled)}
-                    style={optionStyle}
+        title={formCopy.editor.restore}
+        consequence={formCopy.editor.restoreHint}
+        confirmLabel={
+          confirmRestore
+            ? formCopy.editor.restoreVersion(confirmRestore.revision)
+            : formCopy.editor.restore
+        }
+        destructive
+        reason="none"
+        onConfirm={async () => {
+          if (confirmRestore) await copyVersion(confirmRestore.id);
+        }}
+      />
+      <ConfirmActionDialog
+        open={confirmUnpublish}
+        onOpenChange={setConfirmUnpublish}
+        title={formCopy.editor.hide}
+        consequence={formCopy.editor.hideHint}
+        confirmLabel={formCopy.editor.hide}
+        destructive
+        reason="none"
+        onConfirm={unpublish}
+      />
+      <div className="max-w-3xl space-y-4">
+        <form
+          id="animal-editor"
+          onChange={markDirty}
+          onSubmit={handleSubmit(onSubmit)}
+          className="max-w-3xl space-y-5"
+        >
+          <fieldset
+            disabled={saving || publishing || copyingVersion || !!reconciliation}
+            className="min-w-0 space-y-4"
+          >
+            <fieldset className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+              <legend className="px-2 text-sm font-bold text-[var(--color-panel)]">
+                {formCopy.editor.basics}
+              </legend>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.chineseName}</label>
+                  <input
+                    {...register("name")}
+                    aria-label={copy.form.chineseName}
+                    placeholder={copy.form.namePlaceholder}
+                    className={field}
+                  />
+                  {errors.name && (
+                    <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
+                      {errors.name.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label htmlFor="animal-type" className="block text-sm font-medium mb-1">
+                    {copy.form.type}
+                  </label>
+                  <select
+                    id="animal-type"
+                    required
+                    defaultValue={existing?.type ?? (section === "sponsor" ? "" : (section ?? ""))}
+                    {...register("type")}
+                    className={selectField}
                   >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="animal-gender" className="block text-sm font-medium mb-1">
-                {copy.form.gender}
-              </label>
-              <select id="animal-gender" {...register("gender")} className={selectField}>
-                {genderOptions.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={Boolean("disabled" in option && option.disabled)}
-                    style={optionStyle}
+                    <option value="" disabled>
+                      {formCopy.editor.chooseType}
+                    </option>
+                    {typeOptions.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        disabled={Boolean("disabled" in option && option.disabled)}
+                        style={optionStyle}
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="animal-gender" className="block text-sm font-medium mb-1">
+                    {copy.form.gender}
+                  </label>
+                  <select
+                    id="animal-gender"
+                    required
+                    defaultValue={existing?.gender ?? ""}
+                    {...register("gender")}
+                    className={selectField}
                   >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="animal-status" className="block text-sm font-medium mb-1">
-                {copy.form.status}
-              </label>
-              <select id="animal-status" {...register("status")} className={selectField}>
-                {statusOptions.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={Boolean("disabled" in option && option.disabled)}
-                    style={optionStyle}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+                    <option value="" disabled>
+                      {formCopy.editor.chooseGender}
+                    </option>
+                    {genderOptions.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        disabled={Boolean("disabled" in option && option.disabled)}
+                        style={optionStyle}
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="animal-status" className="block text-sm font-medium mb-1">
+                    {copy.form.status}
+                  </label>
+                  <select id="animal-status" {...register("status")} className={selectField}>
+                    {statusOptions.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        disabled={Boolean("disabled" in option && option.disabled)}
+                        style={optionStyle}
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          {/* Adoption and sponsorship are independent: both may be ticked, and an
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.chineseAge}</label>
+                  <input
+                    {...register("age")}
+                    aria-label={copy.form.chineseAge}
+                    placeholder={copy.form.agePlaceholder}
+                    className={field}
+                  />
+                  {errors.age && (
+                    <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
+                      {errors.age.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.chineseNotes}</label>
+                  <input
+                    {...register("notes")}
+                    aria-label={copy.form.chineseNotes}
+                    placeholder={copy.form.notesPlaceholder}
+                    className={field}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-1">
+                    {copy.form.chineseDescription}
+                  </label>
+                  <textarea
+                    {...register("description")}
+                    aria-label={copy.form.chineseDescription}
+                    rows={4}
+                    placeholder={copy.form.descriptionPlaceholder}
+                    className={field}
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <details className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+              <summary className="px-2 text-sm font-bold text-[var(--color-panel)]">
+                {copy.form.englishGroup}
+              </summary>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.englishName}</label>
+                  <input
+                    {...register("name_en")}
+                    aria-label={copy.form.englishName}
+                    placeholder={copy.form.englishNamePlaceholder}
+                    className={field}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.englishAge}</label>
+                  <input
+                    {...register("age_en")}
+                    aria-label={copy.form.englishAge}
+                    placeholder={copy.form.englishAgePlaceholder}
+                    className={field}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">{copy.form.englishNotes}</label>
+                  <input
+                    {...register("notes_en")}
+                    aria-label={copy.form.englishNotes}
+                    placeholder={copy.form.englishNotesPlaceholder}
+                    className={field}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-1">
+                    {copy.form.englishDescription}
+                  </label>
+                  <textarea
+                    {...register("description_en")}
+                    aria-label={copy.form.englishDescription}
+                    rows={4}
+                    placeholder={copy.form.englishDescriptionPlaceholder}
+                    className={field}
+                  />
+                </div>
+              </div>
+            </details>
+
+            <fieldset className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+              <legend className="px-2 text-sm font-bold text-[var(--color-panel)]">
+                {copy.form.adminGroup}
+              </legend>
+              {/* Adoption and sponsorship are independent: both may be ticked, and an
             animal with neither is visible to staff but appears in no public
             catalogue (the "public read available" RLS policy requires one). */}
-          {/* Publication is its own axis. Withholding a record must never require
+              {/* Publication is its own axis. Withholding a record must never require
             claiming the animal was adopted or fostered. */}
-          <div className="mt-4">
-            <label className="mb-1 block text-sm font-medium" htmlFor="publication-state">
-              {formCopy.publication.label}
-            </label>
-            <select
-              id="publication-state"
-              {...register("publication_state")}
-              className={selectField}
-            >
-              <option value="draft" style={optionStyle}>
-                {formCopy.publication.draft}
-              </option>
-              <option value="published" style={optionStyle}>
-                {formCopy.publication.published}
-              </option>
-              <option value="unpublished" style={optionStyle}>
-                {formCopy.publication.unpublished}
-              </option>
-            </select>
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              {formCopy.publication.hint}
-            </p>
-          </div>
+              <div className="mt-4">
+                <p className="text-sm font-medium">
+                  {formCopy.publication.label} · {formCopy.publication[liveState]}
+                </p>
+                {liveState === "published" && (
+                  <Button type="button" variant="outline" onClick={() => setConfirmUnpublish(true)}>
+                    {formCopy.editor.hide}
+                  </Button>
+                )}
+              </div>
 
-          <div className="mt-4 space-y-2">
-            <span className="block text-sm font-medium">{formCopy.listing.label}</span>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" {...register("adoption_eligible")} className="h-4 w-4" />
-              {formCopy.listing.adoption}
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" {...register("sponsorship_eligible")} className="h-4 w-4" />
-              {formCopy.listing.sponsorship}
-            </label>
-          </div>
-        </fieldset>
+              <div className="mt-4 space-y-2">
+                <span className="block text-sm font-medium">{formCopy.listing.label}</span>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" {...register("adoption_eligible")} className="h-4 w-4" />
+                  {formCopy.listing.adoption}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    {...register("sponsorship_eligible")}
+                    className="h-4 w-4"
+                  />
+                  {formCopy.listing.sponsorship}
+                </label>
+              </div>
+            </fieldset>
 
-        {/* The only animal facts the public site renders. Everything outside this
+            {/* The only animal facts the public site renders. Everything outside this
           set stays internal: the database CHECK constraint refuses any other
           key, and refuses URLs, email addresses, phone numbers and angle
           brackets inside these ones, so contact details cannot leak into a
           public page through a free-text box. */}
-        <fieldset className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
-          <legend className="px-1 text-sm font-semibold">{formCopy.profile.heading}</legend>
-          <p className="text-xs text-[var(--color-text-muted)]">{formCopy.profile.intro}</p>
+            <details className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+              <summary className="px-1 text-sm font-semibold">{formCopy.profile.heading}</summary>
+              <p className="text-xs text-[var(--color-text-muted)]">{formCopy.profile.intro}</p>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="profile-code">
-                {formCopy.profile.code}
-              </label>
-              <input
-                id="profile-code"
-                className={field}
-                value={profileFields.code}
-                onChange={(e) => setProfileField("code", e.target.value)}
-                placeholder={formCopy.profile.codePlaceholder}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="profile-birthday">
-                {formCopy.profile.birthday}
-              </label>
-              <input
-                id="profile-birthday"
-                type="date"
-                className={field}
-                value={profileFields.birthday}
-                onChange={(e) => setProfileField("birthday", e.target.value)}
-              />
-              {/* Age is derived from this one source rather than kept as a second
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-code">
+                    {formCopy.profile.code}
+                  </label>
+                  <input
+                    id="profile-code"
+                    className={field}
+                    value={profileFields.code}
+                    onChange={(e) => setProfileField("code", e.target.value)}
+                    placeholder={formCopy.profile.codePlaceholder}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-birthday">
+                    {formCopy.profile.birthday}
+                  </label>
+                  <input
+                    id="profile-birthday"
+                    type="date"
+                    className={field}
+                    value={profileFields.birthday}
+                    onChange={(e) => setProfileField("birthday", e.target.value)}
+                  />
+                  {/* Age is derived from this one source rather than kept as a second
                 copy that can disagree with it. */}
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                {formCopy.profile.birthdayHint}
-              </p>
-            </div>
+                  <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                    {formCopy.profile.birthdayHint}
+                  </p>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-neutered">
+                    {formCopy.profile.neutered}
+                  </label>
+                  <select
+                    id="profile-neutered"
+                    className={selectField}
+                    value={profileFields.neutered}
+                    onChange={(e) => setProfileField("neutered", e.target.value)}
+                  >
+                    <option value="" style={optionStyle}>
+                      {formCopy.profile.notRecorded}
+                    </option>
+                    <option value="yes" style={optionStyle}>
+                      {formCopy.profile.neuteredYes}
+                    </option>
+                    <option value="no" style={optionStyle}>
+                      {formCopy.profile.neuteredNo}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-suitability">
+                    {formCopy.profile.suitability}
+                  </label>
+                  <select
+                    id="profile-suitability"
+                    className={selectField}
+                    value={profileFields.suitability}
+                    onChange={(e) => setProfileField("suitability", e.target.value)}
+                  >
+                    <option value="" style={optionStyle}>
+                      {formCopy.profile.notRecorded}
+                    </option>
+                    <option value="newbie" style={optionStyle}>
+                      {formCopy.profile.suitabilityNewbie}
+                    </option>
+                    <option value="experienced" style={optionStyle}>
+                      {formCopy.profile.suitabilityExperienced}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-record-date">
+                    {formCopy.profile.recordDate}
+                  </label>
+                  <input
+                    id="profile-record-date"
+                    type="date"
+                    className={field}
+                    value={profileFields.recordDate}
+                    onChange={(e) => setProfileField("recordDate", e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium" htmlFor="profile-personality">
+                  {formCopy.profile.personality}
+                </label>
+                <textarea
+                  id="profile-personality"
+                  rows={3}
+                  className={field}
+                  value={profileFields.personality}
+                  onChange={(e) => setProfileField("personality", e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium" htmlFor="profile-health">
+                  {formCopy.profile.health}
+                </label>
+                <textarea
+                  id="profile-health"
+                  rows={3}
+                  className={field}
+                  value={profileFields.health}
+                  onChange={(e) => setProfileField("health", e.target.value)}
+                />
+                {/* Simplifying the public page must not drop what an applicant needs
+              to know before applying. */}
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  {formCopy.profile.healthHint}
+                </p>
+              </div>
+              {watch("sponsorship_eligible") ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-sm font-medium" htmlFor="profile-sponsor-use">
+                      {formCopy.profile.sponsorUse}
+                    </label>
+                    <textarea
+                      id="profile-sponsor-use"
+                      rows={3}
+                      className={field}
+                      value={profileFields.sponsorUse}
+                      onChange={(event) => setProfileField("sponsorUse", event.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-sm font-medium"
+                      htmlFor="profile-recent-progress"
+                    >
+                      {formCopy.profile.recentProgress}
+                    </label>
+                    <textarea
+                      id="profile-recent-progress"
+                      rows={3}
+                      className={field}
+                      value={profileFields.recentProgress}
+                      onChange={(event) => setProfileField("recentProgress", event.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div>
+                <label className="mb-1 block text-sm font-medium" htmlFor="profile-story">
+                  {formCopy.profile.story}
+                </label>
+                <textarea
+                  id="profile-story"
+                  rows={6}
+                  className={field}
+                  value={profileFields.story}
+                  onChange={(e) => setProfileField("story", e.target.value)}
+                />
+              </div>
+            </details>
+
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="profile-neutered">
-                {formCopy.profile.neutered}
-              </label>
-              <select
-                id="profile-neutered"
-                className={selectField}
-                value={profileFields.neutered}
-                onChange={(e) => setProfileField("neutered", e.target.value)}
-              >
-                <option value="" style={optionStyle}>
-                  {formCopy.profile.notRecorded}
-                </option>
-                <option value="yes" style={optionStyle}>
-                  {formCopy.profile.neuteredYes}
-                </option>
-                <option value="no" style={optionStyle}>
-                  {formCopy.profile.neuteredNo}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="profile-suitability">
-                {formCopy.profile.suitability}
-              </label>
-              <select
-                id="profile-suitability"
-                className={selectField}
-                value={profileFields.suitability}
-                onChange={(e) => setProfileField("suitability", e.target.value)}
-              >
-                <option value="" style={optionStyle}>
-                  {formCopy.profile.notRecorded}
-                </option>
-                <option value="newbie" style={optionStyle}>
-                  {formCopy.profile.suitabilityNewbie}
-                </option>
-                <option value="experienced" style={optionStyle}>
-                  {formCopy.profile.suitabilityExperienced}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="profile-record-date">
-                {formCopy.profile.recordDate}
+              <label htmlFor="animal-photo" className="block text-sm font-medium mb-1">
+                {copy.form.photo}
               </label>
               <input
-                id="profile-record-date"
-                type="date"
-                className={field}
-                value={profileFields.recordDate}
-                onChange={(e) => setProfileField("recordDate", e.target.value)}
+                id="animal-photo"
+                type="file"
+                accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
+                onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = "";
+                  if (!file) return;
+                  const issue = animalPhotoFileIssue(file);
+                  setMainPhotoError(issue ? `${file.name} · ${formCopy.upload[issue]}` : "");
+                  if (!issue) setImageFile(file);
+                }}
+                className="text-sm"
               />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="profile-personality">
-              {formCopy.profile.personality}
-            </label>
-            <textarea
-              id="profile-personality"
-              rows={3}
-              className={field}
-              value={profileFields.personality}
-              onChange={(e) => setProfileField("personality", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="profile-health">
-              {formCopy.profile.health}
-            </label>
-            <textarea
-              id="profile-health"
-              rows={3}
-              className={field}
-              value={profileFields.health}
-              onChange={(e) => setProfileField("health", e.target.value)}
-            />
-            {/* Simplifying the public page must not drop what an applicant needs
-              to know before applying. */}
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              {formCopy.profile.healthHint}
-            </p>
-          </div>
-          {watch("sponsorship_eligible") ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-sm font-medium" htmlFor="profile-sponsor-use">
-                  {formCopy.profile.sponsorUse}
-                </label>
-                <textarea
-                  id="profile-sponsor-use"
-                  rows={3}
-                  className={field}
-                  value={profileFields.sponsorUse}
-                  onChange={(event) => setProfileField("sponsorUse", event.target.value)}
+              <p className="text-xs text-[var(--color-text-muted)]">{formCopy.upload.formats}</p>
+              {mainPhotoError && (
+                <p role="alert" className="text-sm text-[var(--color-error)]">
+                  {mainPhotoError}
+                </p>
+              )}
+              <AnimalPhotoPreview
+                file={imageFile ?? savedMainFile}
+                url={savedDraftImage ? null : savedImage}
+                alt={copy.form.imageAlt}
+              />
+              {savedDraftImage && !imageFile && !savedMainFile && (
+                <p className="text-sm">{formCopy.upload.savedPrivate}</p>
+              )}
+              {imageFile && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setImageFile(null);
+                    setMainPhotoError("");
+                    markDirty();
+                  }}
+                >
+                  {formCopy.upload.cancel}
+                </Button>
+              )}
+              {imageFile || gallery.some((item) => item.file) ? (
+                <UploadCheckNotice
+                  existing={existing}
+                  animalId={animalId}
+                  imageFileName={imageFile?.name ?? null}
+                  galleryFiles={gallery.flatMap((item) =>
+                    item.file ? [{ id: item.id, name: item.file.name }] : [],
+                  )}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium" htmlFor="profile-recent-progress">
-                  {formCopy.profile.recentProgress}
-                </label>
-                <textarea
-                  id="profile-recent-progress"
-                  rows={3}
-                  className={field}
-                  value={profileFields.recentProgress}
-                  onChange={(event) => setProfileField("recentProgress", event.target.value)}
-                />
-              </div>
+              ) : null}
             </div>
-          ) : null}
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="profile-story">
-              {formCopy.profile.story}
-            </label>
-            <textarea
-              id="profile-story"
-              rows={6}
-              className={field}
-              value={profileFields.story}
-              onChange={(e) => setProfileField("story", e.target.value)}
-            />
-          </div>
-        </fieldset>
-
-        <div>
-          <label htmlFor="animal-photo" className="block text-sm font-medium mb-1">
-            {copy.form.photo}
-          </label>
-          <input
-            id="animal-photo"
-            type="file"
-            accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (!file) return;
-              const issue = animalPhotoFileIssue(file);
-              setMainPhotoError(issue ? `${file.name} · ${formCopy.upload[issue]}` : "");
-              if (!issue) setImageFile(file);
-            }}
-            className="text-sm"
-          />
-          <p className="text-xs text-[var(--color-text-muted)]">{formCopy.upload.formats}</p>
-          {mainPhotoError && (
-            <p role="alert" className="text-sm text-[var(--color-error)]">
-              {mainPhotoError}
-            </p>
-          )}
-          <AnimalPhotoPreview
-            file={imageFile ?? savedMainFile}
-            url={savedDraftImage ? null : savedImage}
-            alt={copy.form.imageAlt}
-          />
-          {savedDraftImage && !imageFile && !savedMainFile && (
-            <p className="text-sm">{formCopy.upload.savedPrivate}</p>
-          )}
-          {imageFile && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setImageFile(null);
-                setMainPhotoError("");
+            <AnimalGalleryEditor
+              items={gallery}
+              onChange={(items) => {
+                setGallery(items);
                 markDirty();
               }}
-            >
-              {formCopy.upload.cancel}
-            </Button>
-          )}
-          {imageFile || gallery.some((item) => item.file) ? (
-            <UploadCheckNotice
-              existing={existing}
-              animalId={animalId}
-              imageFileName={imageFile?.name ?? null}
-              galleryFiles={gallery.flatMap((item) =>
-                item.file ? [{ id: item.id, name: item.file.name }] : [],
-              )}
             />
-          ) : null}
-        </div>
-        <AnimalGalleryEditor
-          items={gallery}
-          onChange={(items) => {
-            setGallery(items);
-            markDirty();
-          }}
-        />
-
+          </fieldset>
+        </form>
         {versions.length > 0 && (
           <section className="rounded-lg border p-3">
             <h2 className="font-bold">{formCopy.versions.heading}</h2>
@@ -1010,10 +1200,10 @@ export function AnimalForm({ existing }: AnimalFormProps) {
                 key={version.id}
                 type="button"
                 className="mr-2 mt-2 rounded border px-3 py-2 text-sm disabled:opacity-60"
-                disabled={copyingVersion}
-                onClick={() => copyVersion(version.id)}
+                disabled={copyingVersion || saving || publishing || !!reconciliation}
+                onClick={() => setConfirmRestore(version)}
               >
-                {formCopy.versions.duplicate(version.revision)}
+                {formCopy.editor.restoreVersion(version.revision)}
               </button>
             ))}
           </section>
@@ -1033,14 +1223,40 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           {saving ? uploadStatus : message?.tone === "status" ? message.text : ""}
         </p>
 
+        {reconciliation && (
+          <section aria-label={formCopy.editor.conflict} className="space-y-3 rounded border p-4">
+            <h2>{formCopy.editor.conflict}</h2>
+            {reconciliation.conflicts.map((c) => (
+              <fieldset className="space-y-2" key={c.key}>
+                <legend>{conflictLabel(c.key)}</legend>
+                {(
+                  [
+                    ["local", c.local],
+                    ["remote", c.remote],
+                  ] as const
+                ).map(([side, value]) => (
+                  <Button
+                    type="button"
+                    key={side}
+                    variant="outline"
+                    className="mr-2 h-auto max-w-full whitespace-normal break-words"
+                    onClick={() => resolveField(c, value)}
+                  >
+                    {formCopy.editor[side]} · {conflictValue(c.key, value)}
+                  </Button>
+                ))}
+              </fieldset>
+            ))}
+          </section>
+        )}
         {draftRevision > 0 && (
           <PublishBar
-            disabled={dirty || saving}
+            disabled={dirty || saving || copyingVersion || !!reconciliation}
             pending={publishing}
             stale={publishStale}
             mediaPending={publishMediaPending}
             published={published}
-            publishedHref={`/animals/${watch("type")}/${animalId}`}
+            publishedLinks={publicLinks}
             previewed={previewId !== null}
             onPreview={previewDraft}
             onPublish={publishWithReview}
@@ -1050,23 +1266,27 @@ export function AnimalForm({ existing }: AnimalFormProps) {
         )}
         {previewBody && <SavedVersionPreview body={previewBody} revision={draftRevision} />}
 
-        <div className="flex gap-3 pt-2">
+        <div className="sticky bottom-0 z-10 flex gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <button
             type="submit"
-            disabled={saving}
+            form="animal-editor"
+            disabled={saving || publishing || copyingVersion || !!reconciliation}
             className="px-6 py-2.5 bg-[var(--color-primary)] text-[var(--color-primary-foreground)] rounded-lg font-medium hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-60"
           >
-            {saving ? copy.common.saving : copy.common.save}
+            {saving ? copy.common.saving : formCopy.editor.save}
           </button>
           <button
             type="button"
-            onClick={() => navigate({ to: "/admin" })}
+            disabled={saving || publishing || copyingVersion}
+            onClick={() =>
+              navigate({ to: "/admin", search: { section: section ?? existing?.type ?? "cat" } })
+            }
             className="px-6 py-2.5 border border-[var(--color-border)] rounded-lg text-sm hover:bg-[var(--color-surface-offset)]"
           >
             {copy.common.cancel}
           </button>
         </div>
-      </form>
+      </div>
     </>
   );
 }

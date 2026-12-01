@@ -117,6 +117,7 @@ async function recordSourceReviewForCommand(
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
   }
   const previewData = preview.data as {
+    revision?: number;
     preview_id?: unknown;
     body?: Record<string, unknown>;
   } | null;
@@ -124,6 +125,8 @@ async function recordSourceReviewForCommand(
   if (typeof previewId !== "string") {
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
   }
+  if (previewData?.revision !== expected)
+    return { response: reviewFailure(409, "stale_draft", "The draft has changed") };
   // Publishing means the animal goes public, whatever the draft's publication state said. The
   // publish command copies the preview body verbatim, so the state is set here instead of asking
   // staff to change 發布狀態 and save again before pressing 發布.
@@ -181,6 +184,33 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
             { error: "A non-negative integer draft revision is required" },
             { status: 422, headers: { "cache-control": "no-store" } },
           );
+        }
+        if (command.kind === "unpublish") {
+          const { animal_id, expected_revision } = command;
+          if (
+            typeof animal_id !== "string" ||
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(animal_id) ||
+            typeof expected_revision !== "number" ||
+            !Number.isSafeInteger(expected_revision) ||
+            expected_revision < 0
+          )
+            return reviewFailure(422, "invalid_request", "Invalid animal or revision");
+          const { data, error } = await c.rpc("unpublish_animal_with_audit", {
+            p_actor: a.authUserId,
+            p_animal_id: animal_id,
+            p_expected_revision: expected_revision,
+          });
+          if (error)
+            return reviewFailure(
+              error.code === "42501" ? 403 : 500,
+              "unpublish_failed",
+              "Could not unpublish animal",
+            );
+          if (data?.kind === "conflict")
+            return reviewFailure(409, "stale_draft", "The draft has changed");
+          if (data?.kind === "not_found")
+            return reviewFailure(404, "not_found", "Animal not found");
+          return Response.json(data, { headers: { "cache-control": "no-store" } });
         }
         if (command.kind === "publish") {
           delete command.published_image_url;

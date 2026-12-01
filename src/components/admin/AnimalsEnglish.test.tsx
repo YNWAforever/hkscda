@@ -263,7 +263,7 @@ describe("animal form in English", () => {
     const markup = renderAdminInEnglish(<AnimalForm />);
     expectNoChineseText(markup);
     for (const text of [
-      "Chinese content",
+      "Animal details",
       "Chinese name *",
       "Chinese age *",
       "Chinese notes tag",
@@ -276,8 +276,8 @@ describe("animal form in English", () => {
       "Status *",
       "Publication status",
       "Draft (never published)",
-      "Published",
-      "Unpublished",
+      "Choose a species",
+      "Choose a gender",
       "Listed on",
       "Available for adoption (shown on the adoption page)",
       "Available for sponsorship (shown in the sponsorship area)",
@@ -293,7 +293,7 @@ describe("animal form in English", () => {
       "Care and health needs (up to 2,000 characters)",
       "Story (up to 8,000 characters)",
       "Photo gallery and review details",
-      ">Save<",
+      ">Save draft<",
       ">Cancel<",
     ]) {
       expect(markup, text).toContain(text);
@@ -328,7 +328,7 @@ describe("animal form in English", () => {
   test("keeps the Chinese form as it was", () => {
     const markup = renderAdminInChinese(<AnimalForm />);
     for (const text of [
-      "中文內容",
+      "基本資料",
       "公開狀態",
       "草稿（未曾公開）",
       "刊登範圍",

@@ -107,6 +107,7 @@ export function AdminDashboardContent({
         ) : section !== "applications" ? (
           <Link
             to="/admin/animals/new"
+            search={{ section: animalSection ?? undefined }}
             className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--color-primary-hover)]"
           >
             + {copy.dashboard.addNew}

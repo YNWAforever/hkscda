@@ -18,6 +18,7 @@ export type PublishBarProps = {
   published?: boolean;
   /** Public page of the published record, offered after a successful publish. */
   publishedHref?: string;
+  publishedLinks?: { href: string; label: string }[];
   onPreview?: () => void;
   previewed?: boolean;
   onPublish: (request: PublishRequest) => void | Promise<void>;
@@ -38,6 +39,7 @@ export function PublishBar({
   mediaPending = false,
   published = false,
   publishedHref,
+  publishedLinks,
   onPreview,
   previewed = false,
   onPublish,
@@ -119,14 +121,20 @@ export function PublishBar({
       {published ? (
         <p role="status" className="text-sm text-[var(--color-success)]">
           {copy.published}
-          {publishedHref ? (
-            <>
-              {" "}
-              <a className="underline" href={publishedHref} target="_blank" rel="noreferrer">
-                {copy.viewPublic}
-              </a>
-            </>
-          ) : null}
+          {(
+            publishedLinks ??
+            (publishedHref ? [{ href: publishedHref, label: copy.viewPublic }] : [])
+          ).map((link) => (
+            <a
+              key={link.href}
+              className="ms-2 underline"
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {link.label}
+            </a>
+          ))}
         </p>
       ) : null}
       {noticeText ? (
