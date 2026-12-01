@@ -84,6 +84,16 @@ type ContentFilters = {
   hasUpdate: "all" | "yes" | "no";
   draftState: "all" | NotificationDraftStatus;
 };
+const DEFAULT_FILTERS: ContentFilters = {
+  type: "all",
+  status: "all",
+  rescueRegion: "",
+  publishedFrom: "",
+  publishedTo: "",
+  mapVisibility: "all",
+  hasUpdate: "all",
+  draftState: "all",
+};
 const CONTENT_ROUTE: ListRouteState<ContentFilters> = {
   key: "admin-content",
   read(params, defaults) {
@@ -156,16 +166,7 @@ function ContentManagementRuntime() {
   const queryClient = useQueryClient();
   const listState = useListQueryState({
     key: "admin-content",
-    initialFilters: {
-      type: "all" as ContentFilters["type"],
-      status: "all" as ContentFilters["status"],
-      rescueRegion: "",
-      publishedFrom: "",
-      publishedTo: "",
-      mapVisibility: "all" as ContentFilters["mapVisibility"],
-      hasUpdate: "all" as ContentFilters["hasUpdate"],
-      draftState: "all" as ContentFilters["draftState"],
-    },
+    initialFilters: DEFAULT_FILTERS,
     routeState: CONTENT_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
@@ -313,7 +314,10 @@ function ContentManagementRuntime() {
       draftState={draftState}
       // admin-load-failure-ok: the view passes this to its DataTable, which shows a LoadFailure with onRefresh as the retry
       error={adminErrorMessage(contentQuery.error, language)}
-      onQueryChange={undefined}
+      onClearFilters={() => {
+        listState.clearQuery();
+        changeFilter(DEFAULT_FILTERS);
+      }}
       onTypeChange={(value) => changeFilter({ type: value })}
       onStatusChange={(value) => changeFilter({ status: value })}
       onRescueRegionChange={(value) => changeFilter({ rescueRegion: value })}
@@ -350,6 +354,7 @@ type ContentManagementViewProps = {
   hasUpdate?: "all" | "yes" | "no";
   draftState?: "all" | NotificationDraftStatus;
   error?: string | null;
+  onClearFilters?: () => void;
   onQueryChange?: (value: string) => void;
   onTypeChange?: (value: ContentType | "all") => void;
   onStatusChange?: (value: ContentStatus | "all") => void;
@@ -384,6 +389,7 @@ function ContentManagementView({
   hasUpdate = "all",
   draftState = "all",
   error,
+  onClearFilters,
   onQueryChange,
   onTypeChange,
   onStatusChange,
@@ -408,6 +414,26 @@ function ContentManagementView({
   const failed = Boolean(error);
   const cardsFailed = failed || summaryFailed;
   const cardsLoading = loading || summaryLoading;
+  const advancedCount = [
+    rescueRegion,
+    publishedFrom,
+    publishedTo,
+    mapVisibility !== "all",
+    hasUpdate !== "all",
+    draftState !== "all",
+  ].filter(Boolean).length;
+  const filtered = Boolean(query.trim() || type !== "all" || status !== "all" || advancedCount);
+  function editTitle(item: ContentSummary) {
+    return (
+      <Link
+        to="/admin/content/$id"
+        params={{ id: item.id }}
+        className="inline-block break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
+      >
+        {item.title}
+      </Link>
+    );
+  }
   const columns = useMemo<DataTableColumn<ContentSummary>[]>(
     () => [
       {
@@ -415,7 +441,7 @@ function ContentManagementView({
         header: copy.table.title,
         cell: (item) => (
           <div className="min-w-[14rem]">
-            <p className="font-semibold text-[var(--color-panel)]">{item.title}</p>
+            {editTitle(item)}
             <p className="text-xs text-[var(--color-text-muted)]">{item.slug}</p>
           </div>
         ),
@@ -464,11 +490,12 @@ function ContentManagementView({
   );
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="mx-auto w-full max-w-7xl space-y-4 p-3 sm:space-y-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-[var(--color-primary)]">{copy.eyebrow}</p>
-          <h1 className="mt-1 text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
+          <h1 className="text-xl font-bold tabular-nums sm:text-2xl text-[var(--color-panel)]">
+            {copy.title}
+          </h1>
           <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -478,6 +505,24 @@ function ContentManagementView({
           >
             {copy.actions.create}
           </Link>
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
+            >
+              <RefreshCw className="h-4 w-4" />
+              {copy.actions.refresh}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <details className="text-sm">
+        <summary className="w-fit cursor-pointer rounded-sm py-2 font-semibold text-[var(--color-primary)]">
+          {copy.actions.related}
+        </summary>
+        <nav aria-label={copy.actions.related} className="flex flex-wrap gap-2 py-2">
           <Link
             to="/admin/content/adoption"
             className="rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
@@ -502,21 +547,10 @@ function ContentManagementView({
           >
             {copy.actions.annualReports}
           </Link>
-          {onRefresh ? (
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              {copy.actions.refresh}
-            </button>
-          ) : null}
-        </div>
-      </div>
-
+        </nav>
+      </details>
       {review}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-border)] sm:grid-cols-4">
         <SummaryCard
           label={copy.cards.all}
           value={data?.pagination.total}
@@ -546,9 +580,9 @@ function ContentManagementView({
       <section className="space-y-3">
         <fieldset
           disabled={bulkBusy}
-          className="grid gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:grid-cols-[2fr_1fr_1fr]"
+          className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:grid-cols-[2fr_1fr_1fr]"
         >
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+          <label className="col-span-2 space-y-1 md:col-span-1 text-sm font-semibold text-[var(--color-panel)]">
             <span className="inline-flex items-center gap-2">
               <Search className="h-4 w-4" />
               {copy.filters.search}
@@ -569,6 +603,7 @@ function ContentManagementView({
               {copy.filters.type}
             </span>
             <select
+              aria-label={copy.filters.type}
               value={type}
               onChange={(event) => onTypeChange?.(event.target.value as ContentType | "all")}
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm font-normal"
@@ -585,6 +620,7 @@ function ContentManagementView({
           <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
             {copy.filters.status}
             <select
+              aria-label={copy.filters.status}
               value={status}
               onChange={(event) => onStatusChange?.(event.target.value as ContentStatus | "all")}
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm font-normal"
@@ -596,18 +632,20 @@ function ContentManagementView({
               ))}
             </select>
           </label>
-          <details
-            className="md:col-span-3"
-            open={Boolean(
-              rescueRegion ||
-              publishedFrom ||
-              publishedTo ||
-              mapVisibility !== "all" ||
-              hasUpdate !== "all" ||
-              draftState !== "all",
-            )}
-          >
-            <summary className="cursor-pointer py-2 font-semibold">{copy.filters.more}</summary>
+          {filtered && onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="col-span-full w-fit rounded-sm py-2 text-sm font-semibold text-[var(--color-primary)] underline"
+            >
+              {copy.filters.clear}
+            </button>
+          )}
+          <details className="col-span-full" open={advancedCount > 0}>
+            <summary className="cursor-pointer py-2 font-semibold">
+              {copy.filters.more}
+              {advancedCount > 0 && ` (${advancedCount})`}
+            </summary>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
                 {copy.filters.rescueRegion}
@@ -686,6 +724,23 @@ function ContentManagementView({
           key={listKey}
           rows={rows}
           columns={columns}
+          empty={filtered ? copy.table.noMatches : copy.table.empty}
+          renderMobileContent={(item) => (
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <StatusPill tone={toneMap[contentStatusTone(item.status)]}>
+                  {common.statuses[item.status]}
+                </StatusPill>
+                <span>{formatContentTypeLabel(item.type, language)}</span>
+              </div>
+              <div className="text-base [overflow-wrap:anywhere]">{editTitle(item)}</div>
+              <p className="break-all text-xs text-[var(--color-text-muted)]">{item.slug}</p>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {item.publishedAt ? common.date(item.publishedAt) : copy.table.notPublished}
+                {item.storyProfile?.rescueRegion && ` · ${item.storyProfile.rescueRegion}`}
+              </p>
+            </div>
+          )}
           loading={loading}
           fetching={fetching}
           error={error}
@@ -722,9 +777,9 @@ function SummaryCard({
 }) {
   const copy = useAdminCopy(managementCopy).cards;
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2 bg-[var(--color-surface)] px-3 py-2 sm:block sm:px-4">
       <p className="text-sm font-semibold text-[var(--color-text-muted)]">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-[var(--color-panel)]">
+      <p className="text-xl font-bold tabular-nums sm:text-2xl text-[var(--color-panel)]">
         <StatFigure
           value={value === undefined ? STAT_UNAVAILABLE : copy.count(value)}
           failed={failed}

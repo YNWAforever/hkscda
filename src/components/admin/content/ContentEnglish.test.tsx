@@ -692,7 +692,7 @@ describe("content list in English", () => {
     const markup = renderAdminInEnglish(view);
     expectNoChineseText(markup, { allow: DATA });
     expectAll(markup, [
-      ">Website content</p>",
+      ">Related content tools</summary>",
       ">Content</h1>",
       "Manage story, event, market and report pages.",
       ">Add content</a>",
@@ -814,7 +814,7 @@ describe("content list in English", () => {
     reset();
     const markup = renderAdminInChinese(view);
     expectAll(markup, [
-      ">宣傳</p>",
+      ">其他內容管理</summary>",
       ">宣傳內容</h1>",
       "管理故事、活動、市集與報告頁面。",
       ">新增內容</a>",

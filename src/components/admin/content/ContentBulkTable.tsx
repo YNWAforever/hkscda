@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import type { ContentSummary } from "../../../lib/content/types";
 import { DataTable, type DataTableColumn } from "../DataTable";
@@ -21,6 +21,8 @@ function editable(row: ContentSummary) {
 export function ContentBulkTable({
   rows,
   columns,
+  empty,
+  renderMobileContent,
   loading,
   fetching,
   error,
@@ -31,6 +33,8 @@ export function ContentBulkTable({
 }: {
   rows: ContentSummary[];
   columns: DataTableColumn<ContentSummary>[];
+  empty: string;
+  renderMobileContent: (row: ContentSummary) => ReactNode;
   loading: boolean;
   fetching?: boolean;
   error?: string | null;
@@ -215,7 +219,17 @@ export function ContentBulkTable({
         rows={rows}
         getRowKey={(item) => item.id}
         loading={loading}
-        empty={copy.table.empty}
+        empty={empty}
+        renderMobileCard={(row) => (
+          <div className="flex items-start gap-3">
+            {editing && (
+              <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
+                {selection.cell(row)}
+              </label>
+            )}
+            {renderMobileContent(row)}
+          </div>
+        )}
         error={error}
         onRetry={onRefresh}
         accessibleLabel={copy.title}
