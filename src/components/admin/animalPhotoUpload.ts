@@ -1,5 +1,5 @@
 import { supabase } from "../../lib/supabase";
-import { ANIMAL_IMAGE_MAX_BYTES, ANIMAL_IMAGE_MIME_TYPES } from "../../lib/animals/photoUpload";
+import { animalPhotoFileIssue } from "../../lib/animals/photoUpload";
 import { fetchAdminJson } from "../../lib/admin/http";
 
 export type AnimalPhotoUploadResult = { ok: true; path: string; publicUrl: string } | { ok: false };
@@ -42,8 +42,7 @@ export async function uploadAnimalPhoto(
 ): Promise<AnimalPhotoUploadResult> {
   const { file, animalId } = input;
 
-  if (!(ANIMAL_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) return { ok: false };
-  if (file.size <= 0 || file.size > ANIMAL_IMAGE_MAX_BYTES) return { ok: false };
+  if (animalPhotoFileIssue(file)) return { ok: false };
 
   const requestUploadUrl =
     deps.requestUploadUrl ??

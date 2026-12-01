@@ -89,7 +89,7 @@ export function buildContentSecurityPolicy(supabaseUrl?: string, nonce?: string)
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    `img-src 'self' data: https:${configuredSource}`,
+    `img-src 'self' blob: data: https:${configuredSource}`,
     "font-src 'self' data:",
     // `style-src` is the legacy fallback (no inline element is allowed); modern browsers
     // use the two specific directives below. `style-src-attr` must stay inline because

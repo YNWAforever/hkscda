@@ -724,6 +724,95 @@ describe("errors and loading", () => {
   );
 });
 
+describe("animal photo editing", () => {
+  test(
+    "validates gallery photos before upload and keeps their previews and uploads on retry",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const animal = animalRow({});
+      const image = {
+        name: "fixture.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV1kAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      };
+      const path = `${animal.id}/test/fixture.png`;
+      let signed = 0,
+        saves = 0;
+      const bodies: Record<string, unknown>[] = [];
+      await page.route("**/api/admin/animals/publication/", async (route) => {
+        const command = route.request().postDataJSON();
+        if (command.kind === "read")
+          return route.fulfill({ json: { animal, draft: null, versions: [] } });
+        bodies.push(command.body);
+        saves++;
+        return route.fulfill(
+          saves === 1
+            ? { status: 503, json: { error: "unavailable" } }
+            : { json: { kind: "saved", revision: 1 } },
+        );
+      });
+      await page.route("**/api/admin/animals/draft-photo-upload-url", (route) => {
+        signed++;
+        return route.fulfill({
+          json: {
+            bucket: "animal-draft-images",
+            path,
+            token: "fixture",
+            signedUrl: "http://example.invalid/fixture",
+          },
+        });
+      });
+      await page.route("**/storage/v1/object/upload/sign/**", (route) =>
+        route.fulfill({ json: { Key: path } }),
+      );
+      await page.goto(`${APP}/admin/animals/${animal.id}/edit`);
+      const main = page.locator("#animal-photo");
+      await main.setInputFiles(image);
+      const replacement = page.getByRole("button", { name: "取消更換主相片" });
+      await replacement.click();
+      expect(await replacement.count()).toBe(0);
+      const picker = page.getByLabel("新增相片集相片");
+      await picker.setInputFiles([
+        { name: "phone.heic", mimeType: "image/heic", buffer: Buffer.from("invalid") },
+        image,
+      ]);
+      await page.getByRole("alert").filter({ hasText: "phone.heic" }).waitFor();
+      const thumbnail = page.locator('article img[src^="blob:"]');
+      await thumbnail.waitFor();
+      await page.waitForFunction(
+        () => (document.querySelector("article img") as HTMLImageElement)?.naturalWidth === 1,
+      );
+      const save = page.locator('button[type="submit"]').last();
+      await save.click();
+      expect(
+        await page.getByLabel(/中文替代文字/).evaluate((el) => el === document.activeElement),
+      ).toBe(true);
+      await page.getByLabel(/中文替代文字/).fill("測試相片");
+      await save.click();
+      expect(
+        await page.getByLabel(/相片來源/).evaluate((el) => el === document.activeElement),
+      ).toBe(true);
+      expect(signed).toBe(0);
+      await page.getByLabel(/相片來源/).fill("Synthetic fixture");
+      await save.click();
+      await page.getByRole("alert").filter({ hasText: "未能確認相片已儲存" }).waitFor();
+      await save.click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      await thumbnail.waitFor();
+      expect(signed).toBe(1);
+      expect(saves).toBe(2);
+      expect(bodies[1]).toEqual(bodies[0]);
+      expect(bodies[1].gallery).toMatchObject([
+        { draft_path: path, alt_zh: "測試相片", source: "Synthetic fixture" },
+      ]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("content bulk editing", () => {
   test(
     "applies the chosen field only to selected versions and reports partial success",
