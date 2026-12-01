@@ -1,7 +1,15 @@
 import { useLiveAdminActor } from "../../../lib/admin/useLiveAdminActor";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, FileCheck, FileX, Send } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileCheck,
+  FileX,
+  Send,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchAdminJson, getAdminAccessToken } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
@@ -25,7 +33,7 @@ import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure, StatFigure } from "../LoadFailure";
 import { StatusPill } from "../StatusBadge";
 import { BankStatementDryRunPanel } from "./BankStatementDryRunPanel";
-import { paymentsCopy } from "./copy";
+import { paymentsCopy, reconcileDialogCopy } from "./copy";
 import { DonationDeliveryWorklist } from "./DonationDeliveryWorklist";
 import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
 import { donationFormatCopy } from "./formatCopy";
@@ -71,6 +79,12 @@ const PROVIDER_VALUES: PaymentFilters["provider"][] = ["all", ...paymentProvider
 
 export function PaymentsReconcile() {
   const liveActor = useLiveAdminActor();
+  const reconcileCopy = useAdminCopy(reconcileDialogCopy);
+  const [reconcileTarget, setReconcileTarget] = useState<{
+    payment: AdminPaymentRow;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
@@ -156,8 +170,8 @@ export function PaymentsReconcile() {
   });
 
   const publishReceipt = useMutation({
-    mutationFn: (receiptId: string) =>
-      fetchAdminJson(`/api/admin/receipts/${receiptId}/publish`, {
+    mutationFn: (receipt: { id: string; receipt_no: string }) =>
+      fetchAdminJson(`/api/admin/receipts/${receipt.id}/publish`, {
         method: "POST",
         body: JSON.stringify({}),
       }),
@@ -214,17 +228,25 @@ export function PaymentsReconcile() {
   const actionFailure = issueReceipt.error;
   const actionError = actionFailure ? (adminErrorMessage(actionFailure, language) ?? "") : "";
 
-  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadPending, setDownloadPending] = useState(false);
+  const [failedDownload, setFailedDownload] = useState<string | null>(null);
 
-  function downloadReceipt(receiptId: string) {
-    setDownloadError(null);
-    const target = openPendingReceiptWindow();
-    fetchAdminJson<{ url: string }>(`/api/admin/receipts/${receiptId}/download`)
-      .then((link) => showReceipt(link.url, target))
-      .catch((error: unknown) => {
-        target?.close();
-        setDownloadError(adminErrorMessage(error, language) ?? copy.downloadFailed);
-      });
+  async function downloadReceipt(receipt: { id: string; receipt_no: string }) {
+    setFailedDownload(null);
+    setDownloadPending(true);
+    let target: ReturnType<typeof openPendingReceiptWindow> = null;
+    try {
+      target = openPendingReceiptWindow();
+      const link = await fetchAdminJson<{ url: string }>(
+        `/api/admin/receipts/${receipt.id}/download`,
+      );
+      showReceipt(link.url, target);
+    } catch {
+      target?.close();
+      setFailedDownload(receipt.receipt_no);
+    } finally {
+      setDownloadPending(false);
+    }
   }
 
   function rowActions(payment: AdminPaymentRow) {
@@ -232,12 +254,15 @@ export function PaymentsReconcile() {
     return (
       <div className="flex flex-wrap gap-2">
         {canReconcile(payment, adminRole) && (
-          <ReconcileDialog
-            paymentId={payment.id}
-            supporterName={payment.donation.supporter.name}
-            amountLabel={format.money(payment.amount_cents)}
-            onReconciled={refresh}
-          />
+          <Button
+            type="button"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={(event) => setReconcileTarget({ payment, trigger: event.currentTarget })}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {reconcileCopy.title}
+          </Button>
         )}
         {canIssueReceipt(payment, receipts, adminRole) && (
           <Button
@@ -256,7 +281,8 @@ export function PaymentsReconcile() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => downloadReceipt(issued.id)}
+            disabled={downloadPending}
+            onClick={() => void downloadReceipt(issued)}
           >
             <Download className="h-4 w-4" />
             {copy.downloadReceipt}
@@ -266,7 +292,7 @@ export function PaymentsReconcile() {
           <Button
             type="button"
             size="sm"
-            onClick={() => publishReceipt.mutate(issued.id)}
+            onClick={() => publishReceipt.mutate(issued)}
             disabled={publishReceipt.isPending}
           >
             <Send className="h-4 w-4" />
@@ -397,6 +423,21 @@ export function PaymentsReconcile() {
 
   return (
     <div className="space-y-5">
+      {reconcileTarget && canReconcile(reconcileTarget.payment, adminRole) && (
+        <ReconcileDialog
+          paymentId={reconcileTarget.payment.id}
+          supporterName={reconcileTarget.payment.donation.supporter.name}
+          amountLabel={format.money(reconcileTarget.payment.amount_cents)}
+          onReconciled={refresh}
+          onClose={() => setReconcileTarget(null)}
+          restoreFocus={() =>
+            (reconcileTarget.trigger.isConnected
+              ? reconcileTarget.trigger
+              : searchInput.current
+            )?.focus()
+          }
+        />
+      )}
       {/* required-reason: receipt.void */}
       <ConfirmActionDialog
         open={voidTarget !== null}
@@ -458,6 +499,7 @@ export function PaymentsReconcile() {
           aria-label={copy.searchPlaceholder}
           placeholder={copy.searchPlaceholder}
           className="max-w-xs"
+          ref={searchInput}
         />
         <Select
           value={filters.status}
@@ -510,6 +552,16 @@ export function PaymentsReconcile() {
         </div>
       </section>
 
+      {publishReceipt.isError && publishReceipt.variables && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {copy.publishFailed(publishReceipt.variables.receipt_no)}
+        </p>
+      )}
+      {failedDownload && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {failedDownload} · {copy.downloadFailed}
+        </p>
+      )}
       {actionError && (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {actionError}

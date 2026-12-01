@@ -1,12 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { Button } from "../../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../../ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../ui/dialog";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { useAdminLanguage } from "../adminI18n";
@@ -19,6 +18,8 @@ type ReconcileDialogProps = {
   supporterName: string;
   amountLabel: string;
   onReconciled: () => void;
+  onClose: () => void;
+  restoreFocus?: () => void;
 };
 
 export function ReconcileDialog({
@@ -26,12 +27,16 @@ export function ReconcileDialog({
   supporterName,
   amountLabel,
   onReconciled,
+  onClose,
+  restoreFocus,
 }: ReconcileDialogProps) {
   const copy = useAdminCopy(reconcileDialogCopy);
   const { language } = useAdminLanguage();
-  const [open, setOpen] = useState(false);
   const [bankReference, setBankReference] = useState("");
   const [deliveryJobId, setDeliveryJobId] = useState<string | null>(null);
+
+  // A key or pointer event can arrive before the mutation observer renders its pending state.
+  const requestInFlight = useRef(false);
 
   const trimmed = bankReference.trim();
   const canSubmit = trimmed.length >= 1 && trimmed.length <= 120;
@@ -48,11 +53,14 @@ export function ReconcileDialog({
     onSuccess: (result) => {
       setBankReference("");
       if (result.deliveryStatus === "complete") {
-        setOpen(false);
-        onReconciled();
+        onClose();
       } else {
         setDeliveryJobId(result.deliveryJobId);
       }
+      onReconciled();
+    },
+    onSettled: () => {
+      requestInFlight.current = false;
     },
     // BUG-28: a 409 means someone else reconciled this payment, so the row is stale.
     onError: (error) => {
@@ -67,36 +75,49 @@ export function ReconcileDialog({
       ),
     onSuccess: (result) => {
       if (result.deliveryStatus === "complete") {
-        setOpen(false);
+        onClose();
         onReconciled();
       }
     },
+    onSettled: () => {
+      requestInFlight.current = false;
+    },
   });
+
+  const busy = mutation.isPending || retryDelivery.isPending;
+  const canConfirm =
+    canSubmit && !busy && !deliveryJobId && !paymentActionNeedsRefresh(mutation.error);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit || mutation.isPending || deliveryJobId) return;
+    if (!canConfirm || requestInFlight.current) return;
+    requestInFlight.current = true;
     mutation.mutate();
   }
 
-  function closeDialog() {
-    if (deliveryJobId) onReconciled();
-    setOpen(false);
-    mutation.reset();
-    retryDelivery.reset();
-    setBankReference("");
-    setDeliveryJobId(null);
-  }
-
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : closeDialog())}>
-      <DialogTrigger asChild>
-        <Button type="button" size="sm">
-          <CheckCircle2 className="h-4 w-4" />
-          {copy.title}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !requestInFlight.current && !busy) onClose();
+      }}
+    >
+      <DialogContent
+        onEscapeKeyDown={(event) => {
+          if (requestInFlight.current) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (requestInFlight.current) event.preventDefault();
+        }}
+        onCloseAutoFocus={
+          restoreFocus
+            ? (event) => {
+                event.preventDefault();
+                restoreFocus();
+              }
+            : undefined
+        }
+      >
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
         </DialogHeader>
@@ -108,6 +129,8 @@ export function ReconcileDialog({
             <Label htmlFor="reconcile-bank-reference">{copy.referenceLabel}</Label>
             <Input
               id="reconcile-bank-reference"
+              disabled={busy || Boolean(deliveryJobId)}
+              maxLength={120}
               value={bankReference}
               onChange={(event) => setBankReference(event.target.value)}
               placeholder={copy.referencePlaceholder}
@@ -130,7 +153,14 @@ export function ReconcileDialog({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={closeDialog}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if (!requestInFlight.current) onClose();
+              }}
+            >
               {deliveryJobId ? copy.close : copy.cancel}
             </Button>
             {deliveryJobId && (
@@ -138,15 +168,16 @@ export function ReconcileDialog({
                 type="button"
                 variant="outline"
                 disabled={retryDelivery.isPending}
-                onClick={() => retryDelivery.mutate()}
+                onClick={() => {
+                  if (requestInFlight.current) return;
+                  requestInFlight.current = true;
+                  retryDelivery.mutate();
+                }}
               >
                 {retryDelivery.isPending ? copy.processing : copy.retry}
               </Button>
             )}
-            <Button
-              type="submit"
-              disabled={!canSubmit || mutation.isPending || Boolean(deliveryJobId)}
-            >
+            <Button type="submit" disabled={!canConfirm}>
               {mutation.isPending ? copy.processing : copy.confirm}
             </Button>
           </div>
