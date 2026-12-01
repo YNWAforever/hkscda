@@ -24,7 +24,7 @@ export const supporterListCopy = defineAdminCopy({
     selectAllMatching: "選取全部符合條件（最多 1000 筆）",
     clearSelection: "清除選取",
     lockingSelection: "正在固定選取範圍…",
-    filtersChanged: "篩選條件已變更；請重新選取",
+    tooMany: "最多可選取 1,000 位支持者。請先取消部分選取。",
     lockFailed: "無法固定選取範圍",
     pagerLabel: "支持者",
     /** The list has always shown the stored consent value as it is. */
@@ -38,7 +38,7 @@ export const supporterListCopy = defineAdminCopy({
     selectAllMatching: "Select all matching supporters (up to 1,000)",
     clearSelection: "Clear selection",
     lockingSelection: "Locking the selection…",
-    filtersChanged: "The filters have changed. Select the supporters again.",
+    tooMany: "You can select up to 1,000 supporters. Deselect some before adding more.",
     lockFailed: "Could not lock the selection. Try again.",
     pagerLabel: "Supporters",
     consentStatus: (value: ConsentStatus | null): string =>

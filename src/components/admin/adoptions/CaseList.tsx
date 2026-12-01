@@ -1,7 +1,8 @@
+import { useBulkSelectionRequest } from "../../../lib/admin/useBulkSelectionRequest";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ListChecks, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
@@ -130,12 +131,10 @@ export function CaseList() {
   const [minAgeDays, setMinAgeDays] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
-  const [selectionBusy, setSelectionBusy] = useState(false);
   const [selectionError, setSelectionError] = useState("");
   const filterKey = JSON.stringify([query, statusId, animalType, openOnly, minAgeDays]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
-  const filterKeyRef = useRef(filterKey);
-  filterKeyRef.current = filterKey;
+  const { selectionBusy, collectSelection } = useBulkSelectionRequest(filterKey);
   useEffect(() => {
     setSelectedIds([]);
     setSelectedScope(filterKey);
@@ -215,34 +214,31 @@ export function CaseList() {
   }
   async function selectAllMatching() {
     if (selectionDisabled || !statusEligible) return;
-    const scope = filterKey;
-    setSelectionBusy(true);
     setSelectionError("");
-    try {
-      const ids = await collectMatchingCaseIds(
-        total,
-        async (nextPage, limit) => {
-          const params = buildCaseListSearchParams({
-            q: query,
-            statusId,
-            animalType,
-            openOnly,
-            page: nextPage,
-            pageSize: limit,
-          });
-          return fetchCoordinatorJson<CaseListResponse>("/api/admin/adoptions/cases?" + params);
-        },
-        undefined,
-        language,
-      );
-      if (filterKeyRef.current !== scope) throw new Error(selection.filtersChanged);
-      setSelectedScope(scope);
-      setSelectedIds(ids);
-    } catch (cause) {
-      setSelectionError(adminErrorMessage(cause, language) ?? selection.cannotLockSelection);
-    } finally {
-      setSelectionBusy(false);
-    }
+    await collectSelection(
+      (signal) =>
+        collectMatchingCaseIds(
+          total,
+          async (nextPage, limit) => {
+            const params = buildCaseListSearchParams({
+              q: query,
+              statusId,
+              animalType,
+              openOnly,
+              page: nextPage,
+              pageSize: limit,
+            });
+            return fetchCoordinatorJson<CaseListResponse>("/api/admin/adoptions/cases?" + params, {
+              signal,
+            });
+          },
+          undefined,
+          language,
+        ),
+      setSelectedIds,
+      (cause) =>
+        setSelectionError(adminErrorMessage(cause, language) ?? selection.cannotLockSelection),
+    );
   }
 
   function animalTypeLabel(value: string | null | undefined) {
