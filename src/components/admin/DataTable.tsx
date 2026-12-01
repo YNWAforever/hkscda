@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
@@ -72,6 +72,17 @@ const ALIGN_CLASS = {
 
 const CELL_PADDING = "px-3 py-2.5";
 
+// Match Tailwind's md breakpoint. Server markup keeps both CSS fallbacks until hydration.
+const desktopQuery = "(min-width: 48rem)";
+const unknownViewport = (): boolean | null => null;
+const desktopViewport = () => window.matchMedia?.(desktopQuery).matches ?? null;
+function subscribeViewport(notify: () => void) {
+  const media = window.matchMedia?.(desktopQuery);
+  media?.addEventListener("change", notify);
+  return () => media?.removeEventListener("change", notify);
+}
+const noViewportSubscription = () => () => {};
+
 export function DataTable<T>({
   columns,
   rows,
@@ -102,7 +113,12 @@ export function DataTable<T>({
       className="border-0"
     />
   );
-  const table = (
+  const desktop = useSyncExternalStore(
+    renderMobileCard ? subscribeViewport : noViewportSubscription,
+    renderMobileCard ? desktopViewport : unknownViewport,
+    unknownViewport,
+  );
+  const table = (!renderMobileCard || desktop !== false) && (
     <Table
       className={className}
       aria-label={accessibleLabel}
@@ -202,36 +218,38 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className="hidden md:block">{table}</div>
-      <div className="space-y-3 md:hidden">
-        {loading ? (
-          Array.from({ length: skeletonRows }).map((_, index) => (
-            <div
-              key={`m-skeleton-${index}`}
-              className="h-24 animate-pulse rounded-xl bg-[var(--color-surface-2)]"
-            />
-          ))
-        ) : failed ? (
-          failureCell
-        ) : rows.length === 0 ? (
-          <div className="rounded-xl border border-[var(--color-border)] px-3 py-10 text-center text-sm text-[var(--color-text-muted)]">
-            {empty}
-          </div>
-        ) : (
-          rows.map((row) => (
-            <div
-              key={getRowKey(row)}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={cn(
-                "rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3",
-                onRowClick && "cursor-pointer",
-              )}
-            >
-              {renderMobileCard(row)}
+      {desktop !== false && <div className="hidden md:block">{table}</div>}
+      {desktop !== true && (
+        <div className="space-y-3 md:hidden">
+          {loading ? (
+            Array.from({ length: skeletonRows }).map((_, index) => (
+              <div
+                key={`m-skeleton-${index}`}
+                className="h-24 animate-pulse rounded-xl bg-[var(--color-surface-2)]"
+              />
+            ))
+          ) : failed ? (
+            failureCell
+          ) : rows.length === 0 ? (
+            <div className="rounded-xl border border-[var(--color-border)] px-3 py-10 text-center text-sm text-[var(--color-text-muted)]">
+              {empty}
             </div>
-          ))
-        )}
-      </div>
+          ) : (
+            rows.map((row) => (
+              <div
+                key={getRowKey(row)}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  "rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3",
+                  onRowClick && "cursor-pointer",
+                )}
+              >
+                {renderMobileCard(row)}
+              </div>
+            ))
+          )}
+        </div>
+      )}
       {count}
     </>
   );

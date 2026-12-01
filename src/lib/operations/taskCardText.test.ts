@@ -23,7 +23,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   animal_missing_photo: {
     label: "待補相片動物",
     guidance: "補上已核實的動物相片及資料，再交內容審核。",
-    href: "/admin?section=cat",
+    href: "/admin?section=cat&missingPhoto=true",
   },
   sponsorship_proof_pending: {
     label: "待核實助養憑證",
