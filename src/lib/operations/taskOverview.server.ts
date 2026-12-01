@@ -26,7 +26,7 @@ const hrefs: Record<TaskKey, string> = {
   adoption_unassigned: "/admin/coordinator/inbox",
   followup_overdue: "/admin/coordinator/tasks",
   volunteer_pending: "/admin/volunteers",
-  animal_missing_photo: "/admin?section=cat",
+  animal_missing_photo: "/admin?section=cat&missingPhoto=true",
   sponsorship_proof_pending: "/admin/sponsorships?proof=pending",
   sponsorship_followup: "/admin/sponsorships?status=needs_followup",
   payment_pending: "/admin?section=payments",

@@ -76,7 +76,8 @@ try {
       );
       await retry.focus();
       await page.keyboard.press("Enter");
-      await page.getByRole("status").filter({ hasText: "已更新 1 次" }).waitFor();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page.getByRole("status").filter({ hasText: "已更新 2 次" }).waitFor();
     }
     results.push({
       width,

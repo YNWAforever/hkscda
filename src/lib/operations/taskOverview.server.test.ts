@@ -16,6 +16,9 @@ test("each role receives only its own actionable 3-5 task destinations", () => {
     label: "已過期內容",
     href: "/admin/content?quality=expired",
   });
+  expect(staff.find((card) => card.key === "animal_missing_photo")?.href).toBe(
+    "/admin?section=cat&missingPhoto=true",
+  );
   // Proof review is a treasurer/admin action; staff no longer get this card (BUG-28).
   expect(treasurer.find((card) => card.key === "sponsorship_proof_pending")?.href).toBe(
     "/admin/sponsorships?proof=pending",

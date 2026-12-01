@@ -43,7 +43,7 @@ async function loadHome() {
     listing("dog"),
     getPublicImpactItems().catch(() => ({ items: [], asOf: null })),
     getFeaturedPublicStory().catch(() => null),
-    getPublicPartnerLogos().catch(() => []),
+    getPublicPartnerLogos().catch(() => undefined),
   ]);
 
   return {

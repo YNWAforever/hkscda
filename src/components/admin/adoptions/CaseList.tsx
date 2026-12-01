@@ -22,6 +22,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
 import { StatusBadge } from "../StatusBadge";
 import { TablePager } from "../TablePager";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
   buildCaseListSearchParams,
@@ -43,11 +44,6 @@ type CaseListResponse = {
   total: number;
 };
 
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
-};
-
-const STATUSES_QUERY_KEY = ["coordinator-statuses"] as const;
 const CASE_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 
 const ANIMAL_TYPE_OPTIONS = ["all", "cat", "dog", "sponsor", "unknown"] as const;
@@ -149,10 +145,7 @@ export function CaseList() {
     data: statusesData,
     error: statusesError,
     refetch: refetchStatuses,
-  } = useQuery<StatusesResponse, Error>({
-    queryKey: STATUSES_QUERY_KEY,
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses"),
-  });
+  } = useQuery(coordinatorStatusesQuery);
 
   const caseStatuses = useMemo(
     () => filterStatusesByCategory(statusesData?.statuses ?? [], "adoption_case"),

@@ -53,6 +53,18 @@ describe("animal workspace state", () => {
     expect(tabs.cat?.q).toBe("Earlier");
     expect(updateAnimalListFilters(cats, { archived: true }).page).toBe(1);
   });
+  test("restores the photo filter from a link and remembers it per animal tab", () => {
+    const cat = adminListSearchSchema.parse({ section: "cat", missingPhoto: "true", page: 2 });
+    const dog = adminListSearchSchema.parse({ section: "dog", missingPhoto: "false" });
+    expect(cat.missingPhoto).toBe(true);
+    expect(dog.missingPhoto).toBe(false);
+    expect(rememberAnimalTab(rememberAnimalTab({}, "cat", cat), "dog", dog).cat?.missingPhoto).toBe(
+      true,
+    );
+    const rows = [animal("missing"), animal("pictured", { image_url: "/cat.jpg" })];
+    expect(getAnimalListPage(rows, cat).rows.map((row) => row.id)).toEqual(["missing"]);
+    expect(getAnimalListPage(rows, dog).total).toBe(2);
+  });
   test("combines archive, name and status before pagination and clamps stale pages", () => {
     const rows = Array.from({ length: 25 }, (_, i) => animal(String(i)));
     rows.push(

@@ -85,6 +85,8 @@ export const paymentsCopy = defineAdminCopy({
     issueReceipt: "發收條",
     downloadReceipt: "下載收據",
     publishReceipt: "核對後發佈",
+    publishFailed: (receiptNo: string) =>
+      `未能確認收條 ${receiptNo} 是否已發佈。請重新整理並核對收條狀態。`,
     receiptPendingReview: "待核對",
     downloadFailed: "無法準備收據下載，請稍後再試或檢查收據是否已產生 PDF。",
     voidReceipt: "作廢收條",
@@ -147,6 +149,8 @@ export const paymentsCopy = defineAdminCopy({
     issueReceipt: "Issue receipt",
     downloadReceipt: "Download receipt",
     publishReceipt: "Publish to donor",
+    publishFailed: (receiptNo: string) =>
+      `Could not confirm publication of receipt ${receiptNo}. Refresh and check its status.`,
     receiptPendingReview: "Awaiting check",
     downloadFailed: "The receipt download could not be prepared; check that the receipt has a PDF.",
     voidReceipt: "Void receipt",

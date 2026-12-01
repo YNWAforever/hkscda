@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { uploadPartnerLogo } from "../../../components/admin/site/partnerLogoUpload";
-import { readPublicPartnerLogos } from "./service.server";
+import { createPartnerLogoService, readPublicPartnerLogos } from "./service.server";
 
 function fakeClient(rows: unknown[]): SupabaseClient {
   const ordered = Promise.resolve({ data: rows, error: null });
@@ -87,4 +87,28 @@ test("an unsupported type or an oversized file is rejected before any request", 
   expect(pdf).toEqual({ ok: false, reason: "type" });
   expect(huge).toEqual({ ok: false, reason: "size" });
   expect(requested).toBe(0);
+});
+
+test("an original logo resolves locally and a replacement uses its uploaded image", async () => {
+  const service = createPartnerLogoService({
+    client: fakeClient([{ ...storedLogo, image_path: "partners/maple-vet.png" }, storedLogo]),
+  });
+  expect((await service.list()).map((logo) => logo.imageUrl)).toEqual([
+    "/partners/maple-vet.png",
+    "https://cdn.test/partners/maple-vet.jpg",
+  ]);
+});
+
+test("show and hide use the audited database operations", async () => {
+  const operations: string[] = [];
+  const client = {
+    rpc: async (_fn: string, args: { p_operation: string }) => {
+      operations.push(args.p_operation);
+      return { data: {}, error: null };
+    },
+  } as unknown as SupabaseClient;
+  const service = createPartnerLogoService({ client });
+  for (const active of [false, true])
+    await service.command("staff", { action: "toggle", active, id: storedLogo.id });
+  expect(operations).toEqual(["deactivate", "activate"]);
 });

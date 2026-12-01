@@ -24,6 +24,7 @@ import { confirmActionCopy } from "../confirmActionCopy";
 import { LoadFailure } from "../LoadFailure";
 import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
   buildAnimalPipelineExportSearchParams,
@@ -52,10 +53,6 @@ type AnimalStatusResponse = {
   animal: Animal;
 };
 
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
-};
-
 type TasksResponse = {
   tasks: CoordinatorTask[];
   total: number;
@@ -75,7 +72,6 @@ const PIPELINE_REFERENCE_STALE_TIME_MS = 5 * 60 * 1000;
 const PIPELINE_SEARCH_DEBOUNCE_MS = 300;
 const POSITIONS_QUERY_KEY = ["animal-positions"] as const;
 const ARRIVAL_SOURCES_QUERY_KEY = ["arrival-sources"] as const;
-const STATUSES_QUERY_KEY = ["coordinator-statuses"] as const;
 const animalTasksQueryKey = (animalId: string | null) => ["coordinator-animal-tasks", animalId];
 
 const EMPTY_POSITIONS: AnimalPositionRecord[] = [];
@@ -127,11 +123,6 @@ function readArrivalSources() {
     );
     return response.arrivalSources;
   });
-}
-
-async function readCoordinatorStatuses() {
-  const response = await fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses");
-  return response.statuses;
 }
 
 async function readAnimalTasks(animalId: string) {
@@ -226,11 +217,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     queryFn: readArrivalSources,
     staleTime: PIPELINE_REFERENCE_STALE_TIME_MS,
   });
-  const statusesQuery = useQuery<CoordinatorStatus[], Error>({
-    queryKey: STATUSES_QUERY_KEY,
-    queryFn: readCoordinatorStatuses,
-    staleTime: PIPELINE_REFERENCE_STALE_TIME_MS,
-  });
+  const statusesQuery = useQuery(coordinatorStatusesQuery);
   const selectedAnimalTasksQuery = useQuery<CoordinatorTask[], Error>({
     queryKey: animalTasksQueryKey(selectedAnimalId),
     queryFn: () => readAnimalTasks(selectedAnimalId ?? ""),
@@ -239,7 +226,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
 
   const positions = positionsQuery.data ?? EMPTY_POSITIONS;
   const arrivalSources = sourcesQuery.data ?? EMPTY_ARRIVAL_SOURCES;
-  const statuses = statusesQuery.data ?? EMPTY_STATUSES;
+  const statuses = statusesQuery.data?.statuses ?? EMPTY_STATUSES;
   const selectedAnimalTasks = selectedAnimalTasksQuery.data ?? EMPTY_TASKS;
 
   const rows = pipelineQuery.data?.animals ?? EMPTY_PIPELINE_ROWS;

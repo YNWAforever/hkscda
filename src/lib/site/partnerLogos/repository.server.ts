@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { originalPartnerLogos } from "./originals";
 import { PARTNER_LOGO_PREFIX } from "./schemas";
 import type { PartnerLogo, PartnerLogoCommand } from "./types";
 
@@ -45,7 +46,14 @@ export async function mutatePartnerLogo(
   actorUserId: string,
   command: PartnerLogoCommand,
 ): Promise<unknown> {
-  const operation = command.action === "save" ? "upsert" : command.action;
+  const operation =
+    command.action === "save"
+      ? "upsert"
+      : command.action === "toggle"
+        ? command.active
+          ? "activate"
+          : "deactivate"
+        : command.action;
   const id =
     command.action === "save"
       ? (command.logo.id ?? null)
@@ -91,5 +99,8 @@ export async function createPartnerLogoUpload(
 }
 
 export function partnerLogoPublicUrl(client: SupabaseClient, imagePath: string): string {
-  return client.storage.from(PARTNER_LOGO_BUCKET).getPublicUrl(imagePath).data.publicUrl;
+  const original = originalPartnerLogos.find((logo) => logo.url === `/${imagePath}`);
+  return (
+    original?.url ?? client.storage.from(PARTNER_LOGO_BUCKET).getPublicUrl(imagePath).data.publicUrl
+  );
 }

@@ -5,10 +5,7 @@ import { useMemo } from "react";
 import type { ReactNode } from "react";
 
 import { adminErrorMessage } from "../../../lib/admin/session";
-import type {
-  AdopterDetail as AdopterDetailData,
-  CoordinatorStatus,
-} from "../../../lib/adoptions/types";
+import type { AdopterDetail as AdopterDetailData } from "../../../lib/adoptions/types";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { DataTable, type DataTableColumn } from "../DataTable";
@@ -21,6 +18,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { adopterDetailCopy } from "./adopterDetailCopy";
 import { finalizationCopy } from "./copy";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import { formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
@@ -36,12 +34,6 @@ type AdopterDetailProps = {
 type AdopterDetailResponse = {
   adopter: AdopterDetailData;
 };
-
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
-};
-
-const STATUSES_QUERY_KEY = ["coordinator-statuses"] as const;
 
 type AdopterDetailCopy = (typeof adopterDetailCopy)["zh"];
 
@@ -206,10 +198,7 @@ export function AdopterDetail({ adopterId }: AdopterDetailProps) {
     data: statusesData,
     error: statusesError,
     refetch: refetchStatuses,
-  } = useQuery<StatusesResponse, Error>({
-    queryKey: STATUSES_QUERY_KEY,
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses"),
-  });
+  } = useQuery(coordinatorStatusesQuery);
 
   const adopter = adopterData?.adopter;
   useBreadcrumbRecordName(adopter?.displayName);

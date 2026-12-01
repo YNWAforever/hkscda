@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
 
 import { E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
 
@@ -41,7 +42,7 @@ beforeAll(async () => {
   await requireFreePort(APP_PORT);
   await requireFreePort(APP_PORT + 1);
   fake = startFakeSupabase(E2E_SUPABASE_PORT);
-  const root = new URL("../../../", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
   // Own the actual preview process so SIGTERM reaches its server/child cleanup.
   // Killing a package-script wrapper can leave an old build listening for the next run.
   preview = Bun.spawn(["node", "scripts/nitro-preview-fast.mjs"], {
@@ -205,6 +206,115 @@ describe("supporter bulk selection", () => {
   );
 });
 
+describe("receipt recovery", () => {
+  test(
+    "retains delivery recovery after the payment row changes and reports receipt failures",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let credited = false;
+      let reconcilePosts = 0;
+      let deliveryPosts = 0;
+      let finishReconciliation!: () => void;
+      const release = new Promise<void>((resolve) => {
+        finishReconciliation = resolve;
+      });
+      const receiptNo = "E2E-001";
+      await page.route("**/api/admin/payments?*", (route) => {
+        const status = credited ? "succeeded" : "pending";
+        return route.fulfill({
+          json: {
+            payments: [
+              {
+                id: "pay-1",
+                provider: "fps",
+                status,
+                amount_cents: 10000,
+                donation: {
+                  id: "don-1",
+                  status,
+                  purpose: "general",
+                  receipt_requested: true,
+                  supporter: { name: "Fixture Donor", email: "donor@example.org" },
+                },
+              },
+            ],
+            receipts: credited
+              ? [
+                  {
+                    id: "receipt-1",
+                    receipt_no: receiptNo,
+                    donation_ids: ["don-1"],
+                    status: "issued",
+                    published_at: null,
+                  },
+                ]
+              : [],
+            total: 1,
+            page: 1,
+            pageSize: 25,
+            summary: {
+              awaitingReconcile: credited ? 0 : 1,
+              awaitingReceipt: 0,
+              confirmedAmountCents: credited ? 10000 : 0,
+            },
+          },
+        });
+      });
+      await page.route("**/api/admin/payments/pay-1/reconcile", async (route) => {
+        reconcilePosts++;
+        await release;
+        credited = true;
+        await route.fulfill({
+          json: { kind: "applied", deliveryJobId: "job-1", deliveryStatus: "retryable" },
+        });
+      });
+      await page.route("**/api/admin/donations/delivery/job-1/retry", (route) => {
+        deliveryPosts++;
+        return route.fulfill({ json: { deliveryStatus: "complete" } });
+      });
+      await page.goto(`${APP}/admin?section=payments`);
+      await page.getByRole("button", { name: "標記已收款", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("FIXTURE-FPS");
+      const submitted = page.waitForRequest((req) => req.url().endsWith("/pay-1/reconcile"));
+      await dialog.getByRole("button", { name: "確認收款" }).click();
+      await submitted;
+      try {
+        await page.keyboard.press("Escape");
+        expect(await dialog.isVisible()).toBe(true);
+        await dialog.getByRole("button", { name: "取消" }).and(page.locator(":disabled")).waitFor();
+      } finally {
+        finishReconciliation();
+      }
+      await dialog.getByRole("alert").filter({ hasText: "收款及稽核已記錄" }).waitFor();
+      // The refreshed row has lost the reconcile button while its recovery dialog stays mounted.
+      await page.getByText("核對後發佈", { exact: true }).first().waitFor({ state: "attached" });
+      expect(await dialog.getByRole("button", { name: "確認收款" }).isDisabled()).toBe(true);
+      await dialog.getByRole("button", { name: "重試收條及電郵" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect([reconcilePosts, deliveryPosts]).toEqual([1, 1]);
+
+      await page.route("**/api/admin/receipts/receipt-1/publish", (route) =>
+        route.fulfill({ status: 503, json: { error: "unavailable" } }),
+      );
+      await page.getByRole("button", { name: "核對後發佈" }).click();
+      await page
+        .getByRole("alert")
+        .filter({ hasText: `未能確認收條 ${receiptNo}` })
+        .waitFor();
+      await page.route("**/api/admin/receipts/receipt-1/download", (route) =>
+        route.fulfill({ status: 503, json: { error: "unavailable" } }),
+      );
+      await page.getByRole("button", { name: "下載收據" }).click();
+      await page
+        .getByRole("alert")
+        .filter({ hasText: `${receiptNo} · 無法準備收據下載` })
+        .waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("authentication", () => {
   test(
     "an anonymous visitor to /admin is sent to the login page",
@@ -334,6 +444,8 @@ describe("authorization", () => {
     async () => {
       await signIn("treasurer@e2e.test");
       await page.waitForURL(/\/admin\?section=payments/);
+      await page.goto(`${APP}/admin?section=payments#delivery-jobs`);
+      await page.locator("#delivery-jobs").waitFor();
       await page.goto(`${APP}/admin/access`);
       await page.waitForURL(/\/admin\/access-denied/);
     },
@@ -363,6 +475,29 @@ describe("lists, locale and injection", () => {
   );
 
   test(
+    "the missing-photo filter can be bookmarked, cleared and restored with Back",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const checkbox = page.getByRole("checkbox", { name: "待補相片" });
+      await checkbox.check();
+      await page.waitForURL((url) => url.searchParams.get("missingPhoto") === "true");
+      await page.reload();
+      await checkbox.waitFor();
+      expect(await checkbox.isChecked()).toBe(true);
+      await page.getByRole("button", { name: "清除篩選" }).click();
+      await page.waitForURL((url) => !url.searchParams.has("missingPhoto"));
+      await page.goBack();
+      await page.waitForFunction(
+        () =>
+          location.search.includes("missingPhoto=true") &&
+          document.querySelector("input[type=checkbox]:checked"),
+      );
+      expect(await checkbox.isChecked()).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
     "Traditional Chinese, emoji and an HTML payload in a record render as text",
     async () => {
       const payload = '<img src=x onerror="window.__xss=1">';
@@ -375,11 +510,85 @@ describe("lists, locale and injection", () => {
         ),
       );
       await signInAsAdminAndOpenDashboard();
-      // Desktop table and mobile cards both render, so each name appears twice.
-      await page.getByText("小白🐾 貓貓").first().waitFor();
+      await page.getByText("小白🐾 貓貓").waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("table").filter({ hasText: "小白🐾 貓貓" }).waitFor({ state: "detached" });
+      await page.getByText("小白🐾 貓貓").waitFor();
       await page.getByText(payload).first().waitFor();
       expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
       expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("coordinator navigation and search", () => {
+  test(
+    "the case list uses statuses loaded by the animal pipeline",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let statusReads = 0;
+      await page.route("**/api/admin/adoptions/statuses", async (route) => {
+        statusReads++;
+        await route.fulfill({
+          json: {
+            statuses: [
+              {
+                id: "00000000-0000-4000-8000-000000000001",
+                key: "fixture",
+                labelZh: "測試狀態",
+                labelEn: "Fixture status",
+                category: "adoption_case",
+                sortOrder: 1,
+                isActive: true,
+              },
+            ],
+          },
+        });
+      });
+      const loaded = page.waitForResponse((response) =>
+        response.url().endsWith("/api/admin/adoptions/statuses"),
+      );
+      await page.goto(`${APP}/admin/coordinator/animals`);
+      await (await loaded).finished();
+      await page.locator('a[href="/admin/applications"]:visible').first().click();
+      await page.getByRole("combobox", { name: "按個案狀態篩選" }).click();
+      await page.getByRole("option", { name: /測試狀態/ }).waitFor();
+      expect(statusReads).toBe(1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "adopter search waits for the committed text and keeps it in memory",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const searches: string[] = [];
+      await page.route("**/api/admin/adoptions/adopters?*", async (route) => {
+        searches.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+        await route.fulfill({ json: { adopters: [], total: 0 } });
+      });
+      await page.goto(`${APP}/admin/coordinator/adopters`);
+      const input = page.getByRole("textbox", { name: "搜尋領養人" });
+      const typed = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("q") === "kitten",
+      );
+      await input.pressSequentially("kitten", { delay: 30 });
+      await typed;
+      await input.dispatchEvent("compositionstart");
+      await input.fill("香港");
+      await page.waitForTimeout(420);
+      expect(searches.filter(Boolean)).toEqual(["kitten"]);
+      const committed = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("q") === "香港",
+      );
+      await input.dispatchEvent("compositionend");
+      await committed;
+      expect(searches.filter(Boolean)).toEqual(["kitten", "香港"]);
+      expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+      await page.reload();
+      await input.waitFor();
+      expect(await input.inputValue()).toBe("");
     },
     TEST_TIMEOUT,
   );
@@ -403,6 +612,56 @@ describe("errors and loading", () => {
       fail = false;
       await retry.click();
       await page.getByText("此分類尚未有動物記錄。").first().waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "payment pagination survives a failed load and resets only for a committed search",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      let failPageTwo = true;
+      const reads: string[] = [];
+      await page.route("**/api/admin/payments?*", async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const currentPage = params.get("page");
+        reads.push(`${currentPage}/${params.get("q") ?? ""}`);
+        if (currentPage === "2" && failPageTwo) {
+          await route.fulfill({ status: 503, json: { error: "unavailable" } });
+          return;
+        }
+        await route.fulfill({
+          json: {
+            payments: [],
+            receipts: [],
+            total: 75,
+            summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+          },
+        });
+      });
+      await page.goto(`${APP}/admin?section=payments`);
+      await page.getByRole("button", { name: "Next payments page" }).click();
+      const tableRetry = page
+        .getByRole("table")
+        .filter({
+          has: page.getByRole("columnheader", { name: "收款狀態", exact: true }),
+        })
+        .getByRole("button", { name: "重試", exact: true });
+      await tableRetry.waitFor();
+      failPageTwo = false;
+      await tableRetry.click();
+      await page.getByText("2 / 3", { exact: true }).waitFor();
+      reads.length = 0;
+      const search = page.getByRole("textbox", { name: "搜尋姓名 / 電郵 / 參考" });
+      await search.dispatchEvent("compositionstart");
+      await search.fill("香");
+      await page.waitForTimeout(400);
+      expect(reads).toEqual([]);
+      expect(await page.getByRole("button", { name: "匯出 CSV" }).isDisabled()).toBe(true);
+      await search.fill("香港");
+      await search.dispatchEvent("compositionend");
+      await page.getByText("1 / 3", { exact: true }).waitFor();
+      expect(reads).toEqual(["1/香港"]);
     },
     TEST_TIMEOUT,
   );

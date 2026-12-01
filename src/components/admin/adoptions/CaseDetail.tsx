@@ -33,6 +33,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
   caseStatusChangeRequest,
@@ -59,15 +60,9 @@ type CaseDetailResponse = {
   case: AdoptionCaseDetail;
 };
 
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
-};
-
 type StatusUpdateResponse = {
   ok: true;
 };
-
-const STATUSES_QUERY_KEY = ["coordinator-statuses"] as const;
 
 type CaseDetailCopy = (typeof caseDetailCopy)["zh"];
 
@@ -512,10 +507,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
     data: statusesData,
     error: statusesError,
     refetch: refetchStatuses,
-  } = useQuery<StatusesResponse, Error>({
-    queryKey: STATUSES_QUERY_KEY,
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses"),
-  });
+  } = useQuery(coordinatorStatusesQuery);
 
   const adoptionCase = caseData?.case;
   useBreadcrumbRecordName(adoptionCase?.applicantName);

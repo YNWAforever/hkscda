@@ -344,7 +344,7 @@ describe("adoption status pills keep their wording", () => {
     });
     answers.set("animal-positions", []);
     answers.set("arrival-sources", []);
-    answers.set("coordinator-statuses", []);
+    answers.set("coordinator-statuses", { statuses: [] });
     answers.set("coordinator-animal-tasks", []);
     // The Chinese pipeline screen has always shown the lifecycle names in English.
     const { zh, en } = distinctPills(<AnimalPipeline />);
