@@ -817,7 +817,9 @@ describe("animal editor workflows", () => {
       await name.fill("Changed");
       await save.click();
       await page.getByRole("alert").filter({ hasText: "合併後" }).waitFor();
-      expect(await page.locator("textarea[name=description]").inputValue()).toBe("Second editor story");
+      expect(await page.locator("textarea[name=description]").inputValue()).toBe(
+        "Second editor story",
+      );
       await save.click();
       await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
       expect(draft.description).toBe("Second editor story");
