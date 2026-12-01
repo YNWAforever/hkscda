@@ -65,6 +65,9 @@ test("age uses Hong Kong day with an injected clock, and preserves false neuteri
     () => new Date("2026-09-06T17:00:00Z"),
   );
   expect(result.age).toBe("1 歲");
+  // The public projection now carries the canonical English age too, so an English consumer
+  // shows the same fact instead of a stale manually entered column.
+  expect(result.age_en).toBe("1 year old");
   expect(result.public_profile?.neutered).toBe(false);
 });
 test("young animals retain completed months and future birthdays never create negative age", () => {
@@ -81,6 +84,14 @@ test("young animals retain completed months and future birthdays never create ne
   );
   expect(result.age).toBe("不詳");
   expect(result.public_profile?.birthday).toBeNull();
+});
+test("manual ages are shown as recorded when no birthday is set", () => {
+  const result = projectPublicAnimal(
+    { ...animal, age: "約 2 歲", age_en: "about 2 years" },
+    () => new Date("2026-09-07T00:00:00Z"),
+  );
+  expect(result.age).toBe("約 2 歲");
+  expect(result.age_en).toBe("about 2 years");
 });
 test("contact identifiers and oversized text never leave the public projection", () => {
   expect(

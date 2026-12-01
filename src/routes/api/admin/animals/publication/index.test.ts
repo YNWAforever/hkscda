@@ -754,7 +754,7 @@ test("BUG-54: any other 22023 from the publish RPC stays invalid_draft, and a st
   expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("stale_preview");
 });
 
-test("publishing in one step records the source review, previews and publishes", async () => {
+test("publishing in one step records the source confirmation inside the publish transaction", async () => {
   const updates: unknown[] = [];
   const rpcCalls: Array<{ name: string; args: unknown }> = [];
   activeClient = {
@@ -777,12 +777,6 @@ test("publishing in one step records the source review, previews and publishes",
     },
     rpc: async (name: string, args: unknown) => {
       rpcCalls.push({ name, args });
-      if (name === "record_source_review") {
-        return {
-          data: { kind: "reviewed", revision: "4", evidence: "職員現場紀錄" },
-          error: null,
-        };
-      }
       if (name === "animal_publication_command") {
         return {
           data: {
@@ -819,31 +813,298 @@ test("publishing in one step records the source review, previews and publishes",
 
   if (!(response instanceof Response)) throw new Error("Expected HTTP response");
   expect(response.status).toBe(200);
+  // The source confirmation is no longer a separate RPC: the publish transaction records it
+  // under the draft lock so it cannot be interleaved with another staff member's review.
   expect(rpcCalls.map((call) => call.name)).toEqual([
-    "record_source_review",
     "animal_publication_command",
     "publish_animal_publication_once",
   ]);
-  expect(rpcCalls[0]?.args).toEqual({
-    p_actor: "staff-user",
-    p_command: {
-      entity_kind: "animal",
-      entity_id: "animal-1",
-      expected_revision: "4",
-      classification: "approved",
-      source: "staff_on_site",
-      note: "",
-    },
-  });
-  expect(rpcCalls[2]?.args).toEqual({
+  expect(rpcCalls[1]?.args).toEqual({
     p_actor: "staff-user",
     p_command: {
       kind: "publish",
       animal_id: "animal-1",
       preview_id: "preview-1",
-      reason: "職員現場紀錄",
+      expected_revision: 4,
+      source: "staff_on_site",
+      note: "",
     },
   });
   // Pressing 發布 publishes: the draft's own publication state is not asked of staff.
   expect(updates).toEqual([{ body: { publication_state: "published", gallery: [] } }]);
+});
+
+test("an explicit demo finding blocks the ordinary publish and cannot be overwritten", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const rpcCalls: string[] = [];
+  activeClient = {
+    from: (table: string) => {
+      if (table === "animal_publication_preview")
+        return queryRow({
+          body: { publication_state: "published", gallery: [] },
+          draft_revision: 5,
+        });
+      if (table === "animal_draft") return queryRow({ revision: 5 });
+      throw new Error("Unexpected table: " + table);
+    },
+    rpc: async (name: string) => {
+      rpcCalls.push(name);
+      if (name === "animal_publication_command")
+        return {
+          data: {
+            kind: "preview",
+            preview_id: "preview-5",
+            revision: 5,
+            body: { publication_state: "published", gallery: [] },
+          },
+          error: null,
+        };
+      if (name === "publish_animal_publication_once")
+        return {
+          data: {
+            kind: "unpublishable",
+            revision: "5",
+            classification: "demo",
+            evidence: "示範資料 · 未核實",
+          },
+          error: null,
+        };
+      throw new Error("Unexpected rpc: " + name);
+    },
+  };
+
+  const handlers = Route.options.server?.handlers;
+  const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+  if (!handler) throw new Error("Animal publication POST handler missing");
+  const response = await handler({
+    request: new Request("http://localhost/api/admin/animals/publication/", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "publish_with_review",
+        animal_id: id,
+        expected_revision: 5,
+        source: "staff_on_site",
+        note: "",
+      }),
+    }),
+  } as never);
+
+  if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({
+    error: {
+      code: "review_unpublishable",
+      message: expect.any(String),
+      classification: "demo",
+      evidence: "示範資料 · 未核實",
+    },
+  });
+  // The review is re-checked inside the publish transaction; nothing was published.
+  expect(rpcCalls).toEqual(["animal_publication_command", "publish_animal_publication_once"]);
+});
+
+test("a repeated publish of the live revision answers replayed with the existing version", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  activeClient = {
+    from: (table: string) => {
+      if (table === "animal_publication_preview") return queryRow(null);
+      if (table === "animal_publication_media_copy") {
+        const query = {
+          eq: () => query,
+          is: () => query,
+          limit: async () => ({ data: [], error: null }),
+        };
+        return { select: () => query };
+      }
+      throw new Error("Unexpected table: " + table);
+    },
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      rpcCalls.push({ name, args });
+      if (name === "animal_publication_command")
+        return {
+          data: {
+            kind: "preview",
+            preview_id: "preview-2",
+            revision: 4,
+            body: { publication_state: "published", gallery: [] },
+          },
+          error: null,
+        };
+      if (name === "publish_animal_publication_once")
+        return {
+          data: { kind: "published", version_id: "version-1", replayed: true },
+          error: null,
+        };
+      throw new Error("Unexpected rpc: " + name);
+    },
+  };
+
+  const handlers = Route.options.server?.handlers;
+  const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+  if (!handler) throw new Error("Animal publication POST handler missing");
+  const response = await handler({
+    request: new Request("http://localhost/api/admin/animals/publication/", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "publish_with_review",
+        animal_id: id,
+        expected_revision: 4,
+        source: "staff_on_site",
+        note: "",
+      }),
+    }),
+  } as never);
+
+  if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    kind: "published",
+    version_id: "version-1",
+    replayed: true,
+  });
+  const publish = rpcCalls.find((call) => call.name === "publish_animal_publication_once");
+  expect(publish?.args).toEqual({
+    p_actor: "staff-user",
+    p_command: {
+      kind: "publish",
+      animal_id: id,
+      preview_id: "preview-2",
+      expected_revision: 4,
+      source: "staff_on_site",
+      note: "",
+    },
+  });
+});
+
+test("the authoring read signs saved private draft photos of this animal only", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const foreign = "22222222-2222-4222-8222-222222222222";
+  const version = "33333333-3333-4333-8333-333333333333";
+  const main = `${id}/${version}/main.jpg`;
+  const gallery = `${id}/${version}/gallery-1.jpg`;
+  const signed: Array<{ bucket: string; path: string; expiresIn: number }> = [];
+  activeClient = {
+    rpc: async () => ({
+      data: {
+        kind: "read",
+        draft: {
+          revision: 3,
+          body: {
+            draft_image_path: main,
+            gallery: [
+              { draft_path: gallery },
+              { draft_path: `${foreign}/${version}/not-mine.jpg` },
+              { draft_path: `${id}/legacy.jpg` },
+              { url: "https://example.test/public.jpg" },
+            ],
+          },
+        },
+        versions: [],
+      },
+      error: null,
+    }),
+    from: (table: string) =>
+      queryRow(
+        table === "animals"
+          ? { id }
+          : table === "editorial_content_review"
+            ? { classification: "approved", evidence: "核准" }
+            : null,
+      ),
+    storage: {
+      from: (bucket: string) => ({
+        createSignedUrl: async (path: string, expiresIn: number) => {
+          signed.push({ bucket, path, expiresIn });
+          return { data: { signedUrl: `https://signed.test/${path}` }, error: null };
+        },
+      }),
+    },
+  };
+
+  const handlers = Route.options.server?.handlers;
+  const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+  if (!handler) throw new Error("Animal publication POST handler missing");
+  const response = await handler({
+    request: new Request("http://localhost/api/admin/animals/publication/", {
+      method: "POST",
+      body: JSON.stringify({ kind: "read", animal_id: id }),
+    }),
+  } as never);
+
+  if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as {
+    draft_photo_urls: Record<string, string>;
+    review: unknown;
+  };
+  expect(body.draft_photo_urls).toEqual({
+    [main]: `https://signed.test/${main}`,
+    [gallery]: `https://signed.test/${gallery}`,
+  });
+  expect(signed).toEqual([
+    { bucket: "animal-draft-images", path: main, expiresIn: 600 },
+    { bucket: "animal-draft-images", path: gallery, expiresIn: 600 },
+  ]);
+  expect(body.review).toEqual({ classification: "approved", evidence: "核准" });
+});
+
+test("the authoring read stays available and editable when a thumbnail cannot be signed", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const version = "33333333-3333-4333-8333-333333333333";
+  const gone = `${id}/${version}/gone.jpg`;
+  const present = `${id}/${version}/present.jpg`;
+  const previousError = console.error;
+  console.error = () => {};
+  try {
+    activeClient = {
+      rpc: async () => ({
+        data: {
+          kind: "read",
+          draft: {
+            revision: 2,
+            body: {
+              draft_image_path: gone,
+              gallery: [{ draft_path: present }],
+            },
+          },
+          versions: [],
+        },
+        error: null,
+      }),
+      from: (table: string) => queryRow(table === "animals" ? { id } : null),
+      storage: {
+        from: () => ({
+          createSignedUrl: async (path: string) =>
+            path.endsWith("gone.jpg")
+              ? { data: { signedUrl: null }, error: new Error("storage unavailable") }
+              : { data: { signedUrl: "https://signed.test/" + path }, error: null },
+        }),
+      },
+    };
+
+    const handlers = Route.options.server?.handlers;
+    const handler = handlers && typeof handlers !== "function" ? handlers.POST : undefined;
+    if (!handler) throw new Error("Animal publication POST handler missing");
+    const response = await handler({
+      request: new Request("http://localhost/api/admin/animals/publication/", {
+        method: "POST",
+        body: JSON.stringify({ kind: "read", animal_id: id }),
+      }),
+    } as never);
+
+    if (!(response instanceof Response)) throw new Error("Expected HTTP response");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      draft_photo_urls: Record<string, string>;
+      draft: { body: { draft_image_path: string } };
+    };
+    // The failed path is absent; the rest of the draft is still returned for editing.
+    expect(body.draft_photo_urls).toEqual({
+      [present]: `https://signed.test/${present}`,
+    });
+    expect(body.draft.body.draft_image_path).toBe(gone);
+  } finally {
+    console.error = previousError;
+  }
 });

@@ -2,6 +2,7 @@ import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
   chooseDraftValue,
   mergeAnimalDraft,
+  sameDraftValue,
   type DraftBody,
   type FieldConflict,
 } from "./animalDraftMerge";
@@ -13,6 +14,9 @@ import {
 } from "../../lib/animals/photoUpload";
 import { Button } from "@/components/ui/button";
 import { PublishBar, type PublishRequest } from "./content/PublishBar";
+import { ContentReviewPanel } from "./content/ContentReview";
+import { reviewCopy } from "./content/reviewCopy";
+import type { AnimalEditorSearch } from "../../lib/animals/adminListState";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -26,7 +30,12 @@ import {
   publicProfileLabel,
   toPublicProfileFields,
   type PublicProfileFields,
+  type PublicProfileIssue,
 } from "../../lib/animals/publicProfileInput";
+import { derivedPublicAge } from "../../lib/animals/publicAge";
+import { publicDraftPresentation } from "../../lib/animals/publicProfilePresentation";
+import { publicProfileErrorMessages, publicProfileFieldId } from "./animalProfileValidation";
+import { animalProfileCopy } from "./animalProfileCopy";
 import type { Animal } from "../../types/animal";
 import { AnimalGalleryEditor, type EditableGalleryItem } from "./AnimalGalleryEditor";
 import { useAdminLanguage } from "./adminI18n";
@@ -44,7 +53,10 @@ function buildAnimalSchema(messages: { name: string; age: string }) {
     name_en: z.string().optional(),
     type: z.enum(["cat", "dog", "sponsor"]),
     gender: z.enum(["male", "female"]),
-    age: z.string().trim().min(1, messages.age),
+    // The age is optional here because it can come from the public profile's date of birth.
+    // Whether one of the two sources is present is checked on save, where both values are
+    // visible: the birthday is stored in the public-profile state, not in this schema.
+    age: z.string().trim().optional(),
     age_en: z.string().optional(),
     notes: z.string().optional(),
     notes_en: z.string().optional(),
@@ -71,16 +83,80 @@ type FormValues = z.infer<ReturnType<typeof buildAnimalSchema>>;
 
 interface AnimalFormProps {
   existing?: Animal;
-  section?: "cat" | "dog" | "sponsor";
+  returnSearch?: AnimalEditorSearch;
+}
+
+type PublishedVersion = { id: string; revision: number };
+type SavedReview = { classification: "approved" | "demo" | "needs_review"; evidence: string };
+interface AnimalEditorRead {
+  animal?: Animal | null;
+  draft: { revision: number; body: DraftBody } | null;
+  versions: PublishedVersion[];
+  review?: SavedReview | null;
+  draft_photo_urls?: Record<string, string>;
+}
+
+function readAnimalEditor(id: string) {
+  return fetchAdminJson<AnimalEditorRead>("/api/admin/animals/publication/", {
+    method: "POST",
+    body: JSON.stringify({ kind: "read", animal_id: id }),
+  });
+}
+
+function editorValues(body: DraftBody): FormValues {
+  return {
+    name: String(body.name ?? ""),
+    name_en: String(body.name_en ?? ""),
+    type: (body.type || "") as FormValues["type"],
+    gender: (body.gender || "") as FormValues["gender"],
+    age: String(body.age ?? ""),
+    age_en: String(body.age_en ?? ""),
+    notes: String(body.notes ?? ""),
+    notes_en: String(body.notes_en ?? ""),
+    description: String(body.description ?? ""),
+    description_en: String(body.description_en ?? ""),
+    status: (body.status ?? "available") as FormValues["status"],
+    publication_state: (body.publication_state ?? "draft") as FormValues["publication_state"],
+    adoption_eligible: Boolean(body.adoption_eligible ?? body.type !== "sponsor"),
+    sponsorship_eligible: Boolean(body.sponsorship_eligible ?? body.type === "sponsor"),
+  };
+}
+
+function galleryValues(item: EditableGalleryItem, sort_order: number) {
+  return {
+    id: item.id,
+    url: item.url ?? null,
+    draft_path: item.draft_path ?? null,
+    alt_zh: item.alt_zh,
+    alt_en: item.alt_en || null,
+    source: item.source,
+    focal_x: item.focal_x,
+    focal_y: item.focal_y,
+    review_status: item.review_status,
+    sort_order,
+  };
+}
+
+function editorSnapshot(body: DraftBody) {
+  const items = Array.isArray(body.gallery) ? (body.gallery as EditableGalleryItem[]) : [];
+  return {
+    ...editorValues(body),
+    public_profile: toPublicProfileFields(body.public_profile as Animal["public_profile"]),
+    image_url: body.image_url ?? null,
+    draft_image_path: body.draft_image_path ?? null,
+    gallery: items.map(galleryValues),
+  };
 }
 
 // The edit route remounts the form after its first save. Retain only this navigation's
 // local thumbnails until the canonical draft read has matched their private paths.
 let createdDraft: { id: string; files: Map<string, File> } | undefined;
-export function AnimalForm({ existing, section }: AnimalFormProps) {
+export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
+  const section = returnSearch?.section;
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
   const formCopy = useAdminCopy(animalFormCopy);
+  const reviewMessages = useAdminCopy(reviewCopy);
   const [imageFile, setImageFile] = useState<File | null>(null);
   // Files already uploaded this session: a rebased or overtaken save keeps them in the form,
   // and the next save must reuse their draft paths rather than upload (and orphan) them again.
@@ -100,7 +176,18 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   );
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
-  const baseline = useRef<DraftBody>(existing ? { ...existing } : {});
+  const baseline = useRef<DraftBody>(
+    existing
+      ? { ...existing, publication_state: existing.publication_state ?? "published" }
+      : {
+          type: section === "sponsor" ? undefined : section,
+          adoption_eligible: section !== "sponsor",
+          sponsorship_eligible: section === "sponsor",
+        },
+  );
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const [review, setReview] = useState<SavedReview | null>(null);
+  const [evidence, setEvidence] = useState<PublishRequest>({ source: "staff_on_site", note: "" });
   const [created] = useState(() =>
     existing && createdDraft?.id === existing.id ? createdDraft : undefined,
   );
@@ -108,29 +195,26 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   const [reconciliation, setReconciliation] = useState<{
     body: DraftBody;
     conflicts: FieldConflict[];
+    editorSnapshot?: boolean;
   } | null>(null);
-  const [dirty, setDirty] = useState(false);
   const editVersion = useRef(0);
-  const [previewBody, setPreviewBody] = useState<Record<string, unknown> | null>(null);
+  const previewRequest = useRef(0);
+  const [preview, setPreview] = useState<{ revision: number; body: DraftBody } | null>(null);
+  const invalidatePreview = useCallback(() => {
+    previewRequest.current += 1;
+    setPreview(null);
+  }, []);
   const [savedImage, setSavedImage] = useState(existing?.image_url ?? null);
   const [savedDraftImage, setSavedDraftImage] = useState<string | null>(null);
   const markDirty = () => {
     editVersion.current += 1;
-    setDirty(true);
-    setPublished(false);
-    setPreviewId(null);
-    setPreviewBody(null);
+    invalidatePreview();
   };
-  const leaveDialog = useLeaveConfirm({ dirty, consequence: formCopy.leaveConfirm });
-  const [previewId, setPreviewId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
-  const [published, setPublished] = useState(false);
   const [publishStale, setPublishStale] = useState(false);
   const [publishMediaPending, setPublishMediaPending] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
-  const [versions, setVersions] = useState<
-    Array<{ id: string; revision: number; created_at: string }>
-  >([]);
+  const [versions, setVersions] = useState<PublishedVersion[]>([]);
   const [animalId] = useState(() => existing?.id ?? crypto.randomUUID());
   // One message at a time: a failure is announced as an alert in the error colour, a success as a status in the success colour.
   const [message, setMessage] = useState<{
@@ -154,8 +238,15 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   const [profileFields, setProfileFields] = useState<PublicProfileFields>(() =>
     toPublicProfileFields(existing?.public_profile),
   );
+  // Public-profile failures as the reader rejected them. The localized messages are derived from
+  // these issues on render, so switching the admin language re-renders the same explanation
+  // instead of leaving the previous language's sentence in place.
+  const [profileIssues, setProfileIssues] = useState<PublicProfileIssue[]>([]);
+  const profileDetailsRef = useRef<HTMLDetailsElement | null>(null);
+  const profileCopy = useAdminCopy(animalProfileCopy);
   const setProfileField = (key: keyof PublicProfileFields, value: string) => {
     markDirty();
+    setProfileIssues((current) => current.filter((issue) => issue.field !== key));
     setProfileFields((current) => ({ ...current, [key]: value }) as PublicProfileFields);
   };
   const animalSchema = useMemo(() => buildAnimalSchema(copy.form.errors), [copy.form.errors]);
@@ -169,38 +260,26 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(animalSchema),
-    defaultValues: existing
-      ? {
-          name: existing.name,
-          name_en: existing.name_en ?? "",
-          type: existing.type,
-          gender: existing.gender,
-          age: existing.age,
-          age_en: existing.age_en ?? "",
-          notes: existing.notes ?? "",
-          notes_en: existing.notes_en ?? "",
-          description: existing.description ?? "",
-          description_en: existing.description_en ?? "",
-          status: existing.status,
-          publication_state: existing.publication_state ?? "published",
-          // Fall back to what the 20260906162436 backfill would have derived,
-          // so an older row with a null flag edits as what it actually is
-          // rather than silently defaulting to "not eligible".
-          adoption_eligible: existing.adoption_eligible ?? existing.type !== "sponsor",
-          sponsorship_eligible: existing.sponsorship_eligible ?? existing.type === "sponsor",
-        }
-      : {
-          type: section === "sponsor" ? undefined : (section ?? undefined),
-          gender: undefined,
-          status: "available",
-          // A new record starts as a draft: a profile should be prepared and
-          // checked before it is on the public site, not the instant it is
-          // created with a blank story and no photograph.
-          publication_state: "draft",
-          adoption_eligible: section !== "sponsor",
-          sponsorship_eligible: section === "sponsor",
-        },
+    defaultValues: editorValues(baseline.current),
   });
+
+  const localSnapshot = {
+    ...editorValues(watch()),
+    public_profile: profileFields,
+    image_url: savedImage,
+    draft_image_path: imageFile ?? savedDraftImage,
+    gallery: gallery.map((item, index) => ({
+      ...galleryValues(item, index),
+      ...(item.file && { file: item.file }),
+    })),
+  };
+  const dirty =
+    !!reconciliation || !sameDraftValue(localSnapshot, editorSnapshot(baseline.current));
+  const published =
+    liveState === "published" && versions.some((version) => version.revision === draftRevision);
+  const blockedReview =
+    review?.classification === "demo" || review?.classification === "needs_review" ? review : null;
+  const leaveDialog = useLeaveConfirm({ dirty, consequence: formCopy.leaveConfirm });
 
   const applyBody = useCallback(
     (body: DraftBody) => {
@@ -222,25 +301,25 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
           ? (previewFiles.current.get(body.draft_image_path) ?? null)
           : null,
       );
-      reset({
-        name: String(body.name ?? ""),
-        name_en: String(body.name_en ?? ""),
-        type: body.type as FormValues["type"],
-        gender: body.gender as FormValues["gender"],
-        age: String(body.age ?? ""),
-        age_en: String(body.age_en ?? ""),
-        notes: String(body.notes ?? ""),
-        notes_en: String(body.notes_en ?? ""),
-        description: String(body.description ?? ""),
-        description_en: String(body.description_en ?? ""),
-        status: body.status as FormValues["status"],
-        publication_state: body.publication_state as FormValues["publication_state"],
-        adoption_eligible: Boolean(body.adoption_eligible),
-        sponsorship_eligible: Boolean(body.sponsorship_eligible),
-      });
+      reset(editorValues(body));
     },
     [reset],
   );
+  function applyEditorSnapshot(snapshot: DraftBody) {
+    const file = snapshot.draft_image_path instanceof File ? snapshot.draft_image_path : null;
+    applyBody({
+      ...snapshot,
+      draft_image_path: file ? baseline.current.draft_image_path : snapshot.draft_image_path,
+    });
+    setProfileFields(snapshot.public_profile as PublicProfileFields);
+    setImageFile(file);
+  }
+  const receiveMetadata = useCallback((result: AnimalEditorRead) => {
+    setVersions(result.versions ?? []);
+    setReview(result.review ?? null);
+    setPhotoUrls(result.draft_photo_urls ?? {});
+    if (result.animal?.publication_state) setLiveState(result.animal.publication_state);
+  }, []);
   const hasExisting = Boolean(existing);
   // Read inside the effect without making a language change reload the draft.
   const draftLoadError = useRef(formCopy.draft.loadError);
@@ -248,26 +327,25 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   useEffect(() => {
     if (!hasExisting) return;
     let cancelled = false;
-    void fetchAdminJson<{
-      draft: { body: Record<string, unknown>; revision: number } | null;
-      animal?: Animal | null;
-      versions: Array<{ id: string; revision: number; created_at: string }>;
-      review?: { classification: "approved" | "demo" | "needs_review"; evidence: string } | null;
-    }>("/api/admin/animals/publication/", {
-      method: "POST",
-      body: JSON.stringify({ kind: "read", animal_id: animalId }),
-    })
+    void readAnimalEditor(animalId)
       .then((result) => {
         if (cancelled) return;
         if (createdDraft?.id === animalId) createdDraft = undefined;
-        setVersions(result.versions ?? []);
+        receiveMetadata(result);
         setDraftLoad("ready");
-        if (result.animal?.publication_state) setLiveState(result.animal.publication_state);
-        if (!result.draft) return;
-        const body = result.draft.body;
-        baseline.current = body;
-        setDraftRevision(result.draft.revision);
-        applyBody(body);
+        const body =
+          result.draft?.body ??
+          (result.animal
+            ? {
+                ...result.animal,
+                publication_state: result.animal.publication_state ?? "published",
+              }
+            : null);
+        if (body) {
+          baseline.current = body;
+          setDraftRevision(result.draft?.revision ?? 0);
+          applyBody(body);
+        }
       })
       .catch(() => {
         if (cancelled) return;
@@ -277,10 +355,11 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [animalId, hasExisting, applyBody, setError, reloadCount]);
+  }, [animalId, hasExisting, applyBody, receiveMetadata, setError, reloadCount]);
 
   async function copyVersion(versionId: string) {
     if (copyingVersion) return;
+    invalidatePreview();
     setCopyingVersion(true);
     try {
       const result = await fetchAdminJson<{ revision: number }>("/api/admin/animals/publication/", {
@@ -294,12 +373,11 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
         }),
       });
       setDraftRevision(result.revision);
-      setPreviewId(null);
+      invalidatePreview();
       setNotice(formCopy.versions.copied);
-      setDirty(false);
       setReconciliation(null);
-      setPreviewBody(null);
-      setPublished(false);
+      setPublishStale(false);
+      setPublishMediaPending(false);
       setDraftLoad("loading");
       setCopyingVersion(false);
       setReloadCount((count) => count + 1);
@@ -318,7 +396,8 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   }
 
   async function onSubmit(values: FormValues) {
-    if (saving || publishing || reconciliation) return;
+    if (saving || publishing || reconciliation || (draftRevision > 0 && !dirty)) return;
+    invalidatePreview();
     const submittedVersion = editVersion.current;
     if (gallery.length > ANIMAL_GALLERY_LIMIT) {
       setError(formCopy.upload.limit);
@@ -339,14 +418,38 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
     // Validated through the public reader, so anything accepted here is
     // something the public page will actually render. Without this a save
     // succeeds, the reader strips the value, and the field is silently blank in
-    // public with nothing to explain why.
+    // public with nothing to explain why. The rejection now names the failing
+    // field and the actual problem (over the limit, a future date, contact
+    // details), opens the public-information disclosure and focuses that field,
+    // instead of printing every rule at the bottom of the page.
     const profileResult = buildPublicProfile(profileFields);
     if (!profileResult.ok) {
-      setError(
-        formCopy.profileRejected(
-          ...profileResult.rejected.map((key) => publicProfileLabel(key, language)),
-        ),
-      );
+      setProfileIssues(profileResult.errors);
+      setError(publicProfileErrorMessages(profileResult.errors, language).summary);
+      const firstIssue = profileResult.errors[0];
+      if (profileDetailsRef.current) profileDetailsRef.current.open = true;
+      if (firstIssue) {
+        const control = document.getElementById(publicProfileFieldId(firstIssue.field));
+        control?.focus({ preventScroll: true });
+        control?.scrollIntoView?.({ behavior: "instant", block: "center" });
+      }
+      setSaving(false);
+      return;
+    }
+    setProfileIssues([]);
+
+    // A recorded birthday is the only age source the public page uses. When the manual age
+    // fields are blank, derive the canonical Hong Kong age here so the saved draft carries what
+    // visitors will see (and its English column); text staff typed themselves is never
+    // overwritten. Values are updated before the payload is built, and the post-save body the
+    // editor applies brings the same values back into the fields.
+    const derivedAge = derivedPublicAge(profileFields.birthday);
+    if (derivedAge) {
+      if (!values.age?.trim()) values.age = derivedAge.zh;
+      if (!values.age_en?.trim()) values.age_en = derivedAge.en;
+    } else if (!values.age?.trim()) {
+      setError(profileCopy.age.required);
+      document.getElementById("animal-age")?.focus();
       setSaving(false);
       return;
     }
@@ -411,7 +514,7 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
       name_en: optionalText(values.name_en),
       type: values.type,
       gender: values.gender,
-      age: values.age.trim(),
+      age: (values.age ?? "").trim(),
       age_en: optionalText(values.age_en),
       notes: optionalText(values.notes),
       notes_en: optionalText(values.notes_en),
@@ -439,16 +542,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
             body: payload,
           }),
         }),
-      // A new revision alone cannot identify another editor’s changes.
+      // A new revision alone cannot identify another editor's changes.
       readDraft: async () => {
-        const result = await fetchAdminJson<{
-          animal?: Animal | null;
-          draft: { revision: number; body: DraftBody } | null;
-        }>("/api/admin/animals/publication/", {
-          method: "POST",
-          body: JSON.stringify({ kind: "read", animal_id: animalId }),
-        });
-        if (result.animal?.publication_state) setLiveState(result.animal.publication_state);
+        const result = await readAnimalEditor(animalId);
+        receiveMetadata(result);
         return result;
       },
     });
@@ -467,36 +564,27 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
       return;
     }
     setDraftRevision(outcome.revision);
-    setPreviewId(null);
+    setPublishMediaPending(false);
+    setPublishStale(false);
+    setPublishError(null);
     if (outcome.status === "rebased") {
       const { merged, conflicts } = mergeAnimalDraft(baseline.current, payload, outcome.body);
       baseline.current = outcome.body;
       if (conflicts.length) setReconciliation({ body: merged, conflicts });
       else applyBody(merged);
-      setDirty(true);
       setWarning(formCopy.editor.merged);
       setSaving(false);
       return;
     }
     baseline.current = payload;
-    setSavedDraftImage(uploadedPath ?? savedDraftImage);
-    if (imageFile) setSavedMainFile(imageFile);
-    if (editVersion.current === submittedVersion) {
-      setGallery(
-        preparedGallery.map((item, index) => ({
-          ...item,
-          previewFile: gallery[index].file ?? gallery[index].previewFile,
-        })),
-      );
-      setImageFile(null);
-      setDirty(false);
-      reset(values);
-    }
+    if (!blockedReview) setReview(null);
+    if (editVersion.current === submittedVersion) applyBody(payload);
     if (!existing && submittedVersion === editVersion.current) {
       createdDraft = { id: animalId, files: previewFiles.current };
       await navigate({
         to: "/admin/animals/$id/edit",
         params: { id: animalId },
+        search: returnSearch,
         replace: true,
         ignoreBlocker: true,
       });
@@ -508,7 +596,8 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
 
   async function previewDraft() {
     if (dirty || saving) return;
-    // Clear first so the same text is announced again on a repeat.
+    const request = ++previewRequest.current;
+    setPreview(null);
     setMessage(null);
     try {
       const result = await fetchAdminJson<{
@@ -519,21 +608,31 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
         method: "POST",
         body: JSON.stringify({ kind: "preview", animal_id: animalId }),
       });
-      setPreviewId(result.preview_id);
-      setPreviewBody(result.body);
+      if (request !== previewRequest.current) return;
+      if (result.revision !== draftRevision) {
+        reloadPublication();
+        return;
+      }
+      setPreview({ revision: result.revision, body: result.body });
       setNotice(formCopy.publish.previewCreated);
     } catch {
-      setError(formCopy.publish.previewFailed);
+      if (request === previewRequest.current) setError(formCopy.publish.previewFailed);
     }
   }
+  function reloadPublication(stale = true) {
+    invalidatePreview();
+    setPublishStale(stale);
+    setDraftLoad("loading");
+    setReloadCount((count) => count + 1);
+  }
   async function publishWithReview({ source, note }: PublishRequest) {
-    if (dirty || saving || publishing) return;
+    if (dirty || saving || publishing || published || blockedReview) return;
     setPublishing(true);
     setPublishError(null);
     setPublishStale(false);
-    setPublished(false);
+    invalidatePreview();
     try {
-      const result = await fetchAdminJson<{ media_pending?: boolean }>(
+      const result = await fetchAdminJson<{ version_id: string; media_pending?: boolean }>(
         "/api/admin/animals/publication/",
         {
           method: "POST",
@@ -546,16 +645,20 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
           }),
         },
       );
-      setPublished(true);
+      setVersions((previous) => [
+        { id: result.version_id, revision: draftRevision },
+        ...previous.filter((version) => version.id !== result.version_id),
+      ]);
       setLiveState("published");
-      setPreviewId(null);
-      setPublishMediaPending(Boolean(result?.media_pending));
+      setPublishMediaPending(Boolean(result.media_pending));
     } catch (error) {
-      setPreviewId(null);
-      if (error instanceof AdminApiError && error.status === 409) {
-        setPublishStale(true);
-        setDraftLoad("loading");
-        setReloadCount((count) => count + 1);
+      if (
+        error instanceof AdminApiError &&
+        (error.status === 409 || error.code === "review_required")
+      ) {
+        reloadPublication(
+          error.code !== "review_unpublishable" && error.code !== "review_required",
+        );
       } else {
         setPublishError(formCopy.publish.failed);
       }
@@ -565,7 +668,7 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   }
 
   async function markUnpublishable() {
-    if (dirty || saving || publishing) return;
+    if (dirty || saving || publishing || blockedReview) return;
     setPublishing(true);
     setPublishError(null);
     try {
@@ -578,15 +681,18 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
           expected_revision: draftRevision,
         }),
       });
-      setPublishError(null);
-    } catch {
-      setPublishError(formCopy.publish.failed);
+      setReview({ classification: "demo", evidence: "" });
+      setPublishStale(false);
+    } catch (error) {
+      if (error instanceof AdminApiError && error.status === 409) reloadPublication();
+      else setPublishError(formCopy.publish.failed);
     } finally {
       setPublishing(false);
     }
   }
 
   async function unpublish() {
+    invalidatePreview();
     setPublishing(true);
     try {
       const result = await fetchAdminJson<{
@@ -604,10 +710,51 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
       setValue("publication_state", result.publication_state);
       setDraftRevision(result.revision);
       baseline.current = { ...baseline.current, publication_state: result.publication_state };
-      setPublished(false);
-      setPreviewId(null);
-      setPreviewBody(null);
+      setReconciliation((pending) =>
+        pending
+          ? { ...pending, body: { ...pending.body, publication_state: result.publication_state } }
+          : null,
+      );
+      invalidatePreview();
+      setPublishMediaPending(false);
+      setPublishError(null);
       setNotice(formCopy.editor.hidden);
+    } catch (error) {
+      if (!(error instanceof AdminApiError && error.status === 409))
+        throw new Error(formCopy.editor.hideFailed);
+      let latest: AnimalEditorRead;
+      try {
+        latest = await readAnimalEditor(animalId);
+      } catch {
+        throw new Error(formCopy.draft.loadError);
+      }
+      if (!latest.draft) throw new Error(formCopy.draft.loadError);
+      const { body, revision } = latest.draft;
+      const local = reconciliation
+        ? reconciliation.editorSnapshot
+          ? reconciliation.body
+          : editorSnapshot(reconciliation.body)
+        : localSnapshot;
+      const { merged, conflicts } = mergeAnimalDraft(
+        editorSnapshot(baseline.current),
+        local,
+        editorSnapshot(body),
+        reconciliation?.conflicts,
+      );
+      receiveMetadata(latest);
+      baseline.current = body;
+      setDraftRevision(revision);
+      invalidatePreview();
+      if (conflicts.length) setReconciliation({ body: merged, conflicts, editorSnapshot: true });
+      else {
+        setReconciliation(null);
+        applyEditorSnapshot(merged);
+      }
+      if (latest.animal?.publication_state === "unpublished") {
+        setNotice(formCopy.editor.hidden);
+        return;
+      }
+      throw new Error(formCopy.editor.hideChanged(revision));
     } finally {
       setPublishing(false);
     }
@@ -640,6 +787,7 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
   function conflictValue(key: string, value: unknown): string {
     if (Array.isArray(value))
       return value.length ? JSON.stringify(value, null, 2) : formCopy.editor.empty;
+    if (value instanceof File) return value.name;
     if (key === "draft_image_path" || key === "image_url")
       return typeof value === "string"
         ? (value.split("/").pop() ?? copy.form.photo)
@@ -659,9 +807,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
     if (!reconciliation) return;
     const body = chooseDraftValue(reconciliation.body, conflict.key, selected);
     const conflicts = reconciliation.conflicts.filter((item) => item.key !== conflict.key);
-    if (conflicts.length) setReconciliation({ body, conflicts });
+    if (conflicts.length) setReconciliation({ ...reconciliation, body, conflicts });
     else {
-      applyBody(body);
+      if (reconciliation.editorSnapshot) applyEditorSnapshot(body);
+      else applyBody(body);
       setReconciliation(null);
     }
   }
@@ -686,6 +835,26 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
     { value: "adopted", label: copy.animalStatus.adopted },
     { value: "fostered", label: copy.animalStatus.fostered },
   ] as const;
+  // The canonical age the public page would show for the entered birthday, used as the hint
+  // under the manual age fields (and null when the birthday is empty, malformed or in the
+  // future; the public-information validation reports those cases).
+  const derivedAgeHint = derivedPublicAge(profileFields.birthday);
+  const { fieldErrors: profileFieldErrors } = publicProfileErrorMessages(profileIssues, language);
+  // One public-profile field's rejection, rendered directly under the control. `role="alert"`
+  // announces it when it appears, and the control points at the id through aria-describedby.
+  const profileFieldError = (key: keyof PublicProfileFields) => {
+    const message = profileFieldErrors[key];
+    if (!message) return null;
+    return (
+      <p
+        role="alert"
+        id={`${publicProfileFieldId(key)}-error`}
+        className="text-[var(--color-error)] text-xs mt-1"
+      >
+        {message}
+      </p>
+    );
+  };
 
   if (draftLoad !== "ready")
     return (
@@ -694,7 +863,14 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
           {draftLoad === "loading" ? formCopy.draft.loading : formCopy.draft.loadFailed}
         </p>
         {draftLoad === "failed" && (
-          <Button variant="outline" type="button" onClick={() => window.location.reload()}>
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => {
+              setDraftLoad("loading");
+              setReloadCount((count) => count + 1);
+            }}
+          >
             {formCopy.draft.reload}
           </Button>
         )}
@@ -837,16 +1013,27 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-medium mb-1">{copy.form.chineseAge}</label>
+                  <label className="block text-sm font-medium mb-1" htmlFor="animal-age">
+                    {copy.form.chineseAge}
+                  </label>
                   <input
                     {...register("age")}
+                    id="animal-age"
                     aria-label={copy.form.chineseAge}
+                    aria-describedby={derivedAgeHint ? "animal-age-hint" : undefined}
                     placeholder={copy.form.agePlaceholder}
                     className={field}
                   />
                   {errors.age && (
                     <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
                       {errors.age.message}
+                    </p>
+                  )}
+                  {derivedAgeHint && (
+                    <p id="animal-age-hint" className="text-[var(--color-text-muted)] text-xs mt-1">
+                      {profileCopy.age.derived(
+                        language === "en" ? derivedAgeHint.en : derivedAgeHint.zh,
+                      )}
                     </p>
                   )}
                 </div>
@@ -963,7 +1150,11 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
           key, and refuses URLs, email addresses, phone numbers and angle
           brackets inside these ones, so contact details cannot leak into a
           public page through a free-text box. */}
-            <details className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+            <details
+              // Opened from the save path when validation fails, so the failing control is visible.
+              ref={profileDetailsRef}
+              className="space-y-4 rounded-lg border border-[var(--color-border)] p-4"
+            >
               <summary className="px-1 text-sm font-semibold">{formCopy.profile.heading}</summary>
               <p className="text-xs text-[var(--color-text-muted)]">{formCopy.profile.intro}</p>
 
@@ -978,7 +1169,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                     value={profileFields.code}
                     onChange={(e) => setProfileField("code", e.target.value)}
                     placeholder={formCopy.profile.codePlaceholder}
+                    aria-invalid={Boolean(profileFieldErrors.code)}
+                    aria-describedby={profileFieldErrors.code ? "profile-code-error" : undefined}
                   />
+                  {profileFieldError("code")}
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium" htmlFor="profile-birthday">
@@ -990,10 +1184,20 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                     className={field}
                     value={profileFields.birthday}
                     onChange={(e) => setProfileField("birthday", e.target.value)}
+                    aria-invalid={Boolean(profileFieldErrors.birthday)}
+                    aria-describedby={
+                      profileFieldErrors.birthday
+                        ? "profile-birthday-error"
+                        : "profile-birthday-hint"
+                    }
                   />
+                  {profileFieldError("birthday")}
                   {/* Age is derived from this one source rather than kept as a second
                 copy that can disagree with it. */}
-                  <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  <p
+                    id="profile-birthday-hint"
+                    className="mt-1 text-xs text-[var(--color-text-muted)]"
+                  >
                     {formCopy.profile.birthdayHint}
                   </p>
                 </div>
@@ -1049,7 +1253,12 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                     className={field}
                     value={profileFields.recordDate}
                     onChange={(e) => setProfileField("recordDate", e.target.value)}
+                    aria-invalid={Boolean(profileFieldErrors.recordDate)}
+                    aria-describedby={
+                      profileFieldErrors.recordDate ? "profile-record-date-error" : undefined
+                    }
                   />
+                  {profileFieldError("recordDate")}
                 </div>
               </div>
 
@@ -1063,7 +1272,12 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                   className={field}
                   value={profileFields.personality}
                   onChange={(e) => setProfileField("personality", e.target.value)}
+                  aria-invalid={Boolean(profileFieldErrors.personality)}
+                  aria-describedby={
+                    profileFieldErrors.personality ? "profile-personality-error" : undefined
+                  }
                 />
+                {profileFieldError("personality")}
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium" htmlFor="profile-health">
@@ -1075,7 +1289,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                   className={field}
                   value={profileFields.health}
                   onChange={(e) => setProfileField("health", e.target.value)}
+                  aria-invalid={Boolean(profileFieldErrors.health)}
+                  aria-describedby={profileFieldErrors.health ? "profile-health-error" : undefined}
                 />
+                {profileFieldError("health")}
                 {/* Simplifying the public page must not drop what an applicant needs
               to know before applying. */}
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
@@ -1094,7 +1311,12 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                       className={field}
                       value={profileFields.sponsorUse}
                       onChange={(event) => setProfileField("sponsorUse", event.target.value)}
+                      aria-invalid={Boolean(profileFieldErrors.sponsorUse)}
+                      aria-describedby={
+                        profileFieldErrors.sponsorUse ? "profile-sponsor-use-error" : undefined
+                      }
                     />
+                    {profileFieldError("sponsorUse")}
                   </div>
                   <div>
                     <label
@@ -1109,7 +1331,14 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                       className={field}
                       value={profileFields.recentProgress}
                       onChange={(event) => setProfileField("recentProgress", event.target.value)}
+                      aria-invalid={Boolean(profileFieldErrors.recentProgress)}
+                      aria-describedby={
+                        profileFieldErrors.recentProgress
+                          ? "profile-recent-progress-error"
+                          : undefined
+                      }
                     />
+                    {profileFieldError("recentProgress")}
                   </div>
                 </div>
               ) : null}
@@ -1123,7 +1352,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
                   className={field}
                   value={profileFields.story}
                   onChange={(e) => setProfileField("story", e.target.value)}
+                  aria-invalid={Boolean(profileFieldErrors.story)}
+                  aria-describedby={profileFieldErrors.story ? "profile-story-error" : undefined}
                 />
+                {profileFieldError("story")}
               </div>
             </details>
 
@@ -1153,10 +1385,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
               )}
               <AnimalPhotoPreview
                 file={imageFile ?? savedMainFile}
-                url={savedDraftImage ? null : savedImage}
+                url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
                 alt={copy.form.imageAlt}
               />
-              {savedDraftImage && !imageFile && !savedMainFile && (
+              {savedDraftImage && !imageFile && !savedMainFile && !photoUrls[savedDraftImage] && (
                 <p className="text-sm">{formCopy.upload.savedPrivate}</p>
               )}
               {imageFile && (
@@ -1185,6 +1417,7 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
             </div>
             <AnimalGalleryEditor
               items={gallery}
+              photoUrls={photoUrls}
               onChange={(items) => {
                 setGallery(items);
                 markDirty();
@@ -1251,26 +1484,55 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
         )}
         {draftRevision > 0 && (
           <PublishBar
+            request={evidence}
+            onRequestChange={setEvidence}
+            blocked={!!blockedReview}
+            noticeText={
+              blockedReview
+                ? formCopy.editor[blockedReview.classification === "demo" ? "demo" : "needsReview"]
+                : undefined
+            }
             disabled={dirty || saving || copyingVersion || !!reconciliation}
             pending={publishing}
             stale={publishStale}
             mediaPending={publishMediaPending}
-            published={published}
+            published={published && !dirty}
             publishedLinks={publicLinks}
-            previewed={previewId !== null}
+            previewed={preview !== null}
             onPreview={previewDraft}
             onPublish={publishWithReview}
-            onMarkUnpublishable={markUnpublishable}
+            onMarkUnpublishable={blockedReview ? undefined : markUnpublishable}
             errorText={publishError ?? undefined}
           />
         )}
-        {previewBody && <SavedVersionPreview body={previewBody} revision={draftRevision} />}
+        {blockedReview && (
+          <ContentReviewPanel
+            key={draftRevision}
+            kind="animal"
+            id={animalId}
+            revision={String(draftRevision)}
+            disabled={dirty || saving || publishing}
+            savedClassification={blockedReview.classification}
+            savedEvidence={blockedReview.evidence}
+            onRecorded={(recorded) => {
+              setReview(recorded);
+              if (recorded.classification === "approved") setNotice(reviewMessages.panel.recorded);
+            }}
+          />
+        )}
+        {preview && <SavedVersionPreview body={preview.body} revision={preview.revision} />}
 
         <div className="sticky bottom-0 z-10 flex gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <button
             type="submit"
             form="animal-editor"
-            disabled={saving || publishing || copyingVersion || !!reconciliation}
+            disabled={
+              saving ||
+              publishing ||
+              copyingVersion ||
+              !!reconciliation ||
+              (draftRevision > 0 && !dirty)
+            }
             className="px-6 py-2.5 bg-[var(--color-primary)] text-[var(--color-primary-foreground)] rounded-lg font-medium hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-60"
           >
             {saving ? copy.common.saving : formCopy.editor.save}
@@ -1279,7 +1541,10 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
             type="button"
             disabled={saving || publishing || copyingVersion}
             onClick={() =>
-              navigate({ to: "/admin", search: { section: section ?? existing?.type ?? "cat" } })
+              navigate({
+                to: "/admin",
+                search: { ...returnSearch, section: section ?? existing?.type ?? "cat" },
+              })
             }
             className="px-6 py-2.5 border border-[var(--color-border)] rounded-lg text-sm hover:bg-[var(--color-surface-offset)]"
           >
@@ -1293,20 +1558,26 @@ export function AnimalForm({ existing, section }: AnimalFormProps) {
 
 /**
  * The saved version of a draft as the public site would show it, from the body the preview
- * request returned. In English each text shows its English column when it has one.
+ * request returned. Ages come from the same canonical Hong Kong calculation as the public
+ * projection (a recorded birthday wins, future dates show as unknown, manual ages fall back), and
+ * public-profile facts use the public labels and localized values rather than raw JSON. The clock
+ * is injectable so a preview test does not rot on a calendar date.
  */
 export function SavedVersionPreview({
   body,
   revision,
+  now = () => new Date(),
 }: {
   body: Record<string, unknown>;
   revision: number;
+  now?: () => Date;
 }) {
   const { language } = useAdminLanguage();
   const formCopy = useAdminCopy(animalFormCopy);
   const text = (key: string) => String(body[key] ?? "");
   const englishText = (key: string) => (typeof body[key] === "string" ? String(body[key]) : null);
   const localized = (key: string) => localizedText(text(key), englishText(`${key}_en`), language);
+  const presentation = publicDraftPresentation(body, now);
   return (
     <article
       aria-label={formCopy.publish.previewLabel}
@@ -1321,21 +1592,17 @@ export function SavedVersionPreview({
           className="w-full max-h-96 rounded-lg object-contain"
         />
       )}
-      <p>{localized("age")}</p>
+      <p>{language === "en" ? presentation.age.en : presentation.age.zh}</p>
       <p className="whitespace-pre-wrap">{localized("description")}</p>
       <p className="whitespace-pre-wrap">{localized("notes")}</p>
-      {body.public_profile && typeof body.public_profile === "object"
-        ? Object.entries(body.public_profile)
-            .filter(([, value]) => value !== null && value !== "")
-            .map(([key, value]) => (
-              <p key={key}>
-                {formCopy.publish.profileLine(
-                  isPublicProfileField(key) ? publicProfileLabel(key, language) : key,
-                  String(value),
-                )}
-              </p>
-            ))
-        : null}
+      {presentation.profile.map((line) => (
+        <p key={line.key}>
+          {formCopy.publish.profileLine(
+            language === "en" ? line.label.en : line.label.zh,
+            language === "en" ? line.value.en : line.value.zh,
+          )}
+        </p>
+      ))}
       {Array.isArray(body.gallery) && (
         <div className="grid grid-cols-2 gap-3">
           {body.gallery.map((item: Record<string, unknown>) => {

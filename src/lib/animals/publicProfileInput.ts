@@ -1,5 +1,6 @@
 import type { AdminLanguage } from "../admin/language";
 import type { AnimalPublicProfile } from "../../types/animal";
+import { publicDateStatus } from "./publicAge";
 import { parsePublicAnimalProfile } from "./publicProfile";
 
 /**
@@ -55,7 +56,89 @@ export const EMPTY_PUBLIC_PROFILE_FIELDS: PublicProfileFields = {
 
 export type PublicProfileBuildResult =
   | { ok: true; profile: Record<string, string | boolean> }
-  | { ok: false; rejected: (keyof PublicProfileFields)[] };
+  | {
+      ok: false;
+      rejected: (keyof PublicProfileFields)[];
+      errors: PublicProfileIssue[];
+    };
+
+/**
+ * Why a field was rejected, so the editor can say what to fix instead of listing every rule on
+ * the public profile section. `buildPublicProfile` used to report only the field names, which
+ * turned a 8,001-character story into "no web addresses, email addresses, phone numbers or < >
+ * symbols" - true but useless when the actual problem is one extra character.
+ */
+export type PublicProfileIssue =
+  | {
+      field: keyof PublicProfileFields;
+      reason: "tooLong";
+      limit: number;
+      length: number;
+    }
+  | { field: keyof PublicProfileFields; reason: "contactDetails" }
+  | { field: keyof PublicProfileFields; reason: "invalidDate" }
+  | { field: keyof PublicProfileFields; reason: "futureDate" }
+  | { field: keyof PublicProfileFields; reason: "invalidReference" }
+  | { field: keyof PublicProfileFields; reason: "invalidText" };
+
+/** The reader's text rule, split so the writer can name the failing half. */
+const CONTACT_DETAILS = /[<>@]|https?:\/\/|www\./i;
+const PHONE_LIKE = /[+\d][\d ()-]{6,}\d/;
+const REFERENCE_CODE = /^[A-Za-z0-9][A-Za-z0-9 _()./-]{0,63}$/;
+
+const TEXT_FIELD_LIMITS: Array<[keyof PublicProfileFields, number]> = [
+  ["personality", 1000],
+  ["health", 2000],
+  ["sponsorUse", 2000],
+  ["recentProgress", 2000],
+  ["story", 8000],
+];
+
+export type PublicProfileValidationOptions = { now?: () => Date };
+
+/**
+ * Reports every field the public reader would refuse, with a usable reason.
+ *
+ * The rules mirror `parsePublicAnimalProfile` field by field, including the rule that a date in
+ * prose is not a phone number. A birthday in the future is refused here: the public projection
+ * would hide it and show an unknown age, which is never what staff intended when they typed it.
+ * Existing stored rows still load; they are only reported when someone saves.
+ */
+export function validatePublicProfile(
+  fields: PublicProfileFields,
+  options: PublicProfileValidationOptions = {},
+): PublicProfileIssue[] {
+  const issues: PublicProfileIssue[] = [];
+  const text = (value: string) => value.trim();
+
+  const code = text(fields.code);
+  if (code && !REFERENCE_CODE.test(code)) {
+    issues.push({ field: "code", reason: "invalidReference" });
+  }
+
+  for (const field of ["birthday", "recordDate"] as const) {
+    const value = text(fields[field]);
+    if (!value) continue;
+    const status = publicDateStatus(value, options.now);
+    if (status === "invalid") issues.push({ field, reason: "invalidDate" });
+    else if (status === "future") issues.push({ field, reason: "futureDate" });
+  }
+
+  for (const [field, limit] of TEXT_FIELD_LIMITS) {
+    const value = text(fields[field]);
+    if (!value) continue;
+    if (value.length > limit) {
+      issues.push({ field, reason: "tooLong", limit, length: value.length });
+      continue;
+    }
+    const contactCheck = value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, "");
+    if (CONTACT_DETAILS.test(value) || PHONE_LIKE.test(contactCheck)) {
+      issues.push({ field, reason: "contactDetails" });
+    }
+  }
+
+  return issues;
+}
 
 /** Loads an existing stored profile back into editable form values. */
 export function toPublicProfileFields(
@@ -78,13 +161,25 @@ export function toPublicProfileFields(
 
 /**
  * Builds the jsonb payload, or reports which fields the public reader would
- * refuse.
+ * refuse and why.
  *
  * Blank fields are omitted rather than written as null. The CHECK constraint
  * accepts either, and omitting keeps the stored object to what was actually
  * recorded instead of empty keys.
  */
-export function buildPublicProfile(fields: PublicProfileFields): PublicProfileBuildResult {
+export function buildPublicProfile(
+  fields: PublicProfileFields,
+  options: PublicProfileValidationOptions = {},
+): PublicProfileBuildResult {
+  const issues = validatePublicProfile(fields, options);
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      rejected: [...new Set(issues.map((issue) => issue.field))],
+      errors: issues,
+    };
+  }
+
   const candidate: Record<string, string | boolean> = {};
   const text = (value: string) => value.trim();
 
@@ -99,12 +194,20 @@ export function buildPublicProfile(fields: PublicProfileFields): PublicProfileBu
   if (text(fields.recentProgress)) candidate.recentProgress = text(fields.recentProgress);
   if (text(fields.story)) candidate.story = text(fields.story);
 
+  // The reader remains the final authority: if the two ever disagree, refuse the save rather
+  // than write a value the public page silently strips.
   const parsed = parsePublicAnimalProfile(candidate);
   const rejected = (Object.keys(candidate) as (keyof PublicProfileFields)[]).filter(
     (key) => parsed[key as keyof AnimalPublicProfile] === null,
   );
-
-  return rejected.length > 0 ? { ok: false, rejected } : { ok: true, profile: candidate };
+  if (rejected.length > 0) {
+    return {
+      ok: false,
+      rejected,
+      errors: rejected.map((field) => ({ field, reason: "invalidText" }) as PublicProfileIssue),
+    };
+  }
+  return { ok: true, profile: candidate };
 }
 
 /**

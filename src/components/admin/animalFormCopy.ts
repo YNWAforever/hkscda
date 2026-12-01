@@ -13,6 +13,11 @@ export const animalFormCopy = defineAdminCopy({
       hide: "暫停公開",
       hideHint: "領養及助養頁會立即隱藏這隻動物。現有草稿會保留。",
       hidden: "已暫停公開。",
+      hideChanged: (revision: number) =>
+        `其他職員已更新草稿。已載入版本 ${revision} 並保留你的修改。請再次確認要暫停公開。`,
+      hideFailed: "未能暫停公開。請再試一次。",
+      needsReview: "此草稿正在等候來源審核。請先核實來源。",
+      demo: "此草稿已標記為示範資料。如需發布，請先重新審核來源。",
       restore: "還原版本為草稿",
       restoreVersion: (revision: number) => `還原版本 ${revision} 為草稿`,
       restoreHint: "所選版本會取代現有草稿，包括未儲存的修改。",
@@ -147,6 +152,11 @@ export const animalFormCopy = defineAdminCopy({
       hideHint:
         "The adoption and sponsorship pages will hide this animal immediately. Your working draft will be kept.",
       hidden: "Animal unpublished.",
+      hideChanged: (revision: number) =>
+        `Another editor updated the draft. Version ${revision} is loaded and your edits are kept. Confirm again to unpublish.`,
+      hideFailed: "Could not unpublish this animal. Try again.",
+      needsReview: "This draft is awaiting source review. Verify its source before publishing.",
+      demo: "This draft is marked as demo data. Review its source again to allow publication.",
       restore: "Restore a version to draft",
       restoreVersion: (revision: number) => `Restore version ${revision} to draft`,
       restoreHint:

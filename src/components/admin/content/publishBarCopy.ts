@@ -23,10 +23,12 @@ export const publishBarCopy = defineAdminCopy({
     previewed: "預覽已建立。",
     dirty: "有未儲存的修改。請先儲存，再發布。",
     published: "已發布，公開頁面已更新。",
+    unlisted: "按目前的刊登範圍及狀態，此動物不會出現在領養或助養頁面。",
+    publishedUnlisted: "此版本已發布。領養及助養頁面均不會列出此動物。",
     viewPublic: "查看公開頁面",
     alreadyPublished: "此版本已在公開頁面，無需再次發布。",
     failed: "未能發布，請再試一次。",
-    stale: "資料已在其他位置更新，請重新載入後再發布。",
+    stale: "資料已在其他位置更新。已保留來源及說明，請核對最新草稿後再發布。",
     mediaPending: "動物資料已發布，圖片仍在處理中；請稍後重新整理。",
     unpublishable: {
       summary: "標記為示範資料（不可發布）",
@@ -54,10 +56,15 @@ export const publishBarCopy = defineAdminCopy({
     previewed: "Preview created.",
     dirty: "There are unsaved changes. Save first, then publish.",
     published: "Published. The public page is updated.",
+    unlisted:
+      "With the current status and listing settings, this animal will stay off both the adoption and sponsorship pages.",
+    publishedUnlisted:
+      "Version published. This animal is excluded from both the adoption and sponsorship pages.",
     viewPublic: "View the public page",
     alreadyPublished: "This version is already public.",
     failed: "Could not publish. Try again.",
-    stale: "The record changed elsewhere. Reload it, then publish again.",
+    stale:
+      "Another editor updated this draft. Your source and note are kept. Check the latest draft before publishing.",
     mediaPending: "The animal is published; the images are still being processed.",
     unpublishable: {
       summary: "Mark as demo data (cannot be published)",

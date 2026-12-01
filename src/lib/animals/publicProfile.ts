@@ -1,5 +1,6 @@
 import type { Animal, AnimalPublicProfile } from "../../types/animal";
 import { jointAdoptionPartnerId } from "../publicAdoption/jointAdoption";
+import { publicAgePresentation, publicDateStatus, UNKNOWN_PUBLIC_AGE } from "./publicAge";
 
 function removeLegacyJointAdoptionText(text: string | null | undefined) {
   return text?.replace(/\s*[，,；;。]?\s*需與[^，,；;。\n]+一對領養[。]?/g, "").trim() || null;
@@ -51,13 +52,6 @@ export function parsePublicAnimalProfile(value: unknown): AnimalPublicProfile {
   };
 }
 
-const hongKongDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Hong_Kong",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 export function projectPublicAnimal(animal: Animal, now = () => new Date()): Animal {
   const profile = parsePublicAnimalProfile(animal.public_profile);
   const requiresJointAdoption = animal.type === "cat" && Boolean(jointAdoptionPartnerId(animal.id));
@@ -66,33 +60,30 @@ export function projectPublicAnimal(animal: Animal, now = () => new Date()): Ani
     profile.health = removeLegacyJointAdoptionText(profile.health);
     profile.story = removeLegacyJointAdoptionText(profile.story);
   }
-  const todayParts = hongKongDate.formatToParts(now());
-  const part = (type: string) => Number(todayParts.find((item) => item.type === type)?.value);
-  const year = part("year"),
-    month = part("month"),
-    day = part("day");
-  let age = animal.age;
-  if (profile.birthday) {
-    const [bornYear, bornMonth, bornDay] = profile.birthday.split("-").map(Number);
-    const today = year * 10000 + month * 100 + day;
-    if (bornYear * 10000 + bornMonth * 100 + bornDay > today) {
-      profile.birthday = null;
-      age = "不詳";
-    } else {
-      const years =
-        year - bornYear - Number(month < bornMonth || (month === bornMonth && day < bornDay));
-      const months = (year - bornYear) * 12 + month - bornMonth - Number(day < bornDay);
-      age = years ? `${years} 歲` : `${Math.max(0, months)} 個月`;
-    }
-  }
+  // A future birthday is a data-entry typo: hide it and show an unknown age rather than a
+  // negative one. The same rule must hold in the admin preview (publicDraftPresentation).
+  const futureBirthday = Boolean(
+    profile.birthday && publicDateStatus(profile.birthday, now) === "future",
+  );
+  if (futureBirthday) profile.birthday = null;
+  // One canonical age calculation for the public projection and the admin preview. A recorded
+  // birthday wins; without one the manually entered columns are shown as recorded.
+  const age = futureBirthday
+    ? UNKNOWN_PUBLIC_AGE
+    : publicAgePresentation({
+        birthday: profile.birthday,
+        age: animal.age,
+        age_en: animal.age_en,
+        now,
+      });
   return {
     id: animal.id,
     type: animal.type,
     name: animal.name,
     name_en: animal.name_en,
     gender: animal.gender,
-    age,
-    age_en: profile.birthday ? null : animal.age_en,
+    age: age.zh,
+    age_en: age.en,
     description: requiresJointAdoption
       ? removeLegacyJointAdoptionText(animal.description)
       : animal.description,

@@ -7,6 +7,8 @@ function markup(overrides: Partial<Parameters<typeof PublishBar>[0]> = {}) {
   return renderAdminInChinese(
     <PublishBar
       disabled={false}
+      request={{ source: "staff_on_site", note: "" }}
+      onRequestChange={() => undefined}
       onPublish={() => undefined}
       onPreview={() => undefined}
       {...overrides}

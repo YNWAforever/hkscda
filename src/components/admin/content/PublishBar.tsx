@@ -11,6 +11,9 @@ export type PublishRequest = { source: PublishSource; note: string };
 export type PublishBarProps = {
   /** Unsaved edits or an in-flight save: publishing is refused until the draft is stored. */
   disabled: boolean;
+  request: PublishRequest;
+  onRequestChange: (request: PublishRequest) => void;
+  blocked?: boolean;
   pending?: boolean;
   /** Set when the API refused because the stored revision moved. */
   stale?: boolean;
@@ -34,6 +37,9 @@ export type PublishBarProps = {
  */
 export function PublishBar({
   disabled,
+  request: { source, note },
+  onRequestChange,
+  blocked = false,
   pending = false,
   stale = false,
   mediaPending = false,
@@ -48,13 +54,13 @@ export function PublishBar({
   noticeText,
 }: PublishBarProps) {
   const copy = useAdminCopy(publishBarCopy);
-  const [source, setSource] = useState<PublishSource>("staff_on_site");
-  const [note, setNote] = useState("");
+  const publishDisabled = disabled || pending || blocked || published;
+  const unlisted = publishedLinks?.length === 0;
   const [noteError, setNoteError] = useState(false);
   const [unpublishablePending, setUnpublishablePending] = useState(false);
 
   const submit = () => {
-    if (disabled || pending) return;
+    if (publishDisabled) return;
     if (source === "other" && !note.trim()) {
       setNoteError(true);
       return;
@@ -72,9 +78,9 @@ export function PublishBar({
           <select
             className="mt-1 block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"
             value={source}
-            disabled={disabled || pending}
+            disabled={publishDisabled}
             onChange={(event) => {
-              setSource(event.target.value as PublishSource);
+              onRequestChange({ source: event.target.value as PublishSource, note });
               setNoteError(false);
             }}
           >
@@ -94,9 +100,9 @@ export function PublishBar({
             value={note}
             maxLength={500}
             placeholder={copy.notePlaceholder}
-            disabled={disabled || pending}
+            disabled={publishDisabled}
             onChange={(event) => {
-              setNote(event.target.value);
+              onRequestChange({ source, note: event.target.value });
               setNoteError(false);
             }}
           />
@@ -118,9 +124,10 @@ export function PublishBar({
           {copy.mediaPending}
         </p>
       ) : null}
+      {unlisted && !published && <p className="text-sm">{copy.unlisted}</p>}
       {published ? (
         <p role="status" className="text-sm text-[var(--color-success)]">
-          {copy.published}
+          {unlisted ? copy.publishedUnlisted : copy.published}
           {(
             publishedLinks ??
             (publishedHref ? [{ href: publishedHref, label: copy.viewPublic }] : [])
@@ -158,7 +165,7 @@ export function PublishBar({
             {copy.preview}
           </Button>
         ) : null}
-        <Button type="button" disabled={disabled || pending} onClick={submit}>
+        <Button type="button" disabled={publishDisabled} onClick={submit}>
           {pending ? copy.publishing : copy.publish}
         </Button>
         {previewed ? <span className="text-sm">{copy.previewed}</span> : null}
@@ -173,7 +180,7 @@ export function PublishBar({
             type="button"
             variant="secondary"
             className="mt-2"
-            disabled={disabled || unpublishablePending}
+            disabled={disabled || pending || unpublishablePending}
             onClick={async () => {
               setUnpublishablePending(true);
               try {

@@ -55,16 +55,16 @@ export function currentCspNonce(): string | undefined {
 }
 
 /**
- * The nonce of the document currently rendered in the browser, read back from the
- * `meta[property=csp-nonce]` that the root route publishes. `currentCspNonce()` is
- * undefined on the client, so code that creates a `<style>` (or script) element after
- * hydration - the chart's CSS-variable block - reads it here instead. Returns
- * undefined outside a browser or before the meta tag exists.
+ * Read the nonce for styles added after hydration. Client-rendered admin pages can start
+ * from a shell with only a nonce-stamped script, while SSR pages also publish the meta tag.
+ * Browsers expose script nonces through the DOM property.
  */
 export function cspNonceFromDocument(): string | undefined {
   if (typeof document === "undefined") return undefined;
   const meta = document.querySelector('meta[property="csp-nonce"]');
-  const value = meta?.getAttribute("content") ?? undefined;
+  const value =
+    meta?.getAttribute("content") ||
+    document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
   return value && /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
 }
 

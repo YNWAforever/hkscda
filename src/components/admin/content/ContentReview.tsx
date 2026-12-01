@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -58,6 +58,7 @@ export function ContentReviewPanel({
   disabled = false,
   savedClassification,
   savedEvidence,
+  onRecorded,
 }: {
   kind: "animal" | "content";
   id: string;
@@ -65,6 +66,10 @@ export function ContentReviewPanel({
   disabled?: boolean;
   savedClassification?: ReviewInput["classification"];
   savedEvidence?: string | null;
+  onRecorded?: (review: {
+    classification: ReviewInput["classification"];
+    evidence: string;
+  }) => void;
 }) {
   const copy = useAdminCopy(reviewCopy);
   const initialPreset = auditPresetForEvidence(savedEvidence, copy.panel.presets);
@@ -76,6 +81,13 @@ export function ContentReviewPanel({
   );
   const [otherText, setOtherText] = useState(initialPreset ? "" : (savedEvidence ?? ""));
   const [busy, setBusy] = useState(false);
+  const activeReview = useRef(0);
+  useEffect(
+    () => () => {
+      activeReview.current += 1;
+    },
+    [kind, id, revision],
+  );
   const [result, setResult] = useState<ReviewResult | null>(null);
   const [recordedEvidence, setRecordedEvidence] = useState<string | null>(null);
   const evidence =
@@ -95,6 +107,7 @@ export function ContentReviewPanel({
       <label className="block">
         {copy.panel.classification}
         <select
+          aria-label={copy.panel.classification}
           value={classification}
           onChange={(event) =>
             setClassification(event.target.value as ReviewInput["classification"])
@@ -140,6 +153,7 @@ export function ContentReviewPanel({
         onClick={async () => {
           setBusy(true);
           setResult(null);
+          const request = ++activeReview.current;
           try {
             const outcome = await recordContentReview({
               kind,
@@ -148,7 +162,9 @@ export function ContentReviewPanel({
               classification,
               evidence,
             });
+            if (request !== activeReview.current) return;
             setResult(outcome);
+            if (outcome === "recorded") onRecorded?.({ classification, evidence });
             setRecordedEvidence(
               outcome === "recorded" && classification === "approved" ? evidence : null,
             );

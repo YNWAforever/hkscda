@@ -9,6 +9,7 @@ import {
   animalListStatuses,
   animalListDefaults,
   type AnimalListState,
+  type AnimalEditorSearch,
 } from "../../lib/animals/adminListState";
 import { needsSpeciesVerification } from "../../lib/animals/adminCatalogue";
 import { useAnimalSearch } from "../../lib/animals/useAnimalSearch";
@@ -24,6 +25,7 @@ import { englishAlongside, localizedText } from "./i18n/localizedText";
 
 interface AnimalsTableProps {
   animals: Animal[];
+  editorSearch?: AnimalEditorSearch;
   serverTotal?: number;
   missingPhotoLabel?: string;
   state: AnimalListState;
@@ -84,6 +86,7 @@ function AnimalAvatar({ animal }: { animal: Animal }) {
 
 export function AnimalsTable({
   animals,
+  editorSearch,
   serverTotal,
   missingPhotoLabel,
   onDeleted,
@@ -181,6 +184,7 @@ export function AnimalsTable({
         <Link
           to="/admin/animals/$id/edit"
           params={{ id: animal.id }}
+          search={editorSearch}
           className="inline-flex min-h-11 items-center px-1 text-xs text-[var(--color-panel)] hover:underline"
         >
           {copy.common.edit}

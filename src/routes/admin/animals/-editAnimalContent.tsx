@@ -4,13 +4,17 @@ import type { Animal } from "../../../types/animal";
 import { DestinationHeading } from "../../../components/admin/DestinationHeading";
 import { LoadFailure } from "../../../components/admin/LoadFailure";
 
+import type { AnimalEditorSearch } from "../../../lib/animals/adminListState";
+
 export function EditAnimalContent({
   animal,
+  returnSearch,
   isLoading,
   error,
   onRetry,
 }: {
   animal?: Animal | null;
+  returnSearch?: AnimalEditorSearch;
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -18,7 +22,7 @@ export function EditAnimalContent({
   const { copy } = useAdminLanguage();
 
   // Until the animal loads, the heading is the tab the breadcrumb names (the first tab by default).
-  const destination = animal?.type ?? "cat";
+  const destination = returnSearch?.section ?? animal?.type ?? "cat";
   if (isLoading)
     return (
       <div className="space-y-3 p-6">
@@ -48,7 +52,7 @@ export function EditAnimalContent({
         {copy.form.editTitle}
         {animal.name}
       </h1>
-      <AnimalForm existing={animal} />
+      <AnimalForm key={animal.id} existing={animal} returnSearch={returnSearch} />
     </div>
   );
 }

@@ -6,10 +6,12 @@ function object(value: unknown): DraftBody {
 }
 
 // PostgreSQL jsonb can return keys in a different order. Only content identifies an edit.
-function same(a: unknown, b: unknown): boolean {
+export function sameDraftValue(a: unknown, b: unknown): boolean {
   if ((a ?? null) === (b ?? null)) return true;
+  // Pending uploads use object identity until Storage assigns them a path.
+  if (a instanceof Blob || b instanceof Blob) return false;
   if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((v, i) => same(v, b[i]));
+    return a.length === b.length && a.every((v, i) => sameDraftValue(v, b[i]));
   if (
     !a ||
     !b ||
@@ -22,15 +24,23 @@ function same(a: unknown, b: unknown): boolean {
   const left = object(a),
     right = object(b);
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) =>
-    same(left[key], right[key]),
+    sameDraftValue(left[key], right[key]),
   );
 }
 
-export function mergeAnimalDraft(base: DraftBody, local: DraftBody, remote: DraftBody) {
+export function mergeAnimalDraft(
+  base: DraftBody,
+  local: DraftBody,
+  remote: DraftBody,
+  unresolved: readonly FieldConflict[] = [],
+) {
   const conflicts: FieldConflict[] = [];
   function value(key: string, before: unknown, mine: unknown, theirs: unknown) {
-    if (same(before, mine) || same(mine, theirs)) return theirs;
-    if (!same(before, theirs)) conflicts.push({ key, local: mine, remote: theirs });
+    if (sameDraftValue(mine, theirs)) return theirs;
+    const needsChoice = unresolved.some((conflict) => conflict.key === key);
+    if (!needsChoice && sameDraftValue(before, mine)) return theirs;
+    if (needsChoice || !sameDraftValue(before, theirs))
+      conflicts.push({ key, local: mine, remote: theirs });
     return mine;
   }
   const merged: DraftBody = {};

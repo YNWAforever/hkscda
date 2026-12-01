@@ -14,9 +14,11 @@ export type EditableGalleryItem = AnimalGalleryItem & { file?: File; previewFile
 
 export function AnimalGalleryEditor({
   items,
+  photoUrls = {},
   onChange,
 }: {
   items: EditableGalleryItem[];
+  photoUrls?: Record<string, string>;
   onChange: (items: EditableGalleryItem[]) => void;
 }) {
   const { gallery: copy, upload } = useAdminCopy(animalFormCopy);
@@ -109,7 +111,7 @@ export function AnimalGalleryEditor({
           </div>
           <AnimalPhotoPreview
             file={item.file ?? item.previewFile}
-            url={item.url}
+            url={item.draft_path ? photoUrls[item.draft_path] : item.url}
             alt={item.alt_zh || item.file?.name || copy.photoNumber(index + 1)}
             focalX={item.focal_x}
             focalY={item.focal_y}

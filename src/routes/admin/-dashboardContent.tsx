@@ -2,6 +2,7 @@ import { lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import {
+  animalEditorSearch,
   animalListDefaults,
   rememberAnimalTab,
   type AdminListSearch,
@@ -50,6 +51,7 @@ export function AdminDashboardContent({
   const animalSection =
     section === "cat" || section === "dog" || section === "sponsor" ? section : null;
   const isAnimalSection = animalSection !== null;
+  const editorSearch = animalEditorSearch(search);
   useEffect(() => {
     if (section === "cat" || section === "dog" || section === "sponsor") {
       setTabMemory((memory) => rememberAnimalTab(memory, section, search));
@@ -107,7 +109,7 @@ export function AdminDashboardContent({
         ) : section !== "applications" ? (
           <Link
             to="/admin/animals/new"
-            search={{ section: animalSection ?? undefined }}
+            search={editorSearch}
             className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--color-primary-hover)]"
           >
             + {copy.dashboard.addNew}
@@ -204,6 +206,7 @@ export function AdminDashboardContent({
           ) : null}
           <AnimalsTable
             key={section}
+            editorSearch={editorSearch}
             animals={animals}
             missingPhotoLabel={page.missingPhoto}
             serverTotal={animalsQuery.data?.total}

@@ -18,6 +18,23 @@ export const adminListSearchSchema = z.object({
 });
 export type AdminListSearch = z.output<typeof adminListSearchSchema>;
 export type AnimalListState = Omit<AdminListSearch, "section">;
+export type AnimalEditorSearch = Partial<AnimalListState> & { section?: AdminAnimalSection };
+
+/** Keep the originating list in the URL so refresh and opening a new tab both preserve it. */
+export function animalEditorSearch(search: Record<string, unknown>): AnimalEditorSearch {
+  const { section } = search;
+  if (section !== "cat" && section !== "dog" && section !== "sponsor") return {};
+  const filters = adminListSearchSchema.parse(search);
+  return {
+    section,
+    ...(filters.q && { q: filters.q }),
+    ...(filters.status !== "all" && { status: filters.status }),
+    ...(filters.archived && { archived: true }),
+    ...(filters.missingPhoto && { missingPhoto: true }),
+    ...(filters.page !== 1 && { page: filters.page }),
+  };
+}
+
 export type AnimalTabMemory = Partial<Record<AdminAnimalSection, AnimalListState>>;
 export function rememberAnimalTab(
   memory: AnimalTabMemory,
