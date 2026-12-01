@@ -42,6 +42,8 @@ export const ACCOUNTS: Record<string, Account> = {
 
 /** RPCs whose real return value is an object rather than a row list. */
 const RPC_FIXTURES: Record<string, unknown> = {
+  editorial_review_queue: { items: [], total: 0 },
+  editorial_quality_queue: { items: [], total: 0 },
   get_media_repair_backlog: { pending: 0, claimed: 0, failed: 0, oldestAgeSeconds: 0, items: [] },
 };
 
