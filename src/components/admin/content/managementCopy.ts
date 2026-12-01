@@ -16,6 +16,7 @@ export const managementCopy = defineAdminCopy({
       guideReleases: "領養後指南版本",
       documents: "文件",
       annualReports: "年度報告",
+      related: "其他內容管理",
       refresh: "重新整理",
     },
     cards: {
@@ -45,6 +46,7 @@ export const managementCopy = defineAdminCopy({
       stale: "選取的內容已變更。請清除選取並核對最新資料。",
     },
     filters: {
+      clear: "清除搜尋及篩選",
       more: "進階篩選",
       search: "搜尋",
       searchPlaceholder: "標題、摘要或 slug",
@@ -81,6 +83,7 @@ export const managementCopy = defineAdminCopy({
       notApplicable: "不適用",
       actions: "操作",
       edit: "編輯",
+      noMatches: "沒有符合搜尋或篩選條件的內容",
       empty: "沒有宣傳內容",
       pager: "內容",
     },
@@ -116,6 +119,7 @@ export const managementCopy = defineAdminCopy({
       guideReleases: "Post-adoption guide releases",
       documents: "Documents",
       annualReports: "Annual reports",
+      related: "Related content tools",
       refresh: "Refresh",
     },
     cards: {
@@ -145,6 +149,7 @@ export const managementCopy = defineAdminCopy({
       stale: "Selected content has changed. Clear your selection and check the latest records.",
     },
     filters: {
+      clear: "Clear search and filters",
       more: "More filters",
       search: "Search",
       searchPlaceholder: "Title, summary or slug",
@@ -181,6 +186,7 @@ export const managementCopy = defineAdminCopy({
       notApplicable: "Not applicable",
       actions: "Actions",
       edit: "Edit",
+      noMatches: "No content matches your search or filters",
       empty: "No content",
       pager: "Content",
     },

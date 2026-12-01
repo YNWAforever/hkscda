@@ -757,6 +757,20 @@ describe("content bulk editing", () => {
         await route.fulfill({ status: id === rows[0].id ? 200 : 409, json: {} });
       });
       await page.goto(`${APP}/admin/content`);
+      const title = page.getByRole("link", { name: "First", exact: true });
+      await title.waitFor();
+      expect(await title.getAttribute("href")).toBe("/admin/content/content-0");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await title.waitFor();
+      expect(await page.getByRole("table").count()).toBe(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await page.getByText("其他內容管理", { exact: true }).click();
+      await page.getByRole("link", { name: "年度報告", exact: true }).waitFor();
+      await page.getByLabel("搜尋", { exact: true }).fill("First");
+      await page.getByRole("button", { name: "清除搜尋及篩選" }).click();
+      expect(await page.getByLabel("搜尋", { exact: true }).inputValue()).toBe("");
       await page.getByRole("button", { name: "批次編輯", exact: true }).click();
       await page.getByRole("button", { name: "選取本頁", exact: true }).click();
       await page.getByLabel("新值", { exact: true }).fill("Editorial team");
