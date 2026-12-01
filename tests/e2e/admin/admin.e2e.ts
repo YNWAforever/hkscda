@@ -724,6 +724,70 @@ describe("errors and loading", () => {
   );
 });
 
+describe("content bulk editing", () => {
+  test(
+    "applies the chosen field only to selected versions and reports partial success",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      const rows = ["First", "Second"].map((title, i) => ({
+        id: `content-${i}`,
+        title,
+        slug: title.toLowerCase(),
+        type: "event",
+        status: "draft",
+        version: i + 2,
+        contentClass: "unreviewed",
+        contentOwner: "Original",
+        sourceReference: `Source ${i}`,
+        effectiveFrom: null,
+        effectiveUntil: null,
+      }));
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({ json: { items: rows, total: 2 } }),
+      );
+      const writes: Array<{ id: string; body: Record<string, unknown> }> = [];
+      await page.route("**/api/admin/content/*/publication-metadata", async (route) => {
+        const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
+        const body = route.request().postDataJSON();
+        writes.push({ id, body });
+        if (id === rows[0].id) {
+          rows[0].contentOwner = body.contentOwner;
+          rows[0].version++;
+        }
+        await route.fulfill({ status: id === rows[0].id ? 200 : 409, json: {} });
+      });
+      await page.goto(`${APP}/admin/content`);
+      await page.getByRole("button", { name: "批次編輯", exact: true }).click();
+      await page.getByRole("button", { name: "選取本頁", exact: true }).click();
+      await page.getByLabel("新值", { exact: true }).fill("Editorial team");
+      await page.getByRole("button", { name: "套用至 2 篇內容" }).click();
+      const report = page.getByRole("alert").filter({ hasText: "已儲存 1 篇內容" });
+      await report.getByText("Second", { exact: true }).waitFor();
+      expect(
+        writes.map(({ body }) => [body.expectedVersion, body.contentOwner, body.sourceReference]),
+      ).toEqual([
+        [2, "Editorial team", "Source 0"],
+        [3, "Editorial team", "Source 1"],
+      ]);
+      expect(await page.getByRole("checkbox", { name: "選取 First" }).isChecked()).toBe(false);
+      await page.getByRole("checkbox", { name: "選取 First" }).check();
+      await page.getByLabel("更改欄位").selectOption("sourceReference");
+      await page.getByLabel("新值", { exact: true }).fill("Updated source");
+      await page.getByRole("button", { name: "套用至 1 篇內容" }).click();
+      await page.getByRole("status").filter({ hasText: "已儲存 1 篇內容。" }).waitFor();
+      expect(writes[2]).toMatchObject({
+        id: "content-0",
+        body: {
+          expectedVersion: 3,
+          contentOwner: "Editorial team",
+          sourceReference: "Updated source",
+        },
+      });
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("layout and keyboard", () => {
   test(
     "the dashboard fits a phone viewport without horizontal scrolling",

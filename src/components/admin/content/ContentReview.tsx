@@ -264,7 +264,7 @@ export function ContentReviewQueue({
     ? selectionErrorText(selectionError, copy.queue, language)
     : "";
   return (
-    <details className="m-6 space-y-3 rounded-lg border p-4">
+    <details open={initialQuality !== "all"} className="space-y-3 rounded-lg border p-3">
       <summary className="cursor-pointer font-semibold">
         {query.data ? pending.badgeCount(query.data.total) : pending.badge}
       </summary>

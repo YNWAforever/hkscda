@@ -73,6 +73,9 @@ test("one or fifty private admin covers use one projection and one signing batch
     const rows = Array.from({ length: size }, (_, index) => ({
       content: {
         id: `content-${index}`,
+        version: 7,
+        content_owner: "Editorial team",
+        source_reference: "Case notes",
         title: "Synthetic",
         slug: `slug-${index}`,
         type: "event",
@@ -118,6 +121,11 @@ test("one or fifty private admin covers use one projection and one signing batch
       pageSize: size,
     });
     expect(result.items).toHaveLength(size);
+    expect(result.items[0]).toMatchObject({
+      version: 7,
+      contentOwner: "Editorial team",
+      sourceReference: "Case notes",
+    });
     expect(rpcCalls).toBe(1);
     expect(signingCalls).toBe(1);
     expect(result.items[0].coverImageUrl).toContain("https://example.test/");
