@@ -27,6 +27,16 @@ export const ANIMAL_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"]
 /** Mirrors the bucket's file_size_limit (8 MiB). */
 export const ANIMAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
+export const ANIMAL_GALLERY_LIMIT = 20;
+
+export function animalPhotoFileIssue(file: File) {
+  if (!(ANIMAL_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) return "format";
+  if (file.size === 0) return "empty";
+  if (file.size > ANIMAL_IMAGE_MAX_BYTES) return "tooLarge";
+  if (!file.name.trim() || file.name.trim().length > 200) return "name";
+  return null;
+}
+
 export const animalPhotoDescriptorSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   mimeType: z.enum(ANIMAL_IMAGE_MIME_TYPES),

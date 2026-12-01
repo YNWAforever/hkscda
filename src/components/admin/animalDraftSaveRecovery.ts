@@ -11,6 +11,7 @@ export function isStaleDraftSave(error: unknown): boolean {
 export type AnimalDraftSaveOutcome =
   | { status: "saved"; revision: number }
   | { status: "rebased"; revision: number }
+  | { status: "invalid" }
   | { status: "failed" };
 
 /**
@@ -30,6 +31,7 @@ export async function saveAnimalDraft(options: {
     const saved = await options.save();
     return { status: "saved", revision: saved.revision };
   } catch (error) {
+    if (error instanceof AdminApiError && error.status === 422) return { status: "invalid" };
     if (!isStaleDraftSave(error)) return { status: "failed" };
   }
 

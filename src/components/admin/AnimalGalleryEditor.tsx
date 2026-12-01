@@ -1,9 +1,16 @@
+import { useState } from "react";
+import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
+import {
+  ANIMAL_GALLERY_LIMIT,
+  ANIMAL_IMAGE_MIME_TYPES,
+  animalPhotoFileIssue,
+} from "../../lib/animals/photoUpload";
 import { Button } from "@/components/ui/button";
 import type { AnimalGalleryItem } from "../../types/animal";
 import { animalFormCopy } from "./animalFormCopy";
 import { useAdminCopy } from "./i18n/copy";
 
-export type EditableGalleryItem = AnimalGalleryItem & { file?: File };
+export type EditableGalleryItem = AnimalGalleryItem & { file?: File; previewFile?: File };
 
 export function AnimalGalleryEditor({
   items,
@@ -12,7 +19,8 @@ export function AnimalGalleryEditor({
   items: EditableGalleryItem[];
   onChange: (items: EditableGalleryItem[]) => void;
 }) {
-  const copy = useAdminCopy(animalFormCopy).gallery;
+  const { gallery: copy, upload } = useAdminCopy(animalFormCopy);
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
   const update = (index: number, patch: Partial<EditableGalleryItem>) =>
     onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   const move = (index: number, offset: number) => {
@@ -25,14 +33,25 @@ export function AnimalGalleryEditor({
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
       <legend className="px-1 text-sm font-semibold">{copy.legend}</legend>
-      <p className="text-xs text-[var(--color-text-muted)]">{copy.hint}</p>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        {copy.hint} {upload.formats}
+      </p>
       <input
         aria-label={copy.addLabel}
         type="file"
-        accept="image/*"
+        accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
         multiple
         onChange={(event) => {
-          const added = Array.from(event.target.files ?? []).map((file, offset) => ({
+          const errors: string[] = [];
+          const valid = Array.from(event.target.files ?? []).filter((file) => {
+            const issue = animalPhotoFileIssue(file);
+            if (issue) errors.push(`${file.name} · ${upload[issue]}`);
+            return !issue;
+          });
+          const available = Math.max(0, ANIMAL_GALLERY_LIMIT - items.length);
+          if (valid.length > available) errors.push(upload.limit);
+          setFileErrors(errors);
+          const added = valid.slice(0, available).map((file, offset) => ({
             id: crypto.randomUUID(),
             url: null,
             draft_path: null,
@@ -45,10 +64,15 @@ export function AnimalGalleryEditor({
             sort_order: items.length + offset,
             file,
           }));
-          onChange([...items, ...added]);
+          if (added.length) onChange([...items, ...added]);
           event.currentTarget.value = "";
         }}
       />
+      {fileErrors.length > 0 && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {fileErrors.join(" ")}
+        </p>
+      )}
       {items.map((item, index) => (
         <article key={item.id} className="space-y-2 rounded border p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -83,9 +107,19 @@ export function AnimalGalleryEditor({
               {copy.remove}
             </Button>
           </div>
+          <AnimalPhotoPreview
+            file={item.file ?? item.previewFile}
+            url={item.url}
+            alt={item.alt_zh || item.file?.name || copy.photoNumber(index + 1)}
+            focalX={item.focal_x}
+            focalY={item.focal_y}
+          />
+          {item.file && <p className="break-all text-xs">{item.file.name}</p>}
           <label className="block text-sm">
-            {copy.altZh}
+            {copy.altZh} · {upload.required}
             <input
+              id={`gallery-${item.id}-altZh`}
+              required
               className="mt-1 w-full rounded border px-2 py-1"
               value={item.alt_zh}
               onChange={(e) => update(index, { alt_zh: e.target.value })}
@@ -100,8 +134,10 @@ export function AnimalGalleryEditor({
             />
           </label>
           <label className="block text-sm">
-            {copy.source}
+            {copy.source} · {upload.required}
             <input
+              id={`gallery-${item.id}-source`}
+              required
               className="mt-1 w-full rounded border px-2 py-1"
               value={item.source}
               onChange={(e) => update(index, { source: e.target.value })}

@@ -41,6 +41,18 @@ describe("animal draft save recovery", () => {
     expect(reads).toEqual(["read"]);
   });
 
+  test("a rejected draft calls for a correction before retrying", async () => {
+    const outcome = await saveAnimalDraft({
+      save: async () => {
+        throw new AdminApiError({ status: 422, message: "Invalid animal draft" });
+      },
+      readDraft: async () => {
+        throw new Error("Unexpected re-read");
+      },
+    });
+    expect(outcome.status).toBe("invalid");
+  });
+
   test("a non-conflict failure is the ordinary save failure and is not re-read", async () => {
     const outcome = await saveAnimalDraft({
       save: async () => {

@@ -1,3 +1,9 @@
+import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
+import {
+  ANIMAL_GALLERY_LIMIT,
+  ANIMAL_IMAGE_MIME_TYPES,
+  animalPhotoFileIssue,
+} from "../../lib/animals/photoUpload";
 import { Button } from "@/components/ui/button";
 import { PublishBar, type PublishRequest } from "./content/PublishBar";
 import { useForm } from "react-hook-form";
@@ -69,6 +75,9 @@ export function AnimalForm({ existing }: AnimalFormProps) {
   // and the next save must reuse their draft paths rather than upload (and orphan) them again.
   const [uploadedPhotos] = useState<UploadedAnimalPhotos>(() => new WeakMap());
   const [gallery, setGallery] = useState<EditableGalleryItem[]>(() => existing?.gallery ?? []);
+  const [mainPhotoError, setMainPhotoError] = useState("");
+  const [savedMainFile, setSavedMainFile] = useState<File | null>(null);
+  const [uploadStatus, setUploadStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
   const [copyingVersion, setCopyingVersion] = useState(false);
@@ -252,6 +261,19 @@ export function AnimalForm({ existing }: AnimalFormProps) {
 
   async function onSubmit(values: FormValues) {
     const submittedVersion = editVersion.current;
+    if (gallery.length > ANIMAL_GALLERY_LIMIT) {
+      setError(formCopy.upload.limit);
+      return;
+    }
+    for (const [index, item] of gallery.entries()) {
+      const field = !item.alt_zh?.trim() ? "altZh" : !item.source?.trim() ? "source" : null;
+      if (field) {
+        setError(formCopy.upload.missing(index + 1, formCopy.gallery[field]));
+        document.getElementById(`gallery-${item.id}-${field}`)?.focus();
+        return;
+      }
+    }
+    setUploadStatus(formCopy.upload.savingDraft);
     setSaving(true);
     setError(null);
 
@@ -286,9 +308,10 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     // animalId is stable for this draft session.
 
     if (imageFile) {
+      setUploadStatus(formCopy.upload.uploading(imageFile.name));
       const uploaded = await uploadAnimalPhotoOnce(uploadedPhotos, { animalId, file: imageFile });
       if (!uploaded.ok) {
-        setError(copy.form.uploadError);
+        setError(formCopy.upload.failed(imageFile.name));
         setSaving(false);
         return;
       }
@@ -300,9 +323,10 @@ export function AnimalForm({ existing }: AnimalFormProps) {
     for (const [sort_order, item] of gallery.entries()) {
       let draft_path = item.draft_path;
       if (item.file) {
+        setUploadStatus(formCopy.upload.uploading(item.file.name));
         const uploaded = await uploadAnimalPhotoOnce(uploadedPhotos, { animalId, file: item.file });
         if (!uploaded.ok) {
-          setError(formCopy.galleryUploadFailed);
+          setError(formCopy.upload.failed(item.file.name));
           setSaving(false);
           return;
         }
@@ -342,6 +366,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
       gallery: preparedGallery,
     };
 
+    setUploadStatus(formCopy.upload.savingDraft);
     const outcome = await saveAnimalDraft({
       save: () =>
         fetchAdminJson<{ kind: string; revision: number }>("/api/admin/animals/publication/", {
@@ -362,8 +387,17 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           body: JSON.stringify({ kind: "read", animal_id: animalId }),
         }),
     });
+    if (outcome.status === "invalid") {
+      setError(formCopy.upload.invalidDraft);
+      setSaving(false);
+      return;
+    }
     if (outcome.status === "failed") {
-      setError(copy.form.saveError);
+      setError(
+        imageFile || gallery.some((item) => item.file)
+          ? formCopy.upload.attachingFailed
+          : copy.form.saveError,
+      );
       setSaving(false);
       return;
     }
@@ -377,8 +411,14 @@ export function AnimalForm({ existing }: AnimalFormProps) {
       return;
     }
     setSavedDraftImage(uploadedPath ?? savedDraftImage);
+    if (imageFile) setSavedMainFile(imageFile);
     if (editVersion.current === submittedVersion) {
-      setGallery(preparedGallery);
+      setGallery(
+        preparedGallery.map((item, index) => ({
+          ...item,
+          previewFile: gallery[index].file ?? gallery[index].previewFile,
+        })),
+      );
       setImageFile(null);
       setDirty(false);
       reset(values);
@@ -898,14 +938,6 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           </div>
         </fieldset>
 
-        <AnimalGalleryEditor
-          items={gallery}
-          onChange={(items) => {
-            setGallery(items);
-            setPreviewId(null);
-          }}
-        />
-
         <div>
           <label htmlFor="animal-photo" className="block text-sm font-medium mb-1">
             {copy.form.photo}
@@ -913,10 +945,44 @@ export function AnimalForm({ existing }: AnimalFormProps) {
           <input
             id="animal-photo"
             type="file"
-            accept="image/*"
-            onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+            accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (!file) return;
+              const issue = animalPhotoFileIssue(file);
+              setMainPhotoError(issue ? `${file.name} · ${formCopy.upload[issue]}` : "");
+              if (!issue) setImageFile(file);
+            }}
             className="text-sm"
           />
+          <p className="text-xs text-[var(--color-text-muted)]">{formCopy.upload.formats}</p>
+          {mainPhotoError && (
+            <p role="alert" className="text-sm text-[var(--color-error)]">
+              {mainPhotoError}
+            </p>
+          )}
+          <AnimalPhotoPreview
+            file={imageFile ?? savedMainFile}
+            url={savedDraftImage ? null : savedImage}
+            alt={copy.form.imageAlt}
+          />
+          {savedDraftImage && !imageFile && !savedMainFile && (
+            <p className="text-sm">{formCopy.upload.savedPrivate}</p>
+          )}
+          {imageFile && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setImageFile(null);
+                setMainPhotoError("");
+                markDirty();
+              }}
+            >
+              {formCopy.upload.cancel}
+            </Button>
+          )}
           {imageFile || gallery.some((item) => item.file) ? (
             <UploadCheckNotice
               existing={existing}
@@ -927,14 +993,14 @@ export function AnimalForm({ existing }: AnimalFormProps) {
               )}
             />
           ) : null}
-          {existing?.image_url && !imageFile && (
-            <img
-              src={existing.image_url}
-              alt={copy.form.imageAlt}
-              className="w-20 h-20 object-cover rounded mt-2"
-            />
-          )}
         </div>
+        <AnimalGalleryEditor
+          items={gallery}
+          onChange={(items) => {
+            setGallery(items);
+            markDirty();
+          }}
+        />
 
         {versions.length > 0 && (
           <section className="rounded-lg border p-3">
@@ -964,7 +1030,7 @@ export function AnimalForm({ existing }: AnimalFormProps) {
         )}
         {/* Always mounted, so a polite announcement fires when the text arrives. */}
         <p role="status" className="text-[var(--color-success)] text-sm">
-          {message?.tone === "status" ? message.text : ""}
+          {saving ? uploadStatus : message?.tone === "status" ? message.text : ""}
         </p>
 
         {draftRevision > 0 && (
