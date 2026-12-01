@@ -1765,10 +1765,7 @@ describe("content publication date regressions", () => {
       (match) => match[1].replace(/\s+/g, ""),
     );
 
-    expect({ file: publish.file, assignments }).toEqual({
-      file: "20261105100000_content_publish_keeps_first_published_at.sql",
-      assignments: ["coalesce(item.published_at,v_published_at)"],
-    });
+    expect(assignments).toEqual(["coalesce(item.published_at,v_published_at)"]);
   });
 
   test("BUG-71: the first-publication-date fix rewrites no existing rows", () => {

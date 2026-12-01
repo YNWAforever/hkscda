@@ -284,7 +284,7 @@ describe("ContentEditor", () => {
     expect(markup.match(/maxLength="500"/g)).toHaveLength(3);
   });
 
-  test("CMS-06: an approved revision renders the collapsed verified summary", async () => {
+  test("CMS-06: an approved revision can be published without another review", async () => {
     const { ContentEditor } = await import("./ContentEditor");
     const reviewed: ContentDetail = {
       ...content,
@@ -298,8 +298,8 @@ describe("ContentEditor", () => {
       </QueryClientProvider>,
     );
 
-    expect(markup).toContain("已核實可發布 · 職員現場紀錄");
-    expect(markup).toContain("展開來源審核");
+    expect(markup).toContain(">發布</button>");
+    expect(markup).not.toContain("展開來源審核");
   });
 
   test("CMS-06: a needs-review revision opens the form with its saved evidence", async () => {
