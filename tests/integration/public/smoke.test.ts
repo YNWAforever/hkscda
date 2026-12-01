@@ -63,8 +63,7 @@ afterAll(() => {
 });
 
 async function handlerFor(path: string, method: string): Promise<Handler> {
-  const root = new URL("../../../", import.meta.url).pathname;
-  const mod = (await import(`${root}src/routes/api/${path}`)) as RouteModule;
+  const mod = (await import(`../../../src/routes/api/${path}`)) as RouteModule;
   const handler = mod.Route?.options?.server?.handlers?.[method];
   if (!handler) throw new Error(`${method} ${path} has no handler`);
   return handler;
