@@ -56,7 +56,6 @@ export function MediaRepairQueue() {
   return (
     <section className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
       <h2 className="text-lg font-bold text-[var(--color-panel)]">{copy.heading}</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
       {queue.isLoading ? <p role="status">{copy.loading}</p> : null}
       {queue.isError ? (
         <LoadFailure
@@ -66,97 +65,104 @@ export function MediaRepairQueue() {
           retryLabel={copy.retryLoad}
         />
       ) : null}
-      {backlog ? (
+      {backlog && !queue.isError ? (
         <>
           <p role="status" className="text-sm">
-            {copy.summary(
-              backlog.pending,
-              backlog.claimed,
-              backlog.failed,
-              Math.floor(backlog.oldestAgeSeconds / 60),
-            )}
+            {copy.summary(backlog.pending, backlog.claimed, backlog.failed)}
+            {backlog.oldestAgeSeconds > 0 &&
+              backlog.pending + backlog.claimed + backlog.failed > 0 && (
+                <> · {copy.oldest(backlog.oldestAgeSeconds)}</>
+              )}
           </p>
-          {backlog.items.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-muted)]">{copy.none}</p>
-          ) : (
-            <ul className="space-y-2">
-              {backlog.items.map((item) => {
-                const key = item.kind + ":" + item.itemId;
-                return (
-                  <li key={key} className="rounded border border-[var(--color-border)] p-3 text-sm">
-                    <div className="break-all font-medium">
-                      {copy.kind[item.kind]} · {item.entityId}
-                    </div>
-                    <div className="text-[var(--color-text-muted)]">
-                      {copy.status[item.status]} {copy.attempt(item.attempts, item.lastErrorCode)}
-                    </div>
-                    <div className="text-[var(--color-text-muted)]">
-                      {copy.created(item.createdAt)}
-                      {item.nextRetryAt ? <> {copy.nextRetry(item.nextRetryAt)}</> : null}
-                    </div>
-                    {item.status === "failed" ? (
-                      <button
-                        type="button"
-                        disabled={retry.isPending}
-                        onClick={() => {
-                          retry.reset();
-                          setSelected(key);
-                          setReason("");
-                          setCorrected(false);
-                        }}
-                        className="mt-2 min-h-11 rounded border border-[var(--color-border)] px-3"
-                      >
-                        {copy.review}
-                      </button>
-                    ) : null}
-                    {selected === key ? (
-                      <form
-                        className="mt-3 space-y-2"
-                        onSubmit={async (event) => {
-                          event.preventDefault();
-                          try {
-                            await retry.mutateAsync(item);
-                          } catch {
-                            // The visible error below remains available for correction.
-                          }
-                        }}
-                      >
-                        <label className="block">
-                          {copy.reasonLabel}
-                          <textarea
-                            disabled={retry.isPending}
-                            value={reason}
-                            onChange={(event) => setReason(event.target.value)}
-                            minLength={10}
-                            maxLength={500}
-                            required
-                            className="mt-1 block w-full rounded border p-2"
-                          />
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            disabled={retry.isPending}
-                            checked={corrected}
-                            onChange={(event) => setCorrected(event.target.checked)}
-                            required
-                          />
-                          {copy.confirmFixed}
-                        </label>
-                        {retry.isError ? <p role="alert">{copy.retryFailed}</p> : null}
+          {backlog.items.length > 0 && (
+            <details open={backlog.failed > 0}>
+              <summary className="w-fit cursor-pointer py-2 text-sm font-medium">
+                {copy.details}
+              </summary>
+              <ul className="space-y-2">
+                {backlog.items.map((item) => {
+                  const key = item.kind + ":" + item.itemId;
+                  return (
+                    <li
+                      key={key}
+                      className="rounded border border-[var(--color-border)] p-3 text-sm"
+                    >
+                      <div className="break-all font-medium">
+                        {copy.kind[item.kind]} · {copy.status[item.status]}
+                      </div>
+                      <div className="break-all text-[var(--color-text-muted)]">
+                        {copy.record(item.entityId)}
+                        {item.attempts > 0 && <> · {copy.attempts(item.attempts)}</>}
+                        {item.lastErrorCode && <> · {copy.errorCode(item.lastErrorCode)}</>}
+                      </div>
+                      <div className="text-[var(--color-text-muted)]">
+                        {copy.created(item.createdAt)}
+                        {item.nextRetryAt ? <> · {copy.nextRetry(item.nextRetryAt)}</> : null}
+                      </div>
+                      {item.status === "failed" ? (
                         <button
-                          type="submit"
-                          disabled={!corrected || reason.trim().length < 10 || retry.isPending}
-                          className="min-h-11 rounded bg-[var(--color-primary)] px-3 text-white disabled:opacity-50"
+                          type="button"
+                          disabled={retry.isPending}
+                          onClick={() => {
+                            retry.reset();
+                            setSelected(key);
+                            setReason("");
+                            setCorrected(false);
+                          }}
+                          className="mt-2 min-h-11 rounded border border-[var(--color-border)] px-3"
                         >
-                          {retry.isPending ? copy.submitting : copy.submit}
+                          {copy.review}
                         </button>
-                      </form>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+                      ) : null}
+                      {selected === key && item.status === "failed" ? (
+                        <form
+                          className="mt-3 space-y-2"
+                          onSubmit={async (event) => {
+                            event.preventDefault();
+                            try {
+                              await retry.mutateAsync(item);
+                            } catch {
+                              // The visible error below remains available for correction.
+                            }
+                          }}
+                        >
+                          <label className="block">
+                            {copy.reasonLabel}
+                            <textarea
+                              disabled={retry.isPending}
+                              value={reason}
+                              onChange={(event) => setReason(event.target.value)}
+                              minLength={10}
+                              maxLength={500}
+                              required
+                              className="mt-1 block w-full rounded border p-2"
+                            />
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              disabled={retry.isPending}
+                              checked={corrected}
+                              onChange={(event) => setCorrected(event.target.checked)}
+                              required
+                            />
+                            {copy.confirmFixed}
+                          </label>
+                          {retry.isError ? <p role="alert">{copy.retryFailed}</p> : null}
+                          <button
+                            type="submit"
+                            disabled={!corrected || reason.trim().length < 10 || retry.isPending}
+                            className="min-h-11 rounded bg-[var(--color-primary)] px-3 text-white disabled:opacity-50"
+                          >
+                            {retry.isPending ? copy.submitting : copy.submit}
+                          </button>
+                        </form>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
           )}
         </>
       ) : null}

@@ -609,64 +609,58 @@ describe("public photo repair queue", () => {
     ],
   };
 
-  test("shows the queue, its counts and Hong Kong dates in English", () => {
+  test("opens records when a photo needs review and shows the retry action", () => {
     repairQueue = { data: backlog };
     const markup = renderAdminInEnglish(<MediaRepairQueue />);
     expectNoChineseText(markup);
     for (const text of [
-      "Public photo repair queue",
-      "Pending 2 · In progress 1 · Needs manual review 1 · Oldest waiting 10 minutes",
-      "Animal · e1",
-      "Content · e2",
-      "Needs manual review · Attempt 3 · Reason code: E_TIMEOUT",
-      "Pending · Attempt 0 · Reason code: Not recorded",
-      "Created: 1 Oct 2026 (Thu) 10:30",
-      "· Next attempt: 9 Oct 2026 (Fri) 10:30",
+      "Website photo repairs",
+      "1 photo needs review · 2 photos awaiting automatic repair · 1 photo under repair",
+      "Oldest item waiting 10 minutes",
+      "<details open",
+      "Animal photo · Needs review",
+      "Record ID e1 · 3 attempts · Error code E_TIMEOUT",
+      "Added 1 Oct 2026 (Thu) 10:30",
       ">Review and retry<",
-    ]) {
+    ])
       expect(markup, text).toContain(text);
-    }
   });
 
-  test("shows the loading, empty and failed states in English", () => {
+  test("keeps routine records collapsed and formats the reported long wait in both languages", () => {
+    repairQueue = {
+      data: {
+        ...backlog,
+        pending: 1,
+        claimed: 0,
+        failed: 0,
+        oldestAgeSeconds: 45507 * 60,
+        items: [backlog.items[1]],
+      },
+    };
+    const zh = renderAdminInChinese(<MediaRepairQueue />);
+    expect(zh).toContain("1 張相片等候自動修復 · 最舊一項已等候 31 日");
+    expect(zh).toContain("<details>");
+    expect(zh.indexOf("<details>")).toBeLessThan(zh.indexOf("紀錄編號 e2"));
+    expect(zh).not.toContain("原因碼");
+    expect(zh).not.toContain("已嘗試");
+    expect(zh).not.toContain("覆核並重試");
+    const en = renderAdminInEnglish(<MediaRepairQueue />);
+    expect(en).toContain("1 photo awaiting automatic repair · Oldest item waiting 31 days");
+    expectNoChineseText(en);
+  });
+
+  test("shows only the applicable loading, empty or error state", () => {
     repairQueue = { isLoading: true };
-    const loading = renderAdminInEnglish(<MediaRepairQueue />);
-    expectNoChineseText(loading);
-    expect(loading).toContain("Loading the queue...");
-
-    repairQueue = { data: { ...backlog, items: [] } };
+    expect(renderAdminInEnglish(<MediaRepairQueue />)).toContain("Loading photo status…");
+    repairQueue = { data: { pending: 0, claimed: 0, failed: 0, oldestAgeSeconds: 0, items: [] } };
     const empty = renderAdminInEnglish(<MediaRepairQueue />);
-    expectNoChineseText(empty);
     expect(empty).toContain("No photos need repair.");
-
-    repairQueue = { isError: true, error: new Error("x") };
+    expect(empty).not.toContain("<details");
+    expect(empty).not.toContain("Oldest item");
+    repairQueue = { data: backlog, isError: true, error: new Error("x") };
     const failed = renderAdminInEnglish(<MediaRepairQueue />);
-    expectNoChineseText(failed);
-    expect(failed).toContain("Could not load the repair queue. Try again.");
+    expect(failed).toContain("Could not load photo repair status.");
     expect(failed).toContain(">Retry<");
-  });
-
-  test("says one minute and one item in the singular", () => {
-    repairQueue = { data: { ...backlog, oldestAgeSeconds: 60, items: [] } };
-    expect(renderAdminInEnglish(<MediaRepairQueue />)).toContain("Oldest waiting 1 minute<");
-  });
-
-  test("keeps the Chinese queue and its Hong Kong date format as they were", () => {
-    repairQueue = { data: backlog };
-    const markup = renderAdminInChinese(<MediaRepairQueue />);
-    // 02:30Z is 10:30 in Hong Kong, written in the shared admin format.
-    const created = "2026年10月1日 (四) 10:30";
-    for (const text of [
-      "公開相片修復佇列",
-      "待處理 2 · 處理中 1 · 需人工覆核 1 · 最早等待 10 分鐘",
-      "動物 · e1",
-      "需人工覆核 · 第 3 次 · 原因碼：E_TIMEOUT",
-      "待處理 · 第 0 次 · 原因碼：未記錄",
-      `建立：${created}`,
-      "· 下次處理：",
-      "覆核並重試",
-    ]) {
-      expect(markup, text).toContain(text);
-    }
+    expect(failed).not.toContain("Oldest item");
   });
 });

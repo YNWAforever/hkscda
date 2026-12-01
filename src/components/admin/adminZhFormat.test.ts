@@ -256,8 +256,8 @@ describe("access, media repair, bulk preview and the task overview", () => {
   test("times are the shared Hong Kong date and time", () => {
     expectZhDateTime((value) => accessCopy.zh.dateTime(value));
     const repair = animalListCopy.zh.mediaRepair;
-    expect(repair.created(BOUNDARY)).toBe(`建立：${ZH_BOUNDARY}`);
-    expect(repair.nextRetry(NOON)).toBe(`· 下次處理：${ZH_NOON}`);
+    expect(repair.created(BOUNDARY)).toBe(`加入時間 ${ZH_BOUNDARY}`);
+    expect(repair.nextRetry(NOON)).toBe(`可再次處理時間 ${ZH_NOON}`);
     expect(bulkCopy.zh.review.expires(BOUNDARY)).toBe(`預覽到期：${ZH_BOUNDARY}`);
     expect(operationsCopy.zh.guidance.oldest(BOUNDARY)).toBe(`最早：${ZH_BOUNDARY}`);
   });
@@ -265,7 +265,7 @@ describe("access, media repair, bulk preview and the task overview", () => {
   test("an empty or broken time never shows Invalid Date", () => {
     expect(accessCopy.zh.dateTime(null)).toBe("—");
     expect(accessCopy.zh.dateTime("not a date")).toBe("—");
-    expect(animalListCopy.zh.mediaRepair.created("not a date")).toBe("建立：not a date");
+    expect(animalListCopy.zh.mediaRepair.created("not a date")).toBe("加入時間 not a date");
     expect(bulkCopy.zh.review.expires("not a date")).not.toContain("Invalid Date");
     expect(operationsCopy.zh.guidance.oldest("not a date")).not.toContain("Invalid Date");
   });

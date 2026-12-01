@@ -1,6 +1,16 @@
 import { defineAdminCopy } from "./i18n/copy";
 import { formatAdminDateTime, formatAdminDateTimeOrNull, pluralCount } from "./i18n/format";
 
+function waitDuration(seconds: number, language: "zh" | "en") {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return language === "zh" ? "不足 1 分鐘" : "less than a minute";
+  if (minutes < 60) return language === "zh" ? `${minutes} 分鐘` : pluralCount(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return language === "zh" ? `${hours} 小時` : pluralCount(hours, "hour");
+  const days = Math.floor(hours / 24);
+  return language === "zh" ? `${days} 日` : pluralCount(days, "day");
+}
+
 /**
  * Copy for the animal list and the public photo repair queue. The column headings, the
  * gender and care-status labels and the Workflow, Edit, Confirm and Cancel words the list
@@ -33,22 +43,28 @@ export const animalListCopy = defineAdminCopy({
     needsSpecies: (count: number) =>
       `有 ${count} 筆記錄的品種仍是舊有的「助養」值，需要人手確認為貓或狗。 更改品種不會影響領養／助養刊登範圍。`,
     mediaRepair: {
-      heading: "公開相片修復佇列",
-      intro:
-        "顯示貓狗與內容相片的待處理、處理中及失敗數。失敗項須先修復原因，才可寫入稽核理由並重試。",
-      loading: "正在載入佇列…",
-      loadFailed: "無法讀取修復佇列。",
+      heading: "網站相片修復",
+      loading: "正在讀取相片狀態…",
+      loadFailed: "無法讀取相片修復狀態。",
       retryLoad: "重試讀取",
-      summary: (pending: number, claimed: number, failed: number, minutes: number) =>
-        `待處理 ${pending} · 處理中 ${claimed} · 需人工覆核 ${failed} · 最早等待 ${minutes} 分鐘`,
-      none: "目前沒有待修復相片。",
-      kind: { animal: "動物", content: "內容" },
-      status: { pending: "待處理", claimed: "處理中", failed: "需人工覆核" },
-      attempt: (attempts: number, errorCode: string | null) =>
-        `· 第 ${attempts} 次 · 原因碼：${errorCode ?? "未記錄"}`,
-      created: (value: string) => `建立：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
+      summary: (pending: number, claimed: number, failed: number) =>
+        [
+          failed && `${failed} 張相片需要人手跟進`,
+          pending && `${pending} 張相片等候自動修復`,
+          claimed && `${claimed} 張相片正在修復`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "目前沒有相片需要修復。",
+      oldest: (seconds: number) => `最舊一項已等候 ${waitDuration(seconds, "zh")}`,
+      details: "查看修復紀錄",
+      kind: { animal: "動物相片", content: "文章相片" },
+      status: { pending: "等候自動修復", claimed: "正在修復", failed: "需要人手跟進" },
+      record: (id: string) => `紀錄編號 ${id}`,
+      attempts: (count: number) => `已嘗試 ${count} 次`,
+      errorCode: (code: string) => `原因碼 ${code}`,
+      created: (value: string) => `加入時間 ${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
       nextRetry: (value: string) =>
-        `· 下次處理：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
+        `可再次處理時間 ${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
       review: "覆核並重試",
       reasonLabel: "已修復原因及重試理由",
       confirmFixed: "我已核對並修復失敗原因",
@@ -84,21 +100,32 @@ export const animalListCopy = defineAdminCopy({
     needsSpecies: (count: number) =>
       `Legacy "Sponsor" type to check: ${pluralCount(count, "record")}. A person needs to confirm each one as a cat or a dog. Changing the type does not affect the adoption or sponsorship listing.`,
     mediaRepair: {
-      heading: "Public photo repair queue",
-      intro:
-        "Shows how many cat, dog and content photos are pending, in progress or failed. Fix the cause of a failed item first, then record an audit reason and retry.",
-      loading: "Loading the queue...",
-      loadFailed: "Could not load the repair queue. Try again.",
+      heading: "Website photo repairs",
+      loading: "Loading photo status…",
+      loadFailed: "Could not load photo repair status.",
       retryLoad: "Retry",
-      summary: (pending: number, claimed: number, failed: number, minutes: number) =>
-        `Pending ${pending} · In progress ${claimed} · Needs manual review ${failed} · Oldest waiting ${pluralCount(minutes, "minute")}`,
-      none: "No photos need repair.",
-      kind: { animal: "Animal", content: "Content" },
-      status: { pending: "Pending", claimed: "In progress", failed: "Needs manual review" },
-      attempt: (attempts: number, errorCode: string | null) =>
-        `· Attempt ${attempts} · Reason code: ${errorCode ?? "Not recorded"}`,
-      created: (value: string) => `Created: ${formatAdminDateTime(value, "en")}`,
-      nextRetry: (value: string) => `· Next attempt: ${formatAdminDateTime(value, "en")}`,
+      summary: (pending: number, claimed: number, failed: number) =>
+        [
+          failed && `${pluralCount(failed, "photo")} ${failed === 1 ? "needs" : "need"} review`,
+          pending && `${pluralCount(pending, "photo")} awaiting automatic repair`,
+          claimed && `${pluralCount(claimed, "photo")} under repair`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "No photos need repair.",
+      oldest: (seconds: number) => `Oldest item waiting ${waitDuration(seconds, "en")}`,
+      details: "View repair records",
+      kind: { animal: "Animal photo", content: "Content photo" },
+      status: {
+        pending: "Awaiting automatic repair",
+        claimed: "Under repair",
+        failed: "Needs review",
+      },
+      record: (id: string) => `Record ID ${id}`,
+      attempts: (count: number) => pluralCount(count, "attempt"),
+      errorCode: (code: string) => `Error code ${code}`,
+      created: (value: string) => `Added ${formatAdminDateTime(value, "en")}`,
+      nextRetry: (value: string) =>
+        `Eligible for processing from ${formatAdminDateTime(value, "en")}`,
       review: "Review and retry",
       reasonLabel: "Reason for retrying (what you fixed)",
       confirmFixed: "I have checked and fixed the cause of the failure",
