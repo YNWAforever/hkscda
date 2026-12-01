@@ -61,6 +61,7 @@ export const animalFormCopy = defineAdminCopy({
       story: "牠的故事（最多 8000 字）",
     },
     upload: {
+      previewUnavailable: "無法顯示這張相片的預覽。",
       formats: "JPG、PNG 或 WebP，每張最多 8 MB。",
       format: "請選擇 JPG、PNG 或 WebP 格式。",
       empty: "檔案沒有內容，請重新選擇相片。",
@@ -177,6 +178,7 @@ export const animalFormCopy = defineAdminCopy({
       story: "Story (up to 8,000 characters)",
     },
     upload: {
+      previewUnavailable: "A preview is unavailable for this photo.",
       formats: "JPG, PNG or WebP, up to 8 MB per photo.",
       format: "Choose a JPG, PNG or WebP photo.",
       empty: "This file is empty. Choose the photo again.",

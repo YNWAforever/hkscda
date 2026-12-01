@@ -734,7 +734,7 @@ describe("animal photo editing", () => {
         name: "fixture.png",
         mimeType: "image/png",
         buffer: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV1kAAAAASUVORK5CYII=",
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
           "base64",
         ),
       };
@@ -780,7 +780,7 @@ describe("animal photo editing", () => {
         image,
       ]);
       await page.getByRole("alert").filter({ hasText: "phone.heic" }).waitFor();
-      const thumbnail = page.locator('article img[src^="blob:"]');
+      const thumbnail = page.locator('article img[src^="data:image/png"]');
       await thumbnail.waitFor();
       await page.waitForFunction(
         () => (document.querySelector("article img") as HTMLImageElement)?.naturalWidth === 1,
