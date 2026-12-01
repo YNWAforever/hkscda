@@ -77,20 +77,19 @@ export const editorCopy = defineAdminCopy({
       created: (count: number) => `已建立 ${count} 份通知草稿`,
     },
     metadata: {
-      heading: "發布資格與來源",
-      intro:
-        "既有未分類內容維持可讀並列入待審。標記為示範或設定生效日期會立即影響公開位置；請先核對批准清單。",
+      heading: "公開設定",
+      intro: "示範內容不會公開。生效及結束時間會決定內容何時顯示。",
       classification: "內容分類",
       classes: {
-        unreviewed: "待核實",
+        unreviewed: "一般內容",
         verified: "已核實",
         demo: "示範（不公開）",
       },
-      source: "資料來源／批准記錄",
+      source: "資料來源",
       owner: "內容負責人",
       effectiveFrom: "生效時間",
       effectiveUntil: "結束時間",
-      save: "儲存發布資格",
+      save: "儲存公開設定",
     },
     form: {
       heading: "基本內容",
@@ -249,20 +248,20 @@ export const editorCopy = defineAdminCopy({
       created: (count: number) => `Created ${pluralCount(count, "notification draft")}`,
     },
     metadata: {
-      heading: "Publication eligibility and source",
+      heading: "Publication settings",
       intro:
-        "Existing unclassified content stays readable and is listed for review. Marking content as demo or setting an effective date changes where it appears publicly straight away, so check the approval list first.",
+        "Demo content is hidden from the website. Effective dates control when content appears.",
       classification: "Content classification",
       classes: {
-        unreviewed: "Awaiting verification",
+        unreviewed: "Standard content",
         verified: "Verified",
         demo: "Demo (not public)",
       },
-      source: "Data source / approval record",
+      source: "Data source",
       owner: "Content owner",
       effectiveFrom: "Effective from",
       effectiveUntil: "Effective until",
-      save: "Save publication eligibility",
+      save: "Save publication settings",
     },
     form: {
       heading: "Basic content",

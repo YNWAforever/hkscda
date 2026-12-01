@@ -163,10 +163,11 @@ try {
   report.checks.push("Internship search/page/detail loads separate history");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + "/admin/content", { waitUntil: "networkidle" });
-  await page.getByText("內容來源審核佇列", { exact: true }).click();
-  await page.screenshot({ path: output + "/content-review-mobile.png", fullPage: true });
-  report.screenshots.push("content-review-mobile.png");
-  report.checks.push("Mobile390 content review queue renders with keyboard-native links and pager");
+  assert.equal(await page.getByText("待審核", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "批次編輯", exact: true }).waitFor();
+  await page.screenshot({ path: output + "/content-list-mobile.png", fullPage: true });
+  report.screenshots.push("content-list-mobile.png");
+  report.checks.push("Mobile content list offers bulk editing without a pending review queue");
   assert.equal(report.errors.length, 0, report.errors.join("\n"));
 } catch (error) {
   report.failure = error.message;

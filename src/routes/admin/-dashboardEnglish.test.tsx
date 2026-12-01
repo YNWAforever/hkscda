@@ -62,6 +62,7 @@ describe("admin dashboard in English", () => {
     animalsResult = { data: { animals: [], total: 2, page: 1 } };
     const markup = renderAdminInEnglish(dashboard("cat"));
     expectNoChineseText(markup);
+    expect(markup).not.toContain("media repair queue");
     for (const text of [
       "Find and manage cat records, care status and public information.",
       'aria-label="Animal categories"',

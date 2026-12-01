@@ -687,7 +687,7 @@ describe("content list in English", () => {
     />
   );
 
-  test("shows the page, the cards, the eligibility check and the table in English", () => {
+  test("shows the page, the cards and the table in English", () => {
     reset();
     const markup = renderAdminInEnglish(view);
     expectNoChineseText(markup, { allow: DATA });
@@ -706,15 +706,6 @@ describe("content list in English", () => {
       ">Published</p>",
       ">Drafts</p>",
       ">Rescue stories</p>",
-      // eligibility
-      "Content on this page that needs an eligibility check",
-      "This list is read-only.",
-      `${TITLE} · Demo`,
-      `${TITLE_TWO} · Awaiting verification`,
-      "ID c-1 · Public location /stories/siu-bak · Featured candidate · Map candidate",
-      "ID c-2 · Public location /stories/spring-day</p>",
-      "Suggested: check the data source, owner and effective date",
-      ">View</a>",
       // filters
       "Title, summary or slug",
       "All types",
@@ -751,14 +742,14 @@ describe("content list in English", () => {
     }
   });
 
-  test("shows the runtime page with the title before the review queue and one create action in English", () => {
+  test("shows the runtime page with bulk editing and one create action in English", () => {
     reset();
     const markup = renderAdminInEnglish(<ContentManagement />);
     expectNoChineseText(markup, { allow: DATA });
-    expect(markup.indexOf("</h1>")).toBeLessThan(markup.indexOf("Pending review"));
+    expect(markup).not.toContain("Pending review");
+    expect(markup).not.toContain("Content on this page that needs an eligibility check");
     expect(markup.match(/>Add content</g)).toHaveLength(1);
     expectAll(markup, [
-      "Pending review",
       "Add content",
       "Bulk edit",
       "More filters",
@@ -774,9 +765,6 @@ describe("content list in English", () => {
     const markup = renderAdminInEnglish(<ContentManagement />);
     expectNoChineseText(markup, { allow: DATA });
     expect(markup).toContain("Could not load");
-    expect(markup).toContain(
-      "Could not load the list to check. Refresh the page or try again later.",
-    );
     expect((markup.match(/—/g) ?? []).length).toBe(4);
   });
 
@@ -805,7 +793,7 @@ describe("content list in English", () => {
       />,
     );
     expectNoChineseText(markup);
-    expectAll(markup, ["No content", "Nothing on this page needs checking."]);
+    expect(markup).toContain("No content");
   });
 
   test("groups the thousands of a card's figure in English, and leaves the Chinese figure plain", () => {
@@ -831,10 +819,6 @@ describe("content list in English", () => {
       "管理故事、活動、市集與報告頁面。",
       ">新增內容</a>",
       ">領養後指南版本</a>",
-      "本頁內容資格待核對",
-      "小白回家路 · 示範",
-      "春日同樂日 · 待核實",
-      "ID c-1 · 公開位置 /stories/siu-bak · 精選候選 · 地圖候選",
       "標題、摘要或 slug",
       "全部類型",
       "發布日期（起）",
@@ -950,10 +934,11 @@ describe("create content form in English", () => {
 });
 
 describe("content editor in English", () => {
-  test("shows a rescue story with every panel in English", () => {
+  test("opens a rescue story ready to edit without requesting a separate source review", () => {
     reset();
     const markup = renderAdminInEnglish(<ContentEditor contentId="c-1" initialContent={detail} />);
     expectNoChineseText(markup, { allow: DATA });
+    expect(markup).not.toContain("Record review of this version");
     expectAll(markup, [
       "Back to content",
       `>${TITLE}</h1>`,
@@ -967,20 +952,19 @@ describe("content editor in English", () => {
       "Previous history page",
       "History page 2 · up to 20 per type",
       "Next history page",
-      // the source review panel, and the version history
-      "Source review",
+      // version history
       "Version history",
       // publication eligibility
-      "Publication eligibility and source",
+      "Publication settings",
       "Content classification",
-      ">Awaiting verification</option>",
+      ">Standard content</option>",
       ">Verified</option>",
       ">Demo (not public)</option>",
-      "Data source / approval record",
+      "Data source",
       "Content owner",
       "Effective from",
       "Effective until",
-      "Save publication eligibility",
+      "Save publication settings",
       // basic content
       "Basic content",
       "Search &amp; share preview",
@@ -1160,8 +1144,8 @@ describe("content editor in English", () => {
       "已儲存草稿 · 版本 5",
       'aria-label="內容歷史分頁"',
       "紀錄第 2 頁 · 每類最多 20 筆",
-      "發布資格與來源",
-      "資料來源／批准記錄",
+      "公開設定",
+      "資料來源",
       ">儲存草稿</button>",
       "搜尋與分享預覽",
       "CTA 文字",

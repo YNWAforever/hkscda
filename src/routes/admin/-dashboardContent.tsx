@@ -10,7 +10,6 @@ import {
 } from "../../lib/animals/adminListState";
 
 import { AnimalsTable } from "../../components/admin/AnimalsTable";
-import { MediaRepairQueue } from "../../components/admin/MediaRepairQueue";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
 import type { Animal } from "../../types/animal";
@@ -232,11 +231,6 @@ export function AdminDashboardContent({
           />
         </>
       )}
-      {isAnimalSection &&
-      identity != null &&
-      canRoleAccessAdminArea(identity.admin.role, "animals") ? (
-        <MediaRepairQueue />
-      ) : null}
     </div>
   );
 }
