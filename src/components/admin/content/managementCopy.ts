@@ -2,8 +2,7 @@ import { defineAdminCopy } from "../i18n/copy";
 import { formatAdminNumber } from "../i18n/format";
 
 /**
- * Copy for the content list (`ContentManagement`, with its quick "add content" form) and for the
- * full create form (`ContentCreateForm`). The content types, statuses and optional field labels
+ * Copy for the content list, bulk editor and create form. Content types, statuses and optional field labels
  * are in `contentCommonCopy`.
  */
 export const managementCopy = defineAdminCopy({
@@ -39,7 +38,26 @@ export const managementCopy = defineAdminCopy({
       view: "檢視",
       none: "本頁沒有待核對內容。",
     },
+    bulk: {
+      edit: "批次編輯",
+      close: "結束批次編輯",
+      select: "選取",
+      selectTitle: (title: string) => `選取 ${title}`,
+      selectPage: "選取本頁",
+      clear: "清除選取",
+      selected: (count: number) => `已選 ${count} 篇`,
+      field: "更改欄位",
+      owner: "內容負責人",
+      source: "資料來源",
+      newValue: "新值",
+      save: (count: number) => `套用至 ${count} 篇內容`,
+      saving: "儲存中…",
+      saved: (count: number) => `已儲存 ${count} 篇內容。`,
+      failed: "未能確認以下內容已儲存。請查看最新資料，再選取需要修改的項目。",
+      stale: "選取的內容已變更。請清除選取並核對最新資料。",
+    },
     filters: {
+      more: "進階篩選",
       search: "搜尋",
       searchPlaceholder: "標題、摘要或 slug",
       type: "類型",
@@ -84,17 +102,6 @@ export const managementCopy = defineAdminCopy({
       disclosureTitle: "待審核",
       empty: "暫無待審核項目",
       view: "查看待審核",
-    },
-    /** The quick form above the list. */
-    draftForm: {
-      summary: "新增內容",
-      type: "內容類型",
-      title: "標題",
-      summaryLabel: "摘要",
-      note: "建立後會開啟草稿編輯器。請補齊相片、來源及類型所需資料，再檢查及發布。",
-      failed: "未能建立草稿，請檢查資料後重試。",
-      submit: "建立草稿",
-      busy: "建立中…",
     },
     /** The full create form. */
     createForm: {
@@ -144,7 +151,27 @@ export const managementCopy = defineAdminCopy({
       view: "View",
       none: "Nothing on this page needs checking.",
     },
+    bulk: {
+      edit: "Bulk edit",
+      close: "Close bulk editor",
+      select: "Select",
+      selectTitle: (title: string) => `Select ${title}`,
+      selectPage: "Select this page",
+      clear: "Clear selection",
+      selected: (count: number) => `${count} selected`,
+      field: "Field to change",
+      owner: "Content owner",
+      source: "Source reference",
+      newValue: "New value",
+      save: (count: number) => `Apply to ${count} ${count === 1 ? "item" : "items"}`,
+      saving: "Saving…",
+      saved: (count: number) => `Saved ${count} ${count === 1 ? "item" : "items"}.`,
+      failed:
+        "Could not confirm the following changes. Check the refreshed records and select any that still need editing.",
+      stale: "Selected content has changed. Clear your selection and check the latest records.",
+    },
     filters: {
+      more: "More filters",
       search: "Search",
       searchPlaceholder: "Title, summary or slug",
       type: "Type",
@@ -189,16 +216,6 @@ export const managementCopy = defineAdminCopy({
       disclosureTitle: "Pending review",
       empty: "Nothing pending review",
       view: "View pending review",
-    },
-    draftForm: {
-      summary: "Add content",
-      type: "Content type",
-      title: "Title",
-      summaryLabel: "Summary",
-      note: "The draft editor opens after you create it. Add the photos, sources and any details this type needs, then check and publish.",
-      failed: "Could not create the draft. Check the details and try again.",
-      submit: "Create draft",
-      busy: "Creating…",
     },
     createForm: {
       eyebrow: "Website content",

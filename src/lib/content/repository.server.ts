@@ -975,19 +975,23 @@ export function createSupabaseContentRepository(client: SupabaseClient): Content
           const updates = (snapshot.updates as StoryUpdateRow[]).map((row) =>
             toStoryUpdate({ ...row, body: null }, []),
           );
-          return snapshotSummary(
-            buildContentDetail(
-              snapshot.content as ContentRow,
-              snapshot.profile
-                ? toRescueStoryProfile(snapshot.profile as RescueStoryProfileRow)
-                : null,
-              [],
-              media,
-              updates,
-              [],
-              [],
-            ),
+          const detail = buildContentDetail(
+            snapshot.content as ContentRow,
+            snapshot.profile
+              ? toRescueStoryProfile(snapshot.profile as RescueStoryProfileRow)
+              : null,
+            [],
+            media,
+            updates,
+            [],
+            [],
           );
+          return {
+            ...snapshotSummary(detail),
+            version: detail.version,
+            contentOwner: detail.contentOwner,
+            sourceReference: detail.sourceReference,
+          };
         }),
       );
       return { items, total: result.total };

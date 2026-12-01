@@ -1,7 +1,7 @@
 import { ContentReviewQueue } from "./ContentReview";
-import { useMemo, useState, type InputHTMLAttributes } from "react";
+import { useMemo, useState, type ReactNode, type InputHTMLAttributes } from "react";
 import { Edit3, Filter, RefreshCw, Search } from "lucide-react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type {
@@ -18,7 +18,8 @@ import {
   type ListRouteState,
 } from "../../../lib/admin/useListQueryState";
 import { useAdminLanguage } from "../adminI18n";
-import { DataTable, type DataTableColumn } from "../DataTable";
+import { ContentBulkTable } from "./ContentBulkTable";
+import { type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { STAT_UNAVAILABLE, StatFigure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
@@ -153,28 +154,6 @@ function ContentManagementRuntime() {
       : "all";
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const [createFailed, setCreateFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
-  async function createDraft(input: { type: ContentType; title: string; summary: string }) {
-    setCreating(true);
-    setCreateFailed(false);
-    try {
-      const result = await fetchAdminJson<{ id: string }>("/api/admin/content", {
-        method: "POST",
-        body: JSON.stringify({
-          ...input,
-          slug: `${input.type.replaceAll("_", "-")}-${crypto.randomUUID()}`,
-          status: "draft",
-        }),
-      });
-      await navigate({ to: "/admin/content/$id", params: { id: result.id } });
-    } catch {
-      setCreateFailed(true);
-    } finally {
-      setCreating(false);
-    }
-  }
   const listState = useListQueryState({
     key: "admin-content",
     initialFilters: {
@@ -296,50 +275,60 @@ function ContentManagementRuntime() {
   });
 
   return (
-    <>
-      <ContentReviewQueue key={initialQuality} initialQuality={initialQuality} />
-      <CreateContentDraft onCreate={createDraft} busy={creating} failed={createFailed} />
-      <ContentManagementView
-        data={contentQuery.data}
-        loading={contentQuery.isLoading || !listState.hydrated}
-        summary={summaryQuery.data}
-        // A filter change keeps the previous page's rows on screen, but a total from the
-        // previous filters (or the previous page's row count) must not be shown as this list's
-        // total. While either query is settling for the new filters the cards show loading.
-        summaryLoading={
-          summaryQuery.isLoading || contentQuery.isPlaceholderData || !listState.hydrated
-        }
-        summaryFailed={Boolean(summaryQuery.error)}
-        query={listState.draftQuery}
-        queryInput={listState.queryInput}
-        type={type}
-        status={status}
-        rescueRegion={rescueRegion}
-        publishedFrom={publishedFrom}
-        publishedTo={publishedTo}
-        mapVisibility={mapVisibility}
-        hasUpdate={hasUpdate}
-        draftState={draftState}
-        // admin-load-failure-ok: the view passes this to its DataTable, which shows a LoadFailure with onRefresh as the retry
-        error={adminErrorMessage(contentQuery.error, language)}
-        onQueryChange={undefined}
-        onTypeChange={(value) => changeFilter({ type: value })}
-        onStatusChange={(value) => changeFilter({ status: value })}
-        onRescueRegionChange={(value) => changeFilter({ rescueRegion: value })}
-        onPublishedFromChange={(value) => changeFilter({ publishedFrom: value })}
-        onPublishedToChange={(value) => changeFilter({ publishedTo: value })}
-        onMapVisibilityChange={(value) => changeFilter({ mapVisibility: value })}
-        onHasUpdateChange={(value) => changeFilter({ hasUpdate: value })}
-        onDraftStateChange={(value) => changeFilter({ draftState: value })}
-        onPageChange={setPage}
-        fetching={contentQuery.isFetching || listState.isDebouncing}
-        onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["admin-content"] })}
-      />
-    </>
+    <ContentManagementView
+      review={<ContentReviewQueue key={initialQuality} initialQuality={initialQuality} />}
+      listKey={search}
+      onSaved={() => {
+        for (const key of [
+          "admin-content",
+          "admin-content-detail",
+          "admin-content-revisions",
+          "editorial-review",
+        ])
+          void queryClient.invalidateQueries({ queryKey: [key] });
+      }}
+      data={contentQuery.data}
+      loading={contentQuery.isLoading || !listState.hydrated}
+      summary={summaryQuery.data}
+      // A filter change keeps the previous page's rows on screen, but a total from the
+      // previous filters (or the previous page's row count) must not be shown as this list's
+      // total. While either query is settling for the new filters the cards show loading.
+      summaryLoading={
+        summaryQuery.isLoading || contentQuery.isPlaceholderData || !listState.hydrated
+      }
+      summaryFailed={Boolean(summaryQuery.error)}
+      query={listState.draftQuery}
+      queryInput={listState.queryInput}
+      type={type}
+      status={status}
+      rescueRegion={rescueRegion}
+      publishedFrom={publishedFrom}
+      publishedTo={publishedTo}
+      mapVisibility={mapVisibility}
+      hasUpdate={hasUpdate}
+      draftState={draftState}
+      // admin-load-failure-ok: the view passes this to its DataTable, which shows a LoadFailure with onRefresh as the retry
+      error={adminErrorMessage(contentQuery.error, language)}
+      onQueryChange={undefined}
+      onTypeChange={(value) => changeFilter({ type: value })}
+      onStatusChange={(value) => changeFilter({ status: value })}
+      onRescueRegionChange={(value) => changeFilter({ rescueRegion: value })}
+      onPublishedFromChange={(value) => changeFilter({ publishedFrom: value })}
+      onPublishedToChange={(value) => changeFilter({ publishedTo: value })}
+      onMapVisibilityChange={(value) => changeFilter({ mapVisibility: value })}
+      onHasUpdateChange={(value) => changeFilter({ hasUpdate: value })}
+      onDraftStateChange={(value) => changeFilter({ draftState: value })}
+      onPageChange={setPage}
+      fetching={contentQuery.isFetching || listState.isDebouncing}
+      onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["admin-content"] })}
+    />
   );
 }
 
 type ContentManagementViewProps = {
+  review?: ReactNode;
+  listKey?: string;
+  onSaved?: () => void;
   data?: ContentListResponse;
   loading: boolean;
   /** Filtered totals for the published/drafts/rescue-story cards (CMS-04). */
@@ -372,6 +361,9 @@ type ContentManagementViewProps = {
 };
 
 function ContentManagementView({
+  review,
+  listKey,
+  onSaved,
   data,
   loading,
   summary,
@@ -405,6 +397,7 @@ function ContentManagementView({
   const common = useAdminCopy(contentCommonCopy);
   const { language } = useAdminLanguage();
   const rows = data?.content ?? [];
+  const [bulkBusy, setBulkBusy] = useState(false);
   // A rejected query leaves `data` (and so `rows`) empty, and a summary computed from an
   // empty array would read as real zeros -- not a signal that nothing could be loaded.
   // Show the cards as unavailable/loading instead, never as "all clear" (CMS-04).
@@ -518,7 +511,8 @@ function ContentManagementView({
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-4">
+      {review}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <SummaryCard
           label={copy.cards.all}
           value={data?.pagination.total}
@@ -545,13 +539,16 @@ function ContentManagementView({
         />
       </div>
 
-      <section
+      <details
         className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
         aria-labelledby="content-eligibility-queue"
       >
-        <h2 id="content-eligibility-queue" className="font-semibold text-[var(--color-panel)]">
+        <summary
+          id="content-eligibility-queue"
+          className="cursor-pointer font-semibold text-[var(--color-panel)]"
+        >
           {copy.eligibility.heading}
-        </h2>
+        </summary>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.eligibility.intro}</p>
         {failed ? (
           <p role="alert" className="mt-3 text-sm">
@@ -607,10 +604,13 @@ function ContentManagementView({
             ) : null}
           </ul>
         )}
-      </section>
+      </details>
 
       <section className="space-y-3">
-        <div className="grid gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <fieldset
+          disabled={bulkBusy}
+          className="grid gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:grid-cols-[2fr_1fr_1fr]"
+        >
           <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
             <span className="inline-flex items-center gap-2">
               <Search className="h-4 w-4" />
@@ -659,86 +659,103 @@ function ContentManagementView({
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.rescueRegion}
-            <input
-              value={rescueRegion}
-              onChange={(event) => onRescueRegionChange?.(event.target.value)}
-              placeholder={copy.filters.rescueRegionPlaceholder}
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm font-normal"
-            />
-          </label>
-        </div>
+          <details
+            className="md:col-span-3"
+            open={Boolean(
+              rescueRegion ||
+              publishedFrom ||
+              publishedTo ||
+              mapVisibility !== "all" ||
+              hasUpdate !== "all" ||
+              draftState !== "all",
+            )}
+          >
+            <summary className="cursor-pointer py-2 font-semibold">{copy.filters.more}</summary>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.rescueRegion}
+                <input
+                  value={rescueRegion}
+                  onChange={(event) => onRescueRegionChange?.(event.target.value)}
+                  placeholder={copy.filters.rescueRegionPlaceholder}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm font-normal"
+                />
+              </label>
+            </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.publishedFrom}
-            <input
-              type="date"
-              value={publishedFrom}
-              onChange={(e) => onPublishedFromChange?.(e.target.value)}
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-            />
-          </label>
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.publishedTo}
-            <input
-              type="date"
-              value={publishedTo}
-              onChange={(e) => onPublishedToChange?.(e.target.value)}
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-            />
-          </label>
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.mapVisibility}
-            <select
-              value={mapVisibility}
-              onChange={(e) => onMapVisibilityChange?.(e.target.value as "all" | "on" | "off")}
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-            >
-              <option value="all">{copy.filters.all}</option>
-              <option value="on">{copy.filters.mapOn}</option>
-              <option value="off">{copy.filters.mapOff}</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.updates}
-            <select
-              value={hasUpdate}
-              onChange={(e) => onHasUpdateChange?.(e.target.value as "all" | "yes" | "no")}
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-            >
-              <option value="all">{copy.filters.all}</option>
-              <option value="yes">{copy.filters.withUpdates}</option>
-              <option value="no">{copy.filters.withoutUpdates}</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filters.drafts}
-            <select
-              value={draftState}
-              onChange={(e) =>
-                onDraftStateChange?.(e.target.value as "all" | NotificationDraftStatus)
-              }
-              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-            >
-              <option value="all">{copy.filters.all}</option>
-              <option value="draft">{copy.filters.draftStates.draft}</option>
-              <option value="copied">{copy.filters.draftStates.copied}</option>
-              <option value="sent_manually">{copy.filters.draftStates.sent_manually}</option>
-              <option value="dismissed">{copy.filters.draftStates.dismissed}</option>
-            </select>
-          </label>
-        </div>
-
-        <DataTable
-          columns={columns}
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.publishedFrom}
+                <input
+                  type="date"
+                  value={publishedFrom}
+                  onChange={(e) => onPublishedFromChange?.(e.target.value)}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.publishedTo}
+                <input
+                  type="date"
+                  value={publishedTo}
+                  onChange={(e) => onPublishedToChange?.(e.target.value)}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.mapVisibility}
+                <select
+                  value={mapVisibility}
+                  onChange={(e) => onMapVisibilityChange?.(e.target.value as "all" | "on" | "off")}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+                >
+                  <option value="all">{copy.filters.all}</option>
+                  <option value="on">{copy.filters.mapOn}</option>
+                  <option value="off">{copy.filters.mapOff}</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.updates}
+                <select
+                  value={hasUpdate}
+                  onChange={(e) => onHasUpdateChange?.(e.target.value as "all" | "yes" | "no")}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+                >
+                  <option value="all">{copy.filters.all}</option>
+                  <option value="yes">{copy.filters.withUpdates}</option>
+                  <option value="no">{copy.filters.withoutUpdates}</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+                {copy.filters.drafts}
+                <select
+                  value={draftState}
+                  onChange={(e) =>
+                    onDraftStateChange?.(e.target.value as "all" | NotificationDraftStatus)
+                  }
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+                >
+                  <option value="all">{copy.filters.all}</option>
+                  <option value="draft">{copy.filters.draftStates.draft}</option>
+                  <option value="copied">{copy.filters.draftStates.copied}</option>
+                  <option value="sent_manually">{copy.filters.draftStates.sent_manually}</option>
+                  <option value="dismissed">{copy.filters.draftStates.dismissed}</option>
+                </select>
+              </label>
+            </div>
+          </details>
+        </fieldset>
+        <ContentBulkTable
+          key={listKey}
           rows={rows}
-          getRowKey={(item) => item.id}
+          columns={columns}
           loading={loading}
-          empty={copy.table.empty}
+          fetching={fetching}
           error={error}
-          onRetry={onRefresh}
+          onRefresh={onRefresh}
+          onSaved={onSaved}
+          busy={bulkBusy}
+          setBusy={setBulkBusy}
         />
         {!failed && data?.pagination && onPageChange ? (
           <TablePager
@@ -746,7 +763,7 @@ function ContentManagementView({
             pageSize={data.pagination.pageSize}
             total={data.pagination.total}
             onPageChange={onPageChange}
-            busy={fetching}
+            busy={fetching || bulkBusy}
             label={copy.table.pager}
           />
         ) : null}
@@ -797,75 +814,4 @@ function normalizeListResponse(
       pageCount: Math.max(1, Math.ceil(response.total / pageSize)),
     },
   };
-}
-
-/** The quick "add content" form above the list. `failed` is set when the last attempt failed. */
-export function CreateContentDraft({
-  onCreate,
-  busy,
-  failed,
-}: {
-  onCreate: (input: { type: ContentType; title: string; summary: string }) => Promise<void>;
-  busy: boolean;
-  failed: boolean;
-}) {
-  const copy = useAdminCopy(managementCopy).draftForm;
-  const { language } = useAdminLanguage();
-  const [type, setType] = useState<ContentType>("rescue_story");
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
-  return (
-    <details className="m-6 rounded-lg border p-4">
-      <summary className="cursor-pointer font-semibold">{copy.summary}</summary>
-      <form
-        className="mt-4 space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void onCreate({ type, title, summary });
-        }}
-      >
-        <label className="block">
-          {copy.type}
-          <select
-            className="ml-2 border p-2"
-            value={type}
-            onChange={(event) => setType(event.target.value as ContentType)}
-          >
-            {contentTypeOptions
-              .filter((option): option is ContentType => option !== "all")
-              .map((option) => (
-                <option key={option} value={option}>
-                  {formatContentTypeLabel(option, language)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="block">
-          {copy.title}
-          <input
-            required
-            maxLength={180}
-            className="block w-full border p-2"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <label className="block">
-          {copy.summaryLabel}
-          <textarea
-            required
-            maxLength={320}
-            className="block w-full border p-2"
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-          />
-        </label>
-        <p>{copy.note}</p>
-        {failed && <p role="alert">{copy.failed}</p>}
-        <button type="submit" disabled={busy} className="btn-primary min-h-11 px-4">
-          {busy ? copy.busy : copy.submit}
-        </button>
-      </form>
-    </details>
-  );
 }

@@ -128,9 +128,10 @@ try {
     "Same administrator explicitly reviewed and published saved revision B through API",
   );
   await page.goto(origin + "/admin/content", { waitUntil: "networkidle" });
-  await page.getByText("新增內容", { exact: true }).click();
-  const form = page.locator("form").first();
-  await form.getByLabel("內容類型").selectOption("event");
+  await page.getByRole("link", { name: "新增內容", exact: true }).click();
+  await page.waitForURL(/\/admin\/content\/new$/);
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "建立草稿" }) });
+  await form.getByLabel("類型", { exact: true }).selectOption("event");
   await form.getByLabel("標題", { exact: true }).fill("Synthetic CMS browser draft");
   await form.getByLabel("摘要", { exact: true }).fill("Explicit synthetic content creation test");
   await form.getByRole("button", { name: "建立草稿", exact: true }).click();

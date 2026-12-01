@@ -145,6 +145,8 @@ export type RecipientNotificationDraft = {
 };
 
 export type ContentSummary = {
+  /** Only the authenticated authoring list and detail carry an edit version. */
+  version?: number;
   contentClass?: "unreviewed" | "verified" | "demo";
   effectiveFrom?: string | null;
   effectiveUntil?: string | null;
@@ -175,7 +177,6 @@ export type ContentDetail = ContentSummary & {
    * `slug` is the draft's slug and may differ. Only the admin authoring read sets it.
    */
   publishedSlug?: string | null;
-  version?: number;
   revisionId?: string | null;
   /**
    * The editorial review of `revisionId`, when one was recorded; only the admin authoring read

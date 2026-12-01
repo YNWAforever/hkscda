@@ -618,7 +618,7 @@ mock.module("@tanstack/react-router", () => ({
   },
 }));
 
-const { ContentManagement, CreateContentDraft } = await import("./ContentManagement");
+const { ContentManagement } = await import("./ContentManagement");
 const { ContentCreateForm, createErrorMessage } = await import("./ContentCreateForm");
 const {
   ActionErrors,
@@ -751,15 +751,17 @@ describe("content list in English", () => {
     }
   });
 
-  test("shows the runtime page with the review queue and the quick form in English", () => {
+  test("shows the runtime page with the title before the review queue and one create action in English", () => {
     reset();
     const markup = renderAdminInEnglish(<ContentManagement />);
     expectNoChineseText(markup, { allow: DATA });
+    expect(markup.indexOf("</h1>")).toBeLessThan(markup.indexOf("Pending review"));
+    expect(markup.match(/>Add content</g)).toHaveLength(1);
     expectAll(markup, [
       "Pending review",
       "Add content",
-      "The draft editor opens after you create it.",
-      ">Create draft</button>",
+      "Bulk edit",
+      "More filters",
       ">Refresh</button>",
       'aria-label="Content pagination"',
       "Showing 26–50 of 60",
@@ -818,19 +820,6 @@ describe("content list in English", () => {
     );
     expect(renderAdminInEnglish(list)).toContain(">1,234</p>");
     expect(renderAdminInChinese(list)).toContain(">1234</p>");
-  });
-
-  test("tells staff what to do when the quick form fails", () => {
-    const failed = renderAdminInEnglish(
-      <CreateContentDraft onCreate={async () => undefined} busy={false} failed />,
-    );
-    expectNoChineseText(failed);
-    expect(failed).toContain("Could not create the draft. Check the details and try again.");
-    const busy = renderAdminInEnglish(
-      <CreateContentDraft onCreate={async () => undefined} busy failed={false} />,
-    );
-    expect(busy).toContain("Creating…");
-    expect(busy).not.toContain('role="alert"');
   });
 
   test("keeps the Chinese list as it was", () => {
