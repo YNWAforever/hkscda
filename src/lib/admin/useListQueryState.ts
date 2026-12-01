@@ -23,7 +23,8 @@ export function useListQueryState<Filters extends object>({
   debounceMs = 300,
   onScopeChange,
 }: {
-  key: string;
+  /** Omit for in-memory searches that must disappear on leaving the list. */
+  key?: string;
   initialFilters: Filters;
   initialPage?: number;
   routeState?: ListRouteState<Filters>;
@@ -42,7 +43,7 @@ export function useListQueryState<Filters extends object>({
   route.current = routeState;
   const defaults = useRef(initialFilters);
   const historyMode = useRef<"push" | "replace">("replace");
-  const storageKey = "hkscda.admin.list.query." + key;
+  const storageKey = key ? "hkscda.admin.list.query." + key : null;
 
   useEffect(() => {
     const current = route.current;
@@ -53,7 +54,7 @@ export function useListQueryState<Filters extends object>({
     }
     let stored = "";
     try {
-      stored = window.sessionStorage.getItem(storageKey) ?? "";
+      if (storageKey) stored = window.sessionStorage.getItem(storageKey) ?? "";
     } catch {
       // Session persistence is optional when browser storage is unavailable.
     }
@@ -109,7 +110,7 @@ export function useListQueryState<Filters extends object>({
     const timer = window.setTimeout(() => {
       const next = draftQuery.trim();
       try {
-        window.sessionStorage.setItem(storageKey, next);
+        if (storageKey) window.sessionStorage.setItem(storageKey, next);
       } catch {
         // Keep searching in memory if storage is blocked or full.
       }
@@ -145,7 +146,7 @@ export function useListQueryState<Filters extends object>({
     if (composing) return;
     const next = draftQuery.trim();
     try {
-      window.sessionStorage.setItem(storageKey, next);
+      if (storageKey) window.sessionStorage.setItem(storageKey, next);
     } catch {
       /* Optional persistence. */
     }
@@ -155,7 +156,7 @@ export function useListQueryState<Filters extends object>({
   }
   function clearQuery() {
     try {
-      window.sessionStorage.removeItem(storageKey);
+      if (storageKey) window.sessionStorage.removeItem(storageKey);
     } catch {
       /* Optional persistence. */
     }

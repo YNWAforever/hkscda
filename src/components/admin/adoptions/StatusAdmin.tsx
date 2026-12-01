@@ -17,6 +17,7 @@ import { useAdminPageCopy } from "../adminPageCopy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure } from "../LoadFailure";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
   buildStatusMutationPayload,
@@ -28,15 +29,9 @@ import type { StatusFormState } from "./statusAdminLogic";
 import { sendStatusDelete, statusDeleteRequest } from "./statusDelete";
 import type { StatusDeleteRequest } from "./statusDelete";
 
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
-};
-
 type StatusResponse = {
   status: CoordinatorStatus;
 };
-
-const STATUSES_QUERY_KEY = ["coordinator-statuses"] as const;
 
 const CATEGORY_OPTIONS: CoordinatorStatusCategory[] = [
   "adoption_case",
@@ -124,10 +119,7 @@ export function StatusAdmin() {
   const [form, setForm] = useState<StatusFormState>(() => createBlankStatusForm("adoption_case"));
   const [originalForm, setOriginalForm] = useState<StatusFormState | null>(null);
 
-  const { data, error, isLoading, refetch } = useQuery<StatusesResponse, Error>({
-    queryKey: STATUSES_QUERY_KEY,
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>("/api/admin/adoptions/statuses"),
-  });
+  const { data, error, isLoading, refetch } = useQuery(coordinatorStatusesQuery);
 
   const statuses = useMemo(() => data?.statuses ?? [], [data?.statuses]);
   const visibleStatuses = useMemo(
@@ -164,7 +156,7 @@ export function StatusAdmin() {
       });
     },
     onSuccess: async ({ status }) => {
-      await queryClient.invalidateQueries({ queryKey: STATUSES_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey });
       setSelectedCategory(status.category);
       setForm(createBlankStatusForm(status.category));
       setOriginalForm(null);
@@ -179,7 +171,7 @@ export function StatusAdmin() {
   >({
     mutationFn: (variables) => sendStatusDelete(variables, language),
     onSuccess: async (_response, status) => {
-      await queryClient.invalidateQueries({ queryKey: STATUSES_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey });
       setForm(createBlankStatusForm(status.category));
       setOriginalForm(null);
     },
