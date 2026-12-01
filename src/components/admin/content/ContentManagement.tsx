@@ -276,7 +276,11 @@ function ContentManagementRuntime() {
 
   return (
     <ContentManagementView
-      review={<ContentReviewQueue key={initialQuality} initialQuality={initialQuality} />}
+      review={
+        initialQuality !== "all" && (
+          <ContentReviewQueue key={initialQuality} initialQuality={initialQuality} />
+        )
+      }
       listKey={search}
       onSaved={() => {
         for (const key of [
@@ -538,73 +542,6 @@ function ContentManagementView({
           loading={cardsLoading}
         />
       </div>
-
-      <details
-        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
-        aria-labelledby="content-eligibility-queue"
-      >
-        <summary
-          id="content-eligibility-queue"
-          className="cursor-pointer font-semibold text-[var(--color-panel)]"
-        >
-          {copy.eligibility.heading}
-        </summary>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.eligibility.intro}</p>
-        {failed ? (
-          <p role="alert" className="mt-3 text-sm">
-            {copy.eligibility.failed}
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {rows
-              .filter(
-                (item) =>
-                  item.contentClass === "demo" ||
-                  (item.status === "published" && item.contentClass !== "verified"),
-              )
-              .map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-[var(--color-border)] p-3 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {item.title} ·{" "}
-                      {item.contentClass === "demo"
-                        ? copy.eligibility.demo
-                        : copy.eligibility.unverified}
-                    </p>
-                    <p className="break-all text-xs text-[var(--color-text-muted)]">
-                      {copy.eligibility.detail(
-                        item.id,
-                        item.slug,
-                        Boolean(item.storyProfile?.isFeatured),
-                        Boolean(item.storyProfile?.showOnMap),
-                      )}
-                    </p>
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {copy.eligibility.suggestion}
-                    </p>
-                  </div>
-                  <Link
-                    to="/admin/content/$id"
-                    params={{ id: item.id }}
-                    className="shrink-0 font-semibold text-[var(--color-primary)] underline"
-                  >
-                    {copy.eligibility.view}
-                  </Link>
-                </li>
-              ))}
-            {rows.every(
-              (item) =>
-                item.contentClass !== "demo" &&
-                (item.status !== "published" || item.contentClass === "verified"),
-            ) ? (
-              <li className="text-sm text-[var(--color-text-muted)]">{copy.eligibility.none}</li>
-            ) : null}
-          </ul>
-        )}
-      </details>
 
       <section className="space-y-3">
         <fieldset

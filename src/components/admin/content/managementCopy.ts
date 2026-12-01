@@ -26,18 +26,6 @@ export const managementCopy = defineAdminCopy({
       /** The figure on a card: the plain number, as Chinese has always shown it. */
       count: (value: number) => String(value),
     },
-    eligibility: {
-      heading: "本頁內容資格待核對",
-      intro: "只讀清單；未分類內容保持現有公開狀態。正式下架或補上文案前，請逐項取得內容批准。",
-      failed: "無法載入待核對清單。",
-      demo: "示範",
-      unverified: "待核實",
-      detail: (id: string, slug: string, featured: boolean, onMap: boolean) =>
-        `ID ${id} · 公開位置 /stories/${slug}${featured ? " · 精選候選" : ""}${onMap ? " · 地圖候選" : ""}`,
-      suggestion: "建議：核對資料來源、負責人與生效日期，記錄批准後再更改分類。",
-      view: "檢視",
-      none: "本頁沒有待核對內容。",
-    },
     bulk: {
       edit: "批次編輯",
       close: "結束批次編輯",
@@ -136,20 +124,6 @@ export const managementCopy = defineAdminCopy({
       drafts: "Drafts",
       rescueStories: "Rescue stories",
       count: (value: number) => formatAdminNumber(value, "en"),
-    },
-    eligibility: {
-      heading: "Content on this page that needs an eligibility check",
-      intro:
-        "This list is read-only. Unclassified content keeps its current public status. Before you take anything down or add missing wording, get approval for each item.",
-      failed: "Could not load the list to check. Refresh the page or try again later.",
-      demo: "Demo",
-      unverified: "Awaiting verification",
-      detail: (id: string, slug: string, featured: boolean, onMap: boolean) =>
-        `ID ${id} · Public location /stories/${slug}${featured ? " · Featured candidate" : ""}${onMap ? " · Map candidate" : ""}`,
-      suggestion:
-        "Suggested: check the data source, owner and effective date, and change the classification only after the approval is recorded.",
-      view: "View",
-      none: "Nothing on this page needs checking.",
     },
     bulk: {
       edit: "Bulk edit",

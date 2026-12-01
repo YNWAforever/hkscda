@@ -115,7 +115,7 @@ describe("CMS-03: publication-metadata refusals name the field in the admin's la
   test("CMS-03: the three fields are labelled by the publication-metadata panel and the reasons are Chinese", () => {
     expect(contentApiErrorLines(metadataError)).toEqual([
       "以下欄位需要修改：",
-      "資料來源／批准記錄：必須填寫。",
+      "資料來源：必須填寫。",
       "內容負責人：必須填寫。",
       "結束時間：結束時間必須遲於生效時間。",
     ]);
@@ -125,7 +125,7 @@ describe("CMS-03: publication-metadata refusals name the field in the admin's la
     const english = contentApiErrorLines(metadataError, "en");
     expect(english).toEqual([
       "Fix these fields:",
-      "Data source / approval record: Required.",
+      "Data source: Required.",
       "Content owner: Required.",
       "Effective until: The end time must be after the start time.",
     ]);

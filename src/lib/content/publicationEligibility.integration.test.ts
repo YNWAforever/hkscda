@@ -158,11 +158,8 @@ test.skipIf(!enabled)(
     type Result = { content_id: string; revision_id: string; version: number };
     try {
       await db.begin(async (tx) => {
-        await tx`insert into auth.users(id,email) values(${actor}::uuid,${`${marker}@example.invalid`})`;
+        await tx`insert into auth.users(id,email,email_confirmed_at) values(${actor}::uuid,${`${marker}@example.invalid`},now())`;
         await tx`insert into public.admin_user(auth_user_id,email,role,status) values(${actor}::uuid,${`${marker}@example.test`},'staff','active')`;
-        const approve = (item: Result) =>
-          tx`insert into public.editorial_content_review(entity_kind,entity_id,revision_key,classification,evidence,reviewed_by)
-            values('content',${item.content_id}::uuid,${item.revision_id},'approved','Synthetic BUG-71 fixture only',${actor}::uuid)`;
         const call = async (query: () => PromiseLike<{ result: unknown }[]>) => {
           await tx`set local role service_role`;
           const [row] = await query();
@@ -177,11 +174,14 @@ test.skipIf(!enabled)(
           () =>
             tx`select public.mutate_content_revision_with_audit(${actor}::uuid,${created.content_id}::uuid,${created.version},'create_media',${{ storageBucket: "content-media", storagePath: `${created.content_id}/synthetic.jpg`, altText: "Synthetic cover", isCover: true }}::jsonb) as result`,
         );
-        await approve(withCover);
         const first = await call(
           () =>
             tx`select public.publish_content_revision(${actor}::uuid,${withCover.content_id}::uuid,${withCover.revision_id}::uuid,${withCover.version},${`${marker}-first-publication`}) as result`,
         );
+        const [decision] =
+          await tx`select classification, reviewed_by from public.editorial_content_review
+          where entity_kind='content' and entity_id=${withCover.content_id}::uuid and revision_key=${withCover.revision_id}`;
+        expect(decision).toMatchObject({ classification: "approved", reviewed_by: actor });
         const [firstPublished] =
           await tx`select published_at from public.content_item where id=${created.content_id}::uuid`;
         // The normal path: a first publication sets the date.
@@ -194,7 +194,6 @@ test.skipIf(!enabled)(
           () =>
             tx`select public.mutate_content_revision_with_audit(${actor}::uuid,${created.content_id}::uuid,${first.version},'save_content','{"title":"Synthetic BUG-71 story (typo fixed)"}'::jsonb) as result`,
         );
-        await approve(edited);
         await call(
           () =>
             tx`select public.publish_content_revision(${actor}::uuid,${edited.content_id}::uuid,${edited.revision_id}::uuid,${edited.version},${`${marker}-second-publication`}) as result`,

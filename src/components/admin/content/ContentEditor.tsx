@@ -715,19 +715,21 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
         </Button>
       </nav>
       <StoryUpdateDraftNotice notice={formatAdopterDraftNotice(updateDraftNotice, language)} />
-      {content.revisionId && (
-        <div id="content-panel-sourceReview">
-          <ContentReviewPanel
-            key={content.revisionId}
-            kind="content"
-            id={contentId}
-            revision={content.revisionId}
-            disabled={hasDirty}
-            savedClassification={content.savedReview?.classification}
-            savedEvidence={content.savedReview?.evidence ?? null}
-          />
-        </div>
-      )}
+      {content.revisionId &&
+        content.savedReview &&
+        content.savedReview.classification !== "approved" && (
+          <div id="content-panel-sourceReview">
+            <ContentReviewPanel
+              key={content.revisionId}
+              kind="content"
+              id={contentId}
+              revision={content.revisionId}
+              disabled={hasDirty}
+              savedClassification={content.savedReview?.classification}
+              savedEvidence={content.savedReview?.evidence ?? null}
+            />
+          </div>
+        )}
       <ContentRevisionPanel
         content={content}
         disabled={editorActionPending || hasDirty || conflict}
@@ -772,13 +774,16 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
             onSave={(form) => runOperation("content", () => updateContent.mutateAsync(form))}
           />
 
-          <PublicationMetadataForm
-            content={content}
-            pending={editorActionPending}
-            onSave={(form) =>
-              runOperation("metadata", () => updatePublicationMetadata.mutateAsync(form))
-            }
-          />
+          <details className="rounded-lg border border-[var(--color-border)] p-4">
+            <summary className="cursor-pointer font-semibold">{copy.metadata.heading}</summary>
+            <PublicationMetadataForm
+              content={content}
+              pending={editorActionPending}
+              onSave={(form) =>
+                runOperation("metadata", () => updatePublicationMetadata.mutateAsync(form))
+              }
+            />
+          </details>
 
           <ContentAuthoringPanels
             content={content}
@@ -879,7 +884,7 @@ function PublicationMetadataForm({
   };
   return (
     <form
-      className="space-y-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+      className="mt-4 space-y-4"
       onSubmit={async (event) => {
         event.preventDefault();
         try {
@@ -890,10 +895,7 @@ function PublicationMetadataForm({
         }
       }}
     >
-      <div>
-        <h2 className="text-lg font-bold text-[var(--color-panel)]">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      </div>
+      <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label={copy.classification}>
           <select
