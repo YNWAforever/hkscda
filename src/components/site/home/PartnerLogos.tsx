@@ -1,34 +1,8 @@
-import astkatta from "@/assets/partners/astkatta.jpg";
-import brabanconne from "@/assets/partners/brabanconne.png";
-import buddyBites from "@/assets/partners/buddy-bites.png";
-import catPlus from "@/assets/partners/cat-plus.png";
-import mapleVet from "@/assets/partners/maple-vet.png";
-import primeview from "@/assets/partners/primeview.png";
-import strayless from "@/assets/partners/strayless.jpg";
+import { originalPartnerLogos } from "@/lib/site/partnerLogos/originals";
 import type { PublicPartnerLogo } from "@/lib/site/partnerLogos/types";
 
-/**
- * The logos the section shipped with. They stay as the fallback so the home page keeps
- * its partners when the managed list is empty or unavailable.
- */
-const fallbackPartners: PublicPartnerLogo[] = [
-  { id: "fallback-maple-vet", name: "Maple Vet", url: mapleVet, width: 106, height: 106 },
-  {
-    id: "fallback-primeview",
-    name: "景峰動物醫療中心",
-    url: primeview,
-    width: 106,
-    height: 106,
-  },
-  { id: "fallback-cat-plus", name: "CAT PLUS", url: catPlus, width: 106, height: 106 },
-  { id: "fallback-buddy-bites", name: "Buddy Bites", url: buddyBites, width: 106, height: 106 },
-  { id: "fallback-brabanconne", name: "Brabançonne", url: brabanconne, width: 230, height: 153 },
-  { id: "fallback-astkatta", name: "ástkatta", url: astkatta, width: 230, height: 153 },
-  { id: "fallback-strayless", name: "浪浪 Strayless", url: strayless, width: 230, height: 153 },
-];
-
 export function PartnerLogos({ logos }: { logos?: PublicPartnerLogo[] } = {}) {
-  const partners = logos && logos.length > 0 ? logos : fallbackPartners;
+  const partners = logos ?? originalPartnerLogos;
   return (
     <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4 lg:grid-cols-7">
       {partners.map(({ id, name, url, width, height }) => (
@@ -51,7 +25,8 @@ export function PartnerLogos({ logos }: { logos?: PublicPartnerLogo[] } = {}) {
   );
 }
 
-export function TrustedPartners({ logos }: { logos?: PublicPartnerLogo[] } = {}) {
+export function TrustedPartners({ logos }: { logos?: PublicPartnerLogo[] }) {
+  if (logos?.length === 0) return null;
   return (
     <section className="section section-warm" aria-labelledby="trusted-partners-title">
       <div className="public-container">

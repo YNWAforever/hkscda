@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { partnerLogoCommandSchema } from "./schemas";
-import { listPartnerLogos, mutatePartnerLogo, partnerLogoPublicUrl } from "./repository.server";
+import { listPartnerLogos, mutatePartnerLogo } from "./repository.server";
 import type { PartnerLogo, PartnerLogoCommand, PublicPartnerLogo } from "./types";
 
 /**
@@ -29,7 +29,7 @@ export async function readPublicPartnerLogos(client: SupabaseClient): Promise<Pu
     .map((logo) => ({
       id: logo.id,
       name: logo.name,
-      url: partnerLogoPublicUrl(client, logo.imagePath),
+      url: logo.imageUrl,
       width: logo.width,
       height: logo.height,
     }));
