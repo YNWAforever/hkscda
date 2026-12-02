@@ -10,10 +10,29 @@ import { useAdminCopy } from "../i18n/copy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { LoadFailure } from "../LoadFailure";
 import { contentCommonCopy } from "./contentCommonCopy";
+import { formatContentTypeLabel } from "./contentAdminLogic";
 import { contentLifecycleErrorMessage } from "./contentErrors";
 import { editorCopy } from "./editorCopy";
 import { editorPanelsCopy } from "./editorPanelsCopy";
 type Revision = { id: string; version: number; snapshot: Record<string, unknown> };
+
+// restore_content_revision reads the database column names from the immutable snapshot.
+const restoredFields = {
+  title: "title",
+  slug: "slug",
+  summary: "summary",
+  body: "body",
+  type: "type",
+  subtitle: "subtitle",
+  ctaLabel: "cta_label",
+  ctaUrl: "cta_url",
+  seoTitle: "seo_title",
+  seoDescription: "seo_description",
+  ogTitle: "og_title",
+  ogDescription: "og_description",
+  coverMediaId: "cover_media_id",
+} as const satisfies Partial<Record<keyof ContentDetail, string>>;
+type RestoredField = keyof typeof restoredFields;
 
 /** Why a restore failed: the caught error, whose reason is written when the panel renders. */
 type RestoreFailure = { cause: unknown };
@@ -28,6 +47,12 @@ export function ContentRevisionPanel({
   onRestore: (id: string) => Promise<void>;
 }) {
   const copy = useAdminCopy(editorPanelsCopy).revision;
+  const editor = useAdminCopy(editorCopy);
+  const labels = {
+    ...editor.conflict.fields,
+    ...copy.fields,
+    coverMediaId: editor.dirtyBanner.panels.cover,
+  };
   const { language } = useAdminLanguage();
   const [cursor, setCursor] = useState<number>();
   const [selected, setSelected] = useState<string>();
@@ -54,6 +79,19 @@ export function ContentRevisionPanel({
       copy.restoreFailed)
     : "";
   const saved = detail.data?.revision.snapshot.content as Record<string, unknown> | undefined;
+  const comparison = (Object.keys(restoredFields) as RestoredField[])
+    .map((field) => {
+      const current = content[field] ?? "";
+      const selectedValue = String(saved?.[restoredFields[field]] ?? "");
+      return { field, current, selectedValue, changed: current !== selectedValue };
+    })
+    .filter(({ field, changed }) => changed || field in copy.fields)
+    .sort((a, b) => Number(b.changed) - Number(a.changed));
+  function display(field: RestoredField, value: string) {
+    if (!value) return editor.conflict.empty;
+    if (field === "type") return formatContentTypeLabel(value as ContentDetail["type"], language);
+    return value;
+  }
   return (
     <details className="space-y-3 rounded-lg border p-4" aria-label={copy.disclosureTitle}>
       <summary className="cursor-pointer text-lg font-bold">{copy.disclosureTitle}</summary>
@@ -115,12 +153,17 @@ export function ContentRevisionPanel({
               </tr>
             </thead>
             <tbody>
-              {(["title", "slug", "summary", "body"] as const).map((field) => (
-                <tr key={field}>
-                  <th>{copy.fields[field]}</th>
-                  <td className="max-w-64 whitespace-pre-wrap break-words">{content[field]}</td>
+              {comparison.map(({ field, current, selectedValue, changed }) => (
+                <tr
+                  key={field}
+                  className={changed ? "bg-[var(--color-primary-highlight)]" : undefined}
+                >
+                  <th>{labels[field]}</th>
                   <td className="max-w-64 whitespace-pre-wrap break-words">
-                    {String(saved[field] ?? "")}
+                    {display(field, current)}
+                  </td>
+                  <td className="max-w-64 whitespace-pre-wrap break-words">
+                    {display(field, selectedValue)}
                   </td>
                 </tr>
               ))}

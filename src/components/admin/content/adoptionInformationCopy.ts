@@ -37,6 +37,7 @@ export const adoptionInformationCopy = defineAdminCopy({
       moveUp: "上移",
       moveDown: "下移",
       save: "儲存",
+      unsavedHint: "尚有未儲存修改",
     },
     estates: {
       section: "可養狗屋苑",
@@ -60,6 +61,14 @@ export const adoptionInformationCopy = defineAdminCopy({
       delete: "刪除",
       thisEstate: "此屋苑",
       confirmDelete: (name: string) => `確定刪除「${name}」？此操作無法復原。`,
+      unsavedHint: "尚有未儲存修改",
+    },
+    unsaved: {
+      title: "尚有未儲存的領養資料修改",
+      tabConsequence: "轉去其他分頁會清走未儲存的費用或屋苑修改。",
+      leaveConsequence: "離開頁面會清走未儲存的費用、屋苑、規則或動物照顧須知修改。",
+      keep: "留低繼續編輯",
+      discard: "捨棄修改",
     },
     leave: {
       title: "尚有未儲存的頁面內容",
@@ -104,6 +113,7 @@ export const adoptionInformationCopy = defineAdminCopy({
       moveUp: "Move up",
       moveDown: "Move down",
       save: "Save",
+      unsavedHint: "Unsaved changes",
     },
     estates: {
       section: "Dog-friendly estates",
@@ -127,6 +137,15 @@ export const adoptionInformationCopy = defineAdminCopy({
       delete: "Delete",
       thisEstate: "this estate",
       confirmDelete: (name: string) => `Delete "${name}"? This cannot be undone.`,
+      unsavedHint: "Unsaved changes",
+    },
+    unsaved: {
+      title: "Unsaved adoption information changes",
+      tabConsequence: "Changing tab discards unsaved adoption fee or estate changes.",
+      leaveConsequence:
+        "Leaving this page discards unsaved fee, estate, rule or animal care guideline changes.",
+      keep: "Keep editing",
+      discard: "Discard changes",
     },
     leave: {
       title: "Unsaved page content",

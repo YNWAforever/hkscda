@@ -13,6 +13,7 @@ const realReactRouter = { ...(await import("@tanstack/react-router")) };
 mock.module("@tanstack/react-router", () => ({
   ...realReactRouter,
   useNavigate: () => () => Promise.resolve(),
+  useBlocker: () => ({ status: "idle" }),
 }));
 
 afterAll(() => {

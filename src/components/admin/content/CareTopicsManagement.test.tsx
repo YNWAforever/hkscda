@@ -21,6 +21,28 @@ mock.module("@tanstack/react-query", () => ({
 const { CareTopicsManagement, toCareTopicInput } = await import("./CareTopicsManagement");
 
 describe("CareTopicsManagement", () => {
+  test("renders the parent-held draft so a tab switch keeps typed care-topic text", () => {
+    const markup = renderAdminInChinese(
+      <CareTopicsManagement
+        activeTab="careTopics"
+        onTabChange={() => {}}
+        draft={{
+          animalType: "dog",
+          labelZh: "已輸入的照顧主題",
+          labelEn: "Typed care topic",
+          contentZh: "已輸入的中文內容",
+          contentEn: "Typed content",
+          sortOrder: 0,
+          isPublished: true,
+        }}
+        onDraftChange={() => {}}
+      />,
+    );
+    expect(markup).toContain("已輸入的照顧主題");
+    expect(markup).toContain("已輸入的中文內容");
+    expect(markup).toContain("Typed content");
+  });
+
   test("shows a retry control instead of the old unclickable reload message on failure", () => {
     topicsError = new Error("boom");
     const markup = renderAdminInChinese(

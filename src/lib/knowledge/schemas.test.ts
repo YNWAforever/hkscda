@@ -96,6 +96,23 @@ describe("knowledge schemas", () => {
     });
   });
 
+  test("reports an empty or malformed external URL as a validation issue, not an exception", () => {
+    // The URL refinement used to run `new URL(value)` and throw a TypeError for these values,
+    // which the HTTP layer could only answer as a 500 instead of a field-level 400.
+    const base = {
+      title: "Post adoption guide",
+      topic: "adoption",
+      shortIntro: "How to settle a newly adopted cat.",
+      sourceName: "HKSCDA",
+      isPublished: true,
+      sortOrder: 2,
+    };
+    for (const externalUrl of ["", "   ", "not-a-url", "http://example.test/guide"]) {
+      const result = knowledgePostInputSchema.safeParse({ ...base, externalUrl });
+      expect(result.success).toBe(false);
+    }
+  });
+
   test("bounds admin pages and normalizes safe search", () => {
     expect(
       adminKnowledgeQuerySchema.parse({

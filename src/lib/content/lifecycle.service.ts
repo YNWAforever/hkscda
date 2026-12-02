@@ -5,7 +5,9 @@ import {
   contentUpdateSchema,
   storyProfileInputSchema,
   storyUpdateInputSchema,
+  storyUpdateEditSchema,
   contentMediaInputSchema,
+  contentMediaEditSchema,
   contentLinkInputSchema,
   CONTENT_MEDIA_BUCKET,
 } from "./schemas";
@@ -17,7 +19,15 @@ const saveSchema = contentUpdateSchema.omit({ status: true, publishedAt: true })
 export function createContentLifecycleService(repository: ContentLifecycleRepository) {
   async function mutate(
     command: Command,
-    operation: "save_content" | "upsert_profile" | "create_update" | "create_media" | "create_link",
+    operation:
+      | "save_content"
+      | "upsert_profile"
+      | "create_update"
+      | "create_media"
+      | "create_link"
+      | "remove_link"
+      | "edit_update"
+      | "edit_media",
     values: Record<string, unknown>,
   ) {
     return repository.mutate({
@@ -62,6 +72,21 @@ export function createContentLifecycleService(repository: ContentLifecycleReposi
       if (!parsed.storagePath.startsWith(`${command.contentId}/`))
         throw new Error("Upload path does not belong to this content item");
       return mutate(command, "create_media", { ...parsed, storageBucket: CONTENT_MEDIA_BUCKET });
+    },
+    /** Correct one existing story update; only the fields the caller sent are applied. */
+    async editUpdate(command: Command) {
+      return mutate(command, "edit_update", storyUpdateEditSchema.parse(command.input));
+    },
+    /** Correct one photo's metadata/cover; the file itself is never touched. */
+    async editMedia(command: Command) {
+      return mutate(command, "edit_media", contentMediaEditSchema.parse(command.input));
+    },
+    removeLink(command: Command) {
+      return mutate(
+        command,
+        "remove_link",
+        z.object({ linkId: z.string().uuid() }).parse(command.input),
+      );
     },
     link(command: Command) {
       return mutate(command, "create_link", contentLinkInputSchema.parse(command.input));

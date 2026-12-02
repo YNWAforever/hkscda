@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { toInput } from "./FaqManagement";
+import { faqDraftSignature, findFaqLimitIssues, isFaqDraftDirty, toInput } from "./FaqManagement";
 
 const baseDraft = {
   category: "sponsorship" as const,
@@ -47,5 +47,49 @@ describe("toInput", () => {
 
   test("keeps a non-empty ctaKey", () => {
     expect(toInput({ ...baseDraft, ctaKey: "sponsorship-form" }).ctaKey).toBe("sponsorship-form");
+  });
+});
+
+describe("findFaqLimitIssues", () => {
+  test("names the field, language limit and current length of a 4,001-character Chinese answer", () => {
+    expect(findFaqLimitIssues({ ...baseDraft, answerZh: "字".repeat(4001) })).toEqual([
+      { field: "answerZh", maxLength: 4000, length: 4001 },
+    ]);
+  });
+
+  test("accepts exactly the limit and ignores trailing spaces the API trims", () => {
+    expect(findFaqLimitIssues({ ...baseDraft, answerZh: "字".repeat(4000) + "   " })).toEqual([]);
+    expect(findFaqLimitIssues({ ...baseDraft })).toEqual([]);
+  });
+
+  test("flags both-language questions over 300 characters", () => {
+    expect(
+      findFaqLimitIssues({
+        ...baseDraft,
+        questionZh: "題".repeat(301),
+        questionEn: "q".repeat(301),
+        answerZh: "字".repeat(4001),
+      }),
+    ).toEqual([
+      { field: "questionZh", maxLength: 300, length: 301 },
+      { field: "questionEn", maxLength: 300, length: 301 },
+      { field: "answerZh", maxLength: 4000, length: 4001 },
+    ]);
+  });
+});
+
+describe("isFaqDraftDirty", () => {
+  const openedDraft = { ...baseDraft, baselineSignature: faqDraftSignature(baseDraft) };
+
+  test("is clean when the form still matches the opened entry", () => {
+    expect(isFaqDraftDirty(openedDraft)).toBe(false);
+  });
+
+  test("is clean when edits only add whitespace the API trims", () => {
+    expect(isFaqDraftDirty({ ...openedDraft, answerZh: `${openedDraft.answerZh}   ` })).toBe(false);
+  });
+
+  test("is dirty after a real edit", () => {
+    expect(isFaqDraftDirty({ ...openedDraft, answerZh: `${openedDraft.answerZh}。` })).toBe(true);
   });
 });

@@ -312,6 +312,7 @@ describe("documents in English", () => {
       "Manage public PDFs, language versions and publication status.",
       // upload form
       "PDF file",
+      "Limit: 180 characters.",
       "Upload</button>",
       // filters
       'aria-label="Search documents"',
@@ -350,6 +351,20 @@ describe("documents in English", () => {
     expect(managedRow).not.toContain("<button");
   });
 
+  test("names an over-long upload title in English before any transfer", () => {
+    const markup = renderAdminInEnglish(
+      <DocumentManagementView
+        data={{ items: [], total: 0 }}
+        title={"年".repeat(200)}
+        onUpload={noop}
+        onTitleChange={noop}
+      />,
+    );
+    expect(markup).toContain("The title can be 180 characters at most (currently 200).");
+    expect(markup).toContain('aria-invalid="true"');
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Upload/);
+  });
+
   test("shows loading, empty and error states in English", () => {
     expect(renderAdminInEnglish(<DocumentManagementView loading />)).toContain("Loading...");
     expect(
@@ -373,6 +388,31 @@ describe("documents in English", () => {
     const annualEn = documentsCopy.en.annualReports.table;
     expect(annualZh.confirmDelete("甲")).toBe("確定刪除「甲」？此操作無法復原。");
     expect(annualEn.confirmDelete("A")).toBe('Delete "A"? This cannot be undone.');
+  });
+
+  test("names the title correction in English", () => {
+    const markup = renderAdminInEnglish(
+      <DocumentManagementView
+        data={documents}
+        ownerReleaseIds={{ [MANAGED_ID]: "rel-1" }}
+        onAction={noop}
+        onEdit={noop}
+        editingId="d3"
+        editingTitle="Corrected title"
+        onEditTitleChange={noop}
+        onSaveEdit={noop}
+        onCancelEdit={noop}
+      />,
+    );
+
+    expectNoChineseText(markup, { allow: DATA });
+    expectAll(markup, [
+      `aria-label="Edit ${DOC_TITLE}"`,
+      `Edit &quot;${DOC_TITLE_THREE}&quot;`,
+      "Corrected title",
+      "Save</button>",
+      "Cancel</button>",
+    ]);
   });
 
   test("keeps the Chinese screen as it was", () => {
@@ -472,6 +512,37 @@ describe("annual reports in English", () => {
     const failed = renderAdminInEnglish(<AnnualReportManagementView rows={[]} error="boom" />);
     expect(failed).toContain("boom");
     expect(failed).not.toContain("No annual reports yet");
+  });
+
+  test("names the report correction and the published-PDF rule in English", () => {
+    const markup = renderAdminInEnglish(
+      <AnnualReportManagementView
+        rows={reports}
+        assets={[asset({ isPublished: true }), asset({ id: "a2", title: DOC_TITLE_TWO })]}
+        onAction={noop}
+        onEditStart={noop}
+        editingId="r2"
+        editTitle="Corrected annual report"
+        editYearLabel="2024/25"
+        editDocumentAssetId="11111111-2222-4333-8444-555555555555"
+        onEditTitleChange={noop}
+        onEditYearLabelChange={noop}
+        onEditDocumentAssetChange={noop}
+        onSaveEdit={noop}
+        onCancelEdit={noop}
+      />,
+    );
+
+    expectNoChineseText(markup, { allow: DATA });
+    expectAll(markup, [
+      `aria-label="Edit ${REPORT_TITLE}"`,
+      `Edit &quot;${REPORT_TITLE_TWO}&quot;`,
+      "Corrected annual report",
+      "A published report can only use a published PDF.",
+      "Save</button>",
+      "Cancel</button>",
+    ]);
+    expect(markup).not.toContain(`${DOC_TITLE_TWO} · Draft`);
   });
 
   test("keeps the Chinese screen as it was", () => {

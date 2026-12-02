@@ -86,6 +86,17 @@ export const adoptionGuideCopy = defineAdminCopy({
       stale_preview: "請先重新整理預覽，確認目前版本。",
       not_ready: "請先完成預覽中的準備項目。",
     },
+    unsaved: {
+      title: "尚有未儲存的指南修改",
+      selectConsequence: (label: string) =>
+        `「${label}」有未儲存的修改。轉去另一份指南前，可以留低繼續編輯、先儲存，或捨棄修改。`,
+      createConsequence:
+        "目前指南有未儲存的修改。新增指南前，可以留低繼續編輯、先儲存，或捨棄修改。",
+      keep: "留低繼續編輯",
+      discard: "捨棄並切換",
+      saveAndContinue: "儲存並切換",
+      leaveConsequence: "離開頁面會清走指南編輯器未儲存的修改。",
+    },
     history: {
       label: "發佈歷史",
       heading: "歷史",
@@ -178,6 +189,17 @@ export const adoptionGuideCopy = defineAdminCopy({
       unsaved_changes: "Save your changes, then refresh the preview.",
       stale_preview: "Refresh the preview to confirm the current version.",
       not_ready: "Complete the items listed in the preview first.",
+    },
+    unsaved: {
+      title: "Unsaved guide changes",
+      selectConsequence: (label: string) =>
+        `"${label}" has unsaved changes. Before switching guides you can keep editing, save first, or discard the changes.`,
+      createConsequence:
+        "The current guide has unsaved changes. Before adding a guide you can keep editing, save first, or discard the changes.",
+      keep: "Keep editing",
+      discard: "Discard and switch",
+      saveAndContinue: "Save and switch",
+      leaveConsequence: "Leaving this page discards unsaved changes in the guide editor.",
     },
     history: {
       label: "Publication history",

@@ -41,6 +41,18 @@ export function invalidateAboutPagesQueries(client: {
   return client.invalidateQueries({ queryKey: ABOUT_PAGES_QUERY_KEY });
 }
 
+export function reloadAboutPageDraft(
+  current: PagesData,
+  latest: PagesData,
+  pageSlug: AboutPageSlug,
+): PagesData {
+  return {
+    ...current,
+    [pageSlug]: latest[pageSlug],
+    revisions: { ...current.revisions, [pageSlug]: latest.revisions[pageSlug] },
+  };
+}
+
 export function AboutPagesManagement() {
   return <AboutPagesManagementRuntime />;
 }
@@ -93,13 +105,17 @@ function AboutPagesManagementRuntime() {
     },
   });
 
-  const conflict = isRevisionConflict(upsertMutation.error);
+  const failedOnActivePage =
+    upsertMutation.isError && upsertMutation.variables.pageSlug === activeTab;
+  const conflict = failedOnActivePage && isRevisionConflict(upsertMutation.error);
   async function reloadLatest() {
-    // Explicit reload: replace the drafts with the server's latest pages and revisions, which is
-    // what discards the conflicting unsaved edit.
-    upsertMutation.reset();
+    if (!conflict) return;
+    const pageSlug = activeTab;
     const result = await pagesQuery.refetch();
-    if (result.data) setDrafts(result.data);
+    const latest = result.data;
+    if (!result.isSuccess || !latest) return;
+    setDrafts((current) => current && reloadAboutPageDraft(current, latest, pageSlug));
+    upsertMutation.reset();
   }
 
   const heading = <h1 className="text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>;
@@ -142,8 +158,11 @@ function AboutPagesManagementRuntime() {
         setDrafts((current) => (current ? { ...current, tnr: content } : current))
       }
       onSave={(pageSlug, content) => upsertMutation.mutate({ pageSlug, content })}
-      isSaving={upsertMutation.isPending}
-      isSaveError={upsertMutation.isError}
+      isSaving={
+        upsertMutation.isPending ||
+        (isRevisionConflict(upsertMutation.error) && pagesQuery.isFetching)
+      }
+      isSaveError={failedOnActivePage}
       conflict={conflict}
       onReloadLatest={() => void reloadLatest()}
     />
@@ -258,6 +277,7 @@ function SaveBar({
             type="button"
             className="btn-secondary min-h-11 px-4"
             onClick={() => onReloadLatest?.()}
+            disabled={isSaving}
           >
             {copy.reloadLatest}
           </button>
@@ -327,7 +347,7 @@ function AboutTabForm({
         onSave(draft);
       }}
     >
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.hero}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -347,7 +367,7 @@ function AboutTabForm({
         />
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.mission}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -378,7 +398,7 @@ function AboutTabForm({
         />
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.impact}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -398,7 +418,7 @@ function AboutTabForm({
         />
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.journey}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -435,7 +455,7 @@ function AboutTabForm({
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.communityBand}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -491,7 +511,7 @@ function AboutTabForm({
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.responsibleAdoption}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -564,7 +584,7 @@ function AboutTabForm({
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.helpPaths}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -612,7 +632,7 @@ function AboutTabForm({
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.closing}</legend>
         <TextField
           label={copy.fields.title}
@@ -672,7 +692,7 @@ function TnrTabForm({
         onSave(draft);
       }}
     >
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.hero}</legend>
         <TextField
           label={copy.fields.eyebrow}
@@ -692,7 +712,7 @@ function TnrTabForm({
         />
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.stages}</legend>
         {draft.stages.map((stage, index) => (
           <div key={index} className="space-y-2 border border-[var(--color-border)] p-3">
@@ -719,7 +739,7 @@ function TnrTabForm({
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.chapter}</legend>
         <TextField
           label={copy.fields.title}
@@ -749,7 +769,7 @@ function TnrTabForm({
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3 border border-[var(--color-border)] p-4">
+      <fieldset disabled={isSaving} className="space-y-3 border border-[var(--color-border)] p-4">
         <legend className="px-1 font-bold">{copy.groups.cta}</legend>
         <TextField
           label={copy.fields.eyebrow}

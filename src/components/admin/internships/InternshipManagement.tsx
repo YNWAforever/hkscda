@@ -1,5 +1,5 @@
 import { TablePager } from "../TablePager";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -14,6 +14,8 @@ import type { InternshipApplication, IntakeBody } from "../../site/InternshipFor
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { INTERNSHIP_STATUS_KEYS, internshipCopy } from "./copy";
+import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { formatAdminDateTime } from "../i18n/format";
 import { LoadFailure } from "../LoadFailure";
 import { openResolvedUrlInPendingWindow } from "../pendingWindow";
 const SEARCH_DEBOUNCE_MS = 300;
@@ -44,6 +46,19 @@ type IntakePreviewData = {
   existing_applications_preserved: number;
 };
 
+function sameIntake(a: IntakeBody, b: IntakeBody) {
+  const time = (value: string | null) => (value ? Date.parse(value) : null);
+  return (
+    a.name === b.name &&
+    a.enabled === b.enabled &&
+    a.instructions === b.instructions &&
+    a.shelters.length === b.shelters.length &&
+    a.shelters.every((s) => b.shelters.includes(s)) &&
+    time(a.opens_at) === time(b.opens_at) &&
+    time(a.closes_at) === time(b.closes_at)
+  );
+}
+
 /** The before-and-after of an intake change, with the reason and the publish button. */
 export function IntakePublishPreview({
   preview,
@@ -60,6 +75,13 @@ export function IntakePublishPreview({
 }) {
   const copy = useAdminCopy(internshipCopy);
   const settings = copy.settings;
+  const { language } = useAdminLanguage();
+  const venues = (body: IntakeBody) =>
+    settings.venuesLine(
+      body.shelters.map((s) => (s === "cat" ? copy.shelters.cat : copy.shelters.dog)),
+    );
+  const time = (value: string | null) =>
+    value ? formatAdminDateTime(value, language) : settings.unlimited;
   return (
     <div className="space-y-3 rounded border p-4">
       <h3>{settings.beforeAfter}</h3>
@@ -71,16 +93,38 @@ export function IntakePublishPreview({
         {preview.after.enabled ? settings.open : settings.paused}
       </p>
       <p>
-        {settings.venuesLine(
-          preview.after.shelters.map((s) => (s === "cat" ? copy.shelters.cat : copy.shelters.dog)),
-        )}
+        {venues(preview.before)} → {venues(preview.after)}
       </p>
+      <dl className="space-y-2">
+        {(
+          [
+            [settings.opensAt, time(preview.before.opens_at), time(preview.after.opens_at)],
+            [settings.closesAt, time(preview.before.closes_at), time(preview.after.closes_at)],
+            [
+              settings.instructions,
+              preview.before.instructions || settings.empty,
+              preview.after.instructions || settings.empty,
+            ],
+          ] as const
+        ).map(([label, before, after]) => (
+          <div key={label}>
+            <dt className="font-semibold">
+              {label}
+              {label !== settings.instructions && settings.hkTime}
+            </dt>
+            <dd className="whitespace-pre-wrap break-words">
+              {before} → {after}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <p>{settings.preserved(preview.existing_applications_preserved)}</p>
       <label>
         {settings.publishReason}
         <textarea
           className={field}
           value={reason}
+          disabled={busy}
           maxLength={1000}
           onChange={(e) => onReasonChange(e.target.value)}
         />
@@ -101,11 +145,24 @@ export function IntakeSettings() {
   const { language } = useAdminLanguage();
   const settings = copy.settings;
   const [body, setBody] = useState<IntakeBody>();
-  const [preview, setPreview] = useState<IntakePreviewData>();
+  const [preview, setPreview] = useState<{ data: IntakePreviewData; revision: number }>();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<ScreenError | null>(null);
   const [notice, setNotice] = useState<keyof typeof copy.notices | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<
+    "save_intake" | "preview_intake" | "publish_intake" | "reload" | null
+  >(null);
+  const busy = pending !== null;
+  const locked = busy && pending !== "preview_intake";
+  const generation = useRef(0);
+  const [replacement, setReplacement] = useState<{ body: IntakeBody; reason: string }>();
+  const edit = (next: IntakeBody) => {
+    generation.current++;
+    setBody(next);
+    setPreview(undefined);
+    setNotice(null);
+    setReason("");
+  };
   const q = useQuery({
     queryKey: ["internship-settings"],
     queryFn: () =>
@@ -116,8 +173,26 @@ export function IntakeSettings() {
       }>({ action: "settings" }),
   });
   const value = body ?? q.data?.draft.body;
+  const saved = q.data?.draft;
+  const dirty = Boolean(body && saved && !sameIntake(body, saved.body));
+  const currentPreview =
+    preview &&
+    saved &&
+    preview.revision === saved.revision &&
+    !dirty &&
+    sameIntake(preview.data.after, saved.body)
+      ? preview.data
+      : undefined;
   const act = async (action: "save_intake" | "preview_intake" | "publish_intake") => {
-    setBusy(true);
+    if (
+      !saved ||
+      busy ||
+      (action === "preview_intake" && dirty) ||
+      (action === "publish_intake" && !currentPreview)
+    )
+      return;
+    const requestedGeneration = generation.current;
+    setPending(action);
     setError(null);
     try {
       if (action === "save_intake") {
@@ -131,11 +206,13 @@ export function IntakeSettings() {
         await q.refetch();
         setNotice("draft_saved");
       } else if (action === "preview_intake") {
-        setPreview(await post({ action, expected_revision: q.data?.draft.revision }));
+        const data = await post<IntakePreviewData>({ action, expected_revision: saved.revision });
+        if (generation.current === requestedGeneration)
+          setPreview({ data, revision: saved.revision });
       } else {
         await post({
           action,
-          preview_id: preview?.preview_id,
+          preview_id: currentPreview?.preview_id,
           idempotency_key: crypto.randomUUID(),
           reason,
         });
@@ -144,17 +221,18 @@ export function IntakeSettings() {
         setNotice("published");
       }
     } catch (e) {
+      if (action === "preview_intake" && generation.current !== requestedGeneration) return;
       setError(failure(e, "settings_failed"));
       // A 409/404 means the draft revision or preview is stale: load the current one (BUG-61).
       if (shouldReloadAfterInternshipError(e)) {
+        setPending("reload");
         setPreview(undefined);
         await q.refetch();
-        // Local edits belong to the old revision. Show the refreshed body before a
-        // retry can send its revision, including edits made while the refetch ran.
+        // Only the refreshed draft may be submitted with its new revision.
         setBody(undefined);
       }
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
   if (!value) {
@@ -172,100 +250,97 @@ export function IntakeSettings() {
     <details className="space-y-4 rounded border p-4">
       <summary className="cursor-pointer font-semibold">{settings.summary}</summary>
       <p>{settings.current(Boolean(q.data?.current.body.enabled))}</p>
-      <label className="block">
-        {settings.titleLabel}
-        <input
-          className={field}
-          maxLength={150}
-          value={value.name}
-          onChange={(e) => {
-            setBody({ ...value, name: e.target.value });
-            setPreview(undefined);
-          }}
-        />
-      </label>
-      <label className="block">
-        <input
-          type="checkbox"
-          checked={value.enabled}
-          onChange={(e) => {
-            setBody({ ...value, enabled: e.target.checked });
-            setPreview(undefined);
-          }}
-        />
-        {settings.enabled}
-      </label>
-      <fieldset>
-        <legend>{settings.venuesLegend}</legend>
-        {(["cat", "dog"] as const).map((key) => (
-          <label key={key} className="mr-4">
-            <input
-              type="checkbox"
-              checked={value.shelters.includes(key)}
-              onChange={(e) => {
-                setBody({
-                  ...value,
-                  shelters: e.target.checked
-                    ? [...value.shelters, key]
-                    : value.shelters.filter((s) => s !== key),
-                });
-                setPreview(undefined);
-              }}
-            />
-            {copy.shelters[key]}
-          </label>
-        ))}
-      </fieldset>
-      {(["opens_at", "closes_at"] as const).map((key) => (
-        <label className="block" key={key}>
-          {key === "opens_at" ? settings.opensAt : settings.closesAt}
-          {settings.timeHint}
+      <fieldset disabled={locked} className="space-y-4">
+        <label className="block">
+          {settings.titleLabel}
           <input
-            type="datetime-local"
             className={field}
-            value={
-              value[key]
-                ? new Date(Date.parse(value[key]!) + 8 * 3600000).toISOString().slice(0, 16)
-                : ""
-            }
+            maxLength={150}
+            value={value.name}
             onChange={(e) => {
-              setBody({ ...value, [key]: e.target.value ? e.target.value + ":00+08:00" : null });
-              setPreview(undefined);
+              edit({ ...value, name: e.target.value });
             }}
           />
         </label>
-      ))}
-      <label className="block">
-        {settings.instructions}
-        <textarea
-          className={field}
-          maxLength={3000}
-          value={value.instructions}
-          onChange={(e) => {
-            setBody({ ...value, instructions: e.target.value });
-            setPreview(undefined);
-          }}
-        />
-      </label>
+        <label className="block">
+          <input
+            type="checkbox"
+            checked={value.enabled}
+            onChange={(e) => {
+              edit({ ...value, enabled: e.target.checked });
+            }}
+          />
+          {settings.enabled}
+        </label>
+        <fieldset>
+          <legend>{settings.venuesLegend}</legend>
+          {(["cat", "dog"] as const).map((key) => (
+            <label key={key} className="mr-4">
+              <input
+                type="checkbox"
+                checked={value.shelters.includes(key)}
+                onChange={(e) => {
+                  edit({
+                    ...value,
+                    shelters: e.target.checked
+                      ? [...value.shelters, key]
+                      : value.shelters.filter((s) => s !== key),
+                  });
+                }}
+              />
+              {copy.shelters[key]}
+            </label>
+          ))}
+        </fieldset>
+        {(["opens_at", "closes_at"] as const).map((key) => (
+          <label className="block" key={key}>
+            {key === "opens_at" ? settings.opensAt : settings.closesAt}
+            {settings.timeHint}
+            <input
+              type="datetime-local"
+              className={field}
+              value={
+                value[key]
+                  ? new Date(Date.parse(value[key]!) + 8 * 3600000).toISOString().slice(0, 16)
+                  : ""
+              }
+              onChange={(e) => {
+                edit({ ...value, [key]: e.target.value ? e.target.value + ":00+08:00" : null });
+              }}
+            />
+          </label>
+        ))}
+        <label className="block">
+          {settings.instructions}
+          <textarea
+            className={field}
+            maxLength={3000}
+            value={value.instructions}
+            onChange={(e) => {
+              edit({ ...value, instructions: e.target.value });
+            }}
+          />
+        </label>
+      </fieldset>
       <div className="flex gap-3">
         <button
-          disabled={busy}
+          disabled={busy || !dirty}
           className="rounded border px-4 py-2"
           onClick={() => act("save_intake")}
         >
           {settings.saveDraft}
         </button>
         <button
-          disabled={busy || Boolean(body)}
+          disabled={busy || dirty}
           className="rounded border px-4 py-2"
           onClick={() => act("preview_intake")}
         >
           {settings.preview}
         </button>
       </div>
-      {preview && (
+      {currentPreview && (
         <IntakePublishPreview
-          preview={preview}
+          preview={currentPreview}
           reason={reason}
           busy={busy}
           onReasonChange={setReason}
@@ -278,15 +353,31 @@ export function IntakeSettings() {
           {v.body.name} · {v.reason}{" "}
           <button
             className="underline"
-            onClick={() => {
-              setBody(v.body);
-              setPreview(undefined);
-            }}
+            disabled={locked}
+            onClick={() => (dirty ? setReplacement(v) : edit(v.body))}
           >
             {settings.duplicate}
           </button>
         </p>
       ))}
+      <ConfirmActionDialog
+        open={Boolean(replacement)}
+        onOpenChange={(open) => {
+          if (!open) setReplacement(undefined);
+        }}
+        title={settings.replaceTitle}
+        consequence={settings.replacePrompt(
+          value.name,
+          replacement?.body.name ?? "",
+          replacement?.reason ?? "",
+        )}
+        confirmLabel={settings.replace}
+        destructive
+        reason="none"
+        onConfirm={async () => {
+          if (replacement) edit(replacement.body);
+        }}
+      />
       {errorMessage && <p role="alert">{errorMessage}</p>}
       {notice && <p role="status">{copy.notices[notice]}</p>}
     </details>

@@ -25,7 +25,34 @@ mock.module("@tanstack/react-query", () => ({
   },
 }));
 
-const { FaqManagement } = await import("./FaqManagement");
+const { FaqManagement, FaqEntryForm } = await import("./FaqManagement");
+
+const draft = {
+  category: "donation" as const,
+  questionZh: "如何捐款？",
+  questionEn: "How do I donate?",
+  answerZh: "請使用捐款表格。",
+  answerEn: "Please use the donation form.",
+  keywordsZh: "捐款",
+  keywordsEn: "donate",
+  ctaKey: "",
+  sensitive: false,
+  sortOrder: 0,
+  isActive: true,
+};
+
+function renderForm(overrides: Partial<typeof draft> = {}) {
+  return renderAdminInChinese(
+    <FaqEntryForm
+      draft={{ ...draft, ...overrides }}
+      onDraftChange={() => {}}
+      onSubmit={() => {}}
+      onCancel={() => {}}
+      pending={false}
+      failed={false}
+    />,
+  );
+}
 
 describe("FaqManagement", () => {
   test("shows a retry control instead of the old unclickable reload message on failure", () => {
@@ -78,5 +105,43 @@ describe("FaqManagement", () => {
     expect(markup).toContain("測試答案");
     expect(markup).toContain("<table");
     expect(markup).not.toContain("無法載入常見問題");
+  });
+});
+
+describe("FaqEntryForm text limits", () => {
+  test("names the field, limit and current length beside an over-long Chinese answer", () => {
+    const markup = renderForm({ answerZh: "字".repeat(4001) });
+
+    expect(markup).toContain("答案（中文）最多 4,000 字（目前 4,001 字）");
+    expect(markup).toContain('aria-invalid="true"');
+    expect(markup).toContain('aria-describedby="faq-answerZh-hint faq-answerZh-error"');
+    expect(markup).toContain('id="faq-answerZh-error"');
+    // The form stays editable with every typed field still shown.
+    expect(markup).toContain("字".repeat(10));
+    expect(markup).toContain(">儲存</button>");
+  });
+
+  test("shows each limit before a save is attempted", () => {
+    const markup = renderForm();
+
+    expect(markup).toContain('id="faq-questionZh-hint"');
+    expect(markup).toContain("上限 300 字");
+    expect(markup).toContain('id="faq-answerZh-hint"');
+    expect(markup).toContain("上限 4,000 字");
+    expect(markup).toContain('aria-describedby="faq-answerZh-hint"');
+  });
+
+  test("shows no limit error while every field is within the API limits", () => {
+    const markup = renderForm({ answerZh: "字".repeat(4000) });
+
+    expect(markup).not.toContain("最多 4,000 字");
+    expect(markup).not.toContain('aria-invalid="true"');
+    expect(markup).not.toContain('id="faq-answerZh-error"');
+  });
+
+  test("names an over-long question with its own 300-character limit", () => {
+    const markup = renderForm({ questionEn: "q".repeat(301) });
+
+    expect(markup).toContain("Question (English)最多 300 字（目前 301 字）");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { createContentLifecycleService } from "./lifecycle.service";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
@@ -50,6 +51,29 @@ describe("content lifecycle repository", () => {
       p_expected_version: 7,
       p_operation: "save_content",
       p_values: { title: "已儲存草稿" },
+    });
+  });
+
+  test("removes a draft association through its scoped RPC with the reviewed version", async () => {
+    const linkId = "e15b192d-1327-45e0-8072-c9e61700c9ff";
+    const { client, rpc } = createClient({
+      data: { content_id: contentId, revision_id: revisionId, version: 9, child_id: linkId },
+      error: null,
+    });
+    const service = createContentLifecycleService(createSupabaseContentLifecycleRepository(client));
+    expect(() => service.removeLink({ actorUserId, contentId, input: { linkId } })).toThrow();
+    expect(() =>
+      service.removeLink({ actorUserId, contentId, input: { linkId: "", expectedVersion: 8 } }),
+    ).toThrow();
+    expect(rpc).not.toHaveBeenCalled();
+    await expect(
+      service.removeLink({ actorUserId, contentId, input: { linkId, expectedVersion: 8 } }),
+    ).resolves.toEqual({ contentId, revisionId, childId: linkId, version: 9 });
+    expect(rpc).toHaveBeenCalledWith("remove_content_link_with_audit", {
+      p_actor_user_id: actorUserId,
+      p_content_id: contentId,
+      p_expected_version: 8,
+      p_link_id: linkId,
     });
   });
 

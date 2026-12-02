@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import type { AdoptionContentTab } from "./AdoptionInformationManagement";
 import { TablePager } from "../TablePager";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -14,6 +14,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
 import { LoadFailure } from "../LoadFailure";
 import { adoptionRulesCopy } from "./adoptionRulesCopy";
+import { ruleDraftDirty } from "./adoptionDraftGuards";
 import {
   ADOPTION_INFORMATION_QUERY_KEY,
   AdoptionContentTabs,
@@ -50,16 +51,29 @@ export function toRuleInput(draft: RuleDraft) {
 export function AdoptionRulesManagement({
   activeTab,
   onTabChange,
+  draft: controlledDraft,
+  onDraftChange,
+  onDirtyChange,
 }: {
   activeTab: AdoptionContentTab;
   onTabChange: (tab: AdoptionContentTab) => void;
+  /**
+   * The parent holds the form draft so that switching to another adoption tab (which unmounts
+   * this component) does not discard text the staff member has already typed.
+   */
+  draft?: RuleDraft | null;
+  onDraftChange?: (draft: RuleDraft | null) => void;
+  /** Reports whether the form holds unsaved work, for the runtime's leave guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const common = useAdminCopy(adoptionRulesCopy);
   const copy = common.rules;
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [draft, setDraft] = useState<RuleDraft | null>(null);
+  const [ownDraft, setOwnDraft] = useState<RuleDraft | null>(null);
+  const draft = controlledDraft === undefined ? ownDraft : controlledDraft;
+  const setDraft = onDraftChange ?? setOwnDraft;
 
   const rulesQuery = useQuery({
     queryKey: [...ADOPTION_INFORMATION_QUERY_KEY, "rules", page],
@@ -82,6 +96,10 @@ export function AdoptionRulesManagement({
   });
 
   const rules = (rulesQuery.data?.items ?? []) as AdoptionRuleContent[];
+  const dirty = ruleDraftDirty(draft, rules);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   return (
     <div className="space-y-6 p-6">

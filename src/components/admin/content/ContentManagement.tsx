@@ -1,5 +1,5 @@
 import { ContentReviewQueue } from "./ContentReview";
-import { useMemo, useState, type ReactNode, type InputHTMLAttributes } from "react";
+import { useCallback, useMemo, useState, type ReactNode, type InputHTMLAttributes } from "react";
 import { Edit3, Filter, RefreshCw, Search } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -145,6 +145,56 @@ const CONTENT_ROUTE: ListRouteState<ContentFilters> = {
   },
 };
 
+export type ContentListSearch = Partial<
+  Record<
+    | "type"
+    | "status"
+    | "publishedFrom"
+    | "publishedTo"
+    | "map"
+    | "hasUpdate"
+    | "draftState"
+    | "quality",
+    string
+  >
+> & { page?: number; qualityPage?: number };
+
+function contentListSearch(
+  filters: ContentFilters,
+  page: number,
+  quality?: string | null,
+  qualityPage = 1,
+): ContentListSearch {
+  const params = new URLSearchParams();
+  CONTENT_ROUTE.write(params, filters, 1);
+  const search: ContentListSearch = Object.fromEntries(params);
+  // The router JSON-quotes numeric strings. Keep pages numeric so the list can read its URL.
+  if (page > 1) search.page = page;
+  if (quality === "demo" || quality === "expired" || quality === "missing_source") {
+    search.quality = quality;
+    if (qualityPage > 1) search.qualityPage = qualityPage;
+  }
+  return search;
+}
+
+export function parseContentListSearch(search: Record<string, unknown>): ContentListSearch {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (
+      typeof value === "string" ||
+      ((key === "page" || key === "qualityPage") && typeof value === "number")
+    )
+      params.set(key, String(value));
+  }
+  const { filters, page } = CONTENT_ROUTE.read(params, DEFAULT_FILTERS);
+  return contentListSearch(
+    filters,
+    page,
+    params.get("quality"),
+    parseListPage(params.get("qualityPage")),
+  );
+}
+
 export function ContentManagement({ initialData }: ContentManagementProps) {
   if (initialData) {
     // A fixed list handed in as a prop has nothing to load, so it can never fail or refresh.
@@ -155,9 +205,9 @@ export function ContentManagement({ initialData }: ContentManagementProps) {
 }
 
 function ContentManagementRuntime() {
-  const qualityParam = new URLSearchParams(
-    typeof window === "undefined" ? "" : window.location.search,
-  ).get("quality");
+  const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const qualityParam = params.get("quality");
+  const initialQualityPage = parseListPage(params.get("qualityPage"));
   const initialQuality =
     qualityParam === "demo" || qualityParam === "expired" || qualityParam === "missing_source"
       ? qualityParam
@@ -170,6 +220,10 @@ function ContentManagementRuntime() {
     routeState: CONTENT_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
+  const returnSearch = useMemo(
+    () => contentListSearch(filters, page, initialQuality, initialQualityPage),
+    [filters, page, initialQuality, initialQualityPage],
+  );
   const {
     type,
     status,
@@ -279,10 +333,16 @@ function ContentManagementRuntime() {
     <ContentManagementView
       review={
         initialQuality !== "all" && (
-          <ContentReviewQueue key={initialQuality} initialQuality={initialQuality} />
+          <ContentReviewQueue
+            key={`${initialQuality}-${initialQualityPage}`}
+            initialQuality={initialQuality}
+            initialPage={initialQualityPage}
+            returnSearch={returnSearch}
+          />
         )
       }
       listKey={search}
+      returnSearch={returnSearch}
       onSaved={() => {
         for (const key of [
           "admin-content",
@@ -336,6 +396,7 @@ function ContentManagementRuntime() {
 type ContentManagementViewProps = {
   review?: ReactNode;
   listKey?: string;
+  returnSearch?: ContentListSearch;
   onSaved?: () => void;
   data?: ContentListResponse;
   loading: boolean;
@@ -372,6 +433,7 @@ type ContentManagementViewProps = {
 function ContentManagementView({
   review,
   listKey,
+  returnSearch,
   onSaved,
   data,
   loading,
@@ -423,17 +485,21 @@ function ContentManagementView({
     draftState !== "all",
   ].filter(Boolean).length;
   const filtered = Boolean(query.trim() || type !== "all" || status !== "all" || advancedCount);
-  function editTitle(item: ContentSummary) {
-    return (
-      <Link
-        to="/admin/content/$id"
-        params={{ id: item.id }}
-        className="inline-block break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
-      >
-        {item.title}
-      </Link>
-    );
-  }
+  const editTitle = useCallback(
+    (item: ContentSummary) => {
+      return (
+        <Link
+          to="/admin/content/$id"
+          params={{ id: item.id }}
+          search={returnSearch}
+          className="inline-block break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
+        >
+          {item.title}
+        </Link>
+      );
+    },
+    [returnSearch],
+  );
   const columns = useMemo<DataTableColumn<ContentSummary>[]>(
     () => [
       {
@@ -478,6 +544,7 @@ function ContentManagementView({
           <Link
             to="/admin/content/$id"
             params={{ id: item.id }}
+            search={returnSearch}
             className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-2 py-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
           >
             <Edit3 className="h-3 w-3" />
@@ -486,7 +553,7 @@ function ContentManagementView({
         ),
       },
     ],
-    [copy, common, language],
+    [copy, common, language, returnSearch, editTitle],
   );
 
   return (
@@ -501,6 +568,7 @@ function ContentManagementView({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/admin/content/new"
+            search={returnSearch}
             className="rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-bold text-[var(--color-primary-foreground)]"
           >
             {copy.actions.create}

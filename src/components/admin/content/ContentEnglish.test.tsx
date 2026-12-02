@@ -502,7 +502,13 @@ const revisions = [
 ];
 
 const snapshot = {
-  content: { title: OLD_TITLE, slug: OLD_SLUG, summary: OLD_SUMMARY, body: OLD_BODY },
+  content: {
+    title: OLD_TITLE,
+    slug: OLD_SLUG,
+    summary: OLD_SUMMARY,
+    body: OLD_BODY,
+    cta_url: "/donate",
+  },
   profile: {
     rescue_region: OLD_REGION,
     show_on_map: true,
@@ -622,6 +628,7 @@ const { ContentManagement } = await import("./ContentManagement");
 const { ContentCreateForm, createErrorMessage } = await import("./ContentCreateForm");
 const {
   ActionErrors,
+  ConflictComparison,
   ContentAuthoringPanels,
   ContentEditor,
   DirtyPanelBanner,
@@ -840,22 +847,24 @@ describe("Wave 1b list and editor density", () => {
   });
 
   test("lists only the panels that are actually dirty, with jump links", () => {
-    const dirty = { content: true, profile: false, media: true, link: true };
+    const dirty = { content: true, profile: false, media: true, link: true, social: true };
     const english = renderAdminInEnglish(<DirtyPanelBanner dirty={dirty} />);
     expect(english).toContain("Unsaved changes — save these panels first:");
-    for (const label of ["Basic content", "Media", "Related"]) {
+    for (const label of ["Basic content", "Media", "Related", "Social"]) {
       expect(english).toContain(label);
     }
     expect(english).not.toContain("Story wall settings");
     expect(english).toContain('href="#content-panel-basic"');
     expect(english).toContain('href="#content-panel-media"');
     expect(english).toContain('href="#content-panel-related"');
+    expect(english).toContain('href="#content-panel-social"');
 
     const chinese = renderAdminInChinese(<DirtyPanelBanner dirty={dirty} />);
     expect(chinese).toContain("尚有未儲存變更，請先儲存以下面板：");
     expect(chinese).toContain("基本內容");
     expect(chinese).toContain("媒體");
     expect(chinese).toContain("關聯");
+    expect(chinese).toContain("社交");
     expect(chinese).not.toContain("故事牆設定");
   });
 
@@ -1294,7 +1303,7 @@ describe("what the editor says when an action fails", () => {
     expect(chinese).not.toContain("Invalid content management request");
   });
 
-  test("names the field of each publish check in English, and as sent in Chinese", () => {
+  test("names the field of each publish check in English, and links to the field that fixes it", () => {
     const issues: PublishValidationIssue[] = [
       { field: "coverMediaId", message: "Cover image is required before publishing" },
       {
@@ -1308,16 +1317,62 @@ describe("what the editor says when an action fails", () => {
     expectNoChineseText(english);
     expectAll(english, [
       "Fix these before publishing",
-      ">Cover image</span>: Cover image is required before publishing",
-      ">Story wall settings</span>: Rescue stories need Story Wall settings",
-      ">Public latitude</span>: Approximate public latitude",
-      ">somethingNew</span>: Something else is required",
+      "Add a cover image.",
+      'href="#content-panel-media"',
+      "Fix this field",
+      "Complete the story wall settings.",
+      'href="#content-panel-storyWall"',
+      "Enter the public latitude.",
+      "Check the somethingNew field: Something else is required",
     ]);
+    // The server's English message is not shown as the instruction in either language.
+    expect(english).not.toContain("Cover image is required before publishing");
+    expect(english).not.toContain(">coverMediaId<");
+
     const chinese = renderAdminInChinese(<PublishValidationPanel issues={issues} />);
-    expectAll(chinese, ["發布前需要修正", ">coverMediaId</span>: Cover image is required"]);
-    for (const code of ["coverMediaId", "storyProfile", "publicLat"]) {
-      expect(english).not.toContain(`>${code}<`);
-    }
+    expectAll(chinese, [
+      "發布前需要修正",
+      "請加入封面圖片。",
+      "前往修正",
+      'href="#content-panel-media"',
+      "請完成故事牆設定。",
+      "請填寫公開緯度。",
+      "其他欄位（somethingNew）：Something else is required",
+    ]);
+    expect(chinese).not.toContain("Cover image is required before publishing");
+  });
+
+  test("the comparison shows the publication fields another editor changed", () => {
+    const latest: ContentDetail = {
+      ...detail,
+      version: 8,
+      title: "春日同樂日 2026",
+      contentOwner: "黃先生",
+      contentClass: "verified",
+    };
+    const english = renderAdminInEnglish(<ConflictComparison current={detail} latest={latest} />);
+    expectNoChineseText(english, { allow: [...DATA, "黃先生", "春日同樂日 2026"] });
+    expectAll(english, [
+      "Another editor changed these fields:",
+      "Title",
+      "春日同樂日 2026",
+      "Content owner",
+      "黃先生",
+      "Content classification",
+      "Verified",
+    ]);
+    // A field neither editor changed is not listed.
+    expect(english).not.toContain("Effective from");
+
+    const chinese = renderAdminInChinese(<ConflictComparison current={detail} latest={latest} />);
+    expectAll(chinese, [
+      "另一位同事更改了以下欄位：",
+      "標題",
+      "內容負責人",
+      "黃先生",
+      "內容分類",
+      "已核實",
+    ]);
   });
 
   test("a failed upload or publish carries a code, and its message is the zh-HK text it always was", async () => {
@@ -1744,6 +1799,8 @@ describe("version history in English", () => {
       ">Selected version</th>",
       ">URL</th>",
       ">Body</th>",
+      ">CTA link</th>",
+      ">/donate</td>",
       "Story wall settings, updates and media in the selected version",
       ">Restore as new draft</button>",
     ]);

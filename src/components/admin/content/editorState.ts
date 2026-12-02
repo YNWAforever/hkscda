@@ -29,6 +29,20 @@ export function canPublish(state: EditorState) {
   );
 }
 
+/**
+ * Whether two flat form values are still the same. An edit that has been undone is not an
+ * unsaved change: the panel only stays dirty while at least one field differs from what was
+ * saved (audit #12).
+ */
+export function sameFormValues(
+  left: Readonly<Record<string, unknown>>,
+  right: Readonly<Record<string, unknown>>,
+): boolean {
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every((key) => Object.hasOwn(right, key) && Object.is(left[key], right[key]));
+}
+
 export function canAcceptEditorReload(result: {
   isSuccess: boolean;
   isError: boolean;

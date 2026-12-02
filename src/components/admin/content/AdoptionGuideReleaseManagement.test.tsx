@@ -192,28 +192,9 @@ describe("AdoptionGuideReleaseManagementView", () => {
     }
   });
 
-  test("uses exact bilingual preview action labels", () => {
-    const html = renderAdminInChinese(
-      <AdoptionGuideReleaseManagementView
-        actorRole="admin"
-        releases={[readyReview]}
-        selected={readyReview}
-        preview={{
-          ...incompletePreview,
-          release: readyReview,
-          readiness: { ready: true, issues: [] },
-          adoptionPanel: {
-            heading: "Cat guide",
-            zhHkUrl: "https://preview.test/zh",
-            enUrl: "https://preview.test/en",
-          },
-        }}
-      />,
-    );
-
-    expect(html).toContain(">中文版</a>");
-    expect(html).toContain(">English</a>");
-    expect(html).not.toContain("預覽中文版 PDF");
-    expect(html).not.toContain("Preview English PDF");
+  test("a clean draft offers no save and shows no unsaved-changes prompt", () => {
+    const html = renderAdminInChinese(view({ release: incompleteCatDraft }));
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>儲存草稿<\/button>/);
+    expect(html).not.toContain("尚有未儲存的指南修改");
   });
 });

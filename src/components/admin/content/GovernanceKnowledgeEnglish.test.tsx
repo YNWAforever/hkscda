@@ -541,7 +541,9 @@ describe("payment method settings in English", () => {
 
   test("shows the English name, the state and the approval rule in English", () => {
     const markup = renderAdminInEnglish(view(treasurerOne, [config]));
-    expectNoChineseText(markup, { allow: DATA });
+    // The review block shows both stored names, so the Chinese name is user-controlled data in
+    // the English screen (the same way a supporter or content title is), never a label.
+    expectNoChineseText(markup, { allow: [...DATA, `${PAY_ZH} FPS`] });
     expectAll(markup, [
       ">Payment method settings</h1>",
       "Faster Payment System",
@@ -550,8 +552,8 @@ describe("payment method settings in English", () => {
       ">Withdraw</button>",
       ">Approve and publish</button>",
       "Another treasurer or administrator must approve this",
+      `<dd>${PAY_ZH} FPS</dd>`,
     ]);
-    expect(markup).not.toContain(PAY_ZH);
   });
 
   test("names the actions of a draft, and a method that is not public", () => {
@@ -668,7 +670,8 @@ describe("payment method settings in English", () => {
       ">核准並發佈</button>",
       "需要由另一位財務或管理員核准",
     ]);
-    expect(markup).not.toContain("Faster Payment System");
+    // The review block shows both stored names, so the English name appears here as data too.
+    expect(markup).toContain("<dd>Faster Payment System</dd>");
     const draft = renderAdminInChinese(
       view(treasurerOne, [{ ...config, state: "draft", isPubliclyVisible: false }]),
     );

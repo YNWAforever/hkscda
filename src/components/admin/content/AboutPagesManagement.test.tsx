@@ -10,6 +10,7 @@ import {
   ABOUT_PAGES_QUERY_KEY,
   AboutPagesManagementView,
   invalidateAboutPagesQueries,
+  reloadAboutPageDraft,
 } from "./AboutPagesManagement";
 
 const aboutContent: AboutPageContent = {
@@ -256,6 +257,21 @@ describe("AboutPagesManagementView", () => {
   // the pre-fix design this exact scenario was inexpressible as a prop-driven
   // test, because the edit lived only inside the unmounted child's local state
   // and there was no `drafts`/onDraftChange surface to inject it through.
+  test("reloading a conflicted page preserves the other drafts and their original revision fences", () => {
+    const current = { ...allPages, revisions: { about: 2, tnr: 7, cccp: 1 } };
+    const latest = {
+      ...allPages,
+      about: { ...aboutContent, hero: { ...aboutContent.hero, title: "Updated" } },
+      tnr: null,
+      revisions: { about: 3, tnr: 8, cccp: 2 },
+    };
+    const reloaded = reloadAboutPageDraft(current, latest, "about");
+    expect(reloaded.about).toBe(latest.about);
+    expect(reloaded.tnr).toBe(current.tnr);
+    expect(reloaded.cccp).toBe(current.cccp);
+    expect(reloaded.revisions).toEqual({ about: 3, tnr: 7, cccp: 1 });
+  });
+
   test("a page's edited draft survives switching to another tab and back", () => {
     const editedAbout: AboutPageContent = {
       ...aboutContent,

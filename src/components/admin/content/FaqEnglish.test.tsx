@@ -362,6 +362,26 @@ describe("the FAQ question form in English", () => {
     expect(edit(true)).not.toContain("Show on the /help page");
   });
 
+  test("names an over-limit English answer and its limit in place", () => {
+    const markup = renderAdminInEnglish(
+      <FaqEntryForm
+        draft={{ ...draft, answerEn: "a".repeat(4001) }}
+        onDraftChange={noop}
+        onSubmit={noop}
+        onCancel={noop}
+        pending={false}
+        failed={false}
+      />,
+    );
+    expect(markup).toContain(
+      "Answer (English) must be 4,000 characters or fewer (currently 4,001).",
+    );
+    expect(markup).toContain('aria-invalid="true"');
+    expect(markup).toContain('aria-describedby="faq-answerEn-hint faq-answerEn-error"');
+    expect(markup).toContain("Limit: 4,000 characters");
+    expectNoChineseText(markup, { allow: DATA });
+  });
+
   test("keeps the Chinese form as it was", () => {
     const markup = renderAdminInChinese(form(true));
     expectAll(markup, [

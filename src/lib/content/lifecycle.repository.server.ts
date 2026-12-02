@@ -171,6 +171,14 @@ export function createSupabaseContentLifecycleRepository(
       return { id: parsed.id, version: parsed.version, snapshot: parsed.authoring_snapshot };
     },
     mutate(input) {
+      if (input.operation === "remove_link") {
+        return rpc("remove_content_link_with_audit", {
+          p_actor_user_id: input.actorUserId,
+          p_content_id: input.contentId,
+          p_expected_version: input.expectedVersion,
+          p_link_id: input.values.linkId,
+        });
+      }
       return rpc("mutate_content_revision_with_audit", {
         p_actor_user_id: input.actorUserId,
         p_content_id: input.contentId,

@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
@@ -18,6 +18,7 @@ import type {
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchAdoptionGuideReleaseOwnership } from "./adoptionGuideReleaseLogic";
+import { knowledgeDestinationIssue, type KnowledgeDestinationIssue } from "./knowledgeDraft";
 import { knowledgeCopy } from "./knowledgeCopy";
 
 export const ADMIN_KNOWLEDGE_QUERY_KEY = ["admin-knowledge"] as const;
@@ -118,12 +119,15 @@ export function KnowledgeManagement() {
   const [status, setStatus] = useState<AdminKnowledgeStatus>("all");
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);
+  const [createdPost, setCreatedPost] = useState<KnowledgePost | null>(null);
+  const [newFormKey, setNewFormKey] = useState("");
   // The revision this editor's own successful save returned for a post, keyed by post id.
   const savedRevisions = useRef(new Map<string, number>());
 
   function withPageReset<T>(setter: (value: T) => void) {
     return (value: T) => {
       setter(value);
+      setCreatedPost(null);
       setPage(1);
     };
   }
@@ -178,6 +182,12 @@ export function KnowledgeManagement() {
         if (typeof post.revision === "number") {
           savedRevisions.current.set(post.id, post.revision);
         }
+        if (!operation.draft.id) setNewFormKey(post.id);
+        setCreatedPost((current) =>
+          !operation.draft.id || current?.id === post.id ? post : current,
+        );
+      } else if (operation.action === "delete") {
+        setCreatedPost((current) => (current?.id === operation.id ? null : current));
       }
       return invalidateKnowledgeQueries(queryClient);
     },
@@ -189,6 +199,7 @@ export function KnowledgeManagement() {
     // the refetched rows, which is what discards the conflicting unsaved edit.
     mutation.reset();
     savedRevisions.current.clear();
+    setCreatedPost(null);
     setReloadToken((value) => value + 1);
     void invalidateKnowledgeQueries(queryClient);
   }
@@ -199,7 +210,7 @@ export function KnowledgeManagement() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteTitle =
     knowledgeQuery.data?.posts.find((post) => post.id === deleteId)?.title ??
-    copy.editor.thisArticle;
+    (createdPost && createdPost.id === deleteId ? createdPost.title : copy.editor.thisArticle);
 
   return (
     <>
@@ -243,6 +254,8 @@ export function KnowledgeManagement() {
       </section>
       <KnowledgeManagementView
         data={knowledgeQuery.data}
+        createdPost={createdPost}
+        newFormKey={newFormKey}
         ownershipReady={ownershipQuery.isSuccess}
         ownerReleaseIds={ownershipQuery.data?.ownerReleaseIdsByKnowledgePostId}
         documents={documentsQuery.data?.items ?? []}
@@ -269,7 +282,10 @@ export function KnowledgeManagement() {
         reloadToken={reloadToken}
         onQueryChange={withPageReset(setQuery)}
         onStatusChange={withPageReset(setStatus)}
-        onPageChange={setPage}
+        onPageChange={(nextPage) => {
+          setCreatedPost(null);
+          setPage(nextPage);
+        }}
         fetching={knowledgeQuery.isFetching}
         onSave={(draft) => mutation.mutate({ action: "save", draft })}
         onDelete={setDeleteId}
@@ -280,6 +296,8 @@ export function KnowledgeManagement() {
 
 export function KnowledgeManagementView({
   data,
+  createdPost = null,
+  newFormKey = "",
   ownershipReady = true,
   ownerReleaseIds = {},
   documents,
@@ -300,6 +318,8 @@ export function KnowledgeManagementView({
   onDelete,
 }: {
   data?: AdminKnowledgePage;
+  createdPost?: KnowledgePost | null;
+  newFormKey?: string;
   ownershipReady?: boolean;
   ownerReleaseIds?: Readonly<Record<string, string>>;
   documents: DocumentAsset[];
@@ -325,6 +345,15 @@ export function KnowledgeManagementView({
 }) {
   const copy = useAdminCopy(knowledgeCopy);
   const posts = data?.posts ?? [];
+  // Keep the confirmed article at the position where it was created, including when a filter
+  // excludes it. The blank composer gets its own key so the next edit targets the saved ID.
+  const editors = createdPost
+    ? [
+        posts.find((post) => post.id === createdPost.id) ?? createdPost,
+        undefined,
+        ...posts.filter((post) => post.id !== createdPost.id),
+      ]
+    : [undefined, ...posts];
   return (
     <div className="space-y-6 p-6">
       <header>
@@ -384,31 +413,28 @@ export function KnowledgeManagementView({
       {loading ? <p aria-live="polite">{copy.loading}</p> : null}
       {!loading && !ownershipReady ? <p role="alert">{copy.ownershipUnknown}</p> : null}
 
-      {!loading && ownershipReady ? (
-        <KnowledgeEditor
-          key={`new:${reloadToken}`}
-          documents={documents}
-          pending={pending}
-          onSave={onSave}
-        />
-      ) : null}
-
-      {!loading && ownershipReady && posts.length === 0 && !error && !loadFailure ? (
-        <p>{copy.empty}</p>
-      ) : null}
       {!loading &&
         ownershipReady &&
-        posts.map((post) => (
+        editors.map((post) => (
           <KnowledgeEditor
-            key={`${post.id}:${reloadToken}`}
+            key={`${post?.id ?? `new:${newFormKey}`}:${reloadToken}`}
             post={post}
-            ownerReleaseId={ownerReleaseIds[post.id]}
+            focusOnOpen={Boolean(post && post.id === createdPost?.id)}
+            ownerReleaseId={post && ownerReleaseIds[post.id]}
             documents={documents}
             pending={pending}
             onSave={onSave}
             onDelete={onDelete}
           />
         ))}
+      {!loading &&
+      ownershipReady &&
+      !createdPost &&
+      posts.length === 0 &&
+      !error &&
+      !loadFailure ? (
+        <p>{copy.empty}</p>
+      ) : null}
       {data && onPageChange ? (
         <TablePager
           page={data.page}
@@ -429,6 +455,7 @@ function KnowledgeEditor({
   ...props
 }: {
   post?: KnowledgePost;
+  focusOnOpen?: boolean;
   ownerReleaseId?: string;
   documents: DocumentAsset[];
   pending: boolean;
@@ -477,12 +504,14 @@ function KnowledgeEditor({
 
 function EditableKnowledgeEditor({
   post,
+  focusOnOpen = false,
   documents,
   pending,
   onSave,
   onDelete,
 }: {
   post?: KnowledgePost;
+  focusOnOpen?: boolean;
   documents: DocumentAsset[];
   pending: boolean;
   onSave?: (draft: KnowledgeDraft) => void;
@@ -490,129 +519,208 @@ function EditableKnowledgeEditor({
 }) {
   const copy = useAdminCopy(knowledgeCopy).editor;
   const [draft, setDraft] = useState(() => draftFromPost(post));
+  const [destinationIssue, setDestinationIssue] = useState<KnowledgeDestinationIssue | null>(null);
+  const destinationErrorId = useId();
+  const externalUrlRef = useRef<HTMLInputElement>(null);
+  const documentAssetRef = useRef<HTMLSelectElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusOnOpen) heading.current?.focus();
+  }, [focusOnOpen]);
+
+  // Keep Save pressable so it can name the missing piece of the destination in the right field;
+  // a missing title or introduction stays a disabled Save because the form cannot mean anything.
+  function saveDraft() {
+    const issue = knowledgeDestinationIssue(draft);
+    if (issue) {
+      setDestinationIssue(issue);
+      if (issue === "document_required") documentAssetRef.current?.focus();
+      else externalUrlRef.current?.focus();
+      return;
+    }
+    setDestinationIssue(null);
+    onSave?.(draft);
+  }
   return (
     <section className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-      <h2 className="font-bold">{post ? post.title : copy.addHeading}</h2>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="space-y-1 text-sm font-semibold">
-          {copy.title}
-          <input
-            className={inputClass}
-            value={draft.title}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-          />
-        </label>
-        <label className="space-y-1 text-sm font-semibold">
-          {copy.topic}
-          <input
-            className={inputClass}
-            value={draft.topic}
-            onChange={(event) => setDraft({ ...draft, topic: event.target.value })}
-          />
-        </label>
-      </div>
-      <label className="block space-y-1 text-sm font-semibold">
-        {copy.intro}
-        <textarea
-          className={inputClass}
-          value={draft.shortIntro}
-          onChange={(event) => setDraft({ ...draft, shortIntro: event.target.value })}
-        />
-      </label>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="space-y-1 text-sm font-semibold">
-          {copy.linkType}
-          <select
-            className={inputClass}
-            value={draft.destinationMode}
-            onChange={(event) =>
-              setDraft({ ...draft, destinationMode: event.target.value as DraftDestinationMode })
-            }
-          >
-            <option value="external">{copy.external}</option>
-            <option value="document">{copy.document}</option>
-          </select>
-        </label>
-        {draft.destinationMode === "external" ? (
+      <h2 ref={heading} tabIndex={-1} className="font-bold">
+        {post ? post.title : copy.addHeading}
+      </h2>
+      <fieldset disabled={pending && !post} className="min-w-0 space-y-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <label className="space-y-1 text-sm font-semibold">
-            {copy.externalUrl}
+            {copy.title}
             <input
               className={inputClass}
-              value={draft.externalUrl}
-              onChange={(event) => setDraft({ ...draft, externalUrl: event.target.value })}
-              placeholder="https://"
+              value={draft.title}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
             />
-            <span className="text-xs text-[var(--color-text-muted)]">{copy.httpsOnly}</span>
           </label>
-        ) : (
           <label className="space-y-1 text-sm font-semibold">
-            {copy.documentLabel}
+            {copy.topic}
+            <input
+              className={inputClass}
+              value={draft.topic}
+              onChange={(event) => setDraft({ ...draft, topic: event.target.value })}
+            />
+          </label>
+        </div>
+        <label className="block space-y-1 text-sm font-semibold">
+          {copy.intro}
+          <textarea
+            className={inputClass}
+            value={draft.shortIntro}
+            onChange={(event) => setDraft({ ...draft, shortIntro: event.target.value })}
+          />
+        </label>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="space-y-1 text-sm font-semibold">
+            {copy.linkType}
             <select
               className={inputClass}
-              value={draft.documentAssetId}
-              onChange={(event) => setDraft({ ...draft, documentAssetId: event.target.value })}
+              value={draft.destinationMode}
+              onChange={(event) => {
+                setDestinationIssue(null);
+                setDraft({ ...draft, destinationMode: event.target.value as DraftDestinationMode });
+              }}
             >
-              <option value="">{copy.choosePdf}</option>
-              {draft.documentAssetId &&
-                !documents.some((asset) => asset.id === draft.documentAssetId) && (
-                  <option value={draft.documentAssetId}>{copy.currentChoice}</option>
-                )}
-              {documents.map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.title}
-                </option>
-              ))}
+              <option value="external">{copy.external}</option>
+              <option value="document">{copy.document}</option>
             </select>
           </label>
-        )}
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <label className="space-y-1 text-sm font-semibold">
-          {copy.source}
-          <input
-            className={inputClass}
-            value={draft.sourceName}
-            onChange={(event) => setDraft({ ...draft, sourceName: event.target.value })}
-          />
-        </label>
-        <label className="space-y-1 text-sm font-semibold">
-          {copy.sortOrder}
-          <input
-            className={inputClass}
-            type="number"
-            min={0}
-            value={draft.sortOrder}
-            onChange={(event) => setDraft({ ...draft, sortOrder: Number(event.target.value) || 0 })}
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm font-semibold">
-          <input
-            type="checkbox"
-            checked={draft.isPublished}
-            onChange={(event) => setDraft({ ...draft, isPublished: event.target.checked })}
-          />
-          {draft.isPublished ? copy.published : copy.draft}
-        </label>
-      </div>
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          disabled={pending || !draft.title.trim() || !draft.shortIntro.trim()}
-          onClick={() => onSave?.(draft)}
-        >
-          {copy.save}
-        </Button>
-        {post ? (
+          {draft.destinationMode === "external" ? (
+            <label className="space-y-1 text-sm font-semibold">
+              {copy.externalUrl}
+              <input
+                ref={externalUrlRef}
+                className={inputClass}
+                value={draft.externalUrl}
+                onChange={(event) => {
+                  setDestinationIssue(null);
+                  setDraft({ ...draft, externalUrl: event.target.value });
+                }}
+                placeholder="https://"
+                aria-invalid={
+                  destinationIssue === "external_url_required" ||
+                  destinationIssue === "external_url_invalid"
+                }
+                aria-describedby={
+                  destinationIssue === "external_url_required" ||
+                  destinationIssue === "external_url_invalid"
+                    ? `${destinationErrorId}-url-hint ${destinationErrorId}-url-error`
+                    : `${destinationErrorId}-url-hint`
+                }
+              />
+              <span
+                id={`${destinationErrorId}-url-hint`}
+                className="text-xs text-[var(--color-text-muted)]"
+              >
+                {copy.httpsOnly}
+              </span>
+              {destinationIssue === "external_url_required" ||
+              destinationIssue === "external_url_invalid" ? (
+                <span
+                  id={`${destinationErrorId}-url-error`}
+                  role="alert"
+                  className="block text-xs font-semibold text-[var(--color-error)]"
+                >
+                  {destinationIssue === "external_url_required"
+                    ? copy.externalUrlRequired
+                    : copy.externalUrlInvalid}
+                </span>
+              ) : null}
+            </label>
+          ) : (
+            <label className="space-y-1 text-sm font-semibold">
+              {copy.documentLabel}
+              <select
+                ref={documentAssetRef}
+                className={inputClass}
+                value={draft.documentAssetId}
+                onChange={(event) => {
+                  setDestinationIssue(null);
+                  setDraft({ ...draft, documentAssetId: event.target.value });
+                }}
+                aria-invalid={destinationIssue === "document_required"}
+                aria-describedby={
+                  destinationIssue === "document_required"
+                    ? `${destinationErrorId}-document-error`
+                    : undefined
+                }
+              >
+                <option value="">{copy.choosePdf}</option>
+                {draft.documentAssetId &&
+                  !documents.some((asset) => asset.id === draft.documentAssetId) && (
+                    <option value={draft.documentAssetId}>{copy.currentChoice}</option>
+                  )}
+                {documents.map((asset) => (
+                  <option key={asset.id} value={asset.id}>
+                    {asset.title}
+                  </option>
+                ))}
+              </select>
+              {destinationIssue === "document_required" ? (
+                <span
+                  id={`${destinationErrorId}-document-error`}
+                  role="alert"
+                  className="block text-xs font-semibold text-[var(--color-error)]"
+                >
+                  {copy.choosePdfRequired}
+                </span>
+              ) : null}
+            </label>
+          )}
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="space-y-1 text-sm font-semibold">
+            {copy.source}
+            <input
+              className={inputClass}
+              value={draft.sourceName}
+              onChange={(event) => setDraft({ ...draft, sourceName: event.target.value })}
+            />
+          </label>
+          <label className="space-y-1 text-sm font-semibold">
+            {copy.sortOrder}
+            <input
+              className={inputClass}
+              type="number"
+              min={0}
+              value={draft.sortOrder}
+              onChange={(event) =>
+                setDraft({ ...draft, sortOrder: Number(event.target.value) || 0 })
+              }
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={draft.isPublished}
+              onChange={(event) => setDraft({ ...draft, isPublished: event.target.checked })}
+            />
+            {draft.isPublished ? copy.published : copy.draft}
+          </label>
+        </div>
+        <div className="flex gap-2">
           <Button
-            variant="outline"
             type="button"
-            disabled={pending}
-            onClick={() => onDelete?.(post.id)}
+            disabled={pending || !draft.title.trim() || !draft.shortIntro.trim()}
+            onClick={saveDraft}
           >
-            {copy.delete}
+            {copy.save}
           </Button>
-        ) : null}
-      </div>
+          {post ? (
+            <Button
+              variant="outline"
+              type="button"
+              disabled={pending}
+              onClick={() => onDelete?.(post.id)}
+            >
+              {copy.delete}
+            </Button>
+          ) : null}
+        </div>
+      </fieldset>
     </section>
   );
 }

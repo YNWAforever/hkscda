@@ -67,7 +67,12 @@ export type ContentLifecycleMutationOperation =
   | "upsert_profile"
   | "create_update"
   | "create_media"
-  | "create_link";
+  | "create_link"
+  | "remove_link"
+  /** Correct one existing story update in place (UX round 2, #8). */
+  | "edit_update"
+  /** Correct one existing photo's alt text, caption or cover choice (UX round 2, #9). */
+  | "edit_media";
 
 export type ContentLifecycleMutation = {
   actorUserId: string;

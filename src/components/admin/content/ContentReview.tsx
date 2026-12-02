@@ -20,6 +20,8 @@ import { LoadFailure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
 import { managementCopy } from "./managementCopy";
 import { reviewCopy } from "./reviewCopy";
+import { CONTENT_SOURCE_FIELD_ID } from "./contentAdminLogic";
+import type { ContentListSearch } from "./ContentManagement";
 import { recordContentReview, type ReviewResult } from "./recordContentReview";
 import {
   selectionErrorFrom,
@@ -59,6 +61,7 @@ export function ContentReviewPanel({
   savedClassification,
   savedEvidence,
   onRecorded,
+  onDirtyChange,
 }: {
   kind: "animal" | "content";
   id: string;
@@ -70,6 +73,7 @@ export function ContentReviewPanel({
     classification: ReviewInput["classification"];
     evidence: string;
   }) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const copy = useAdminCopy(reviewCopy);
   const initialPreset = auditPresetForEvidence(savedEvidence, copy.panel.presets);
@@ -89,12 +93,16 @@ export function ContentReviewPanel({
     [kind, id, revision],
   );
   const [result, setResult] = useState<ReviewResult | null>(null);
-  const [recordedEvidence, setRecordedEvidence] = useState<string | null>(null);
-  const evidence =
-    preset === null ? "" : auditPresetEvidence(preset, copy.panel.presets, otherText);
-  const approved = savedClassification === "approved" || recordedEvidence !== null;
+  const [recorded, setRecorded] = useState<Pick<ReviewInput, "classification" | "evidence">>();
+  const [presetEvidence, setPresetEvidence] = useState(savedEvidence?.trim() ?? "");
+  const evidence = preset === "other" ? otherText.trim() : preset === null ? "" : presetEvidence;
+  const savedReason = (recorded?.evidence ?? savedEvidence)?.trim() ?? "";
+  const savedCategory = recorded?.classification ?? savedClassification ?? "needs_review";
+  const dirty = evidence !== savedReason || classification !== savedCategory;
+  useEffect(() => onDirtyChange?.(dirty), [onDirtyChange, dirty]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  const approved = savedCategory === "approved";
   const category = copy.panel.verifiedReady;
-  const savedReason = (recordedEvidence ?? savedEvidence)?.trim() ?? "";
   const reasonSnippet =
     Array.from(savedReason).length > 40
       ? `${Array.from(savedReason).slice(0, 40).join("")}…`
@@ -130,7 +138,11 @@ export function ContentReviewPanel({
               type="button"
               aria-pressed={preset === key}
               className="rounded-full border px-3 py-1.5 text-sm"
-              onClick={() => setPreset(key)}
+              onClick={() => {
+                setPreset(key);
+                if (key !== "other")
+                  setPresetEvidence(auditPresetEvidence(key, copy.panel.presets, ""));
+              }}
             >
               {copy.panel.presets[key]}
             </button>
@@ -138,6 +150,7 @@ export function ContentReviewPanel({
         </div>
         {preset === "other" ? (
           <input
+            aria-label={copy.panel.evidence}
             value={otherText}
             onChange={(event) => setOtherText(event.target.value)}
             placeholder={copy.panel.otherPlaceholder}
@@ -149,7 +162,7 @@ export function ContentReviewPanel({
       <button
         type="button"
         className="min-h-11 rounded border px-4"
-        disabled={!evidence}
+        disabled={!evidence || !dirty}
         onClick={async () => {
           setBusy(true);
           setResult(null);
@@ -164,10 +177,11 @@ export function ContentReviewPanel({
             });
             if (request !== activeReview.current) return;
             setResult(outcome);
-            if (outcome === "recorded") onRecorded?.({ classification, evidence });
-            setRecordedEvidence(
-              outcome === "recorded" && classification === "approved" ? evidence : null,
-            );
+            if (outcome === "recorded") {
+              const review = { classification, evidence };
+              setRecorded(review);
+              onRecorded?.(review);
+            }
           } finally {
             setBusy(false);
           }
@@ -175,7 +189,7 @@ export function ContentReviewPanel({
       >
         {copy.panel.record}
       </button>
-      {result && <p role="status">{copy.panel[result]}</p>}
+      {result && (result === "failed" || !dirty) && <p role="status">{copy.panel[result]}</p>}
     </fieldset>
   );
   if (!approved) return panel;
@@ -194,14 +208,18 @@ export function ContentReviewPanel({
 export function ContentReviewQueue({
   initialKind = "content",
   initialQuality = "all",
+  initialPage = 1,
+  returnSearch,
 }: {
+  initialPage?: number;
+  returnSearch?: ContentListSearch;
   initialKind?: "animal" | "content";
   initialQuality?: "all" | "demo" | "expired" | "missing_source";
 } = {}) {
   const copy = useAdminCopy(reviewCopy);
   const pending = useAdminCopy(managementCopy).pendingReview;
   const { language } = useAdminLanguage();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [kind, setKind] = useState<"animal" | "content">(initialKind);
   const [quality, setQuality] = useState<"all" | "demo" | "expired" | "missing_source">(
     initialKind === "content" ? initialQuality : "all",
@@ -395,6 +413,16 @@ export function ContentReviewQueue({
               <Link
                 to="/admin/content/$id"
                 params={{ id: row.entity_id }}
+                search={{
+                  ...returnSearch,
+                  quality: quality === "all" ? undefined : quality,
+                  qualityPage: page > 1 ? page : undefined,
+                }}
+                hash={
+                  row.quality_reason === "missing_source" || quality === "missing_source"
+                    ? CONTENT_SOURCE_FIELD_ID
+                    : undefined
+                }
                 className="inline-flex min-h-11 items-center underline"
               >
                 {copy.queue.open}

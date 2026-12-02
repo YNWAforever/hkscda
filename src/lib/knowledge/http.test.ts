@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { createAdminKnowledgeHandlers } from "./http";
+import { createKnowledgeService } from "./service";
 
 test("knowledge publication conflicts return 409 without exposing database details", async () => {
   const handlers = createAdminKnowledgeHandlers({
@@ -55,4 +56,51 @@ test("a stale expectedRevision is the coded 409 the knowledge editor reloads on"
   expect(await response.json()).toEqual({
     error: { code: "conflict", message: "Knowledge post changed; reload before saving" },
   });
+});
+
+test("an empty or malformed external URL is a 400 validation response, not a 500", async () => {
+  let upserts = 0;
+  const service = createKnowledgeService({
+    repo: {
+      usesAtomicAudit: true,
+      upsert: async () => {
+        upserts += 1;
+        throw new Error("must not reach the repository for an invalid destination");
+      },
+    } as never,
+  });
+  const handlers = createAdminKnowledgeHandlers({
+    requireKnowledgeAdmin: async () => ({ authUserId: crypto.randomUUID() }) as never,
+    service,
+  });
+  const body = {
+    title: "Post adoption guide",
+    topic: "adoption",
+    shortIntro: "How to settle a newly adopted cat.",
+    sourceName: "HKSCDA",
+    isPublished: true,
+    sortOrder: 0,
+  };
+
+  for (const destination of [
+    { kind: "external", url: "" },
+    { kind: "external", url: "not-a-url" },
+    { kind: "external", url: "http://example.test/guide" },
+  ]) {
+    const response = await handlers.upsert({
+      request: new Request("https://example.test/api/admin/knowledge", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...body,
+          destination,
+          externalUrl: destination.url,
+        }),
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid knowledge request" });
+  }
+  expect(upserts).toBe(0);
 });

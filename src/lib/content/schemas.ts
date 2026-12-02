@@ -167,6 +167,24 @@ export const storyUpdateInputSchema = z.object({
   shouldGenerateAdopterDrafts: z.boolean().default(false),
 });
 
+/**
+ * Correct one existing story update in place (UX round 2, #8). The caller sends only the fields the
+ * staff member changed, so an edit to the body cannot rewrite the original timestamp's seconds and
+ * an edit to the title cannot rewrite the visibility; the row id is the only required field.
+ */
+export const storyUpdateEditSchema = z
+  .object({
+    updateId: z.string().uuid(),
+    kind: z.enum(storyUpdateKinds).optional(),
+    title: trimmed.min(1).max(180).optional(),
+    body: optionalTrimmedMax(CONTENT_CHILD_TEXT_MAX.storyUpdateBody).optional(),
+    occurredAt: z.string().datetime().optional(),
+    visibility: z.enum(storyUpdateVisibilities).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 1, {
+    message: "Provide at least one field to change",
+  });
+
 export const CONTENT_MEDIA_BUCKET = "content-media";
 export const MAX_CONTENT_MEDIA_BYTES = 8 * 1024 * 1024;
 export const CONTENT_MEDIA_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -198,6 +216,22 @@ export const contentMediaUploadTargetSchema = z.object({
   byteSize: z.coerce.number().int().min(1).max(MAX_CONTENT_MEDIA_BYTES),
   storyUpdateId: z.string().uuid().nullable().optional().default(null),
 });
+
+/**
+ * Correct one existing photo's metadata in place (UX round 2, #9): no file is uploaded or replaced,
+ * and only the fields the staff member changed are sent, so editing another photo's alt text cannot
+ * reassert an old cover choice.
+ */
+export const contentMediaEditSchema = z
+  .object({
+    mediaId: z.string().uuid(),
+    altText: trimmed.min(1).max(180).optional(),
+    caption: optionalTrimmedMax(CONTENT_CHILD_TEXT_MAX.mediaCaption).optional(),
+    isCover: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 1, {
+    message: "Provide at least one field to change",
+  });
 
 export const contentLinkInputSchema = z.object({
   linkedType: z.enum(contentLinkTypes),
@@ -241,7 +275,9 @@ export type PublicContentSearch = z.infer<typeof publicContentSearchSchema>;
 export type ContentInput = z.infer<typeof contentInputSchema>;
 export type StoryProfileInput = z.infer<typeof storyProfileInputSchema>;
 export type StoryUpdateInput = z.infer<typeof storyUpdateInputSchema>;
+export type StoryUpdateEditInput = z.infer<typeof storyUpdateEditSchema>;
 export type ContentMediaInput = z.infer<typeof contentMediaInputSchema>;
+export type ContentMediaEditInput = z.infer<typeof contentMediaEditSchema>;
 export type ContentMediaUploadTargetInput = z.infer<typeof contentMediaUploadTargetSchema>;
 export type ContentLinkInput = z.infer<typeof contentLinkInputSchema>;
 export type LinkSearch = z.infer<typeof linkSearchSchema>;

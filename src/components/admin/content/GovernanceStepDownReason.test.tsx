@@ -2,6 +2,12 @@ import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 
 const realReactQuery = await import("@tanstack/react-query");
+// The screen now owns an unsaved-member leave guard; disable its router blocker in this render.
+const realRouter = await import("@tanstack/react-router");
+mock.module("@tanstack/react-router", () => ({
+  ...realRouter,
+  useBlocker: () => ({ status: "idle", proceed() {}, reset() {} }),
+}));
 
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 mock.module("../../ui/alert-dialog", () => ({

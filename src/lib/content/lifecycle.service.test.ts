@@ -61,6 +61,55 @@ describe("validated content lifecycle commands", () => {
       idempotencyKey: "publication-request-0001",
     });
   });
+  test("edits one existing update and one photo as sparse, version-fenced operations", async () => {
+    const { service, mutate } = fixture();
+    const updateId = "77777777-7777-4777-8777-777777777777";
+    const mediaId = "88888888-8888-4888-8888-888888888888";
+
+    await service.editUpdate({
+      actorUserId,
+      contentId,
+      input: { updateId, expectedVersion: 7, body: "Corrected" },
+    });
+    await service.editMedia({
+      actorUserId,
+      contentId,
+      input: { mediaId, expectedVersion: 7, isCover: true },
+    });
+
+    expect(mutate).toHaveBeenNthCalledWith(1, {
+      actorUserId,
+      contentId,
+      expectedVersion: 7,
+      operation: "edit_update",
+      values: { updateId, body: "Corrected" },
+    });
+    expect(mutate).toHaveBeenNthCalledWith(2, {
+      actorUserId,
+      contentId,
+      expectedVersion: 7,
+      operation: "edit_media",
+      values: { mediaId, isCover: true },
+    });
+  });
+  test("refuses an empty child edit before touching the repository", () => {
+    const { service, mutate } = fixture();
+    expect(() =>
+      service.editUpdate({
+        actorUserId,
+        contentId,
+        input: { updateId: "77777777-7777-4777-8777-777777777777", expectedVersion: 7 },
+      }),
+    ).toThrow();
+    expect(() =>
+      service.editMedia({
+        actorUserId,
+        contentId,
+        input: { mediaId: "88888888-8888-4888-8888-888888888888", expectedVersion: 7 },
+      }),
+    ).toThrow();
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });
 
 test("production service dispatches authoring to the atomic lifecycle", async () => {

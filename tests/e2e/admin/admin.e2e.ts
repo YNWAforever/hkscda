@@ -972,6 +972,89 @@ describe("animal photo editing", () => {
   );
 });
 
+describe("content authoring", () => {
+  test(
+    "keeps a new draft when browser Back is cancelled and leaves when discarded",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      await page.goto(`${APP}/admin/content`);
+      const create = page.getByRole("link", { name: "新增內容", exact: true });
+      await create.click();
+      const body = page.getByLabel(/正文/);
+      const draft = "Introduction to the adoption day";
+      await body.fill(draft);
+      await page.goBack();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      expect(await body.inputValue()).toBe(draft);
+      await page.goBack();
+      await dialog.getByRole("button", { name: "捨棄並離開", exact: true }).click();
+      await create.waitFor();
+      expect(new URL(page.url()).pathname).toBe("/admin/content");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "keeps editing the same knowledge article after its first save",
+    async () => {
+      const postId = crypto.randomUUID();
+      const posts = new Map<string, Record<string, unknown>>();
+      const writes: Record<string, unknown>[] = [];
+      await page.route("**/api/admin/documents?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/adoption-guide-releases?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50 } }),
+      );
+      await page.route("**/api/admin/knowledge**", async (route) => {
+        if (route.request().method() === "GET") {
+          await route.fulfill({
+            json: { posts: [...posts.values()], total: posts.size, page: 1, pageSize: 50 },
+          });
+          return;
+        }
+        const input: Record<string, unknown> = route.request().postDataJSON();
+        writes.push(input);
+        const id =
+          typeof input.id === "string" ? input.id : posts.size === 0 ? postId : crypto.randomUUID();
+        const post = { ...input, id, revision: writes.length };
+        posts.set(id, post);
+        await route.fulfill({ json: { post } });
+      });
+      await signInAsAdminAndOpenDashboard();
+      await page.goto(`${APP}/admin/content/knowledge`);
+      const section = (heading: string) =>
+        page
+          .locator("section")
+          .filter({ has: page.getByRole("heading", { name: heading, exact: true }) })
+          .last();
+      const create = section("新增知識文章");
+      const title = "Article for follow-up";
+      await create.getByLabel("Title", { exact: true }).fill(title);
+      await create.getByLabel("簡介").fill("First introduction");
+      await create.getByRole("textbox", { name: /外部網址/ }).fill("https://example.test/visit");
+      await create.getByRole("button", { name: "Save" }).click();
+      const article = section(title);
+      await article.getByRole("heading", { name: title }).waitFor();
+      expect(await create.getByLabel("Title", { exact: true }).inputValue()).toBe("");
+      await article.getByLabel("簡介").fill("Corrected introduction");
+      const saved = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/admin/knowledge") && response.request().method() === "POST",
+      );
+      await article.getByRole("button", { name: "Save" }).click();
+      await saved;
+      expect(writes.map((write) => write.id)).toEqual([undefined, postId]);
+      expect(writes[1].expectedRevision).toBe(1);
+      expect([...posts.values()].map((post) => post.shortIntro)).toEqual([
+        "Corrected introduction",
+      ]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("content bulk editing", () => {
   test(
     "applies the chosen field only to selected versions and reports partial success",

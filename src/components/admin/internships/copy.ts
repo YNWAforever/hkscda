@@ -76,6 +76,13 @@ export const internshipCopy = defineAdminCopy({
       publishReason: "發布理由",
       publish: "確認發布新版本",
       history: "版本歷史",
+      hkTime: "（香港時間）",
+      unlimited: "不設限制",
+      empty: "未填寫",
+      replaceTitle: "取代未儲存的收生設定？",
+      replacePrompt: (current: string, name: string, reason: string) =>
+        `複製歷史版本「${name}」（${reason}）會取代「${current}」未儲存的修改。`,
+      replace: "捨棄修改並複製",
       duplicate: "複製為新草稿",
     },
     /** The message shown after an action works, by the code the screen keeps. */
@@ -159,6 +166,13 @@ export const internshipCopy = defineAdminCopy({
       publishReason: "Reason for publishing",
       publish: "Publish new version",
       history: "Version history",
+      hkTime: " (Hong Kong time)",
+      unlimited: "No limit",
+      empty: "None",
+      replaceTitle: "Replace unsaved intake changes?",
+      replacePrompt: (current: string, name: string, reason: string) =>
+        `Copying “${name}” (${reason}) will replace your unsaved changes to “${current}”.`,
+      replace: "Discard changes and copy",
       duplicate: "Duplicate as new draft",
     },
     notices: {

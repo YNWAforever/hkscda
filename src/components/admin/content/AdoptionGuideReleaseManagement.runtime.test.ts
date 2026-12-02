@@ -12,6 +12,7 @@ import {
   isAdoptionGuideReleaseContextLocked,
   evaluateAdoptionGuideReleaseWorkflow,
   fetchAllAdoptionGuideAssets,
+  filtersShowingNewRelease,
   invalidateAdoptionGuidePublishQueries,
   resolveLinkedAdoptionGuideRelease,
   selectAdoptionGuideAssetsForLanguage,
@@ -80,6 +81,41 @@ describe("adoption guide release workspace runtime helpers", () => {
     const linked = { ...release, id: "linked-release" };
     expect(resolveLinkedAdoptionGuideRelease([release], linked.id, linked)).toBe(linked);
     expect(resolveLinkedAdoptionGuideRelease([release], release.id, linked)).toBe(release);
+    const saved = { ...release, version: release.version + 1 };
+    expect(resolveLinkedAdoptionGuideRelease([release], release.id, saved)).toBe(saved);
+    expect(resolveLinkedAdoptionGuideRelease([saved], release.id, release)).toBe(saved);
+  });
+
+  test("clears list filters after a create so the new draft stays selectable and editable", () => {
+    expect(
+      filtersShowingNewRelease({
+        q: "cat",
+        species: "dog",
+        state: "published",
+        page: 3,
+        pageSize: 10,
+      }),
+    ).toEqual({ species: "all", state: "all", page: 1, pageSize: 10 });
+    expect(filtersShowingNewRelease({})).toEqual({
+      species: "all",
+      state: "all",
+      page: 1,
+      pageSize: 25,
+    });
+  });
+
+  test("keeps the server-returned release selected when the refetched page omits it", () => {
+    const fullPage = Array.from({ length: 25 }, (_, index) => ({
+      ...release,
+      id: `listed-release-${index}`,
+    }));
+    const created = { ...release, id: "created-draft", state: "draft" as const };
+
+    // The refetched page has a full first page but no created release: the server-returned one
+    // must still be what the editor shows.
+    expect(resolveLinkedAdoptionGuideRelease(fullPage, created.id, created)).toBe(created);
+    // Without that fallback the editor would drift to the first row of the page.
+    expect(resolveLinkedAdoptionGuideRelease(fullPage, created.id)).toBe(fullPage[0]);
   });
 
   test("blocks stale previews and unsaved changes, then unlocks after save and a fresh preview", () => {
