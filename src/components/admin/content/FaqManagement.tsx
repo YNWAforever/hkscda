@@ -5,11 +5,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { isRevisionConflict } from "../../../lib/admin/revisionConflict";
 import { buildTesterFaqs } from "../../../lib/faq/answerTester";
-import { FAQ_CTA_OPTIONS, faqCtaOptionLabel } from "../../../lib/faq/schemas";
+import {
+  FAQ_ANSWER_MAX_LENGTH,
+  FAQ_CTA_OPTIONS,
+  FAQ_QUESTION_MAX_LENGTH,
+  faqCtaOptionLabel,
+} from "../../../lib/faq/schemas";
 import type { FaqCategory, FaqEntry, FaqEntryInput, FaqLanguage } from "../../../lib/faq/types";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../../ui/alert-dialog";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure } from "../LoadFailure";
@@ -49,6 +63,12 @@ export type FaqDraft = {
   isActive: boolean;
   /** Whether the entry was active when the form opened; undefined for a new entry. */
   initiallyActive?: boolean;
+  /**
+   * The form's signature when it opened (or when the latest version was reloaded). Kept only on
+   * the client so switching to another question can warn before discarding unsaved edits; the
+   * save request never sends it.
+   */
+  baselineSignature?: string;
 };
 
 function draftFromEntry(entry?: FaqEntry): FaqDraft {
@@ -68,6 +88,60 @@ function draftFromEntry(entry?: FaqEntry): FaqDraft {
     isActive: entry?.isActive ?? true,
     initiallyActive: entry?.isActive,
   };
+}
+
+/** The text fields the form checks against the same limits the API validates. */
+export type FaqTextField = "questionZh" | "questionEn" | "answerZh" | "answerEn";
+
+export type FaqLimitIssue = { field: FaqTextField; maxLength: number; length: number };
+
+const FAQ_TEXT_LIMITS: Record<FaqTextField, number> = {
+  questionZh: FAQ_QUESTION_MAX_LENGTH,
+  questionEn: FAQ_QUESTION_MAX_LENGTH,
+  answerZh: FAQ_ANSWER_MAX_LENGTH,
+  answerEn: FAQ_ANSWER_MAX_LENGTH,
+};
+
+/** The API trims before applying `max`, so the form measures the trimmed text too. */
+function faqTextLength(value: string) {
+  return value.trim().length;
+}
+
+/**
+ * The fields over their limit, in form order. The form shows the field label, the limit and the
+ * current length beside each one instead of sending the entry and only getting a generic 400.
+ */
+export function findFaqLimitIssues(draft: Pick<FaqDraft, FaqTextField>): FaqLimitIssue[] {
+  return (Object.keys(FAQ_TEXT_LIMITS) as FaqTextField[])
+    .map((field) => ({
+      field,
+      maxLength: FAQ_TEXT_LIMITS[field],
+      length: faqTextLength(draft[field]),
+    }))
+    .filter((issue) => issue.length > issue.maxLength);
+}
+
+/** Everything the form shows, so whitespace-only edits are not treated as unsaved changes. */
+export function faqDraftSignature(draft: FaqDraft): string {
+  return JSON.stringify([
+    draft.category,
+    draft.questionZh.trim(),
+    draft.questionEn.trim(),
+    draft.answerZh.trim(),
+    draft.answerEn.trim(),
+    draft.keywordsZh.trim(),
+    draft.keywordsEn.trim(),
+    draft.ctaKey,
+    draft.sensitive,
+    draft.sortOrder,
+    draft.isActive,
+  ]);
+}
+
+export function isFaqDraftDirty(draft: FaqDraft): boolean {
+  return (
+    draft.baselineSignature !== undefined && faqDraftSignature(draft) !== draft.baselineSignature
+  );
 }
 
 export function toInput(draft: FaqDraft): FaqEntryInput {
@@ -106,6 +180,9 @@ export function FaqManagement() {
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<FaqDraft | null>(null);
+  // A form target requested while the open draft has unsaved text; it opens only after the staff
+  // member chooses to discard the current edits.
+  const [pendingDraft, setPendingDraft] = useState<FaqDraft | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<string | null>(null);
   // The draft form renders below the whole FAQ table, so opening it from a button
   // higher up the page would otherwise look like nothing happened. This counts
@@ -115,8 +192,23 @@ export function FaqManagement() {
   const firstFieldRef = useRef<HTMLSelectElement>(null);
 
   function openDraft(next: FaqDraft) {
-    setDraft(next);
+    setDraft({ ...next, baselineSignature: faqDraftSignature(next) });
     setDraftOpenings((count) => count + 1);
+  }
+
+  /** Opens another question, but only after the current one's unsaved edits are discarded. */
+  function requestDraft(next: FaqDraft) {
+    if (draft && isFaqDraftDirty(draft)) {
+      setPendingDraft(next);
+      return;
+    }
+    openDraft(next);
+  }
+
+  function discardCurrentDraft() {
+    const next = pendingDraft;
+    setPendingDraft(null);
+    if (next) openDraft(next);
   }
 
   useEffect(() => {
@@ -143,6 +235,7 @@ export function FaqManagement() {
       }),
     onSuccess: (result) => {
       setDraft(null);
+      setPendingDraft(null);
       // Keep the cached entry's new revision so reopening the form before the refetch lands does
       // not send the previous revision.
       queryClient.setQueryData<FaqEntry[]>(
@@ -160,7 +253,10 @@ export function FaqManagement() {
     const result = await entriesQuery.refetch();
     if (!draft?.id || !result.data) return;
     const fresh = result.data.find((entry) => entry.id === draft.id);
-    if (fresh) setDraft(draftFromEntry(fresh));
+    if (fresh) {
+      const freshDraft = draftFromEntry(fresh);
+      setDraft({ ...freshDraft, baselineSignature: faqDraftSignature(freshDraft) });
+    }
   }
 
   const deactivateMutation = useMutation({
@@ -192,12 +288,31 @@ export function FaqManagement() {
           if (request) await deactivateMutation.mutateAsync(request);
         }}
       />
+      <AlertDialog
+        open={pendingDraft !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDraft(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.discardUnsavedTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.discardUnsavedDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{copy.keepEditing}</AlertDialogCancel>
+            <Button variant="outline" type="button" onClick={() => discardCurrentDraft()}>
+              {copy.discardChanges}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{copy.title}</h1>
         <button
           type="button"
           className="btn-primary min-h-11 px-4"
-          onClick={() => openDraft(draftFromEntry())}
+          onClick={() => requestDraft(draftFromEntry())}
         >
           {copy.add}
         </button>
@@ -210,7 +325,7 @@ export function FaqManagement() {
           setTesterLanguage(language);
         }}
         onCreate={(topic, language) =>
-          openDraft({
+          requestDraft({
             ...draftFromEntry(),
             [language === "en" ? "questionEn" : "questionZh"]: topic,
           })
@@ -264,7 +379,7 @@ export function FaqManagement() {
                     <Button
                       variant="outline"
                       type="button"
-                      onClick={() => openDraft(draftFromEntry(entry))}
+                      onClick={() => requestDraft(draftFromEntry(entry))}
                     >
                       {copy.edit}
                     </Button>
@@ -327,11 +442,46 @@ export function FaqEntryForm({
   const common = useAdminCopy(faqCopy);
   const copy = common.form;
   const { language } = useAdminLanguage();
+  // Checked against the same limits the API validates, so the staff member sees the field, the
+  // limit and the current length instead of a generic save failure after the round trip.
+  const limitIssues = findFaqLimitIssues(draft);
+  const limitIssueByField = new Map(limitIssues.map((issue) => [issue.field, issue]));
+  const fieldRefs = useRef<
+    Partial<Record<FaqTextField, HTMLInputElement | HTMLTextAreaElement | null>>
+  >({});
+  const fieldId = (field: FaqTextField, part: "hint" | "error") => `faq-${field}-${part}`;
+  const describedBy = (field: FaqTextField) =>
+    limitIssueByField.has(field)
+      ? `${fieldId(field, "hint")} ${fieldId(field, "error")}`
+      : fieldId(field, "hint");
+  const limitHint = (field: FaqTextField) => (
+    <p id={fieldId(field, "hint")} className="mt-1 text-sm text-[var(--color-text-muted)]">
+      {copy.limitHint(FAQ_TEXT_LIMITS[field])}
+    </p>
+  );
+  const limitMessage = (field: FaqTextField) => {
+    const issue = limitIssueByField.get(field);
+    if (!issue) return null;
+    return (
+      <p
+        id={fieldId(field, "error")}
+        role="alert"
+        className="mt-1 text-sm text-[var(--color-error)]"
+      >
+        {copy.tooLong(copy[field], issue.maxLength, issue.length)}
+      </p>
+    );
+  };
   return (
     <form
       className="space-y-3 border p-4"
       onSubmit={(event) => {
         event.preventDefault();
+        const firstIssue = limitIssues[0];
+        if (firstIssue) {
+          fieldRefs.current[firstIssue.field]?.focus();
+          return;
+        }
         onSubmit();
       }}
     >
@@ -355,38 +505,70 @@ export function FaqEntryForm({
       <label className="block">
         {copy.questionZh}
         <input
+          ref={(element) => {
+            fieldRefs.current.questionZh = element;
+          }}
+          id="faq-questionZh"
+          aria-invalid={limitIssueByField.has("questionZh")}
+          aria-describedby={describedBy("questionZh")}
           className="mt-1 block w-full border px-3 py-2"
           value={draft.questionZh}
           onChange={(event) => onDraftChange({ ...draft, questionZh: event.target.value })}
           required
         />
+        {limitHint("questionZh")}
+        {limitMessage("questionZh")}
       </label>
       <label className="block">
         {copy.questionEn}
         <input
+          ref={(element) => {
+            fieldRefs.current.questionEn = element;
+          }}
+          id="faq-questionEn"
+          aria-invalid={limitIssueByField.has("questionEn")}
+          aria-describedby={describedBy("questionEn")}
           className="mt-1 block w-full border px-3 py-2"
           value={draft.questionEn}
           onChange={(event) => onDraftChange({ ...draft, questionEn: event.target.value })}
           required
         />
+        {limitHint("questionEn")}
+        {limitMessage("questionEn")}
       </label>
       <label className="block">
         {copy.answerZh}
         <textarea
+          ref={(element) => {
+            fieldRefs.current.answerZh = element;
+          }}
+          id="faq-answerZh"
+          aria-invalid={limitIssueByField.has("answerZh")}
+          aria-describedby={describedBy("answerZh")}
           className="mt-1 block w-full border px-3 py-2"
           value={draft.answerZh}
           onChange={(event) => onDraftChange({ ...draft, answerZh: event.target.value })}
           required
         />
+        {limitHint("answerZh")}
+        {limitMessage("answerZh")}
       </label>
       <label className="block">
         {copy.answerEn}
         <textarea
+          ref={(element) => {
+            fieldRefs.current.answerEn = element;
+          }}
+          id="faq-answerEn"
+          aria-invalid={limitIssueByField.has("answerEn")}
+          aria-describedby={describedBy("answerEn")}
           className="mt-1 block w-full border px-3 py-2"
           value={draft.answerEn}
           onChange={(event) => onDraftChange({ ...draft, answerEn: event.target.value })}
           required
         />
+        {limitHint("answerEn")}
+        {limitMessage("answerEn")}
       </label>
       <label className="block">
         {copy.keywordsZh}

@@ -5,7 +5,27 @@ import {
   createEditorState,
   editorTransition,
   canPublish,
+  sameFormValues,
 } from "./editorState";
+
+test("an edit that is undone is no longer a change", () => {
+  const saved = { title: "春日同樂日", summary: "摘要", body: "" };
+  expect(sameFormValues(saved, { ...saved })).toBe(true);
+  expect(sameFormValues(saved, { ...saved, title: "春日同樂日!" })).toBe(false);
+  expect(sameFormValues(saved, { ...saved, title: "春日同樂日!" })).toBe(false);
+  // Undoing the edit returns the form to the saved values: clean again.
+  const edited = { ...saved, title: "春日同樂日!" };
+  expect(sameFormValues(edited, saved)).toBe(false);
+  expect(sameFormValues(saved, saved)).toBe(true);
+});
+
+test("comparison is by value and considers added or missing keys different", () => {
+  expect(sameFormValues({ a: "", b: null }, { a: "", b: null })).toBe(true);
+  expect(sameFormValues({ a: "" }, { b: "" })).toBe(false);
+  expect(sameFormValues({ a: 1, b: true }, { a: 1, b: true })).toBe(true);
+  expect(sameFormValues({ a: 1 }, { a: 1, extra: undefined })).toBe(false);
+  expect(sameFormValues({ a: "x" }, { a: "X" })).toBe(false);
+});
 test("every nested dirty panel blocks publication", () => {
   for (const panel of ["content", "profile", "media", "update", "link"]) {
     const state = editorTransition(createEditorState(3, "saved"), { type: "edit", panel });

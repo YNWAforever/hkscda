@@ -8,6 +8,10 @@ let hookIndex = 0;
 const state: unknown[] = [];
 mock.module("react", () => ({
   ...React,
+  useRef: (initial: unknown) => {
+    const index = hookIndex++;
+    return (state[index] ??= { current: initial });
+  },
   useState: <T,>(initial: T | (() => T)) => {
     const index = hookIndex++;
     if (!(index in state))

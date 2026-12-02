@@ -11,6 +11,22 @@ export type BoardMemberDraft = {
   effectiveDate: string;
 };
 
+/**
+ * True when the form holds a change the server has not saved yet. `baseline` is the draft the form
+ * opened with (a member's loaded values, or the defaults for a new member).
+ */
+export function boardMemberDraftChanged(
+  draft: BoardMemberDraft,
+  baseline: BoardMemberDraft,
+): boolean {
+  return (
+    draft.name !== baseline.name ||
+    draft.roleTitle !== baseline.roleTitle ||
+    draft.sortOrder !== baseline.sortOrder ||
+    draft.effectiveDate !== baseline.effectiveDate
+  );
+}
+
 /** The form for a member; a new member's effective date defaults to today in Hong Kong. */
 export function draftFromMember(
   member?: BoardMember,

@@ -23,6 +23,13 @@ export const governanceCopy = defineAdminCopy({
     },
     stepDownFailed: "卸任操作失敗，請再試一次。",
     stepDownConsequence: "",
+    unsaved: {
+      title: "尚有未儲存的成員修改",
+      consequence: "未儲存的姓名、職銜、排序或生效日期會在你離開前失去。",
+      replaceConsequence: "切換到另一位成員或新增成員，會清走目前未儲存的修改。",
+      keep: "留低繼續編輯",
+      discard: "捨棄並繼續",
+    },
     form: {
       name: "姓名",
       position: "職銜",
@@ -55,6 +62,15 @@ export const governanceCopy = defineAdminCopy({
     stepDownFailed: "Could not mark the member as stepped down. Try again.",
     stepDownConsequence:
       "Marking a member as stepped down removes them from the public team list. The record stays on this screen as stepped down.",
+    unsaved: {
+      title: "Unsaved member changes",
+      consequence:
+        "Unsaved name, position, sort order or effective date will be lost if you leave.",
+      replaceConsequence:
+        "Opening another member or a new member form discards the changes you have not saved.",
+      keep: "Keep editing",
+      discard: "Discard and continue",
+    },
     form: {
       name: "Name",
       position: "Position",

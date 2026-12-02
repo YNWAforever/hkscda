@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { AdminUser } from "../donations/supabase.server";
 import { createContentHandlers } from "./http.server";
+import { ContentLifecycleError } from "./lifecycle";
 import { ContentValidationError } from "./service";
 import type { ContentDetail, ContentSummary, PublicStoryMapPoint } from "./types";
 
@@ -135,9 +136,21 @@ function createService(overrides: Record<string, unknown> = {}) {
       calls.push("createContentMedia");
       return { id: "media-1" };
     },
+    async editStoryUpdate() {
+      calls.push("editStoryUpdate");
+      return { id: "update-1", version: 8 };
+    },
+    async editContentMedia() {
+      calls.push("editContentMedia");
+      return { id: "media-1", version: 8 };
+    },
     async createUploadTarget() {
       calls.push("createUploadTarget");
       return { token: "upload-token", path: "content-1/checkup.jpg" };
+    },
+    async removeContentLink() {
+      calls.push("removeContentLink");
+      return { contentId: "content-1", revisionId: "revision-8", version: 8, childId: "link-1" };
     },
     async createContentLink() {
       calls.push("createContentLink");
@@ -632,6 +645,100 @@ describe("createContentHandlers", () => {
       "createContentMedia",
       "createContentLink",
     ]);
+  });
+
+  test("edits one existing story update or photo through the version-fenced routes", async () => {
+    const calls: Array<{ operation: string; args: unknown }> = [];
+    const service = createService({
+      async editStoryUpdate(args: unknown) {
+        calls.push({ operation: "editStoryUpdate", args });
+        return { id: "update-1", version: 9 };
+      },
+      async editContentMedia(args: unknown) {
+        calls.push({ operation: "editContentMedia", args });
+        return { id: "media-1", version: 9 };
+      },
+    });
+    const handlers = createContentHandlers({ requireContentAdmin: async () => admin, service });
+    const contentParams = { id: "99999999-aaaa-4333-8444-555555555555" };
+    const updateId = "77777777-7777-4777-8777-777777777777";
+    const mediaId = "88888888-8888-4888-8888-888888888888";
+
+    const updateResponse = await handlers.editStoryUpdate({
+      request: new Request(
+        "https://example.test/api/admin/content/99999999-aaaa-4333-8444-555555555555/updates",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ updateId, expectedVersion: 8, visibility: "internal" }),
+        },
+      ),
+      params: contentParams,
+    });
+    const mediaResponse = await handlers.editContentMedia({
+      request: new Request(
+        "https://example.test/api/admin/content/99999999-aaaa-4333-8444-555555555555/media",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ mediaId, expectedVersion: 8, altText: "Updated alt" }),
+        },
+      ),
+      params: contentParams,
+    });
+
+    expect(updateResponse.status).toBe(200);
+    expect(mediaResponse.status).toBe(200);
+    expect(await updateResponse.json()).toEqual({ ok: true, id: "update-1", version: 9 });
+    expect(await mediaResponse.json()).toEqual({ ok: true, id: "media-1", version: 9 });
+    expect(calls).toEqual([
+      {
+        operation: "editStoryUpdate",
+        args: {
+          actorUserId: admin.authUserId,
+          contentId: contentParams.id,
+          input: { updateId, expectedVersion: 8, visibility: "internal" },
+        },
+      },
+      {
+        operation: "editContentMedia",
+        args: {
+          actorUserId: admin.authUserId,
+          contentId: contentParams.id,
+          input: { mediaId, expectedVersion: 8, altText: "Updated alt" },
+        },
+      },
+    ]);
+  });
+
+  test("sends the actionable internal-cover refusal to the editor", async () => {
+    const service = createService({
+      async editContentMedia() {
+        throw new ContentLifecycleError("invalid", undefined, "media_cover_internal");
+      },
+    });
+    const handlers = createContentHandlers({ requireContentAdmin: async () => admin, service });
+
+    const response = await handlers.editContentMedia({
+      request: new Request(
+        "https://example.test/api/admin/content/99999999-aaaa-4333-8444-555555555555/media",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            mediaId: "88888888-8888-4888-8888-888888888888",
+            expectedVersion: 8,
+            isCover: true,
+          }),
+        },
+      ),
+      params: { id: "99999999-aaaa-4333-8444-555555555555" },
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: {
+        message: "Content lifecycle operation failed",
+        code: "media_cover_internal",
+      },
+    });
   });
 
   test("routes the upload-target request behind admin auth", async () => {

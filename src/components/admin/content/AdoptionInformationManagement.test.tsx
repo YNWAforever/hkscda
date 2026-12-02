@@ -7,6 +7,8 @@ import {
   AdoptionInformationManagement,
   AdoptionInformationManagementView,
   buildAdoptionInformationSearchParams,
+  EstateEditor,
+  FeeEditor,
   invalidateAdoptionInformationQueries,
 } from "./AdoptionInformationManagement";
 
@@ -165,5 +167,35 @@ describe("AdoptionInformationManagement", () => {
     );
     expect(markup).toContain("HK$1,500");
     expect(markup).toContain("disabled");
+  });
+
+  test("a clean fee editor cannot save an unchanged update", () => {
+    const fee = fees.items[0] as Extract<(typeof fees.items)[number], { priceHkd: string }>;
+    const markup = renderAdminInChinese(<FeeEditor fee={fee} pending={false} />);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>儲存<\/button>/);
+    expect(markup).not.toContain("尚有未儲存修改");
+  });
+
+  test("a clean estate editor cannot save or publish an unchanged update", () => {
+    const estate = estates.items[0];
+    const markup = renderAdminInChinese(
+      <EstateEditor
+        estate={estate as Extract<(typeof estates.items)[number], { estateName: string }>}
+        pending={false}
+        onUpdate={async () => estate as never}
+        onPublication={async () => estate as never}
+      />,
+    );
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>編輯<\/button>/);
+    expect(markup).not.toContain("尚有未儲存修改");
+  });
+
+  test("the create-estate form starts clean, with its Save button disabled", () => {
+    const markup = renderAdminInChinese(
+      <EstateEditor pending={false} onCreate={async () => estates.items[0] as never} />,
+    );
+    expect(markup).toContain("新增屋苑");
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?新增屋苑<\/button>/s);
+    expect(markup).not.toContain("尚有未儲存修改");
   });
 });

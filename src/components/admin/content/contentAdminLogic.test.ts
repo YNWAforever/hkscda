@@ -10,8 +10,13 @@ import {
   formatContentTypeLabel,
   formatIsoForDatetimeLocal,
   parseDatetimeLocalToIso,
+  parseSocialHashtags,
+  sameSocialHashtags,
+  socialCopyClipboardText,
+  socialCopyDraftIsDirty,
   suggestSlug,
 } from "./contentAdminLogic";
+import type { SocialCopyVariant } from "../../../lib/content/types";
 import { CONTENT_SLUG_MAX } from "../../../lib/content/limits";
 import { publicStorySlugInputSchema } from "../../../lib/content/schemas";
 import { contentCommonCopy } from "./contentCommonCopy";
@@ -206,5 +211,46 @@ describe("canSetMediaAsCover", () => {
   test("BUG-69: an image on the whole item or a public update can be the cover", () => {
     expect(canSetMediaAsCover(updates, "")).toBe(true);
     expect(canSetMediaAsCover(updates, "public-update")).toBe(true);
+  });
+});
+
+describe("social copy drafts", () => {
+  const saved: SocialCopyVariant = {
+    id: "s1",
+    contentItemId: "c1",
+    storyUpdateId: null,
+    platform: "facebook",
+    language: "zh-HK",
+    copyText: "下午三點見",
+    hashtags: ["adopt", "old"],
+    status: "draft",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  test("copies what the card shows, not the stored copy, when a draft is passed", () => {
+    expect(
+      socialCopyClipboardText(saved, { copyText: "下午五點見", hashtags: ["adopt", "#new"] }),
+    ).toBe("下午五點見\n\n#adopt #new");
+  });
+
+  test("a read-only card copies the stored copy", () => {
+    expect(socialCopyClipboardText(saved)).toBe("下午三點見\n\n#adopt #old");
+    expect(socialCopyClipboardText({ ...saved, hashtags: [] })).toBe("下午三點見");
+  });
+
+  test("a draft is dirty only while it differs from the saved copy", () => {
+    expect(socialCopyDraftIsDirty(saved, "下午三點見", ["adopt", "old"])).toBe(false);
+    expect(socialCopyDraftIsDirty(saved, "下午五點見", ["adopt", "old"])).toBe(true);
+    expect(socialCopyDraftIsDirty(saved, "下午三點見", ["adopt", "new"])).toBe(true);
+    // Reverting the edit makes the card clean again.
+    expect(socialCopyDraftIsDirty(saved, "下午五點見", ["adopt", "#old"])).toBe(true);
+    expect(socialCopyDraftIsDirty(saved, "下午三點見", ["adopt", "#old"])).toBe(false);
+  });
+
+  test("parses the hashtag field the way the card saves it", () => {
+    expect(parseSocialHashtags(" adopt, #new   old ")).toEqual(["adopt", "#new", "old"]);
+    expect(sameSocialHashtags(["a", "b"], ["a", "b"])).toBe(true);
+    expect(sameSocialHashtags(["a", "b"], ["b", "a"])).toBe(false);
   });
 });

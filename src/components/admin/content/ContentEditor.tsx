@@ -1,16 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { ContentReviewPanel } from "./ContentReview";
-import {
-  createContext,
-  useContext,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, ArrowLeft, Plus, RefreshCw, Save, Send } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +10,6 @@ import type {
   ContentLinkRelationship,
   ContentLinkType,
   ContentDetail,
-  ContentMedia,
   ContentStatus,
   ContentType,
   NotificationDraftStatus,
@@ -41,6 +30,7 @@ import { uploadContentMediaImage } from "./contentMediaUpload";
 import { StatusPill, type StatusTone } from "../StatusBadge";
 import {
   canSetMediaAsCover,
+  CONTENT_SOURCE_FIELD_ID,
   contentStatusTone,
   formatContentTypeLabel,
   formatIsoForDatetimeLocal,
@@ -63,6 +53,7 @@ import {
   isUploadSessionExpired,
 } from "./contentErrors";
 import { editorCopy } from "./editorCopy";
+import { reviewCopy } from "./reviewCopy";
 import {
   createEditorState,
   editorTransition,
@@ -70,6 +61,9 @@ import {
   createEditorOperationGate,
   canAcceptEditorReload,
 } from "./editorState";
+import { CONTENT_CONFLICT_DATETIME_FIELDS, contentConflictChanges } from "./contentConflict";
+import { isKnownPublishIssueField, publishIssueAnchor } from "./contentPublishIssues";
+import { DirtyPanelContext, useEditorForm } from "./useEditorForm";
 import {
   applyOwnSave,
   createEditorVersions,
@@ -82,6 +76,11 @@ import {
 } from "./editorVersions";
 import { ContentRevisionPanel } from "./ContentRevisionPanel";
 import { ContentTimeline } from "./ContentTimeline";
+import {
+  ContentMediaEditor,
+  type ContentMediaEditValues,
+  type StoryUpdateEditValues,
+} from "./ContentChildEditor";
 import { LinkedRecordPicker } from "./LinkedRecordPicker";
 import { NotificationDraftPanel } from "./NotificationDraftPanel";
 import { SocialCopyPanel, type SocialCopyPatch } from "./SocialCopyPanel";
@@ -91,14 +90,22 @@ import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { useLeaveConfirm } from "../useLeaveConfirm";
 
+import type { ContentListSearch } from "./ContentManagement";
+
 type ContentEditorProps = {
   contentId: string;
+  focusSource?: boolean;
+  returnSearch?: ContentListSearch;
   initialContent?: ContentDetail;
 };
 
 type ContentDetailResponse = {
   content: ContentDetail & { mediaPending?: number };
 };
+
+type ContentChildEdit =
+  | { section: "updates"; id: string; values: StoryUpdateEditValues }
+  | { section: "media"; id: string; values: ContentMediaEditValues };
 
 const toneMap: Record<ReturnType<typeof contentStatusTone>, StatusTone> = {
   success: "success",
@@ -138,29 +145,14 @@ export function StoryUpdateDraftNotice({ notice }: { notice: string | null }) {
   );
 }
 
-const DirtyContext = createContext<(panel: string, dirty: boolean) => void>(() => undefined);
-function useDirtyPanel(panel: string) {
-  const report = useContext(DirtyContext);
-  const [dirty, setDirty] = useState(false);
-  return {
-    dirty,
-    mark: () => {
-      setDirty(true);
-      report(panel, true);
-    },
-    clear: () => {
-      setDirty(false);
-      report(panel, false);
-    },
-  };
-}
-
 const DIRTY_KEY_TO_PANEL = {
   content: "basic",
   profile: "storyWall",
   link: "related",
   update: "storyUpdates",
   media: "media",
+  sourceReview: "sourceReview",
+  social: "social",
 } as const;
 
 export type DirtyPanelName = keyof (typeof editorCopy)["zh"]["dirtyBanner"]["panels"];
@@ -170,10 +162,18 @@ export type DirtyPanelName = keyof (typeof editorCopy)["zh"]["dirtyBanner"]["pan
  * label (the banner then keeps the generic Wave 1a line rather than listing only some panels).
  */
 export function dirtyPanelNames(dirty: Record<string, boolean>): DirtyPanelName[] {
-  const dirtyKeys = Object.keys(dirty).filter((key) => dirty[key]);
-  if (dirtyKeys.some((key) => !(key in DIRTY_KEY_TO_PANEL))) return [];
+  const dirtyKeys = new Set(
+    Object.keys(dirty)
+      .filter((key) => dirty[key])
+      .map((key) => {
+        if (key.startsWith("updateEdit:")) return "update";
+        if (key.startsWith("mediaEdit:")) return "media";
+        return key;
+      }),
+  );
+  if (Array.from(dirtyKeys).some((key) => !Object.hasOwn(DIRTY_KEY_TO_PANEL, key))) return [];
   return (Object.keys(DIRTY_KEY_TO_PANEL) as Array<keyof typeof DIRTY_KEY_TO_PANEL>)
-    .filter((key) => dirty[key])
+    .filter((key) => dirtyKeys.has(key))
     .map((key) => DIRTY_KEY_TO_PANEL[key]);
 }
 
@@ -196,8 +196,14 @@ export function DirtyPanelBanner({ dirty }: { dirty: Record<string, boolean> }) 
   );
 }
 
-export function ContentEditor({ contentId, initialContent }: ContentEditorProps) {
+export function ContentEditor({
+  contentId,
+  initialContent,
+  returnSearch,
+  focusSource,
+}: ContentEditorProps) {
   const copy = useAdminCopy(editorCopy);
+  const reviewMessages = useAdminCopy(reviewCopy);
   const common = useAdminCopy(contentCommonCopy);
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
@@ -238,6 +244,15 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
       : markPanelClean(versions.current, panel);
     setEditor((current) => editorTransition(current, { type: dirty ? "edit" : "saved", panel }));
   }, []);
+  const reportSocialCopyDirty = useCallback(
+    (dirty: boolean) => reportDirty("social", dirty),
+    [reportDirty],
+  );
+  const reportReviewDirty = useCallback(
+    (dirty: boolean) => reportDirty("sourceReview", dirty),
+    [reportDirty],
+  );
+  const reviewDirty = Boolean(editor.dirty.sourceReview);
   const leaveDialog = useLeaveConfirm({ dirty: hasDirty, consequence: copy.leaveConfirm });
   const [reloadOpen, setReloadOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -302,15 +317,24 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
       versions.current = createEditorVersions(data.data.content.version);
       setResetKey((value) => value + 1);
       setComparison(undefined);
+      setValidationIssues([]);
       setUpdateDraftNotice(null);
       updateContent.reset();
+      updatePublicationMetadata.reset();
       publishContent.reset();
       archiveContent.reset();
       upsertStoryProfile.reset();
       createStoryUpdate.reset();
+      editChild.reset();
       createContentMedia.reset();
       createContentLink.reset();
+      removeContentLink.reset();
       restoreContent.reset();
+      // A stale conflict was caused by a failed save; after an explicit reload it must not keep
+      // blocking Publish (audit #6).
+      generateSocialCopy.reset();
+      updateCopyStatus.reset();
+      updateSocialCopy.reset();
     }
   };
   const [comparison, setComparison] = useState<ContentDetail>();
@@ -364,10 +388,10 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
           }),
         }),
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
+    onSuccess: async () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content-revisions", contentId] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
     },
   });
 
@@ -446,6 +470,30 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
     },
   });
 
+  const editChild = useMutation({
+    mutationFn: ({ section, id, values }: ContentChildEdit) => {
+      const isUpdate = section === "updates";
+      const panel = `${isUpdate ? "updateEdit" : "mediaEdit"}:${id}`;
+      return saveAgainst(panel, (expectedVersion) =>
+        fetchAdminJson<{ version: number }>(`/api/admin/content/${contentId}/${section}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            [isUpdate ? "updateId" : "mediaId"]: id,
+            ...values,
+            expectedVersion,
+          }),
+        }),
+      );
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-content-revisions", contentId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-content"] }),
+      ]);
+    },
+  });
+
   const createContentLink = useMutation({
     mutationFn: (body: ContentLinkFormState) =>
       saveAgainst("link", (expectedVersion) =>
@@ -456,6 +504,23 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
       ),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] }),
+  });
+
+  const removeContentLink = useMutation({
+    mutationFn: (linkId: string) =>
+      saveAgainst(`removeLink:${linkId}`, (expectedVersion) =>
+        fetchAdminJson<{ version: number }>(`/api/admin/content/${contentId}/links`, {
+          method: "DELETE",
+          body: JSON.stringify({ linkId, expectedVersion }),
+        }),
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-content-revisions", contentId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-content"] }),
+      ]);
+    },
   });
 
   const generateSocialCopy = useMutation({
@@ -528,7 +593,9 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
     upsertStoryProfile.isPending ||
     createStoryUpdate.isPending ||
     createContentMedia.isPending ||
+    editChild.isPending ||
     createContentLink.isPending ||
+    removeContentLink.isPending ||
     generateSocialCopy.isPending ||
     updateCopyStatus.isPending ||
     updateSocialCopy.isPending ||
@@ -543,7 +610,9 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
     upsertStoryProfile.error,
     createStoryUpdate.error,
     createContentMedia.error,
+    editChild.error,
     createContentLink.error,
+    removeContentLink.error,
     restoreContent.error,
   ].some(isContentConflict);
   const publishAllowed = canPublish({ ...editor, pending: editorActionPending, conflict });
@@ -561,6 +630,7 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
       <div className="space-y-3 p-6">
         <Link
           to="/admin/content"
+          search={returnSearch}
           className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -608,6 +678,7 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
         <div>
           <Link
             to="/admin/content"
+            search={returnSearch}
             className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -649,7 +720,7 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
           </button>
           <button
             type="button"
-            disabled={editorActionPending}
+            disabled={editorActionPending || reviewDirty}
             onClick={() => setArchiveOpen(true)}
             className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] disabled:opacity-60"
           >
@@ -687,14 +758,7 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
           </div>
         </div>
       ) : null}
-      {comparison ? (
-        <details open>
-          <summary>{copy.conflict.latest(comparison.version)}</summary>
-          <p>{comparison.title}</p>
-          <p>{comparison.summary}</p>
-          <pre className="whitespace-pre-wrap">{comparison.body}</pre>
-        </details>
-      ) : null}
+      {comparison ? <ConflictComparison current={content} latest={comparison} /> : null}
       <nav aria-label={copy.history.label} className="flex items-center gap-3">
         <Button
           variant="outline"
@@ -715,21 +779,40 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
         </Button>
       </nav>
       <StoryUpdateDraftNotice notice={formatAdopterDraftNotice(updateDraftNotice, language)} />
-      {content.revisionId &&
-        content.savedReview &&
-        content.savedReview.classification !== "approved" && (
-          <div id="content-panel-sourceReview">
+      {content.revisionId && content.savedReview && (
+        <div id="content-panel-sourceReview">
+          {content.savedReview.classification === "approved" ? (
+            <p role="status" className="whitespace-pre-wrap break-words rounded-lg border p-4">
+              <strong>
+                {reviewMessages.panel.sectionTitle} · {reviewMessages.classifications.approved}
+              </strong>
+              <br />
+              {content.savedReview.evidence}
+            </p>
+          ) : (
             <ContentReviewPanel
-              key={content.revisionId}
+              key={`${content.revisionId}-${resetKey}`}
               kind="content"
               id={contentId}
               revision={content.revisionId}
-              disabled={hasDirty}
-              savedClassification={content.savedReview?.classification}
-              savedEvidence={content.savedReview?.evidence ?? null}
+              disabled={editorActionPending || (hasDirty && !reviewDirty)}
+              savedClassification={content.savedReview.classification}
+              savedEvidence={content.savedReview.evidence}
+              onDirtyChange={reportReviewDirty}
+              onRecorded={(savedReview) => {
+                queryClient.setQueriesData<ContentDetailResponse>(
+                  { queryKey: ["admin-content-detail", contentId] },
+                  (current) =>
+                    current && current.content.revisionId === content.revisionId
+                      ? { ...current, content: { ...current.content, savedReview } }
+                      : current,
+                );
+                void queryClient.invalidateQueries({ queryKey: ["editorial-review"] });
+              }}
             />
-          </div>
-        )}
+          )}
+        </div>
+      )}
       <ContentRevisionPanel
         content={content}
         disabled={editorActionPending || hasDirty || conflict}
@@ -753,7 +836,9 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
           upsertStoryProfile.error,
           createStoryUpdate.error,
           createContentMedia.error,
+          editChild.error,
           createContentLink.error,
+          removeContentLink.error,
           generateSocialCopy.error,
           updateCopyStatus.error,
           updateSocialCopy.error,
@@ -762,10 +847,10 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
         ]}
       />
 
-      <DirtyContext.Provider value={reportDirty}>
+      <DirtyPanelContext.Provider value={reportDirty}>
         <fieldset
           key={`${contentId}-${resetKey}`}
-          disabled={editorActionPending}
+          disabled={editorActionPending || reviewDirty}
           className="space-y-6"
         >
           <ContentEditorForm
@@ -774,10 +859,14 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
             onSave={(form) => runOperation("content", () => updateContent.mutateAsync(form))}
           />
 
-          <details className="rounded-lg border border-[var(--color-border)] p-4">
+          <details
+            open={focusSource || undefined}
+            className="rounded-lg border border-[var(--color-border)] p-4"
+          >
             <summary className="cursor-pointer font-semibold">{copy.metadata.heading}</summary>
             <PublicationMetadataForm
               content={content}
+              focusSource={focusSource}
               pending={editorActionPending}
               onSave={(form) =>
                 runOperation("metadata", () => updatePublicationMetadata.mutateAsync(form))
@@ -789,6 +878,9 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
             content={content}
             pending={editorActionPending}
             generatingUpdateId={generatingUpdateId}
+            onRemoveLink={(id) =>
+              runOperation(`removeLink:${id}`, () => removeContentLink.mutateAsync(id))
+            }
             onCreateLink={(form) => runOperation("link", () => createContentLink.mutateAsync(form))}
             onSaveStoryProfile={(form) =>
               runOperation("profile", () => upsertStoryProfile.mutateAsync(form))
@@ -796,19 +888,31 @@ export function ContentEditor({ contentId, initialContent }: ContentEditorProps)
             onCreateStoryUpdate={(form) =>
               runOperation("update", () => createStoryUpdate.mutateAsync(form))
             }
+            onEditUpdate={(id, values) =>
+              runOperation(`updateEdit:${id}`, () =>
+                editChild.mutateAsync({ section: "updates", id, values }),
+              )
+            }
+            onEditMedia={(id, values) =>
+              runOperation(`mediaEdit:${id}`, () =>
+                editChild.mutateAsync({ section: "media", id, values }),
+              )
+            }
             onGenerateDrafts={(updateId) => generateNotificationDrafts.mutate(updateId)}
             onCreateMedia={(form) =>
               runOperation("media", () => createContentMedia.mutateAsync(form))
             }
           />
         </fieldset>
-      </DirtyContext.Provider>
+      </DirtyPanelContext.Provider>
 
       <SocialCopyPanel
+        key={`${contentId}-${resetKey}`}
         copies={content.socialCopies}
         onGenerate={() => generateSocialCopy.mutate()}
         onUpdateStatus={(copyId, status) => updateCopyStatus.mutate({ copyId, status })}
         onSave={(copyId, patch) => updateSocialCopy.mutate({ copyId, patch })}
+        onDirtyChange={reportSocialCopyDirty}
         pendingCopyId={pendingCopyId}
         savingCopyId={savingCopyId}
         generating={generateSocialCopy.isPending}
@@ -851,14 +955,19 @@ type PublicationMetadataFormState = {
 function PublicationMetadataForm({
   content,
   pending,
+  focusSource,
   onSave,
 }: {
   content: ContentDetail;
   pending: boolean;
+  focusSource?: boolean;
   onSave: (value: PublicationMetadataFormState) => Promise<void>;
 }) {
   const copy = useAdminCopy(editorCopy).metadata;
-  const panelState = useDirtyPanel("metadata");
+  const sourceInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusSource) sourceInput.current?.focus();
+  }, [focusSource]);
   const initial = useMemo<PublicationMetadataFormState>(
     () => ({
       contentClass: content.contentClass ?? "unreviewed",
@@ -871,17 +980,7 @@ function PublicationMetadataForm({
     }),
     [content],
   );
-  const [form, setForm] = useState(initial);
-  useEffect(() => {
-    if (!panelState.dirty) setForm(initial);
-  }, [initial, panelState.dirty]);
-  const update = <K extends keyof PublicationMetadataFormState>(
-    key: K,
-    value: PublicationMetadataFormState[K],
-  ) => {
-    panelState.mark();
-    setForm((current) => ({ ...current, [key]: value }));
-  };
+  const { form, dirty: metadataDirty, update, markSaved } = useEditorForm("metadata", initial);
   return (
     <form
       className="mt-4 space-y-4"
@@ -889,7 +988,7 @@ function PublicationMetadataForm({
         event.preventDefault();
         try {
           await onSave(form);
-          panelState.clear();
+          markSaved();
         } catch {
           /* Parent shows the error; preserve input. */
         }
@@ -915,6 +1014,8 @@ function PublicationMetadataForm({
         </Field>
         <Field label={copy.source}>
           <input
+            ref={sourceInput}
+            id={CONTENT_SOURCE_FIELD_ID}
             value={form.sourceReference}
             onChange={(event) => update("sourceReference", event.target.value)}
             maxLength={500}
@@ -948,7 +1049,7 @@ function PublicationMetadataForm({
       </div>
       <button
         type="submit"
-        disabled={pending || !panelState.dirty}
+        disabled={pending || !metadataDirty}
         className="rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-primary-foreground)] disabled:opacity-60"
       >
         {copy.save}
@@ -999,9 +1100,12 @@ type ContentAuthoringPanelsProps = {
   content: ContentDetail;
   pending: boolean;
   generatingUpdateId?: string | null;
+  onRemoveLink?: (id: string) => Promise<void>;
   onCreateLink: (form: ContentLinkFormState) => Promise<void>;
   onSaveStoryProfile: (form: StoryProfileFormState) => Promise<void>;
   onCreateStoryUpdate: (form: StoryUpdateFormState) => Promise<void>;
+  onEditUpdate?: (id: string, values: StoryUpdateEditValues) => Promise<void>;
+  onEditMedia?: (id: string, values: ContentMediaEditValues) => Promise<void>;
   onGenerateDrafts?: (updateId: string) => void;
   onCreateMedia: (form: ContentMediaFormState) => Promise<void>;
 };
@@ -1011,8 +1115,11 @@ export function ContentAuthoringPanels({
   pending,
   generatingUpdateId,
   onCreateLink,
+  onRemoveLink,
   onSaveStoryProfile,
   onCreateStoryUpdate,
+  onEditUpdate,
+  onEditMedia,
   onGenerateDrafts,
   onCreateMedia,
 }: ContentAuthoringPanelsProps) {
@@ -1020,7 +1127,12 @@ export function ContentAuthoringPanels({
   return (
     <>
       <section className="grid gap-4 lg:grid-cols-2">
-        <LinkedRecords content={content} pending={pending} onCreate={onCreateLink} />
+        <LinkedRecords
+          content={content}
+          pending={pending}
+          onCreate={onCreateLink}
+          onRemove={onRemoveLink}
+        />
         <StoryWallSettings content={content} pending={pending} onSave={onSaveStoryProfile} />
       </section>
 
@@ -1028,14 +1140,21 @@ export function ContentAuthoringPanels({
         <h2 className="text-lg font-bold text-[var(--color-panel)]">{copy.heading}</h2>
         <StoryUpdateCreateForm pending={pending} onCreate={onCreateStoryUpdate} />
         <ContentTimeline
+          contentId={content.id}
           updates={content.updates}
+          onEditUpdate={onEditUpdate}
           onGenerateDrafts={onGenerateDrafts}
           generatingUpdateId={generatingUpdateId}
           disabled={pending}
         />
       </section>
 
-      <ContentMediaPanel content={content} pending={pending} onCreate={onCreateMedia} />
+      <ContentMediaPanel
+        content={content}
+        pending={pending}
+        onCreate={onCreateMedia}
+        onEdit={onEditMedia}
+      />
     </>
   );
 }
@@ -1058,30 +1177,13 @@ function ContentEditorForm({
   const copy = editor.form;
   const seoCopy = editor.seoSharePreview;
   const { language } = useAdminLanguage();
-  const panelState = useDirtyPanel("content");
   const initialForm = useMemo(() => formFromContent(content), [content]);
-  const [form, setForm] = useState(initialForm);
-  const [dirty, setDirty] = useState(false);
-  const [lastContentId, setLastContentId] = useState(content.id);
-
-  useEffect(() => {
-    if (content.id !== lastContentId) {
-      setForm(initialForm);
-      setDirty(false);
-      setLastContentId(content.id);
-      return;
-    }
-
-    if (!dirty) setForm(initialForm);
-  }, [content.id, dirty, initialForm, lastContentId]);
-
-  const updateField = <Key extends keyof ContentFormState>(
-    key: Key,
-    value: ContentFormState[Key],
-  ) => {
-    setDirty(true);
-    setForm((current) => ({ ...current, [key]: value }));
-  };
+  const {
+    form,
+    dirty: formDirty,
+    update: updateField,
+    markSaved,
+  } = useEditorForm("content", initialForm);
 
   const seoSummarySource = form.seoTitle.trim() || form.title.trim();
   const seoSummary =
@@ -1092,13 +1194,11 @@ function ContentEditorForm({
   return (
     <form
       id="content-panel-basic"
-      onChangeCapture={panelState.mark}
       onSubmit={async (event) => {
         event.preventDefault();
         try {
           await onSave(form);
-          setDirty(false);
-          panelState.clear();
+          markSaved();
         } catch {
           // Mutation errors are rendered by the parent; keep the dirty form intact.
         }
@@ -1248,23 +1348,48 @@ function ContentEditorForm({
   );
 }
 
+const emptyContentLink: ContentLinkFormState = {
+  linkedType: "adoption_case",
+  linkedId: "",
+  relationship: "adopter",
+};
+
+const emptyStoryUpdate: StoryUpdateFormState = {
+  kind: "general",
+  title: "",
+  body: "",
+  occurredAt: "",
+  visibility: "public",
+  shouldGenerateAdopterDrafts: false,
+};
+
+const emptyContentMedia: ContentMediaFormState = {
+  file: null,
+  storyUpdateId: "",
+  altText: "",
+  caption: "",
+  sortOrder: "0",
+  isCover: false,
+};
+
 function LinkedRecords({
   content,
   pending,
   onCreate,
+  onRemove,
 }: {
   content: ContentDetail;
   pending: boolean;
+  onRemove?: (id: string) => Promise<void>;
   onCreate: (form: ContentLinkFormState) => Promise<void>;
 }) {
   const copy = useAdminCopy(editorCopy).links;
   const { language } = useAdminLanguage();
-  const panelState = useDirtyPanel("link");
-  const [form, setForm] = useState<ContentLinkFormState>({
-    linkedType: "adoption_case",
-    linkedId: "",
-    relationship: "adopter",
-  });
+  const { form, setForm } = useEditorForm("link", emptyContentLink);
+  type Link = ContentDetail["links"][number];
+  const [removing, setRemoving] = useState<Link | null>(null);
+  const linkLabel = (link: Link) =>
+    link.label == null ? link.linkedId : contentServerMessage(link.label, language);
   const [linkedLabel, setLinkedLabel] = useState("");
 
   return (
@@ -1272,9 +1397,22 @@ function LinkedRecords({
       id="content-panel-related"
       className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
     >
+      <ConfirmActionDialog
+        open={Boolean(removing)}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title={copy.remove(removing ? linkLabel(removing) : "")}
+        consequence={copy.removePrompt}
+        confirmLabel={copy.remove(removing ? linkLabel(removing) : "")}
+        destructive
+        reason="none"
+        onConfirm={async () => {
+          if (removing) await onRemove?.(removing.id);
+        }}
+      />
       <h2 className="text-lg font-bold text-[var(--color-panel)]">{copy.heading}</h2>
       <form
-        onChangeCapture={panelState.mark}
         className="mt-3 grid gap-3 md:grid-cols-[1fr_1.2fr_1fr_auto]"
         onSubmit={async (event) => {
           event.preventDefault();
@@ -1283,8 +1421,7 @@ function LinkedRecords({
           } catch {
             return;
           }
-          panelState.clear();
-          setForm({ linkedType: "adoption_case", linkedId: "", relationship: "adopter" });
+          setForm(emptyContentLink);
           setLinkedLabel("");
         }}
       >
@@ -1372,12 +1509,20 @@ function LinkedRecords({
               key={link.id}
               className="rounded-md border border-[var(--color-border)] bg-[var(--color-background)] p-3 text-sm"
             >
-              <p className="font-semibold text-[var(--color-panel)]">
-                {link.label == null ? link.linkedId : contentServerMessage(link.label, language)}
-              </p>
+              <p className="font-semibold text-[var(--color-panel)]">{linkLabel(link)}</p>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {copy.types[link.linkedType]} · {copy.relationships[link.relationship]}
               </p>
+              {onRemove && (
+                <button
+                  type="button"
+                  className="mt-2 underline"
+                  disabled={pending}
+                  onClick={() => setRemoving(link)}
+                >
+                  {copy.remove(linkLabel(link))}
+                </button>
+              )}
             </div>
           ))
         )}
@@ -1396,13 +1541,8 @@ function StoryWallSettings({
   onSave: (form: StoryProfileFormState) => Promise<void>;
 }) {
   const copy = useAdminCopy(editorCopy).wall;
-  const panelState = useDirtyPanel("profile");
   const initialForm = useMemo(() => storyProfileFormFromContent(content), [content]);
-  const [form, setForm] = useState(initialForm);
-
-  useEffect(() => {
-    if (!panelState.dirty) setForm(initialForm);
-  }, [initialForm, panelState.dirty]);
+  const { form, setForm, markSaved } = useEditorForm("profile", initialForm);
 
   if (content.type !== "rescue_story") {
     return (
@@ -1423,13 +1563,12 @@ function StoryWallSettings({
     >
       <h2 className="text-lg font-bold text-[var(--color-panel)]">{copy.heading}</h2>
       <form
-        onChangeCapture={panelState.mark}
         className="mt-3 space-y-3"
         onSubmit={async (event) => {
           event.preventDefault();
           try {
             await onSave(form);
-            panelState.clear();
+            markSaved();
           } catch {
             /* Preserve unsaved profile; parent renders error. */
           }
@@ -1597,19 +1736,10 @@ function StoryUpdateCreateForm({
 }) {
   const copy = useAdminCopy(editorCopy).updates;
   const common = useAdminCopy(contentCommonCopy);
-  const panelState = useDirtyPanel("update");
-  const [form, setForm] = useState<StoryUpdateFormState>({
-    kind: "general",
-    title: "",
-    body: "",
-    occurredAt: "",
-    visibility: "public",
-    shouldGenerateAdopterDrafts: false,
-  });
+  const { form, setForm } = useEditorForm("update", emptyStoryUpdate);
 
   return (
     <form
-      onChangeCapture={panelState.mark}
       className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
       onSubmit={async (event) => {
         event.preventDefault();
@@ -1618,15 +1748,7 @@ function StoryUpdateCreateForm({
         } catch {
           return;
         }
-        panelState.clear();
-        setForm({
-          kind: "general",
-          title: "",
-          body: "",
-          occurredAt: "",
-          visibility: "public",
-          shouldGenerateAdopterDrafts: false,
-        });
+        setForm(emptyStoryUpdate);
       }}
     >
       <div className="grid gap-3 md:grid-cols-[1fr_1.4fr_1fr_1fr]">
@@ -1725,21 +1847,15 @@ function ContentMediaPanel({
   content,
   pending,
   onCreate,
+  onEdit,
 }: {
   content: ContentDetail;
   pending: boolean;
   onCreate: (form: ContentMediaFormState) => Promise<void>;
+  onEdit?: ContentAuthoringPanelsProps["onEditMedia"];
 }) {
   const copy = useAdminCopy(editorCopy).media;
-  const panelState = useDirtyPanel("media");
-  const [form, setForm] = useState<ContentMediaFormState>({
-    file: null,
-    storyUpdateId: "",
-    altText: "",
-    caption: "",
-    sortOrder: "0",
-    isCover: false,
-  });
+  const { form, setForm } = useEditorForm("media", emptyContentMedia);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const coverAllowed = canSetMediaAsCover(content.updates, form.storyUpdateId);
   const coverNoteId = useId();
@@ -1755,7 +1871,6 @@ function ContentMediaPanel({
         <p className="text-sm text-[var(--color-text-muted)]">{copy.intro2}</p>
       </div>
       <form
-        onChangeCapture={panelState.mark}
         className="grid gap-3 md:grid-cols-3"
         onSubmit={async (event) => {
           event.preventDefault();
@@ -1764,15 +1879,7 @@ function ContentMediaPanel({
           } catch {
             return;
           }
-          panelState.clear();
-          setForm({
-            file: null,
-            storyUpdateId: "",
-            altText: "",
-            caption: "",
-            sortOrder: "0",
-            isCover: false,
-          });
+          setForm(emptyContentMedia);
           if (fileInputRef.current) fileInputRef.current.value = "";
         }}
       >
@@ -1870,50 +1977,102 @@ function ContentMediaPanel({
         {content.media.length === 0 ? (
           <p className="text-sm text-[var(--color-text-muted)]">{copy.empty}</p>
         ) : (
-          content.media.map((item) => <MediaCard key={item.id} item={item} />)
+          content.media.map((item) => (
+            <ContentMediaEditor
+              key={item.id}
+              media={
+                content.coverMediaId ? { ...item, isCover: item.id === content.coverMediaId } : item
+              }
+              linkedUpdate={content.updates.find((update) => update.id === item.storyUpdateId)}
+              disabled={pending}
+              onSave={onEdit ? (values) => onEdit(item.id, values) : undefined}
+            />
+          ))
         )}
       </div>
     </section>
   );
 }
 
-function MediaCard({ item }: { item: ContentMedia }) {
-  const copy = useAdminCopy(editorCopy).media;
-  return (
-    <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-background)] p-3 text-sm">
-      {item.url ? (
-        <img
-          src={item.url}
-          alt={item.altText}
-          className="mb-2 aspect-[16/9] w-full rounded-md object-cover"
-        />
-      ) : null}
-      <p className="font-semibold text-[var(--color-panel)]">{item.altText}</p>
-      <p className="break-all text-xs text-[var(--color-text-muted)]">{item.storagePath}</p>
-      {item.isCover ? (
-        <p className="mt-1 text-xs font-semibold text-[var(--color-primary)]">{copy.coverBadge}</p>
-      ) : null}
-    </div>
-  );
-}
-
-/** The checks that stopped a publish, each naming the field. The messages come from the server. */
+/**
+ * The checks that stopped a publish, in the admin's language, each with a link to the field that
+ * fixes it (audit #10). The server names the field; the instruction is ours.
+ */
 export function PublishValidationPanel({ issues }: { issues: PublishValidationIssue[] }) {
   const copy = useAdminCopy(editorCopy).publishIssues;
   return (
     <section className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-surface)] p-4">
       <h2 className="font-bold text-[var(--color-panel)]">{copy.heading}</h2>
       <ul className="mt-2 space-y-1 text-sm text-[var(--color-text)]">
-        {issues.map((issue) => (
-          <li key={`${issue.field}-${issue.message}`}>
-            <span className="font-semibold text-[var(--color-warning)]">
-              {copy.field(issue.field)}
-            </span>
-            : {issue.message}
-          </li>
-        ))}
+        {issues.map((issue) => {
+          const anchor = publishIssueAnchor(issue.field);
+          const message = isKnownPublishIssueField(issue.field)
+            ? copy.messages[issue.field]
+            : copy.unknown(issue.field, issue.message);
+          return (
+            <li key={`${issue.field}-${issue.message}`}>
+              <span className="font-semibold text-[var(--color-warning)]">{message}</span>
+              {anchor ? (
+                <a href={anchor} className="ml-2 font-semibold underline">
+                  {copy.fix}
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </section>
+  );
+}
+
+/**
+ * The fields another editor changed, from the version this editor loaded to the latest one
+ * (audit #6). The old comparison showed only title, summary and body, which hid a changed
+ * publication owner.
+ */
+export function ConflictComparison({
+  current,
+  latest,
+}: {
+  current: ContentDetail;
+  latest: ContentDetail;
+}) {
+  const editor = useAdminCopy(editorCopy);
+  const copy = editor.conflict;
+  const { language } = useAdminLanguage();
+  const changes = contentConflictChanges(current, latest);
+  const display = (change: { field: string; latest: string }) => {
+    if (change.latest === "") return copy.empty;
+    if (change.field === "contentClass")
+      return (
+        editor.metadata.classes[change.latest as keyof typeof editor.metadata.classes] ??
+        change.latest
+      );
+    if (change.field === "type")
+      return formatContentTypeLabel(change.latest as ContentType, language);
+    if ((CONTENT_CONFLICT_DATETIME_FIELDS as readonly string[]).includes(change.field))
+      return formatIsoForDatetimeLocal(change.latest) || copy.empty;
+    return change.latest;
+  };
+  return (
+    <details open>
+      <summary>{copy.latest(latest.version)}</summary>
+      <p className="mt-2 text-sm font-semibold text-[var(--color-panel)]">
+        {changes.length > 0 ? copy.changed : copy.none}
+      </p>
+      {changes.length > 0 ? (
+        <dl className="mt-2 space-y-2 text-sm">
+          {changes.map((change) => (
+            <div key={change.field}>
+              <dt className="font-semibold text-[var(--color-panel)]">
+                {copy.fields[change.field]}
+              </dt>
+              <dd className="whitespace-pre-wrap break-words">{display(change)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </details>
   );
 }
 

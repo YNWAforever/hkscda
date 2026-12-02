@@ -236,12 +236,21 @@ export function resolveLinkedAdoptionGuideRelease(
   selectedId: string | null,
   linkedRelease?: AdoptionGuideRelease | null,
 ) {
-  return (
-    releases.find((release) => release.id === selectedId) ??
-    (linkedRelease?.id === selectedId ? linkedRelease : null) ??
-    releases[0] ??
-    null
-  );
+  const listed = releases.find((release) => release.id === selectedId);
+  if (linkedRelease?.id === selectedId && (!listed || linkedRelease.version > listed.version)) {
+    return linkedRelease;
+  }
+  return listed ?? releases[0] ?? null;
+}
+
+/**
+ * The list filters that show a release created from the Add button. A new release is a draft with
+ * the default species, so a state, species or search filter left on can hide it; the editor would
+ * then fall back to another release in the filtered page instead of the one just created.
+ * Clearing the filters puts the new release first in the unfiltered list (newest updated_at).
+ */
+export function filtersShowingNewRelease(filters: ReleaseFilters): ReleaseFilters {
+  return { species: "all", state: "all", page: 1, pageSize: filters.pageSize ?? 25 };
 }
 
 export async function mutateAdoptionGuideRelease(

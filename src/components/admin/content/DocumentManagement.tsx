@@ -1,10 +1,14 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
-import { FileText, LoaderCircle, Search, Trash2, Upload } from "lucide-react";
+import { FileText, LoaderCircle, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { getSupabaseClient } from "../../../lib/supabase";
-import { pageAfterDelete } from "./documentManagementLogic";
+import {
+  DOCUMENT_TITLE_MAX_LENGTH,
+  documentTitleUpdate,
+  pageAfterDelete,
+} from "./documentManagementLogic";
 import type { DocumentAsset, DocumentKind, DocumentLanguage } from "../../../lib/documents/types";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
@@ -37,6 +41,8 @@ function DocumentManagementRuntime() {
   const [uploadKind, setUploadKind] = useState<DocumentKind>("annual_report");
   const [uploadLanguage, setUploadLanguage] = useState<DocumentLanguage>("bilingual");
   const [file, setFile] = useState<File | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const search = useMemo(() => {
@@ -125,6 +131,19 @@ function DocumentManagementRuntime() {
     },
   });
 
+  const editMutation = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, string> }) =>
+      fetchAdminJson(`/api/admin/documents/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: async () => {
+      setEditId(null);
+      setEditTitle("");
+      await queryClient.invalidateQueries({ queryKey: ["admin-documents"] });
+    },
+  });
+
   const loadError = documentsQuery.error ?? ownershipQuery.error;
 
   return (
@@ -161,6 +180,27 @@ function DocumentManagementRuntime() {
       uploading={uploadMutation.isPending}
       actionPending={actionMutation.isPending}
       fileInputRef={fileInputRef}
+      editingId={editId}
+      editingTitle={editTitle}
+      editSaving={editMutation.isPending}
+      editFailed={editMutation.isError}
+      onEdit={(item) => {
+        editMutation.reset();
+        setEditId(item.id);
+        setEditTitle(item.title);
+      }}
+      onEditTitleChange={setEditTitle}
+      onSaveEdit={() => {
+        const item = documentsQuery.data?.items.find((row) => row.id === editId);
+        if (!item) return;
+        const update = documentTitleUpdate(item.title, editTitle);
+        if (!update.ok) return;
+        editMutation.mutate({ id: item.id, body: update.body });
+      }}
+      onCancelEdit={() => {
+        setEditId(null);
+        editMutation.reset();
+      }}
       onQueryChange={(value) => {
         setQuery(value);
         setPage(1);
@@ -178,7 +218,12 @@ function DocumentManagementRuntime() {
       onUploadKindChange={setUploadKind}
       onUploadLanguageChange={setUploadLanguage}
       onFileChange={setFile}
-      onUpload={() => uploadMutation.mutate()}
+      onUpload={() => {
+        // Defence in depth: the form disables Upload while the title is too long, and this guard
+        // keeps any keyboard/submit path from starting a storage transfer the server will reject.
+        if (title.trim().length > DOCUMENT_TITLE_MAX_LENGTH) return;
+        uploadMutation.mutate();
+      }}
       onAction={(id, action, reason) => {
         const run = actionMutation.mutateAsync({ id, action, reason });
         // Only a delete waits in its confirm dialog; the other actions show their error on the page.
@@ -222,6 +267,15 @@ type ViewProps = {
     action: "publish" | "unpublish" | "delete",
     reason?: string,
   ) => void | Promise<unknown>;
+  /** The document whose title is being corrected, if any. */
+  editingId?: string | null;
+  editingTitle?: string;
+  editSaving?: boolean;
+  editFailed?: boolean;
+  onEdit?: (item: DocumentAsset) => void;
+  onEditTitleChange?: (value: string) => void;
+  onSaveEdit?: () => void;
+  onCancelEdit?: () => void;
 };
 
 export function DocumentManagementView({
@@ -251,12 +305,25 @@ export function DocumentManagementView({
   onFileChange,
   onUpload,
   onAction,
+  editingId = null,
+  editingTitle = "",
+  editSaving = false,
+  editFailed = false,
+  onEdit,
+  onEditTitleChange,
+  onSaveEdit,
+  onCancelEdit,
 }: ViewProps) {
   const common = useAdminCopy(documentsCopy);
   const copy = common.documents;
   const rows = data?.items ?? [];
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteTitle = rows.find((item) => item.id === deleteId)?.title ?? "";
+  const editingItem = editingId ? rows.find((item) => item.id === editingId) : undefined;
+  const editUpdate = editingItem ? documentTitleUpdate(editingItem.title, editingTitle) : null;
+  const editSaveDisabled = !editingItem || !editUpdate?.ok || editSaving;
+  const uploadTitleLength = title.trim().length;
+  const uploadTitleTooLong = uploadTitleLength > DOCUMENT_TITLE_MAX_LENGTH;
   return (
     <div className="space-y-6 p-6">
       {/* required-reason: document.delete */}
@@ -293,14 +360,37 @@ export function DocumentManagementView({
             <input
               value={title}
               onChange={(event) => onTitleChange?.(event.target.value)}
+              disabled={uploading}
+              aria-invalid={uploadTitleTooLong}
+              aria-describedby={
+                uploadTitleTooLong
+                  ? "document-upload-title-hint document-upload-title-error"
+                  : "document-upload-title-hint"
+              }
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
             />
+            <span
+              id="document-upload-title-hint"
+              className="block text-xs font-normal text-[var(--color-text-muted)]"
+            >
+              {copy.upload.titleLimit(DOCUMENT_TITLE_MAX_LENGTH)}
+            </span>
+            {uploadTitleTooLong ? (
+              <span
+                id="document-upload-title-error"
+                role="alert"
+                className="block text-xs font-semibold text-[var(--color-error)]"
+              >
+                {copy.upload.titleTooLong(DOCUMENT_TITLE_MAX_LENGTH, uploadTitleLength)}
+              </span>
+            ) : null}
           </label>
           <label className="space-y-1 text-sm font-semibold">
             {copy.upload.kind}
             <select
               value={uploadKind}
               onChange={(event) => onUploadKindChange?.(event.target.value as DocumentKind)}
+              disabled={uploading}
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
             >
               {Object.entries(common.kinds).map(([value, label]) => (
@@ -315,6 +405,7 @@ export function DocumentManagementView({
             <select
               value={uploadLanguage}
               onChange={(event) => onUploadLanguageChange?.(event.target.value as DocumentLanguage)}
+              disabled={uploading}
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
             >
               {Object.entries(common.languages).map(([value, label]) => (
@@ -330,13 +421,14 @@ export function DocumentManagementView({
               type="file"
               accept="application/pdf,.pdf"
               onChange={(event) => onFileChange?.(event.target.files?.[0] ?? null)}
+              disabled={uploading}
               ref={fileInputRef}
               className="block w-full text-sm font-normal"
             />
           </label>
           <button
             type="submit"
-            disabled={uploading}
+            disabled={uploading || uploadTitleTooLong}
             className="inline-flex h-10 items-center justify-center gap-2 self-end rounded-md bg-[var(--color-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
             {uploading ? (
@@ -460,6 +552,17 @@ export function DocumentManagementView({
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex justify-end gap-2">
+                      {ownershipReady && onEdit && !ownerReleaseIds[item.id] ? (
+                        <button
+                          type="button"
+                          aria-label={copy.table.editLabel(item.title)}
+                          disabled={actionPending || editSaving}
+                          onClick={() => onEdit(item)}
+                          className="rounded-md border border-[var(--color-border)] p-2"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      ) : null}
                       {ownershipReady && onAction && !ownerReleaseIds[item.id] ? (
                         <>
                           <button
@@ -491,6 +594,51 @@ export function DocumentManagementView({
           </tbody>
         </table>
       </div>
+      {editingItem && onSaveEdit ? (
+        <form
+          className="space-y-3 border border-[var(--color-border)] p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSaveEdit();
+          }}
+        >
+          <h2 className="text-sm font-semibold">{copy.edit.heading(editingItem.title)}</h2>
+          <label className="block text-sm font-semibold">
+            {copy.edit.title}
+            <input
+              value={editingTitle}
+              disabled={editSaving}
+              maxLength={DOCUMENT_TITLE_MAX_LENGTH}
+              autoFocus
+              onChange={(event) => onEditTitleChange?.(event.target.value)}
+              className="mt-1 block w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+            />
+          </label>
+          {editFailed ? (
+            <p role="alert" className="text-sm font-semibold text-[var(--color-error)]">
+              {copy.edit.failed}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={editSaveDisabled}
+              className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {editSaving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+              {copy.edit.save}
+            </button>
+            <button
+              type="button"
+              disabled={editSaving}
+              onClick={() => onCancelEdit?.()}
+              className="rounded-md border border-[var(--color-border)] px-4 py-1.5 font-semibold"
+            >
+              {copy.edit.cancel}
+            </button>
+          </div>
+        </form>
+      ) : null}
       {onPageChange ? (
         <TablePager
           page={page}

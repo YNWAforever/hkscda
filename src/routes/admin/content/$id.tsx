@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { CONTENT_SOURCE_FIELD_ID } from "../../../components/admin/content/contentAdminLogic";
 
 import { AdminLayout } from "../../../components/admin/AdminLayout";
 import { ContentEditor } from "../../../components/admin/content/ContentEditor";
@@ -14,10 +15,14 @@ export const Route = createFileRoute("/admin/content/$id")({
 
 function AdminContentEditorPage() {
   const { id } = Route.useParams();
+  const search = Route.useSearch();
+  const focusSource = useLocation({
+    select: (location) => location.hash === CONTENT_SOURCE_FIELD_ID,
+  });
 
   return (
     <AdminLayout activeSection="content">
-      <ContentEditor contentId={id} />
+      <ContentEditor key={id} contentId={id} returnSearch={search} focusSource={focusSource} />
     </AdminLayout>
   );
 }

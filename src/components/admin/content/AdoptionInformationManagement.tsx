@@ -26,8 +26,16 @@ import type {
   CareTopic,
   DogFriendlyEstate,
 } from "../../../lib/adoptionInformation/types";
-import { AdoptionRulesManagement } from "./AdoptionRulesManagement";
-import { CareTopicsManagement } from "./CareTopicsManagement";
+import { AdoptionRulesManagement, type RuleDraft } from "./AdoptionRulesManagement";
+import { CareTopicsManagement, type CareTopicDraft } from "./CareTopicsManagement";
+import {
+  careTopicDraftDirty,
+  estateDraftDirty,
+  feeDraftDirty,
+  NEW_ESTATE_FIELDS,
+  ruleDraftDirty,
+  withDirtyKey,
+} from "./adoptionDraftGuards";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure, type ViewLoadFailure } from "../LoadFailure";
@@ -136,18 +144,37 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AdoptionContentTab>(initialTab);
   const [pageDirty, setPageDirty] = useState(false);
+  // Rules and care-topic forms are local to their tab components, which unmount when the staff
+  // member switches tabs. Keep their drafts here so typed content survives the switch.
+  const [ruleDraft, setRuleDraft] = useState<RuleDraft | null>(null);
+  const [careTopicDraft, setCareTopicDraft] = useState<CareTopicDraft | null>(null);
+  // Fee and estate editors keep their drafts locally (they do not survive a tab switch), so the
+  // runtime only needs to know which of them hold unsaved work, to guard the switch and a leave.
+  const [feeDirtyIds, setFeeDirtyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [estateDirtyKeys, setEstateDirtyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [rulesDirty, setRulesDirty] = useState(false);
+  const [careTopicsDirty, setCareTopicsDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<AdoptionContentTab | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [deleteEstateId, setDeleteEstateId] = useState<string | null>(null);
   const [leaveProblem, setLeaveProblem] = useState<LeaveProblem | null>(null);
   const editorRef = useRef<AdoptionInstructionEditorHandle>(null);
   const reorderInFlight = useRef(false);
+  const feeOrEstateDirty = feeDirtyIds.size > 0 || estateDirtyKeys.size > 0;
+  const contentDirty = feeOrEstateDirty || rulesDirty || careTopicsDirty;
   const blocker = useBlocker({
     withResolver: true,
-    disabled: !pageDirty,
-    enableBeforeUnload: pageDirty,
+    disabled: !pageDirty && !contentDirty,
+    enableBeforeUnload: pageDirty || contentDirty,
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
   });
+  // A cleared form (saved or cancelled) is no longer unsaved work for the leave guard.
+  useEffect(() => {
+    if (!ruleDraft) setRulesDirty(false);
+  }, [ruleDraft]);
+  useEffect(() => {
+    if (!careTopicDraft) setCareTopicsDirty(false);
+  }, [careTopicDraft]);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const search = useMemo(
@@ -210,13 +237,18 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
   });
 
   const switchTab = (tab: AdoptionContentTab) => {
+    // The fee and estate editors mounted on the old tab are discarded with it.
+    setFeeDirtyIds(new Set());
+    setEstateDirtyKeys(new Set());
     setActiveTab(tab);
     setQuery("");
     setPage(1);
   };
   const handleTabChange = (tab: AdoptionContentTab) => {
     if (tab === activeTab) return;
-    if (pageDirty) {
+    // The page-content tab can save before leaving; a fee or estate edit can only be kept by
+    // cancelling, or discarded knowingly.
+    if (pageDirty || feeOrEstateDirty) {
       setLeaveProblem(null);
       setPendingTab(tab);
       return;
@@ -249,6 +281,17 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
       setLeaving(false);
     }
   };
+  const pageContentUnsaved = pageDirty;
+  const otherTabsUnsaved = contentDirty && !pageDirty;
+  const contentProblem = otherTabsUnsaved || (pageDirty && contentDirty);
+  const leaveTitle = pageContentUnsaved ? copy.leave.title : copy.unsaved.title;
+  const leaveDescription = pageContentUnsaved
+    ? contentProblem
+      ? copy.leave.description + " " + copy.unsaved.leaveConsequence
+      : copy.leave.description
+    : pendingTab !== null
+      ? copy.unsaved.tabConsequence
+      : copy.unsaved.leaveConsequence;
   const leaveDialog = (
     <AlertDialog
       open={pendingTab !== null || blocker.status === "blocked"}
@@ -258,8 +301,8 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{copy.leave.title}</AlertDialogTitle>
-          <AlertDialogDescription>{copy.leave.description}</AlertDialogDescription>
+          <AlertDialogTitle>{leaveTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{leaveDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         {leaveProblem && (
           <p role="alert">
@@ -269,7 +312,7 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={leaving} onClick={() => cancelLeave()}>
-            {copy.leave.cancel}
+            {pageContentUnsaved ? copy.leave.cancel : copy.unsaved.keep}
           </AlertDialogCancel>
           <Button
             variant="outline"
@@ -277,11 +320,13 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
             disabled={leaving}
             onClick={() => void decideLeave("discard")}
           >
-            {copy.leave.discard}
+            {pageContentUnsaved ? copy.leave.discard : copy.unsaved.discard}
           </Button>
-          <Button type="button" disabled={leaving} onClick={() => void decideLeave("save")}>
-            {copy.leave.save}
-          </Button>
+          {pageContentUnsaved && !contentProblem ? (
+            <Button type="button" disabled={leaving} onClick={() => void decideLeave("save")}>
+              {copy.leave.save}
+            </Button>
+          ) : null}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -302,10 +347,32 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
   }
 
   if (activeTab === "rules") {
-    return <AdoptionRulesManagement activeTab={activeTab} onTabChange={handleTabChange} />;
+    return (
+      <>
+        <AdoptionRulesManagement
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          draft={ruleDraft}
+          onDraftChange={setRuleDraft}
+          onDirtyChange={setRulesDirty}
+        />
+        {leaveDialog}
+      </>
+    );
   }
   if (activeTab === "careTopics") {
-    return <CareTopicsManagement activeTab={activeTab} onTabChange={handleTabChange} />;
+    return (
+      <>
+        <CareTopicsManagement
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          draft={careTopicDraft}
+          onDraftChange={setCareTopicDraft}
+          onDirtyChange={setCareTopicsDirty}
+        />
+        {leaveDialog}
+      </>
+    );
   }
 
   // Irreversible and triggered from an inline row button; name the estate so the operator can
@@ -411,7 +478,14 @@ function AdoptionInformationManagementRuntime({ initialTab }: { initialTab: Adop
           ).estate
         }
         onDeleteEstate={setDeleteEstateId}
+        onFeeDirtyChange={(id, dirty) =>
+          setFeeDirtyIds((current) => withDirtyKey(current, id, dirty))
+        }
+        onEstateDirtyChange={(key, dirty) =>
+          setEstateDirtyKeys((current) => withDirtyKey(current, key, dirty))
+        }
       />
+      {leaveDialog}
     </>
   );
 }
@@ -436,6 +510,10 @@ type ViewProps = {
   onUpdateEstate?: (input: UpdateEstateInput) => Promise<DogFriendlyEstate>;
   onSetEstatePublication?: (input: SetEstatePublicationInput) => Promise<DogFriendlyEstate>;
   onDeleteEstate?: (id: string) => void;
+  /** Reports a fee editor's unsaved state to the runtime, which guards tab switches and leaving. */
+  onFeeDirtyChange?: (id: string, dirty: boolean) => void;
+  /** Reports an estate editor's unsaved state; the create form uses the key `new`. */
+  onEstateDirtyChange?: (key: string, dirty: boolean) => void;
 };
 
 export function AdoptionInformationManagementView({
@@ -456,6 +534,8 @@ export function AdoptionInformationManagementView({
   onUpdateEstate,
   onSetEstatePublication,
   onDeleteEstate,
+  onFeeDirtyChange,
+  onEstateDirtyChange,
 }: ViewProps) {
   const copy = useAdminCopy(adoptionInformationCopy);
   const fees = data?.items.filter(isFee) ?? [];
@@ -523,6 +603,9 @@ export function AdoptionInformationManagementView({
                       pending={pending}
                       onSave={onSaveFee}
                       onMove={onMoveFee}
+                      onDirtyChange={
+                        onFeeDirtyChange ? (dirty) => onFeeDirtyChange(fee.id, dirty) : undefined
+                      }
                     />
                   ))
               ) : (
@@ -535,7 +618,13 @@ export function AdoptionInformationManagementView({
 
       {!loading && !loadFailure && activeTab === "estates" ? (
         <section className="space-y-4" aria-label={copy.estates.section}>
-          <EstateEditor pending={pending} onCreate={onCreateEstate} />
+          <EstateEditor
+            pending={pending}
+            onCreate={onCreateEstate}
+            onDirtyChange={
+              onEstateDirtyChange ? (dirty) => onEstateDirtyChange("new", dirty) : undefined
+            }
+          />
           {estates.length ? (
             estates.map((estate) => (
               <EstateEditor
@@ -545,6 +634,9 @@ export function AdoptionInformationManagementView({
                 onUpdate={onUpdateEstate}
                 onPublication={onSetEstatePublication}
                 onDelete={onDeleteEstate}
+                onDirtyChange={
+                  onEstateDirtyChange ? (dirty) => onEstateDirtyChange(estate.id, dirty) : undefined
+                }
               />
             ))
           ) : (
@@ -567,46 +659,52 @@ export function AdoptionInformationManagementView({
   );
 }
 
-function FeeEditor({
+export function FeeEditor({
   fee,
   pending,
   onSave,
   onMove,
+  onDirtyChange,
 }: {
   fee: AdoptionFee;
   pending: boolean;
   onSave?: (input: UpdateFeeContentInput) => Promise<AdoptionFee>;
   onMove?: (fee: AdoptionFee, direction: -1 | 1) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const copy = useAdminCopy(adoptionInformationCopy).fees;
   const [draft, setDraft] = useState(fee);
-  const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const knownVersion = useRef(fee.version);
+  // Derived, so changing a value and typing the saved value back is clean again: the Save button
+  // and the row's move buttons follow the actual difference, and no unchanged update is sent.
+  const [baseline, setBaseline] = useState(fee);
+  const dirty = feeDraftDirty(draft, baseline);
   useEffect(() => {
-    if (fee.version < knownVersion.current) return;
-    if (dirty && fee.version !== knownVersion.current) {
+    if (fee.version < baseline.version) return;
+    if (dirty && fee.version !== baseline.version) {
       setConflict(true);
       return;
     }
     if (!dirty) {
-      knownVersion.current = fee.version;
+      setBaseline(fee);
       setDraft(fee);
       setConflict(false);
     }
-  }, [fee, dirty]);
+  }, [fee, dirty, baseline.version]);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   const save = async () => {
-    if (!onSave || pending || conflict) return;
+    if (!onSave || pending || conflict || !dirty) return;
     try {
       const canonical = await onSave({
         id: fee.id,
-        expectedVersion: knownVersion.current,
+        expectedVersion: baseline.version,
         itemName: draft.itemName,
         priceHkd: draft.priceHkd,
       });
-      knownVersion.current = canonical.version;
+      setBaseline(canonical);
       setDraft(canonical);
-      setDirty(false);
       setConflict(false);
     } catch (error) {
       if (error instanceof Error && error.message.includes("Fee version or order conflict"))
@@ -618,15 +716,14 @@ function FeeEditor({
       {conflict ? (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {copy.conflict}
-          {fee.version <= knownVersion.current ? copy.hintSeparator + copy.staleHint : null}
+          {fee.version <= baseline.version ? copy.hintSeparator + copy.staleHint : null}
           <button
             type="button"
             className="ml-2"
-            disabled={fee.version <= knownVersion.current}
+            disabled={fee.version <= baseline.version}
             onClick={() => {
-              knownVersion.current = fee.version;
+              setBaseline(fee);
               setDraft(fee);
-              setDirty(false);
               setConflict(false);
             }}
           >
@@ -640,7 +737,6 @@ function FeeEditor({
           value={draft.itemName}
           onChange={(event) => {
             setDraft({ ...draft, itemName: event.target.value });
-            setDirty(true);
           }}
           className={inputClass}
         />
@@ -649,7 +745,6 @@ function FeeEditor({
           value={draft.priceHkd}
           onChange={(event) => {
             setDraft({ ...draft, priceHkd: event.target.value });
-            setDirty(true);
           }}
           className={inputClass}
         />
@@ -672,11 +767,20 @@ function FeeEditor({
           >
             <ChevronDown className="h-4 w-4" /> {copy.moveDown}
           </Button>
-          <Button type="button" disabled={pending || conflict} onClick={() => void save()}>
+          <Button
+            type="button"
+            disabled={pending || conflict || !dirty}
+            onClick={() => void save()}
+          >
             {copy.save}
           </Button>
         </div>
       </div>
+      {dirty ? (
+        <p role="status" className="text-sm text-[var(--color-warning)]">
+          {copy.unsavedHint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -697,6 +801,7 @@ export function EstateEditor({
   onUpdate,
   onPublication,
   onDelete,
+  onDirtyChange,
 }: {
   estate?: DogFriendlyEstate;
   pending: boolean;
@@ -704,53 +809,54 @@ export function EstateEditor({
   onUpdate?: (input: UpdateEstateInput) => Promise<DogFriendlyEstate>;
   onPublication?: (input: SetEstatePublicationInput) => Promise<DogFriendlyEstate>;
   onDelete?: (id: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const copy = useAdminCopy(adoptionInformationCopy).estates;
   const [createId, setCreateId] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState<EstateContentFields>(
-    estate ? estateFields(estate) : { estateName: "", district: "", notes: null, sortOrder: 0 },
+    estate ? estateFields(estate) : NEW_ESTATE_FIELDS,
   );
-  const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [published, setPublished] = useState(estate?.isPublished ?? false);
-  const knownVersion = useRef(estate?.version ?? 0);
+  const [baseline, setBaseline] = useState(estate);
+  const version = baseline?.version ?? 0;
+  const published = baseline?.isPublished ?? false;
+  // Derived, so a no-op save cannot write and a tab switch only asks when work would be lost.
+  const dirty = estateDraftDirty(draft, baseline ?? null);
 
   useEffect(() => {
-    if (!estate || estate.version < knownVersion.current) return;
-    if (dirty && estate.version !== knownVersion.current) {
+    if (!estate || estate.version < version) return;
+    if (dirty && estate.version !== version) {
       setConflict(true);
       return;
     }
     if (!dirty) {
-      knownVersion.current = estate.version;
+      setBaseline(estate);
       setDraft(estateFields(estate));
-      setPublished(estate.isPublished);
       setConflict(false);
     }
-  }, [estate, dirty]);
+  }, [estate, dirty, version]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const acceptCanonical = (saved: DogFriendlyEstate) => {
-    knownVersion.current = saved.version;
+    setBaseline(saved);
     setDraft(estateFields(saved));
-    setPublished(saved.isPublished);
-    setDirty(false);
     setConflict(false);
   };
 
   const save = async () => {
-    if (pending || conflict) return;
+    if (pending || conflict || !dirty) return;
     try {
       if (estate) {
         if (!onUpdate) return;
-        acceptCanonical(
-          await onUpdate({ id: estate.id, expectedVersion: knownVersion.current, fields: draft }),
-        );
+        acceptCanonical(await onUpdate({ id: estate.id, expectedVersion: version, fields: draft }));
       } else {
         if (!onCreate) return;
         await onCreate({ id: createId, ...draft });
         setCreateId(crypto.randomUUID());
-        setDraft({ estateName: "", district: "", notes: null, sortOrder: 0 });
-        setDirty(false);
+        setDraft(NEW_ESTATE_FIELDS);
       }
     } catch (error) {
       if (error instanceof Error && error.message.includes("Estate version conflict"))
@@ -764,7 +870,7 @@ export function EstateEditor({
       acceptCanonical(
         await onPublication({
           id: estate.id,
-          expectedVersion: knownVersion.current,
+          expectedVersion: version,
           isPublished: !published,
         }),
       );
@@ -780,16 +886,14 @@ export function EstateEditor({
       {conflict && estate ? (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {copy.conflict}
-          {estate.version <= knownVersion.current ? copy.hintSeparator + copy.staleHint : null}
+          {estate.version <= version ? copy.hintSeparator + copy.staleHint : null}
           <button
             type="button"
             className="ml-2"
-            disabled={estate.version <= knownVersion.current}
+            disabled={estate.version <= version}
             onClick={() => {
-              knownVersion.current = estate.version;
+              setBaseline(estate);
               setDraft(estateFields(estate));
-              setPublished(estate.isPublished);
-              setDirty(false);
               setConflict(false);
             }}
           >
@@ -803,7 +907,6 @@ export function EstateEditor({
           value={draft.estateName}
           onChange={(event) => {
             setDraft({ ...draft, estateName: event.target.value });
-            setDirty(true);
           }}
           className={inputClass}
           placeholder={copy.nameLabel}
@@ -813,7 +916,6 @@ export function EstateEditor({
           value={draft.district}
           onChange={(event) => {
             setDraft({ ...draft, district: event.target.value });
-            setDirty(true);
           }}
           className={inputClass}
           placeholder={copy.districtLabel}
@@ -823,7 +925,6 @@ export function EstateEditor({
           value={draft.notes ?? ""}
           onChange={(event) => {
             setDraft({ ...draft, notes: event.target.value || null });
-            setDirty(true);
           }}
           className={inputClass}
           placeholder={copy.notesPlaceholder}
@@ -832,7 +933,9 @@ export function EstateEditor({
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          disabled={pending || conflict || !draft.estateName.trim() || !draft.district.trim()}
+          disabled={
+            pending || conflict || !dirty || !draft.estateName.trim() || !draft.district.trim()
+          }
           onClick={() => void save()}
         >
           {estate ? (
@@ -864,6 +967,11 @@ export function EstateEditor({
           </>
         ) : null}
       </div>
+      {dirty ? (
+        <p role="status" className="text-sm text-[var(--color-warning)]">
+          {copy.unsavedHint}
+        </p>
+      ) : null}
     </div>
   );
 }

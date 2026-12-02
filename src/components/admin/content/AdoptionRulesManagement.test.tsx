@@ -21,6 +21,24 @@ mock.module("@tanstack/react-query", () => ({
 const { AdoptionRulesManagement, toRuleInput } = await import("./AdoptionRulesManagement");
 
 describe("AdoptionRulesManagement", () => {
+  test("renders the parent-held draft so a tab switch keeps typed rule text", () => {
+    const markup = renderAdminInChinese(
+      <AdoptionRulesManagement
+        activeTab="rules"
+        onTabChange={() => {}}
+        draft={{
+          contentZh: "已輸入的中文規則",
+          contentEn: "Typed rule",
+          sortOrder: 0,
+          isPublished: true,
+        }}
+        onDraftChange={() => {}}
+      />,
+    );
+    expect(markup).toContain("已輸入的中文規則");
+    expect(markup).toContain("Typed rule");
+  });
+
   test("shows a retry control instead of the old unclickable reload message on failure", () => {
     rulesError = new Error("boom");
     const markup = renderAdminInChinese(

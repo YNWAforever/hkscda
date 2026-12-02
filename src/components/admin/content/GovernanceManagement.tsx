@@ -6,6 +6,16 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { isRevisionConflict } from "../../../lib/admin/revisionConflict";
 import type { BoardMember, BoardMemberInput } from "../../../lib/governance/types";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../../ui/alert-dialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
@@ -16,11 +26,17 @@ import {
   sendBoardMemberDeactivate,
   type BoardMemberDeactivateRequest,
 } from "./governanceDeactivate";
-import { draftFromMember, type BoardMemberDraft } from "./governanceDraft";
+import { boardMemberDraftChanged, draftFromMember, type BoardMemberDraft } from "./governanceDraft";
+import { useLeaveConfirm } from "../useLeaveConfirm";
 
 export type { BoardMemberDraft } from "./governanceDraft";
 
 export const ADMIN_GOVERNANCE_QUERY_KEY = ["admin-governance"] as const;
+
+/** Mounted only while the member form is dirty, so a clean render needs no router context. */
+function GovernanceDirtyGuard({ consequence }: { consequence: string }) {
+  return useLeaveConfirm({ dirty: true, consequence });
+}
 
 export function toInput(draft: BoardMemberDraft): BoardMemberInput {
   return {
@@ -44,7 +60,25 @@ export function GovernanceManagement() {
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<BoardMemberDraft | null>(null);
+  const [draftBaseline, setDraftBaseline] = useState<BoardMemberDraft | null>(null);
+  const [pendingReplace, setPendingReplace] = useState<BoardMemberDraft | null>(null);
   const [stepDownTarget, setStepDownTarget] = useState<string | null>(null);
+  const draftDirty =
+    draft !== null && draftBaseline !== null && boardMemberDraftChanged(draft, draftBaseline);
+  // The router guard is mounted only while the form holds unsaved work: a clean screen (or a
+  // render test with no router) does not need it.
+  const leaveDialog = draftDirty ? (
+    <GovernanceDirtyGuard consequence={copy.unsaved.consequence} />
+  ) : null;
+
+  const openDraft = (next: BoardMemberDraft) => {
+    if (draftDirty) {
+      setPendingReplace(next);
+      return;
+    }
+    setDraft(next);
+    setDraftBaseline(next);
+  };
 
   const membersQuery = useQuery({
     queryKey: ADMIN_GOVERNANCE_QUERY_KEY,
@@ -59,6 +93,7 @@ export function GovernanceManagement() {
       }),
     onSuccess: (result) => {
       setDraft(null);
+      setDraftBaseline(null);
       queryClient.setQueryData<BoardMember[]>(
         ADMIN_GOVERNANCE_QUERY_KEY,
         (current) =>
@@ -75,7 +110,11 @@ export function GovernanceManagement() {
     const result = await membersQuery.refetch();
     if (!draft?.id || !result.data) return;
     const fresh = result.data.find((member) => member.id === draft.id);
-    if (fresh) setDraft(draftFromMember(fresh));
+    if (fresh) {
+      const next = draftFromMember(fresh);
+      setDraft(next);
+      setDraftBaseline(next);
+    }
   }
 
   const deactivateMutation = useMutation({
@@ -104,12 +143,43 @@ export function GovernanceManagement() {
           if (request) await deactivateMutation.mutateAsync(request);
         }}
       />
+      {/* Opening another member or adding one replaces the form draft only after the operator
+          chooses: keep editing, or discard and continue. */}
+      <AlertDialog
+        open={pendingReplace !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingReplace(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.unsaved.title}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.unsaved.replaceConsequence}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingReplace(null)}>
+              {copy.unsaved.keep}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!pendingReplace) return;
+                setDraft(pendingReplace);
+                setDraftBaseline(pendingReplace);
+                setPendingReplace(null);
+              }}
+            >
+              {copy.unsaved.discard}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {leaveDialog}
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{copy.title}</h1>
         <button
           type="button"
           className="btn-primary min-h-11 px-4"
-          onClick={() => setDraft(draftFromMember())}
+          onClick={() => openDraft(draftFromMember())}
         >
           {copy.add}
         </button>
@@ -153,7 +223,7 @@ export function GovernanceManagement() {
                     <Button
                       variant="outline"
                       type="button"
-                      onClick={() => setDraft(draftFromMember(member))}
+                      onClick={() => openDraft(draftFromMember(member))}
                     >
                       {copy.table.edit}
                     </Button>
@@ -180,7 +250,10 @@ export function GovernanceManagement() {
           draft={draft}
           onDraftChange={setDraft}
           onSubmit={() => upsertMutation.mutate(toInput(draft))}
-          onCancel={() => setDraft(null)}
+          onCancel={() => {
+            setDraft(null);
+            setDraftBaseline(null);
+          }}
           pending={upsertMutation.isPending}
           failed={upsertMutation.isError}
           conflict={upsertConflict}

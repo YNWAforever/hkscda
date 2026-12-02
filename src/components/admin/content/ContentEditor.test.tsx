@@ -300,6 +300,8 @@ describe("ContentEditor", () => {
 
     expect(markup).toContain(">發布</button>");
     expect(markup).not.toContain("展開來源審核");
+    expect(markup).toContain("已核實可發布");
+    expect(markup).toContain("職員現場紀錄");
   });
 
   test("CMS-06: a needs-review revision opens the form with its saved evidence", async () => {

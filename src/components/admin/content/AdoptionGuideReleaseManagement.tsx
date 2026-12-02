@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -16,6 +16,16 @@ import type {
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure, type ViewLoadFailure } from "../LoadFailure";
+import { useLeaveConfirm } from "../useLeaveConfirm";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../../ui/alert-dialog";
 import { adoptionGuideCopy } from "./adoptionGuideCopy";
 import { cmsStateCopy } from "./cmsStateCopy";
 import { DocumentAdminError, documentErrorMessage } from "./documentErrors";
@@ -26,6 +36,7 @@ import {
   createAdoptionGuideReleaseRuntimeController,
   evaluateAdoptionGuideReleaseWorkflow,
   fetchAllAdoptionGuideAssets,
+  filtersShowingNewRelease,
   isAdoptionGuideReleaseContextLocked,
   fetchAdoptionGuideReleases,
   mutateAdoptionGuideRelease,
@@ -46,6 +57,11 @@ type DocumentListResponse = {
 type AssetLanguage = "zh-HK" | "en";
 
 type DraftFields = Omit<AdoptionGuideMutationInput, "expectedVersion">;
+
+/** What the view asks the runtime to open after saving the current draft. */
+export type AdoptionGuideSwitchTarget = { kind: "select"; releaseId: string } | { kind: "create" };
+
+type PendingSwap = { kind: "select"; releaseId: string; label: string } | { kind: "create" };
 
 const initialDraft: DraftFields = {
   topic: "post_adoption",
@@ -89,7 +105,16 @@ export function AdoptionGuideReleaseManagement({
     pageSize: 25,
   });
   const [selectedId, setSelectedId] = useState<string | null>(initialReleaseId ?? null);
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const linkedId = createdId ?? initialReleaseId;
   const [localError, setLocalError] = useState<AdoptionGuideFailure>();
+  const [draftDirty, setDraftDirty] = useState(false);
+  const pendingAfterSave = useRef<(() => void) | null>(null);
+  // The router guard is mounted only while the editor holds unsaved work: a clean screen (or a
+  // render test with no router) does not need it.
+  const leaveDialog = draftDirty ? (
+    <AdoptionGuideDirtyGuard consequence={copy.unsaved.leaveConsequence} />
+  ) : null;
   const runtimeController = useMemo(
     () => createAdoptionGuideReleaseRuntimeController({ queryClient, setLocalError }),
     [queryClient],
@@ -101,11 +126,11 @@ export function AdoptionGuideReleaseManagement({
     queryFn: () => fetchAdoptionGuideReleases(filters),
   });
   const linkedReleaseQuery = useQuery({
-    queryKey: ["adoption-guide-releases", initialReleaseId, "linked"],
-    enabled: Boolean(initialReleaseId),
+    queryKey: ["adoption-guide-releases", linkedId, "linked"],
+    enabled: Boolean(linkedId && selectedId === linkedId),
     queryFn: () =>
       fetchAdminJson<AdoptionGuideRelease>(
-        `/api/admin/adoption-guide-releases/${encodeURIComponent(initialReleaseId!)}`,
+        `/api/admin/adoption-guide-releases/${encodeURIComponent(linkedId!)}`,
       ),
   });
   const assetsQuery = useQuery({
@@ -120,6 +145,10 @@ export function AdoptionGuideReleaseManagement({
 
   const releases = releasesQuery.data?.items ?? [];
   const selected = resolveLinkedAdoptionGuideRelease(releases, selectedId, linkedReleaseQuery.data);
+  const visibleReleases =
+    selected && selected.id === createdId && !releases.some((release) => release.id === createdId)
+      ? [selected, ...releases]
+      : releases;
   const previewQuery = useQuery({
     queryKey: ["adoption-guide-releases", selected?.id, "preview"],
     enabled: Boolean(selected),
@@ -137,6 +166,10 @@ export function AdoptionGuideReleaseManagement({
       }),
     onSuccess: async (created) => {
       setLocalError(undefined);
+      // The list can omit the new draft. Seed its detail query so editing can start immediately.
+      queryClient.setQueryData(["adoption-guide-releases", created.id, "linked"], created);
+      setCreatedId(created.id);
+      setFilters((current) => filtersShowingNewRelease(current));
       setSelectedId(created.id);
       await queryClient.invalidateQueries({ queryKey: ["adoption-guide-releases"] });
     },
@@ -153,12 +186,22 @@ export function AdoptionGuideReleaseManagement({
       operation: AdoptionGuideReleaseMutationOperation;
       payload: unknown;
     }) => mutateAdoptionGuideRelease(release.id, operation, payload),
-    onSuccess: (_result, variables) =>
-      runtimeController.onActionSuccess({
+    onSuccess: async (result, variables) => {
+      if ("id" in result && result.id === linkedId) {
+        queryClient.setQueryData(["adoption-guide-releases", result.id, "linked"], result);
+      }
+      await runtimeController.onActionSuccess({
         operation: variables.operation,
         releaseId: variables.release.id,
-      }),
+      });
+      if (variables.operation === "save") {
+        const next = pendingAfterSave.current;
+        pendingAfterSave.current = null;
+        next?.();
+      }
+    },
     onError: (error, variables) => {
+      pendingAfterSave.current = null;
       runtimeController.onActionError(error, variables.payload);
     },
   });
@@ -220,82 +263,113 @@ export function AdoptionGuideReleaseManagement({
   const actorRole = identityQuery.data?.admin.role === "admin" ? "admin" : "staff";
 
   return (
-    <AdoptionGuideReleaseManagementView
-      actorRole={actorRole}
-      releases={releases}
-      selected={selected}
-      preview={previewQuery.data ?? null}
-      previewSucceeded={previewQuery.isSuccess}
-      assets={assetsQuery.data ?? []}
-      total={releasesQuery.data?.total ?? 0}
-      page={releasesQuery.data?.page ?? filters.page ?? 1}
-      pageSize={releasesQuery.data?.pageSize ?? filters.pageSize ?? 25}
-      filters={filters}
-      loading={releasesQuery.isLoading || linkedReleaseQuery.isLoading || identityQuery.isLoading}
-      loadFailure={
-        loadError
-          ? {
-              error: loadError,
-              heading: documentErrorMessage(loadError, language),
-              onRetry: () => {
-                void identityQuery.refetch();
-                void releasesQuery.refetch();
-                void linkedReleaseQuery.refetch();
-                void assetsQuery.refetch();
-                void previewQuery.refetch();
-              },
+    <>
+      <AdoptionGuideReleaseManagementView
+        actorRole={actorRole}
+        releases={visibleReleases}
+        selected={selected}
+        preview={previewQuery.data ?? null}
+        previewSucceeded={previewQuery.isSuccess}
+        assets={assetsQuery.data ?? []}
+        total={releasesQuery.data?.total ?? 0}
+        page={releasesQuery.data?.page ?? filters.page ?? 1}
+        pageSize={releasesQuery.data?.pageSize ?? filters.pageSize ?? 25}
+        filters={filters}
+        loading={releasesQuery.isLoading || linkedReleaseQuery.isLoading || identityQuery.isLoading}
+        loadFailure={
+          loadError
+            ? {
+                error: loadError,
+                heading: documentErrorMessage(loadError, language),
+                onRetry: () => {
+                  void identityQuery.refetch();
+                  void releasesQuery.refetch();
+                  if (linkedId && linkedId === selectedId) void linkedReleaseQuery.refetch();
+                  void assetsQuery.refetch();
+                  void previewQuery.refetch();
+                },
+              }
+            : null
+        }
+        error={combinedError}
+        pendingAction={pendingAction}
+        onFiltersChange={(next) => {
+          setCreatedId(null);
+          setFilters(next);
+        }}
+        onPageChange={(page) => {
+          setCreatedId(null);
+          setFilters({ ...filters, page });
+        }}
+        onSelect={(releaseId) => {
+          if (releaseId !== createdId) setCreatedId(null);
+          setSelectedId(releaseId);
+        }}
+        onCreate={() => createMutation.mutate()}
+        onSave={(input) => {
+          if (selected)
+            actionMutation.mutate({ release: selected, operation: "save", payload: input });
+        }}
+        onSubmit={() => {
+          if (selected) {
+            actionMutation.mutate({
+              release: selected,
+              operation: "submit",
+              payload: { expectedVersion: selected.version },
+            });
+          }
+        }}
+        onWithdraw={() => {
+          if (selected) {
+            actionMutation.mutate({
+              release: selected,
+              operation: "withdraw",
+              payload: { expectedVersion: selected.version },
+            });
+          }
+        }}
+        onReturnToDraft={() => {
+          if (selected) {
+            actionMutation.mutate({
+              release: selected,
+              operation: "return-to-draft",
+              payload: { expectedVersion: selected.version },
+            });
+          }
+        }}
+        onPublish={() => {
+          if (!selected) return;
+          actionMutation.mutate({
+            release: selected,
+            operation: "publish",
+            payload: runtimeController.getPublishPayload(selected),
+          });
+        }}
+        onRefreshPreview={() => previewQuery.refetch()}
+        onUpload={(language, file) => uploadMutation.mutate({ language, file })}
+        onDirtyChange={setDraftDirty}
+        onSaveAndContinue={(input, target) => {
+          if (!selected) return;
+          pendingAfterSave.current = () => {
+            if (target.kind === "select") {
+              if (target.releaseId !== createdId) setCreatedId(null);
+              setSelectedId(target.releaseId);
+            } else {
+              setCreatedId(null);
+              createMutation.mutate();
             }
-          : null
-      }
-      error={combinedError}
-      pendingAction={pendingAction}
-      onFiltersChange={setFilters}
-      onPageChange={(page) => setFilters({ ...filters, page })}
-      onSelect={setSelectedId}
-      onCreate={() => createMutation.mutate()}
-      onSave={(input) => {
-        if (selected)
+          };
           actionMutation.mutate({ release: selected, operation: "save", payload: input });
-      }}
-      onSubmit={() => {
-        if (selected) {
-          actionMutation.mutate({
-            release: selected,
-            operation: "submit",
-            payload: { expectedVersion: selected.version },
-          });
-        }
-      }}
-      onWithdraw={() => {
-        if (selected) {
-          actionMutation.mutate({
-            release: selected,
-            operation: "withdraw",
-            payload: { expectedVersion: selected.version },
-          });
-        }
-      }}
-      onReturnToDraft={() => {
-        if (selected) {
-          actionMutation.mutate({
-            release: selected,
-            operation: "return-to-draft",
-            payload: { expectedVersion: selected.version },
-          });
-        }
-      }}
-      onPublish={() => {
-        if (!selected) return;
-        actionMutation.mutate({
-          release: selected,
-          operation: "publish",
-          payload: runtimeController.getPublishPayload(selected),
-        });
-      }}
-      onRefreshPreview={() => previewQuery.refetch()}
-      onUpload={(language, file) => uploadMutation.mutate({ language, file })}
-    />
+        }}
+      />
+      {leaveDialog}
+    </>
   );
+}
+
+/** Mounted only while the guide editor is dirty, so clean renders need no router context. */
+function AdoptionGuideDirtyGuard({ consequence }: { consequence: string }) {
+  return useLeaveConfirm({ dirty: true, consequence });
 }
 
 export type AdoptionGuideReleaseManagementViewProps = {
@@ -326,6 +400,13 @@ export type AdoptionGuideReleaseManagementViewProps = {
   onFiltersChange?: (filters: ReleaseFilters) => void;
   onPageChange?: (page: number) => void;
   onUpload?: (language: AssetLanguage, file: File) => void;
+  /** Reports whether the editor holds changes the server has not saved. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Save the current draft, then open `target` once the save succeeds. */
+  onSaveAndContinue?: (
+    input: AdoptionGuideMutationInput,
+    target: AdoptionGuideSwitchTarget,
+  ) => void;
 };
 
 export function AdoptionGuideReleaseManagementView({
@@ -354,6 +435,8 @@ export function AdoptionGuideReleaseManagementView({
   onFiltersChange,
   onPageChange,
   onUpload,
+  onDirtyChange,
+  onSaveAndContinue,
 }: AdoptionGuideReleaseManagementViewProps) {
   const copy = useAdminCopy(adoptionGuideCopy);
   const states = useAdminCopy(cmsStateCopy);
@@ -371,6 +454,51 @@ export function AdoptionGuideReleaseManagementView({
   const workflow = selected
     ? evaluateAdoptionGuideReleaseWorkflow({ release: selected, draft, preview, previewSucceeded })
     : null;
+  const dirty = Boolean(workflow?.dirty);
+  const [pendingSwap, setPendingSwap] = useState<PendingSwap | null>(null);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  const requestSelect = (release: AdoptionGuideRelease) => {
+    if (!selected || release.id === selected.id) {
+      onSelect?.(release.id);
+      return;
+    }
+    if (dirty) {
+      setPendingSwap({
+        kind: "select",
+        releaseId: release.id,
+        label: selected.knowledgeTitle || selected.topic,
+      });
+      return;
+    }
+    onSelect?.(release.id);
+  };
+  const requestCreate = () => {
+    if (dirty) {
+      setPendingSwap({ kind: "create" });
+      return;
+    }
+    onCreate?.();
+  };
+  const applySwap = () => {
+    const target = pendingSwap;
+    setPendingSwap(null);
+    if (!target) return;
+    if (target.kind === "select") onSelect?.(target.releaseId);
+    else onCreate?.();
+  };
+  const saveAndSwap = () => {
+    const target = pendingSwap;
+    if (!target || !selected) return;
+    setPendingSwap(null);
+    onSaveAndContinue?.(
+      { ...draft, expectedVersion: selected.version },
+      target.kind === "select"
+        ? { kind: "select", releaseId: target.releaseId }
+        : { kind: "create" },
+    );
+  };
   const chineseAssets = selectAdoptionGuideAssetsForLanguage(assets, "zh-HK");
   const englishAssets = selectAdoptionGuideAssetsForLanguage(assets, "en");
   const issuesFor = (step: (typeof ADOPTION_GUIDE_EDITOR_STEPS)[number]["id"]) =>
@@ -391,7 +519,7 @@ export function AdoptionGuideReleaseManagementView({
         <button
           type="button"
           disabled={locked}
-          onClick={onCreate}
+          onClick={requestCreate}
           className="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {copy.add}
@@ -480,7 +608,7 @@ export function AdoptionGuideReleaseManagementView({
                 <button
                   type="button"
                   disabled={locked}
-                  onClick={() => onSelect?.(release.id)}
+                  onClick={() => requestSelect(release)}
                   className="w-full px-4 py-3 text-left hover:bg-[var(--color-background)]"
                   aria-current={selected?.id === release.id ? "true" : undefined}
                 >
@@ -696,7 +824,7 @@ export function AdoptionGuideReleaseManagementView({
                 {selected.state === "draft" ? (
                   <button
                     type="button"
-                    disabled={locked}
+                    disabled={locked || !dirty}
                     onClick={() => onSave?.({ ...draft, expectedVersion: selected.version })}
                     className="rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold disabled:opacity-50"
                   >
@@ -756,6 +884,42 @@ export function AdoptionGuideReleaseManagementView({
           ) : null}
         </section>
       </div>
+      {/* Switching to another release or adding one replaces the editor draft, so ask first. */}
+      <AlertDialog
+        open={pendingSwap !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSwap(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.unsaved.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingSwap?.kind === "create"
+                ? copy.unsaved.createConsequence
+                : copy.unsaved.selectConsequence(pendingSwap?.label ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={locked} onClick={() => setPendingSwap(null)}>
+              {copy.unsaved.keep}
+            </AlertDialogCancel>
+            {onSaveAndContinue ? (
+              <Button
+                variant="outline"
+                type="button"
+                disabled={locked || !selected}
+                onClick={saveAndSwap}
+              >
+                {copy.unsaved.saveAndContinue}
+              </Button>
+            ) : null}
+            <Button type="button" disabled={locked} onClick={applySwap}>
+              {copy.unsaved.discard}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

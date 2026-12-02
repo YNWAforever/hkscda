@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import type { AdoptionContentTab } from "./AdoptionInformationManagement";
 import { TablePager } from "../TablePager";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -15,6 +15,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
 import { LoadFailure } from "../LoadFailure";
 import { adoptionRulesCopy } from "./adoptionRulesCopy";
+import { careTopicDraftDirty } from "./adoptionDraftGuards";
 import {
   ADOPTION_INFORMATION_QUERY_KEY,
   AdoptionContentTabs,
@@ -59,9 +60,20 @@ export function toCareTopicInput(draft: CareTopicDraft) {
 export function CareTopicsManagement({
   activeTab,
   onTabChange,
+  draft: controlledDraft,
+  onDraftChange,
+  onDirtyChange,
 }: {
   activeTab: AdoptionContentTab;
   onTabChange: (tab: AdoptionContentTab) => void;
+  /**
+   * The parent holds the form draft so that switching to another adoption tab (which unmounts
+   * this component) does not discard text the staff member has already typed.
+   */
+  draft?: CareTopicDraft | null;
+  onDraftChange?: (draft: CareTopicDraft | null) => void;
+  /** Reports whether the form holds unsaved work, for the runtime's leave guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const common = useAdminCopy(adoptionRulesCopy);
   const copy = common.careTopics;
@@ -69,7 +81,9 @@ export function CareTopicsManagement({
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [species, setSpecies] = useState<AdoptionAnimalType>("cat");
-  const [draft, setDraft] = useState<CareTopicDraft | null>(null);
+  const [ownDraft, setOwnDraft] = useState<CareTopicDraft | null>(null);
+  const draft = controlledDraft === undefined ? ownDraft : controlledDraft;
+  const setDraft = onDraftChange ?? setOwnDraft;
 
   const topicsQuery = useQuery({
     queryKey: [...ADOPTION_INFORMATION_QUERY_KEY, "careTopics", page, species],
@@ -91,9 +105,12 @@ export function CareTopicsManagement({
     },
   });
 
-  const topics = ((topicsQuery.data?.items ?? []) as CareTopic[]).filter(
-    (topic) => topic.animalType === species,
-  );
+  const allTopics = (topicsQuery.data?.items ?? []) as CareTopic[];
+  const topics = allTopics.filter((topic) => topic.animalType === species);
+  const dirty = careTopicDraftDirty(draft, allTopics);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   return (
     <div className="space-y-6 p-6">

@@ -7,6 +7,13 @@ import type { FaqCta } from "./types";
 
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
 
+/**
+ * The text limits staff can reach by typing. Exported so the admin form shows the same numbers
+ * the API validates instead of failing with a generic 400 after sending an over-long entry.
+ */
+export const FAQ_QUESTION_MAX_LENGTH = 300;
+export const FAQ_ANSWER_MAX_LENGTH = 4000;
+
 export const FAQ_CTA_OPTIONS: Array<{ key: string } & FaqCta> = [
   {
     key: "view_sponsor_animals",
@@ -104,10 +111,10 @@ export const upsertFaqEntrySchema = z.object({
    */
   expectedRevision: z.number().int().nonnegative().optional(),
   category: faqCategorySchema,
-  questionZh: requiredText(300),
-  questionEn: requiredText(300),
-  answerZh: requiredText(4000),
-  answerEn: requiredText(4000),
+  questionZh: requiredText(FAQ_QUESTION_MAX_LENGTH),
+  questionEn: requiredText(FAQ_QUESTION_MAX_LENGTH),
+  answerZh: requiredText(FAQ_ANSWER_MAX_LENGTH),
+  answerEn: requiredText(FAQ_ANSWER_MAX_LENGTH),
   keywordsZh: z.array(z.string().trim().min(1)).default([]),
   keywordsEn: z.array(z.string().trim().min(1)).default([]),
   ctaKey: z.enum(FAQ_CTA_KEYS).nullable(),

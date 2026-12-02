@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, Save, Wand2 } from "lucide-react";
 
 import type { SocialCopyStatus, SocialCopyVariant } from "../../../lib/content/types";
 import { useAdminCopy } from "../i18n/copy";
 import { StatusPill } from "../StatusBadge";
 import { contentCommonCopy } from "./contentCommonCopy";
-import { copyTextToClipboard } from "./contentAdminLogic";
+import {
+  copyTextToClipboard,
+  parseSocialHashtags,
+  socialCopyClipboardText,
+  socialCopyDraftIsDirty,
+} from "./contentAdminLogic";
 import { editorPanelsCopy } from "./editorPanelsCopy";
 
 export type SocialCopyPatch = {
@@ -18,6 +23,7 @@ type SocialCopyPanelProps = {
   onGenerate?: () => void;
   onUpdateStatus?: (copyId: string, status: SocialCopyStatus) => void;
   onSave?: (copyId: string, patch: SocialCopyPatch) => void;
+  onDirtyChange?: (dirty: boolean) => void;
   pendingCopyId?: string | null;
   savingCopyId?: string | null;
   generating?: boolean;
@@ -32,14 +38,31 @@ export function SocialCopyPanel({
   onGenerate,
   onUpdateStatus,
   onSave,
+  onDirtyChange,
   pendingCopyId,
   savingCopyId,
   generating = false,
   disabled = false,
 }: SocialCopyPanelProps) {
   const text = useAdminCopy(editorPanelsCopy).social;
+  // The editor's header and leave guard must see unsaved social text like they see every other
+  // panel (audit #1). Each card reports its own draft state; the panel reports the aggregate.
+  // The reporter's identity is stable so a dirty card's effect is not cleaned up on every render.
+  const [dirtyCopyIds, setDirtyCopyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const reportCopyDirty = useCallback((copyId: string, dirty: boolean) => {
+    setDirtyCopyIds((current) => {
+      if (dirty === current.has(copyId)) return current;
+      const next = new Set(current);
+      if (dirty) next.add(copyId);
+      else next.delete(copyId);
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    onDirtyChange?.(dirtyCopyIds.size > 0);
+  }, [dirtyCopyIds, onDirtyChange]);
   return (
-    <section className="space-y-3">
+    <section id="content-panel-social" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[var(--color-panel)]">{text.heading}</h2>
@@ -70,6 +93,7 @@ export function SocialCopyPanel({
               copy={copy}
               onUpdateStatus={onUpdateStatus}
               onSave={onSave}
+              onDirtyChange={reportCopyDirty}
               pending={pendingCopyId === copy.id}
               saving={savingCopyId === copy.id}
               disabled={disabled}
@@ -85,6 +109,7 @@ function SocialCopyCard({
   copy,
   onUpdateStatus,
   onSave,
+  onDirtyChange,
   pending,
   saving,
   disabled,
@@ -92,6 +117,7 @@ function SocialCopyCard({
   copy: SocialCopyVariant;
   onUpdateStatus?: (copyId: string, status: SocialCopyStatus) => void;
   onSave?: (copyId: string, patch: SocialCopyPatch) => void;
+  onDirtyChange: (copyId: string, dirty: boolean) => void;
   pending: boolean;
   saving: boolean;
   disabled: boolean;
@@ -102,14 +128,29 @@ function SocialCopyCard({
   const savedHashtags = copy.hashtags.join(" ");
   const [draftText, setDraftText] = useState(copy.copyText);
   const [draftHashtags, setDraftHashtags] = useState(savedHashtags);
+  // The last saved values this card actually showed. Dirtiness is a comparison against it, not
+  // against whatever a background refetch just arrived with: an untouched field must stay clean
+  // when someone else's save changes it, and an unsaved draft must survive that refetch.
+  const baseline = useRef({ copyText: copy.copyText, hashtags: copy.hashtags });
+
+  const parsedHashtags = parseSocialHashtags(draftHashtags);
+  const draftMatchesServer = !socialCopyDraftIsDirty(copy, draftText, parsedHashtags);
+  const dirty =
+    !draftMatchesServer && socialCopyDraftIsDirty(baseline.current, draftText, parsedHashtags);
+  useEffect(() => {
+    if (dirty) return;
+    baseline.current = { copyText: copy.copyText, hashtags: copy.hashtags };
+    // This card's own save (or a clean card adopting an upstream change) follows the server.
+    if (!draftMatchesServer) {
+      setDraftText(copy.copyText);
+      setDraftHashtags(copy.hashtags.join(" "));
+    }
+  }, [copy.copyText, copy.hashtags, dirty, draftMatchesServer]);
 
   useEffect(() => {
-    setDraftText(copy.copyText);
-    setDraftHashtags(savedHashtags);
-  }, [copy.copyText, savedHashtags]);
-
-  const parsedHashtags = parseHashtags(draftHashtags);
-  const dirty = draftText !== copy.copyText || !sameHashtags(parsedHashtags, copy.hashtags);
+    onDirtyChange(copy.id, dirty);
+    return () => onDirtyChange(copy.id, false);
+  }, [copy.id, dirty, onDirtyChange]);
   const canSave = Boolean(onSave) && dirty && draftText.trim().length > 0 && !disabled && !saving;
 
   return (
@@ -158,6 +199,11 @@ function SocialCopyCard({
             <Save className="h-3 w-3" />
             {saving ? text.saving : text.save}
           </button>
+          {dirty ? (
+            <p role="status" className="text-xs font-semibold text-[var(--color-warning)]">
+              {text.unsaved}
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
@@ -179,7 +225,8 @@ function SocialCopyCard({
             disabled={disabled || pending}
             onClick={() => {
               setClipboardError(null);
-              void copySocialText(copy)
+              const draft = onSave ? { copyText: draftText, hashtags: parsedHashtags } : undefined;
+              void copyTextToClipboard(socialCopyClipboardText(copy, draft))
                 .then(() => onUpdateStatus(copy.id, "copied"))
                 .catch((error: unknown) => {
                   setClipboardError({
@@ -206,24 +253,4 @@ function SocialCopyCard({
       ) : null}
     </article>
   );
-}
-
-function parseHashtags(value: string) {
-  return value
-    .split(/[\s,]+/)
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-}
-
-function sameHashtags(left: string[], right: string[]) {
-  return left.length === right.length && left.every((tag, index) => tag === right[index]);
-}
-
-function socialClipboardText(copy: SocialCopyVariant) {
-  const hashtags = copy.hashtags.map((tag) => `#${tag.replace(/^#/, "")}`).join(" ");
-  return hashtags ? `${copy.copyText}\n\n${hashtags}` : copy.copyText;
-}
-
-function copySocialText(copy: SocialCopyVariant) {
-  return copyTextToClipboard(socialClipboardText(copy));
 }

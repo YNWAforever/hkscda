@@ -6,6 +6,13 @@ import type { PartnerLogo } from "../../../lib/site/partnerLogos/types";
 import { Button } from "../../ui/button";
 import { LoadFailure } from "../LoadFailure";
 import { useAdminCopy } from "../i18n/copy";
+import {
+  PARTNER_LOGO_NEXT_ORDER_MAX,
+  draftAfterAddClicked,
+  draftAfterToggle,
+  partnerLogoDraftFor,
+  type PartnerLogoDraft,
+} from "./partnerLogosLogic";
 import { partnerLogosCopy } from "./partnerLogosCopy";
 import {
   PARTNER_LOGO_MAX_BYTES,
@@ -14,40 +21,6 @@ import {
 } from "./partnerLogoUpload";
 
 export const ADMIN_PARTNER_LOGOS_QUERY_KEY = ["admin-partner-logos"] as const;
-
-type Draft = {
-  id?: string;
-  name: string;
-  imagePath: string;
-  width: number;
-  height: number;
-  sortOrder: number;
-  isActive: boolean;
-  file: File | null;
-};
-
-function draftFor(logo: PartnerLogo | null, nextOrder: number): Draft {
-  return logo
-    ? {
-        id: logo.id,
-        name: logo.name,
-        imagePath: logo.imagePath,
-        width: logo.width,
-        height: logo.height,
-        sortOrder: logo.sortOrder,
-        isActive: logo.isActive,
-        file: null,
-      }
-    : {
-        name: "",
-        imagePath: "",
-        width: 106,
-        height: 106,
-        sortOrder: nextOrder,
-        isActive: true,
-        file: null,
-      };
-}
 
 function move(ids: string[], index: number, direction: -1 | 1): string[] {
   const target = index + direction;
@@ -61,7 +34,7 @@ function move(ids: string[], index: number, direction: -1 | 1): string[] {
 export function PartnerLogosManagement() {
   const copy = useAdminCopy(partnerLogosCopy);
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<PartnerLogoDraft | null>(null);
   const [error, setError] = useState("");
 
   const [notice, setNotice] = useState("");
@@ -70,9 +43,14 @@ export function PartnerLogosManagement() {
   const file = draft?.file;
   const nameInput = useRef<HTMLInputElement>(null);
   const editing = draft?.id ?? (draft ? "new" : null);
+  /**
+   * Bumped every time the form is opened with a different draft. It keys the form (and so the
+   * native file input), so a replaced draft never keeps showing a file picked for the previous one.
+   */
+  const [draftNonce, setDraftNonce] = useState(0);
   useEffect(() => {
     if (editing) nameInput.current?.focus();
-  }, [editing]);
+  }, [editing, draftNonce]);
   useEffect(() => {
     setFilePreview("");
     if (
@@ -87,6 +65,13 @@ export function PartnerLogosManagement() {
     return () => reader.abort();
   }, [file]);
 
+  function openDraft(next: PartnerLogoDraft) {
+    setError("");
+    setNotice("");
+    setDraft(next);
+    setDraftNonce((nonce) => nonce + 1);
+  }
+
   const logosQuery = useQuery({
     queryKey: ADMIN_PARTNER_LOGOS_QUERY_KEY,
     queryFn: () => fetchAdminJson<{ logos: PartnerLogo[] }>("/api/admin/site/partner-logos"),
@@ -96,7 +81,7 @@ export function PartnerLogosManagement() {
     queryClient.invalidateQueries({ queryKey: ADMIN_PARTNER_LOGOS_QUERY_KEY });
 
   const command = useMutation({
-    mutationFn: async (draft: Draft) => {
+    mutationFn: async (draft: PartnerLogoDraft) => {
       let imagePath = draft.file ? uploadedPaths.current.get(draft.file) : draft.imagePath;
       if (draft.file && !imagePath) {
         const uploaded = await uploadPartnerLogo(draft.file);
@@ -141,7 +126,12 @@ export function PartnerLogosManagement() {
         method: "POST",
         body: JSON.stringify({ action: "toggle", ...input }),
       }),
-    onSuccess: () => invalidate(),
+    onSuccess: (_result, input) => {
+      // The row that is open in the form takes the state the list now shows, so a later save
+      // cannot send the stale `isActive` from when the form was opened.
+      setDraft((current) => draftAfterToggle(current, input));
+      return invalidate();
+    },
     onError: () => setError(copy.errors.save),
   });
 
@@ -156,7 +146,7 @@ export function PartnerLogosManagement() {
   });
 
   function save() {
-    if (!draft || command.isPending) return;
+    if (!draft || command.isPending || toggle.isPending) return;
     setError("");
     setNotice("");
     if (!draft.name.trim()) {
@@ -186,9 +176,18 @@ export function PartnerLogosManagement() {
           type="button"
           disabled={logosQuery.isPending || logosQuery.isError || command.isPending}
           onClick={() => {
-            setError("");
-            setNotice("");
-            setDraft(draftFor(null, Math.min(999, (logos.at(-1)?.sortOrder ?? -1) + 1)));
+            const nextOrder = Math.min(
+              PARTNER_LOGO_NEXT_ORDER_MAX,
+              (logos.at(-1)?.sortOrder ?? -1) + 1,
+            );
+            const next = draftAfterAddClicked(draft, nextOrder);
+            // A filled new-logo form is kept: re-clicking "Add logo" must never clear the name,
+            // the picked file or its preview while the native file input keeps the file.
+            if (next === draft) {
+              nameInput.current?.focus();
+              return;
+            }
+            openDraft(next);
           }}
         >
           {copy.add}
@@ -197,14 +196,17 @@ export function PartnerLogosManagement() {
 
       {notice ? <p role="status">{notice}</p> : null}
       {error ? (
-        <p role="alert" className="text-sm text-[var(--color-accent)]">
+        <p
+          role="alert"
+          className="rounded-md bg-[var(--color-error-highlight)] p-3 text-sm text-[var(--color-error)]"
+        >
           {error}
         </p>
       ) : null}
 
       {draft ? (
         <form
-          key={editing}
+          key={`${editing}:${draftNonce}`}
           className="space-y-4 border border-[var(--color-border)] p-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -293,7 +295,7 @@ export function PartnerLogosManagement() {
               {copy.form.active}
             </label>
             <div className="flex gap-2">
-              <Button type="submit" disabled={command.isPending}>
+              <Button type="submit" disabled={command.isPending || toggle.isPending}>
                 {command.isPending ? copy.form.saving : copy.form.save}
               </Button>
               <Button type="button" variant="secondary" onClick={() => setDraft(null)}>
@@ -352,11 +354,7 @@ export function PartnerLogosManagement() {
                         type="button"
                         variant="secondary"
                         disabled={command.isPending}
-                        onClick={() => {
-                          setError("");
-                          setNotice("");
-                          setDraft(draftFor(logo, logo.sortOrder));
-                        }}
+                        onClick={() => openDraft(partnerLogoDraftFor(logo, logo.sortOrder))}
                       >
                         {copy.actions.edit}
                       </Button>

@@ -87,6 +87,31 @@ async function renderContentManagement(initialData: ContentListResponse) {
 }
 
 describe("ContentManagement", () => {
+  test("round-trips list filters and page through the editor without including private search text", async () => {
+    const { parseContentListSearch } = await import("./ContentManagement");
+    const search = parseContentListSearch({
+      type: "event",
+      status: "draft",
+      map: "on",
+      page: 3,
+      quality: "expired",
+      qualityPage: "2",
+      q: "private",
+      rescueRegion: "private",
+      extra: true,
+    });
+    expect(search).toEqual({
+      type: "event",
+      status: "draft",
+      map: "on",
+      page: 3,
+      quality: "expired",
+      qualityPage: 2,
+    });
+    expect(parseContentListSearch(search)).toEqual(search);
+    expect(parseContentListSearch({ type: "unknown", status: "all", page: -1 })).toEqual({});
+  });
+
   test("renders the admin content workspace with initial data", async () => {
     const initialData: ContentListResponse = {
       content: [

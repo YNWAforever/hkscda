@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isHttpsUrl } from "./url";
+
 const optionalId = z.string().uuid().optional();
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
 const nullableText = (max: number) =>
@@ -10,11 +12,9 @@ const nullableText = (max: number) =>
     .nullable()
     .optional()
     .transform((value) => value || null);
-const httpsUrl = z
-  .string()
-  .trim()
-  .url()
-  .refine((value) => new URL(value).protocol === "https:", "URL must use https");
+// isHttpsUrl catches the URL constructor's TypeError, so a malformed value is a Zod issue (400)
+// instead of an exception the HTTP layer could only report as a 500.
+const httpsUrl = z.string().trim().refine(isHttpsUrl, "URL must use https");
 
 export const knowledgeIdSchema = z.string().uuid();
 

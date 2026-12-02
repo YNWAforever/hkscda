@@ -343,6 +343,30 @@ export function createContentHandlers({ requireContentAdmin, service }: CreateCo
       });
     },
 
+    editStoryUpdate({ request, params }: HandlerContext) {
+      return withContentErrors(async () => {
+        const admin = await requireContentAdmin(request);
+        const result = await service.editStoryUpdate({
+          actorUserId: admin.authUserId,
+          contentId: requiredId(params),
+          input: await jsonBody(request),
+        });
+        return jsonResponse({ ok: true, ...result });
+      });
+    },
+
+    editContentMedia({ request, params }: HandlerContext) {
+      return withContentErrors(async () => {
+        const admin = await requireContentAdmin(request);
+        const result = await service.editContentMedia({
+          actorUserId: admin.authUserId,
+          contentId: requiredId(params),
+          input: await jsonBody(request),
+        });
+        return jsonResponse({ ok: true, ...result });
+      });
+    },
+
     previewMedia({ request, params }: HandlerContext) {
       return withContentErrors(async () => {
         const admin = await requireContentAdmin(request);
@@ -365,6 +389,19 @@ export function createContentHandlers({ requireContentAdmin, service }: CreateCo
             input: await jsonBody(request),
           }),
           { status: 201 },
+        );
+      });
+    },
+
+    removeContentLink({ request, params }: HandlerContext) {
+      return withContentErrors(async () => {
+        const admin = await requireContentAdmin(request);
+        return jsonResponse(
+          await service.removeContentLink({
+            actorUserId: admin.authUserId,
+            contentId: requiredId(params),
+            input: await jsonBody(request),
+          }),
         );
       });
     },

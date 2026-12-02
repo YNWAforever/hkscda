@@ -1,11 +1,15 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 
 import { AdminLayout } from "../../components/admin/AdminLayout";
-import { ContentManagement } from "../../components/admin/content/ContentManagement";
+import {
+  ContentManagement,
+  parseContentListSearch,
+} from "../../components/admin/content/ContentManagement";
 import { requireAdminPageAccess } from "../../lib/admin/pageAccess";
 
 export const Route = createFileRoute("/admin/content")({
   ssr: false,
+  validateSearch: parseContentListSearch,
   beforeLoad: async ({ context }) => {
     await requireAdminPageAccess("contentManagement", context.queryClient);
   },

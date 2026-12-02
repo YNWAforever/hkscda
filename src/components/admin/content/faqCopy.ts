@@ -33,6 +33,10 @@ export const faqCopy = defineAdminCopy({
       disable: "停用",
       disableFailed: "停用操作失敗，請再試一次。",
       disableConsequence: "",
+      discardUnsavedTitle: "放棄未儲存的修改？",
+      discardUnsavedDescription: "目前的問題有未儲存的修改。開啟另一題後，這些修改會消失。",
+      keepEditing: "繼續編輯",
+      discardChanges: "放棄修改並開啟",
     },
     form: {
       category: "分類",
@@ -48,6 +52,9 @@ export const faqCopy = defineAdminCopy({
       isActive: "在 /help 頁面顯示",
       sortOrder: "排序",
       saveFailed: "儲存失敗，請檢查資料後再試一次。",
+      limitHint: (max: number) => `上限 ${formatAdminNumber(max, "zh")} 字`,
+      tooLong: (label: string, max: number, length: number) =>
+        `${label}最多 ${formatAdminNumber(max, "zh")} 字（目前 ${formatAdminNumber(length, "zh")} 字），請縮短後再儲存。`,
       revisionConflict: "另一位管理員已修改此問題。請重新載入最新版本，再套用你的修改。",
       reloadLatest: "重新載入最新版本",
       save: "儲存",
@@ -116,6 +123,11 @@ export const faqCopy = defineAdminCopy({
       disableFailed: "Could not disable the question. Try again.",
       disableConsequence:
         "Disabling hides this question from the /help page. You can show it again by editing the question.",
+      discardUnsavedTitle: "Discard unsaved changes?",
+      discardUnsavedDescription:
+        "The current question has unsaved changes. Opening another question will discard them.",
+      keepEditing: "Keep editing",
+      discardChanges: "Discard and open",
     },
     form: {
       category: "Category",
@@ -131,6 +143,9 @@ export const faqCopy = defineAdminCopy({
       isActive: "Show on the /help page",
       sortOrder: "Sort order",
       saveFailed: "Could not save. Check the details and try again.",
+      limitHint: (max: number) => `Limit: ${formatAdminNumber(max, "en")} characters`,
+      tooLong: (label: string, max: number, length: number) =>
+        `${label} must be ${formatAdminNumber(max, "en")} characters or fewer (currently ${formatAdminNumber(length, "en")}).`,
       revisionConflict:
         "Another admin changed this question. Reload the latest version, then apply your edits again.",
       reloadLatest: "Reload latest version",

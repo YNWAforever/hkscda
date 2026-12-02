@@ -4,9 +4,12 @@ import type {
   ContentStatus,
   ContentType,
   NotificationDraftStatus,
+  SocialCopyVariant,
   StoryUpdateVisibility,
 } from "../../../lib/content/types";
 import { contentCommonCopy } from "./contentCommonCopy";
+
+export const CONTENT_SOURCE_FIELD_ID = "content-source-reference";
 
 /**
  * Whether an image added to `storyUpdateId` ("" for the whole item) may be set as the cover. The
@@ -168,6 +171,47 @@ export function copyTextToClipboard(text: string, clipboard?: ClipboardWriter) {
   }
 
   return writer.writeText(text);
+}
+
+/** A social copy draft: the text and tags staff currently see in the editor. */
+export type SocialCopyDraft = { copyText: string; hashtags: string[] };
+
+/** The hashtag string split the way the editor's hashtag field is written. */
+export function parseSocialHashtags(value: string): string[] {
+  return value
+    .split(/[\s,]+/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+export function sameSocialHashtags(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((tag, index) => tag.replace(/^#/, "") === right[index].replace(/^#/, ""))
+  );
+}
+
+/**
+ * What staff see in a social copy card, as the text put on the clipboard. A draft wins over the
+ * saved copy, so copying always matches the screen - the audit found the Copy button returning
+ * the previous saved text while a newer draft was visible (audit #1).
+ */
+export function socialCopyClipboardText(copy: SocialCopyVariant, draft?: SocialCopyDraft) {
+  const text = draft ? draft.copyText : copy.copyText;
+  const tags = draft ? draft.hashtags : copy.hashtags;
+  const hashtags = tags.map((tag) => `#${tag.replace(/^#/, "")}`).join(" ");
+  return hashtags ? `${text}\n\n${hashtags}` : text;
+}
+
+/** Whether a card's draft differs from what the server has saved for it. */
+export function socialCopyDraftIsDirty(
+  copy: SocialCopyDraft,
+  draftText: string,
+  draftHashtags: readonly string[],
+) {
+  return (
+    draftText.trim() !== copy.copyText.trim() || !sameSocialHashtags(draftHashtags, copy.hashtags)
+  );
 }
 
 function boundInteger(value: number, min: number, max: number) {

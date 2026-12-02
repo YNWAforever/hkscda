@@ -17,6 +17,8 @@ import { contentFieldErrorLines, editorFieldLabels } from "./contentApiErrors";
 import { contentCommonCopy } from "./contentCommonCopy";
 import { formatContentTypeLabel, suggestSlug } from "./contentAdminLogic";
 import { managementCopy } from "./managementCopy";
+import { editorCopy } from "./editorCopy";
+import { useLeaveConfirm } from "../useLeaveConfirm";
 
 const contentTypes: ContentType[] = ["rescue_story", "event", "charity_market", "report"];
 
@@ -94,16 +96,24 @@ export function ContentCreateForm() {
   });
 
   const create = useMutation({
-    mutationFn: () =>
-      fetchAdminJson<{ id: string }>(`/api/admin/content`, {
+    mutationFn: (draft: ContentCreateFormState) =>
+      fetchAdminJson<{ id: string }>("/api/admin/content", {
         method: "POST",
-        body: JSON.stringify(
-          buildCreateContentPayload({ type, title, slug, summary, body, optional }),
-        ),
+        body: JSON.stringify(buildCreateContentPayload(draft)),
       }),
-    onSuccess: (result) => {
-      void navigate({ to: "/admin/content/$id", params: { id: result.id } });
-    },
+  });
+  const readOnly = create.isPending || create.isSuccess;
+  const hasDraft = Boolean(
+    type !== "rescue_story" ||
+    title ||
+    slug ||
+    summary ||
+    body ||
+    Object.values(optional).some(Boolean),
+  );
+  const leaveDialog = useLeaveConfirm({
+    dirty: hasDraft && !create.isSuccess,
+    consequence: useAdminCopy(editorCopy).leaveConfirm,
   });
 
   return (
@@ -116,87 +126,101 @@ export function ContentCreateForm() {
         className="max-w-2xl space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          create.mutate();
+          if (readOnly) return;
+          create.mutate(
+            { type, title, slug, summary, body, optional },
+            {
+              onSuccess: ({ id }) => {
+                void navigate({
+                  to: "/admin/content/$id",
+                  params: { id },
+                  search: true,
+                  ignoreBlocker: true,
+                });
+              },
+            },
+          );
         }}
       >
-        <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-          {copy.type}
-          <select
-            value={type}
-            onChange={(event) => setType(event.target.value as ContentType)}
-            className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-          >
-            {contentTypes.map((option) => (
-              <option key={option} value={option}>
-                {formatContentTypeLabel(option, language)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-          {copy.titleLabel}
-          <input
-            required
-            maxLength={CONTENT_TITLE_MAX}
-            value={title}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              if (!slugTouched) setSlug(suggestSlug(event.target.value));
-            }}
-            className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-          />
-        </label>
-        <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-          {copy.slug}
-          <input
-            required
-            value={slug}
-            onChange={(event) => {
-              setSlugTouched(true);
-              setSlug(event.target.value);
-            }}
-            pattern={CONTENT_SLUG_INPUT_PATTERN}
-            className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-          />
-        </label>
-        <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-          {copy.summary}
-          <textarea
-            required
-            maxLength={CONTENT_SUMMARY_MAX}
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-            className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-          />
-        </label>
-        <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
-          {copy.body}
-          <textarea
-            maxLength={CONTENT_TEXT_MAX.body}
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            rows={6}
-            className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
-          />
-        </label>
-
-        {(Object.keys(common.optionalFields) as OptionalFieldKey[]).map((key) => (
-          <label
-            key={key}
-            className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]"
-          >
-            {common.optionalFields[key]}
+        <fieldset disabled={readOnly} className="min-w-0 space-y-4">
+          <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+            {copy.type}
+            <select
+              value={type}
+              onChange={(event) => setType(event.target.value as ContentType)}
+              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+            >
+              {contentTypes.map((option) => (
+                <option key={option} value={option}>
+                  {formatContentTypeLabel(option, language)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+            {copy.titleLabel}
             <input
-              maxLength={key === "ctaUrl" ? undefined : CONTENT_TEXT_MAX[key]}
-              value={optional[key]}
-              onChange={(event) =>
-                setOptional((current) => ({ ...current, [key]: event.target.value }))
-              }
+              required
+              maxLength={CONTENT_TITLE_MAX}
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                if (!slugTouched) setSlug(suggestSlug(event.target.value));
+              }}
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
             />
           </label>
-        ))}
+          <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+            {copy.slug}
+            <input
+              required
+              value={slug}
+              onChange={(event) => {
+                setSlugTouched(true);
+                setSlug(event.target.value);
+              }}
+              pattern={CONTENT_SLUG_INPUT_PATTERN}
+              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+            />
+          </label>
+          <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+            {copy.summary}
+            <textarea
+              required
+              maxLength={CONTENT_SUMMARY_MAX}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+            />
+          </label>
+          <label className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]">
+            {copy.body}
+            <textarea
+              maxLength={CONTENT_TEXT_MAX.body}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              rows={6}
+              className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+            />
+          </label>
 
+          {(Object.keys(common.optionalFields) as OptionalFieldKey[]).map((key) => (
+            <label
+              key={key}
+              className="block space-y-1 text-sm font-semibold text-[var(--color-panel)]"
+            >
+              {common.optionalFields[key]}
+              <input
+                maxLength={key === "ctaUrl" ? undefined : CONTENT_TEXT_MAX[key]}
+                value={optional[key]}
+                onChange={(event) =>
+                  setOptional((current) => ({ ...current, [key]: event.target.value }))
+                }
+                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 font-normal"
+              />
+            </label>
+          ))}
+        </fieldset>
         {create.error ? (
           <div role="alert" className="text-sm font-semibold text-[var(--color-error)]">
             {create.error instanceof AdminApiError &&
@@ -218,13 +242,14 @@ export function ContentCreateForm() {
         <div className="flex gap-3">
           <button
             type="submit"
-            disabled={create.isPending}
+            disabled={readOnly}
             className="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-primary-foreground)] disabled:opacity-60"
           >
             {create.isPending ? copy.busy : copy.submit}
           </button>
         </div>
       </form>
+      {leaveDialog}
     </div>
   );
 }

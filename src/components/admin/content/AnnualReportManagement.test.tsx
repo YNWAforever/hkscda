@@ -55,4 +55,105 @@ describe("AnnualReportManagement", () => {
     expect(markup).toContain("boom");
     expect(markup).not.toContain("尚未建立年度報告");
   });
+
+  test("offers a correction only when a report edit handler is available", () => {
+    const editable = renderAdminInChinese(
+      <AnnualReportManagementView
+        rows={[draftReport]}
+        onAction={() => undefined}
+        onEditStart={() => undefined}
+      />,
+    );
+    expect(editable).toContain(`aria-label="編輯 ${draftReport.title}"`);
+
+    const readOnly = renderAdminInChinese(
+      <AnnualReportManagementView rows={[draftReport]} onAction={() => undefined} />,
+    );
+    expect(readOnly).not.toContain('aria-label="編輯 ');
+  });
+
+  test("shows the saved order and never renders a rejected one", () => {
+    const markup = renderAdminInChinese(
+      <AnnualReportManagementView rows={[draftReport]} onAction={() => undefined} />,
+    );
+
+    expect(markup).toMatch(/aria-label="Annual Report 2025\/26 次序"[^>]*value="1"/);
+  });
+
+  test("edits the title, year and an eligible PDF of a published report", () => {
+    const publishedPdf = {
+      ...draftReport.document,
+      id: "22222222-aaaa-4444-8555-666666666666",
+      title: "Published PDF",
+      isPublished: true,
+    };
+    const draftPdf = {
+      ...draftReport.document,
+      id: "33333333-bbbb-4444-8555-666666666666",
+      title: "Draft PDF",
+      isPublished: false,
+    };
+    const publishedReport = {
+      ...draftReport,
+      id: "44444444-cccc-4444-8555-666666666666",
+      isPublished: true,
+      document: publishedPdf,
+    };
+
+    const markup = renderAdminInChinese(
+      <AnnualReportManagementView
+        rows={[publishedReport]}
+        assets={[publishedPdf, draftPdf]}
+        editingId={publishedReport.id}
+        editTitle="Corrected annual report"
+        editYearLabel="2024/25"
+        editDocumentAssetId={publishedPdf.id}
+        onEditStart={() => undefined}
+        onEditTitleChange={() => undefined}
+        onEditYearLabelChange={() => undefined}
+        onEditDocumentAssetChange={() => undefined}
+        onSaveEdit={() => undefined}
+        onCancelEdit={() => undefined}
+        onAction={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("編輯「Annual Report 2025/26」");
+    expect(markup).toContain('value="Corrected annual report"');
+    expect(markup).toContain('value="2024/25"');
+    expect(markup).toContain("Published PDF · 已發佈");
+    expect(markup).not.toContain("Draft PDF · 草稿");
+    expect(markup).toContain("已發佈的年報只可選用已發佈的 PDF。");
+    expect(markup).toContain("取消</button>");
+    expect(markup.slice(markup.indexOf('<button type="submit"'))).not.toContain('disabled=""');
+  });
+
+  test("a draft report may point at a draft PDF, and an unchanged form cannot be saved", () => {
+    const draftPdf = {
+      ...draftReport.document,
+      id: "55555555-dddd-4444-8555-666666666666",
+      title: "Draft PDF",
+      isPublished: false,
+    };
+
+    const markup = renderAdminInChinese(
+      <AnnualReportManagementView
+        rows={[draftReport]}
+        assets={[draftPdf]}
+        editingId={draftReport.id}
+        editTitle={draftReport.title}
+        editYearLabel={draftReport.yearLabel}
+        editDocumentAssetId={draftReport.document.id}
+        onSaveEdit={() => undefined}
+        onCancelEdit={() => undefined}
+        onAction={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Draft PDF · 草稿");
+    expect(markup).not.toContain("已發佈的年報只可選用已發佈的 PDF。");
+    const saveStart = markup.indexOf('<button type="submit"');
+    const saveButton = markup.slice(saveStart, markup.indexOf("</button>", saveStart));
+    expect(saveButton).toContain('disabled=""');
+  });
 });

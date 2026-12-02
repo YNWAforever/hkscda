@@ -232,7 +232,7 @@ describe("internship management in English", () => {
   test("shows the before-and-after of a publish in English", () => {
     const preview = {
       preview_id: "preview-1",
-      before: { ...intake, enabled: false },
+      before: { ...intake, enabled: false, closes_at: null, instructions: "Use the old form" },
       after: { ...intake, name: "New title", shelters: ["cat", "dog"] },
       existing_applications_preserved: 2,
     };
@@ -251,6 +251,10 @@ describe("internship management in English", () => {
       "Vet student internship → New title",
       "Paused → Open",
       "Venues: Cat shelter, Dog shelter",
+      "Hong Kong time",
+      "No limit → 31 Dec 2026",
+      "23:59",
+      "Use the old form → Bring your student card",
       "2 existing applications are kept. Submitted details are not rewritten.",
       "Reason for publishing",
       "Publish new version",

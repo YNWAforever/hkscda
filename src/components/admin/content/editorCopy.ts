@@ -10,19 +10,6 @@ import { formatAdminNumber, pluralCount } from "../i18n/format";
  */
 
 /** The English name of each field a publish check can name (see `lib/content/rules.ts`). */
-const PUBLISH_FIELD_NAMES: Record<string, string> = {
-  publicMapLabel: "Map label",
-  publicLat: "Public latitude",
-  publicLng: "Public longitude",
-  title: "Title",
-  slug: "Slug",
-  summary: "Summary",
-  coverMediaId: "Cover image",
-  storyProfile: "Story wall settings",
-  animalType: "Animal",
-  publicStatus: "Public status",
-  rescueRegion: "Rescue region",
-};
 
 export const editorCopy = defineAdminCopy({
   zh: {
@@ -60,6 +47,28 @@ export const editorCopy = defineAdminCopy({
       reload: "重新載入最新版本",
       latest: (version: number | undefined) =>
         `伺服器最新版本 ${version ?? ""}（本機輸入保留於下方）`,
+      changed: "另一位同事更改了以下欄位：",
+      none: "未能指出不同欄位，請按「重新載入最新版本」取得最新內容。",
+      empty: "（空白）",
+      fields: {
+        title: "標題",
+        slug: "Slug",
+        type: "類型",
+        subtitle: "副標題",
+        summary: "摘要",
+        body: "內文",
+        ctaLabel: "CTA 文字",
+        ctaUrl: "CTA 連結",
+        seoTitle: "SEO 標題",
+        seoDescription: "SEO 描述",
+        ogTitle: "OG 標題",
+        ogDescription: "OG 描述",
+        contentClass: "內容分類",
+        sourceReference: "資料來源",
+        contentOwner: "內容負責人",
+        effectiveFrom: "生效時間",
+        effectiveUntil: "結束時間",
+      },
     },
     history: {
       label: "內容歷史分頁",
@@ -70,8 +79,21 @@ export const editorCopy = defineAdminCopy({
     syncingMedia: (count: number) => `內容已發布，${count} 張圖片正在同步；系統會自動重試。`,
     publishIssues: {
       heading: "發布前需要修正",
-      /** A publish check names a field; Chinese shows the field as the server named it. */
-      field: (field: string) => field,
+      fix: "前往修正",
+      unknown: (field: string, message: string) => `其他欄位（${field}）：${message}`,
+      messages: {
+        title: "請填寫標題。",
+        slug: "請填寫 slug。",
+        summary: "請填寫摘要。",
+        coverMediaId: "請加入封面圖片。",
+        storyProfile: "請完成故事牆設定。",
+        animalType: "請選擇動物。",
+        publicStatus: "請選擇公開狀態。",
+        rescueRegion: "請填寫救援地區。",
+        publicMapLabel: "請填寫地圖標籤。",
+        publicLat: "請填寫公開緯度。",
+        publicLng: "請填寫公開經度。",
+      },
     },
     draftNotice: {
       created: (count: number) => `已建立 ${count} 份通知草稿`,
@@ -119,6 +141,8 @@ export const editorCopy = defineAdminCopy({
       record: "關聯紀錄",
       relationship: "關係",
       add: "新增關聯紀錄",
+      remove: (name: string) => `移除「${name}」的關聯`,
+      removePrompt: "此操作只會移除草稿的關聯。原有紀錄會保留。",
       empty: "未連結任何紀錄。",
       types: {
         animal: "動物",
@@ -231,6 +255,28 @@ export const editorCopy = defineAdminCopy({
       reload: "Reload latest version",
       latest: (version: number | undefined) =>
         `Latest server version ${version === undefined ? "" : formatAdminNumber(version, "en")} (your input is kept below)`,
+      changed: "Another editor changed these fields:",
+      none: "No differing field could be shown. Reload the latest version to get the newest content.",
+      empty: "(empty)",
+      fields: {
+        title: "Title",
+        slug: "Slug",
+        type: "Type",
+        subtitle: "Subtitle",
+        summary: "Summary",
+        body: "Body",
+        ctaLabel: "CTA label",
+        ctaUrl: "CTA link",
+        seoTitle: "SEO title",
+        seoDescription: "SEO description",
+        ogTitle: "OG title",
+        ogDescription: "OG description",
+        contentClass: "Content classification",
+        sourceReference: "Data source",
+        contentOwner: "Content owner",
+        effectiveFrom: "Effective from",
+        effectiveUntil: "Effective until",
+      },
     },
     history: {
       label: "Content history pages",
@@ -242,7 +288,21 @@ export const editorCopy = defineAdminCopy({
       `The content is published. ${pluralCount(count, "image")} ${count === 1 ? "is" : "are"} still syncing; the system will retry automatically.`,
     publishIssues: {
       heading: "Fix these before publishing",
-      field: (field: string) => PUBLISH_FIELD_NAMES[field] ?? field,
+      fix: "Fix this field",
+      unknown: (field: string, message: string) => `Check the ${field} field: ${message}`,
+      messages: {
+        title: "Enter a title.",
+        slug: "Enter a slug.",
+        summary: "Enter a summary.",
+        coverMediaId: "Add a cover image.",
+        storyProfile: "Complete the story wall settings.",
+        animalType: "Choose an animal.",
+        publicStatus: "Choose a public status.",
+        rescueRegion: "Enter the rescue region.",
+        publicMapLabel: "Enter the map label.",
+        publicLat: "Enter the public latitude.",
+        publicLng: "Enter the public longitude.",
+      },
     },
     draftNotice: {
       created: (count: number) => `Created ${pluralCount(count, "notification draft")}`,
@@ -291,6 +351,8 @@ export const editorCopy = defineAdminCopy({
       record: "Linked record",
       relationship: "Relationship",
       add: "Add linked record",
+      remove: (name: string) => `Remove link to “${name}”`,
+      removePrompt: "This removes the association from the draft. The original record is kept.",
       empty: "No records are linked.",
       types: {
         animal: "Animal",

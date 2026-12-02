@@ -577,6 +577,29 @@ export function createContentService({
       return { id };
     },
 
+    /**
+     * Correct one existing story update in place (UX round 2, #8). It shares the content-item
+     * version fence and audit/revision snapshot of every other authoring mutation, so a stale
+     * editor is refused and the other updates and the article body are untouched.
+     */
+    async editStoryUpdate({ actorUserId, contentId, input }: UpdateContentArgs) {
+      if (!lifecycle) throw new Error("Content history unavailable");
+      const result = await lifecycle.editUpdate({ actorUserId, contentId, input });
+      if (!result.childId) throw new Error("Content lifecycle did not return an update id");
+      return { id: result.childId, version: result.version };
+    },
+
+    /**
+     * Correct one existing photo's alt text, caption or cover in place (UX round 2, #9). The
+     * media file and its id/path are never changed, so the photo is not re-uploaded.
+     */
+    async editContentMedia({ actorUserId, contentId, input }: UpdateContentArgs) {
+      if (!lifecycle) throw new Error("Content history unavailable");
+      const result = await lifecycle.editMedia({ actorUserId, contentId, input });
+      if (!result.childId) throw new Error("Content lifecycle did not return a media id");
+      return { id: result.childId, version: result.version };
+    },
+
     async previewMedia({ actorUserId, contentId, input }: CreateContentMediaArgs) {
       if (!mediaLifecycle) throw new Error("Private media is unavailable");
       return mediaLifecycle.preview({ actorUserId, contentId, input });
@@ -589,6 +612,11 @@ export function createContentService({
       }
       await assertPublicMediaTarget(repo, contentId, parsed.storyUpdateId);
       return repo.createSignedUploadUrl(parsed.objectPath);
+    },
+
+    async removeContentLink(command: UpdateContentArgs) {
+      if (!lifecycle) throw new Error("Content history unavailable");
+      return lifecycle.removeLink(command);
     },
 
     async createContentLink({ actorUserId, contentId, input }: CreateContentLinkArgs) {

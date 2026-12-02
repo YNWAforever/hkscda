@@ -21,6 +21,8 @@ export function onConfirmBodies(text: string): string[] {
   const bodies: string[] = [];
   for (const block of text.split("<ConfirmActionDialog").slice(1)) {
     const dialog = block.slice(0, block.indexOf("/>"));
+    // A local discard/switch dialog has no reason or server request to settle.
+    if (/\breason="none"/.test(dialog)) continue;
     const start = dialog.indexOf("onConfirm=");
     if (start >= 0) bodies.push(dialog.slice(start));
   }
@@ -52,6 +54,12 @@ describe("confirm dialogs that will take a reason wait for the request", () => {
     const bad = "<ConfirmActionDialog onConfirm={async () => { m.mutate(x); }} />";
     expect(reasonSiteProblems(onConfirmBodies(bad)[0])).not.toEqual([]);
     expect(onConfirmBodies("<Other onConfirm={x} />")).toEqual([]);
+  });
+
+  test("checks the required-reason action when a local discard dialog shares its screen", () => {
+    const local = '<ConfirmActionDialog reason="none" onConfirm={discardChanges} />';
+    const remote = "<ConfirmActionDialog reason={requiredReasonDialog} onConfirm={submit} />";
+    expect(onConfirmBodies(local + remote)).toEqual(["onConfirm={submit} "]);
   });
 
   test("the check sees a rejection swallowed with .catch(", () => {

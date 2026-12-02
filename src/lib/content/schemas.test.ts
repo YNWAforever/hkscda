@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   adminContentSearchSchema,
   contentInputSchema,
+  contentMediaEditSchema,
   contentMediaInputSchema,
   contentMediaUploadTargetSchema,
   linkSearchSchema,
@@ -10,6 +11,7 @@ import {
   publicStorySlugInputSchema,
   socialCopyUpdateSchema,
   storyProfileInputSchema,
+  storyUpdateEditSchema,
   storyUpdateInputSchema,
 } from "./schemas";
 import { CONTENT_CHILD_TEXT_MAX, CONTENT_SLUG_MAX, CONTENT_TEXT_MAX } from "./limits";
@@ -272,5 +274,47 @@ describe("BUG-70: one story slug length limit at every layer", () => {
     const source = await Bun.file(new URL("./publicStory.functions.ts", import.meta.url)).text();
     expect(source.match(/\.inputValidator\(publicStorySlugInputSchema\)/g)).toHaveLength(2);
     expect(source).not.toMatch(/slug:\s*z\.string\(\)/);
+  });
+});
+
+describe("in-place child edit schemas (UX round 2, #8/#9)", () => {
+  const updateId = "77777777-7777-4777-8777-777777777777";
+  const mediaId = "88888888-8888-4888-8888-888888888888";
+
+  test("accepts a sparse story-update delta and keeps only the fields sent", () => {
+    const parsed = storyUpdateEditSchema.parse({
+      updateId,
+      body: "Corrected details",
+      expectedVersion: 4,
+    });
+    expect(parsed).toEqual({ updateId, body: "Corrected details" });
+  });
+
+  test("refuses an empty story-update delta before the database is touched", () => {
+    expect(storyUpdateEditSchema.safeParse({ updateId }).success).toBe(false);
+    expect(storyUpdateEditSchema.safeParse({ updateId, expectedVersion: 4 }).success).toBe(false);
+  });
+
+  test("validates the edited story-update fields", () => {
+    expect(storyUpdateEditSchema.safeParse({ updateId, title: "  " }).success).toBe(false);
+    expect(storyUpdateEditSchema.safeParse({ updateId, occurredAt: "not-a-date" }).success).toBe(
+      false,
+    );
+    expect(
+      storyUpdateEditSchema.safeParse({ updateId, occurredAt: "2026-12-12T10:00:00.000Z" }).success,
+    ).toBe(true);
+    expect(storyUpdateEditSchema.parse({ updateId, body: "   " }).body).toBeNull();
+  });
+
+  test("accepts a sparse photo delta and refuses an empty one", () => {
+    expect(
+      contentMediaEditSchema.parse({ mediaId, altText: "New alt", expectedVersion: 4 }),
+    ).toEqual({ mediaId, altText: "New alt" });
+    expect(contentMediaEditSchema.parse({ mediaId, isCover: true })).toEqual({
+      mediaId,
+      isCover: true,
+    });
+    expect(contentMediaEditSchema.safeParse({ mediaId }).success).toBe(false);
+    expect(contentMediaEditSchema.safeParse({ mediaId, expectedVersion: 4 }).success).toBe(false);
   });
 });

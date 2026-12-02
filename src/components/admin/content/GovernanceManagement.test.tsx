@@ -2,6 +2,12 @@ import { describe, expect, mock, test } from "bun:test";
 import { renderAdminInChinese } from "../i18n/testing";
 
 const realReactQuery = await import("@tanstack/react-query");
+// The screen guards unsaved member drafts through the router; the render test only reads markup.
+const realRouter = await import("@tanstack/react-router");
+mock.module("@tanstack/react-router", () => ({
+  ...realRouter,
+  useBlocker: () => ({ status: "idle", proceed() {}, reset() {} }),
+}));
 
 let membersError: Error | null = null;
 
