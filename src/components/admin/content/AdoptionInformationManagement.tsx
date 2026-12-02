@@ -677,20 +677,20 @@ export function FeeEditor({
   const [conflict, setConflict] = useState(false);
   // Derived, so changing a value and typing the saved value back is clean again: the Save button
   // and the row's move buttons follow the actual difference, and no unchanged update is sent.
-  const dirty = feeDraftDirty(draft, fee);
-  const knownVersion = useRef(fee.version);
+  const [baseline, setBaseline] = useState(fee);
+  const dirty = feeDraftDirty(draft, baseline);
   useEffect(() => {
-    if (fee.version < knownVersion.current) return;
-    if (dirty && fee.version !== knownVersion.current) {
+    if (fee.version < baseline.version) return;
+    if (dirty && fee.version !== baseline.version) {
       setConflict(true);
       return;
     }
     if (!dirty) {
-      knownVersion.current = fee.version;
+      setBaseline(fee);
       setDraft(fee);
       setConflict(false);
     }
-  }, [fee, dirty]);
+  }, [fee, dirty, baseline.version]);
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -699,11 +699,11 @@ export function FeeEditor({
     try {
       const canonical = await onSave({
         id: fee.id,
-        expectedVersion: knownVersion.current,
+        expectedVersion: baseline.version,
         itemName: draft.itemName,
         priceHkd: draft.priceHkd,
       });
-      knownVersion.current = canonical.version;
+      setBaseline(canonical);
       setDraft(canonical);
       setConflict(false);
     } catch (error) {
@@ -716,13 +716,13 @@ export function FeeEditor({
       {conflict ? (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {copy.conflict}
-          {fee.version <= knownVersion.current ? copy.hintSeparator + copy.staleHint : null}
+          {fee.version <= baseline.version ? copy.hintSeparator + copy.staleHint : null}
           <button
             type="button"
             className="ml-2"
-            disabled={fee.version <= knownVersion.current}
+            disabled={fee.version <= baseline.version}
             onClick={() => {
-              knownVersion.current = fee.version;
+              setBaseline(fee);
               setDraft(fee);
               setConflict(false);
             }}
@@ -817,33 +817,32 @@ export function EstateEditor({
     estate ? estateFields(estate) : NEW_ESTATE_FIELDS,
   );
   const [conflict, setConflict] = useState(false);
-  const [published, setPublished] = useState(estate?.isPublished ?? false);
-  const knownVersion = useRef(estate?.version ?? 0);
+  const [baseline, setBaseline] = useState(estate);
+  const version = baseline?.version ?? 0;
+  const published = baseline?.isPublished ?? false;
   // Derived, so a no-op save cannot write and a tab switch only asks when work would be lost.
-  const dirty = estateDraftDirty(draft, estate ? estateFields(estate) : null);
+  const dirty = estateDraftDirty(draft, baseline ?? null);
 
   useEffect(() => {
-    if (!estate || estate.version < knownVersion.current) return;
-    if (dirty && estate.version !== knownVersion.current) {
+    if (!estate || estate.version < version) return;
+    if (dirty && estate.version !== version) {
       setConflict(true);
       return;
     }
     if (!dirty) {
-      knownVersion.current = estate.version;
+      setBaseline(estate);
       setDraft(estateFields(estate));
-      setPublished(estate.isPublished);
       setConflict(false);
     }
-  }, [estate, dirty]);
+  }, [estate, dirty, version]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
   const acceptCanonical = (saved: DogFriendlyEstate) => {
-    knownVersion.current = saved.version;
+    setBaseline(saved);
     setDraft(estateFields(saved));
-    setPublished(saved.isPublished);
     setConflict(false);
   };
 
@@ -852,9 +851,7 @@ export function EstateEditor({
     try {
       if (estate) {
         if (!onUpdate) return;
-        acceptCanonical(
-          await onUpdate({ id: estate.id, expectedVersion: knownVersion.current, fields: draft }),
-        );
+        acceptCanonical(await onUpdate({ id: estate.id, expectedVersion: version, fields: draft }));
       } else {
         if (!onCreate) return;
         await onCreate({ id: createId, ...draft });
@@ -873,7 +870,7 @@ export function EstateEditor({
       acceptCanonical(
         await onPublication({
           id: estate.id,
-          expectedVersion: knownVersion.current,
+          expectedVersion: version,
           isPublished: !published,
         }),
       );
@@ -889,15 +886,14 @@ export function EstateEditor({
       {conflict && estate ? (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {copy.conflict}
-          {estate.version <= knownVersion.current ? copy.hintSeparator + copy.staleHint : null}
+          {estate.version <= version ? copy.hintSeparator + copy.staleHint : null}
           <button
             type="button"
             className="ml-2"
-            disabled={estate.version <= knownVersion.current}
+            disabled={estate.version <= version}
             onClick={() => {
-              knownVersion.current = estate.version;
+              setBaseline(estate);
               setDraft(estateFields(estate));
-              setPublished(estate.isPublished);
               setConflict(false);
             }}
           >

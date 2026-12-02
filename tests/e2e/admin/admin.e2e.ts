@@ -973,6 +973,56 @@ describe("animal photo editing", () => {
 });
 
 describe("content authoring", () => {
+  for (const resource of ["fees", "estates"] as const) {
+    test(
+      `adoption ${resource} adopt a background refresh and protect subsequent edits`,
+      async () => {
+        const isFee = resource === "fees";
+        const id = crypto.randomUUID();
+        let version = 1;
+        await page.route("**/api/admin/adoption-information?*", (route) => {
+          const requested = new URL(route.request().url()).searchParams.get("resource");
+          const row = { id, version, sortOrder: 0, isPublished: false };
+          const item = isFee
+            ? { ...row, animalType: "dog", itemName: "Adoption fee", priceHkd: `value-${version}` }
+            : { ...row, estateName: "Estate", district: `value-${version}`, notes: null };
+          const items = requested === resource ? [item] : [];
+          return route.fulfill({
+            json: { resource: requested, items, total: items.length, page: 1, pageSize: 50 },
+          });
+        });
+        await signInAsAdminAndOpenDashboard();
+        await page.goto(`${APP}/admin/content/adoption`);
+        await page.getByRole("tab", { name: isFee ? "領養費用" : "可養狗屋苑" }).click();
+        const field = page.getByLabel(isFee ? "價格" : "地區", { exact: true }).last();
+        const save = page.getByRole("button", { name: isFee ? "儲存" : "編輯", exact: true });
+        const rowAction = page.getByRole("button", { name: isFee ? "上移" : "發佈", exact: true });
+        const refresh = async () => {
+          version++;
+          await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        };
+        await page.locator('input[value="value-1"]').waitFor();
+        await refresh();
+        await page.locator('input[value="value-2"]').waitFor();
+        expect(await save.isDisabled()).toBe(true);
+        expect(await rowAction.isEnabled()).toBe(true);
+        await field.fill("local edit");
+        await refresh();
+        const loadLatest = page.getByRole("button", {
+          name: isFee ? "載入最新費用" : "載入最新版本",
+        });
+        await loadLatest.waitFor();
+        expect(await field.inputValue()).toBe("local edit");
+        expect(await save.isDisabled()).toBe(true);
+        await loadLatest.click();
+        await page.locator('input[value="value-3"]').waitFor();
+        expect(await rowAction.isEnabled()).toBe(true);
+        expect(await save.isDisabled()).toBe(true);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
   test(
     "keeps a new draft when browser Back is cancelled and leaves when discarded",
     async () => {
