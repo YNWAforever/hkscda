@@ -70,6 +70,49 @@ describe("buildPublicProfile", () => {
     expect(buildPublicProfile(fields({ health: "貓".repeat(2001) })).ok).toBe(false);
     expect(buildPublicProfile(fields({ story: "貓".repeat(8001) })).ok).toBe(false);
   });
+
+  test("reports the actual problem per field, with the limit and the current length", () => {
+    const result = buildPublicProfile(fields({ story: "貓".repeat(8001) }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.rejected).toEqual(["story"]);
+    expect(result.errors).toEqual([
+      { field: "story", reason: "tooLong", limit: 8000, length: 8001 },
+    ]);
+  });
+
+  test("distinguishes contact details from a too-long story", () => {
+    const result = buildPublicProfile(fields({ story: "致電 98765432" }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors).toEqual([{ field: "story", reason: "contactDetails" }]);
+  });
+
+  test("rejects a future birthday and a future record date, but not today", () => {
+    const now = () => new Date("2026-09-06T16:00:00Z"); // 2026-09-07 in Hong Kong
+    const future = buildPublicProfile(fields({ birthday: "2026-09-08" }), { now });
+    expect(future.ok).toBe(false);
+    if (!future.ok) expect(future.errors).toEqual([{ field: "birthday", reason: "futureDate" }]);
+    const today = buildPublicProfile(fields({ birthday: "2026-09-07" }), { now });
+    expect(today.ok).toBe(true);
+    const futureRecord = buildPublicProfile(fields({ recordDate: "2026-09-08" }), { now });
+    expect(futureRecord.ok).toBe(false);
+    if (!futureRecord.ok)
+      expect(futureRecord.errors).toEqual([{ field: "recordDate", reason: "futureDate" }]);
+  });
+
+  test("reports every failing field in one save, not only the first", () => {
+    const result = buildPublicProfile(
+      fields({ code: "壹貳參", birthday: "2026-02-31", personality: "貓".repeat(1001) }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.map((issue) => issue.reason)).toEqual([
+      "invalidReference",
+      "invalidDate",
+      "tooLong",
+    ]);
+  });
 });
 
 describe("writer and reader agree", () => {

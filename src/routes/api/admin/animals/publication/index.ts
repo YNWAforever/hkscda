@@ -1,6 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readAdminJsonObject } from "../../../../../lib/http/adminJson.server";
 import {
+  ANIMAL_DRAFT_PHOTO_BUCKET,
+  ANIMAL_DRAFT_PHOTO_READ_URL_TTL_SECONDS,
+} from "../../../../../lib/animals/animalDraftPhoto";
+import { signAnimalDraftPhotoUrls } from "../../../../../lib/animals/animalDraftPhoto.server";
+import {
   copyPublishedAnimalMedia,
   type AnimalPublicationMediaCopy,
 } from "../../../../../lib/animals/publicationMedia.server";
@@ -42,10 +47,33 @@ function reviewFailure(status: number, code: string, message: string) {
 }
 
 /**
- * Records the source review of the current draft revision, then (for a publish) creates the
- * preview the publish command needs. The review is keyed by revision, so it can never approve
- * a different version than the one being published; the publication commands keep enforcing
- * the review gate and the revision fence exactly as before.
+ * The current revision carries an explicit demo/needs_review finding, so the ordinary
+ * publish confirmation may not overwrite it. The editor offers the explicit re-review path
+ * (the content review queue) instead; only that path can lift the finding.
+ */
+function reviewUnpublishableResponse(recorded: Record<string, unknown>) {
+  return Response.json(
+    {
+      error: {
+        code: "review_unpublishable",
+        message: "此版本已標記為示範或待審核內容，請先完成明確的內容來源重審，然後再發布。",
+        classification: recorded.classification === "needs_review" ? "needs_review" : "demo",
+        evidence: typeof recorded.evidence === "string" ? recorded.evidence : "",
+      },
+    },
+    { status: 409, headers: { "cache-control": "no-store" } },
+  );
+}
+
+/**
+ * Prepares a review-flow publication command for the current draft revision.
+ *
+ * `mark_unpublishable` stays a separate explicit review command. An ordinary
+ * `publish_with_review` only validates its source/note and creates the preview here: the
+ * source confirmation itself is recorded inside publish_animal_publication_once, in the same
+ * transaction and under the same draft lock as the publication, so it cannot be interleaved
+ * with another staff member's review between preview and publish. The publication commands
+ * keep enforcing the review gate and the revision fence exactly as before.
  */
 async function recordSourceReviewForCommand(
   client: ReturnType<typeof createSupabaseServiceClient>,
@@ -73,38 +101,48 @@ async function recordSourceReviewForCommand(
   if (!unpublishable && source === "other" && !note) {
     return { response: reviewFailure(422, "note_required", "選擇其他來源時必須填寫說明") };
   }
-  const classification = unpublishable
-    ? typeof command.classification === "string" && UNPUBLISHABLE_VALUES.has(command.classification)
-      ? command.classification
-      : "demo"
-    : "approved";
 
-  const review = await client.rpc("record_source_review", {
-    p_actor: actorUserId,
-    p_command: {
-      entity_kind: "animal",
-      entity_id: animalId,
-      expected_revision: String(expected),
-      classification,
-      ...(typeof source === "string" ? { source } : {}),
-      note,
-    },
-  });
-  if (review.error) {
-    const code = String(review.error.code ?? "");
-    if (code === "42501")
-      return { response: reviewFailure(403, "forbidden", "沒有權限執行此操作") };
-    if (code === "P0002") return { response: reviewFailure(404, "not_found", "找不到動物資料") };
-    return { response: reviewFailure(422, "invalid_source", "無法記錄來源審核") };
-  }
-  const recorded = review.data as { kind?: unknown; revision?: unknown; evidence?: unknown } | null;
-  if (recorded?.kind === "conflict") {
-    return {
-      response: reviewFailure(409, "stale_draft", "資料已在其他位置更新，請重新載入後再試"),
-    };
-  }
-  if (unpublishable)
+  if (unpublishable) {
+    const classification =
+      typeof command.classification === "string" && UNPUBLISHABLE_VALUES.has(command.classification)
+        ? command.classification
+        : "demo";
+    // Flagging a revision stays a separate, explicit review command. The ordinary
+    // publish-with-review confirmation is recorded inside publish_animal_publication_once,
+    // under the same draft lock as the publication, so it cannot be interleaved away by
+    // another staff member's review between preview and publish.
+    const review = await client.rpc("record_source_review", {
+      p_actor: actorUserId,
+      p_command: {
+        entity_kind: "animal",
+        entity_id: animalId,
+        expected_revision: String(expected),
+        classification,
+        ...(typeof source === "string" ? { source } : {}),
+        note,
+      },
+    });
+    if (review.error) {
+      const code = String(review.error.code ?? "");
+      if (code === "42501")
+        return { response: reviewFailure(403, "forbidden", "沒有權限執行此操作") };
+      if (code === "P0002") return { response: reviewFailure(404, "not_found", "找不到動物資料") };
+      return { response: reviewFailure(422, "invalid_source", "無法記錄來源審核") };
+    }
+    const recorded = review.data as {
+      kind?: unknown;
+      revision?: unknown;
+      evidence?: unknown;
+      classification?: unknown;
+    } | null;
+    if (recorded?.kind === "conflict")
+      return {
+        response: reviewFailure(409, "stale_draft", "資料已在其他位置更新，請重新載入後再試"),
+      };
+    if (recorded?.kind === "unpublishable")
+      return { response: reviewUnpublishableResponse(recorded) };
     return { command: { kind: "mark_unpublishable", revision: recorded?.revision } };
+  }
 
   const preview = await client.rpc("animal_publication_command", {
     p_actor: actorUserId,
@@ -117,6 +155,7 @@ async function recordSourceReviewForCommand(
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
   }
   const previewData = preview.data as {
+    revision?: number;
     preview_id?: unknown;
     body?: Record<string, unknown>;
   } | null;
@@ -124,6 +163,8 @@ async function recordSourceReviewForCommand(
   if (typeof previewId !== "string") {
     return { response: reviewFailure(409, "stale_preview", "未能建立預覽，請再試一次") };
   }
+  if (previewData?.revision !== expected)
+    return { response: reviewFailure(409, "stale_draft", "The draft has changed") };
   // Publishing means the animal goes public, whatever the draft's publication state said. The
   // publish command copies the preview body verbatim, so the state is set here instead of asking
   // staff to change 發布狀態 and save again before pressing 發布.
@@ -141,7 +182,14 @@ async function recordSourceReviewForCommand(
       kind: "publish",
       animal_id: animalId,
       preview_id: previewId,
-      reason: typeof recorded?.evidence === "string" ? recorded.evidence : "",
+      // Lets publish_animal_publication_once recognise a second publish of a revision that
+      // is already live (separate preview, same draft revision) and replay it.
+      expected_revision: expected,
+      // The ordinary source confirmation is recorded inside the publish transaction, under
+      // the draft lock, so the immutable version reason and the stored approval evidence
+      // cannot disagree when two staff members confirm at the same time.
+      source,
+      note,
     },
   };
 }
@@ -182,10 +230,41 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
             { status: 422, headers: { "cache-control": "no-store" } },
           );
         }
+        if (command.kind === "unpublish") {
+          const { animal_id, expected_revision } = command;
+          if (
+            typeof animal_id !== "string" ||
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(animal_id) ||
+            typeof expected_revision !== "number" ||
+            !Number.isSafeInteger(expected_revision) ||
+            expected_revision < 0
+          )
+            return reviewFailure(422, "invalid_request", "Invalid animal or revision");
+          const { data, error } = await c.rpc("unpublish_animal_with_audit", {
+            p_actor: a.authUserId,
+            p_animal_id: animal_id,
+            p_expected_revision: expected_revision,
+          });
+          if (error)
+            return reviewFailure(
+              error.code === "42501" ? 403 : 500,
+              "unpublish_failed",
+              "Could not unpublish animal",
+            );
+          if (data?.kind === "conflict")
+            return reviewFailure(409, "stale_draft", "The draft has changed");
+          if (data?.kind === "not_found")
+            return reviewFailure(404, "not_found", "Animal not found");
+          return Response.json(data, { headers: { "cache-control": "no-store" } });
+        }
         if (command.kind === "publish") {
           delete command.published_image_url;
           delete command.publication_gallery;
           delete command.published_gallery;
+          // Only the publish_with_review flow may carry a source confirmation; a direct
+          // publish must not be able to fabricate one and skip the editor's review step.
+          delete command.source;
+          delete command.note;
         }
         if (command.kind === "publish_with_review" || command.kind === "mark_unpublishable") {
           const reviewed = await recordSourceReviewForCommand(c, a.authUserId, command);
@@ -236,20 +315,24 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
               }
             | undefined;
           // Only a version with an approved editorial review may expose its
-          // private drafts through the public image bucket.
+          // private drafts through the public image bucket. The ordinary one-step publish
+          // carries command.source: its approval is written inside the publish transaction,
+          // so the pre-flight gate applies to the legacy direct-publish command only.
           let body: typeof candidateBody;
           if (candidateBody?.publication_state === "published" && draft) {
-            const { data: review, error: reviewError } = await c
-              .from("editorial_content_review")
-              .select("classification")
-              .eq("entity_kind", "animal")
-              .eq("entity_id", command.animal_id)
-              .eq("revision_key", String(draft.revision))
-              .maybeSingle();
-            if (reviewError) throw reviewError;
-            // Not a stale draft: a new preview cannot help until this revision
-            // is reviewed, so answer a code the editor can act on (BUG-54).
-            if (review?.classification !== "approved") return reviewRequiredResponse();
+            if (command.source === undefined) {
+              const { data: review, error: reviewError } = await c
+                .from("editorial_content_review")
+                .select("classification")
+                .eq("entity_kind", "animal")
+                .eq("entity_id", command.animal_id)
+                .eq("revision_key", String(draft.revision))
+                .maybeSingle();
+              if (reviewError) throw reviewError;
+              // Not a stale draft: a new preview cannot help until this revision
+              // is reviewed, so answer a code the editor can act on (BUG-54).
+              if (review?.classification !== "approved") return reviewRequiredResponse();
+            }
             body = candidateBody;
           }
           if (Array.isArray(body?.gallery)) {
@@ -356,6 +439,25 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
                 ? { classification: review.classification, evidence: review.evidence }
                 : null;
           }
+          // Saved private draft photos (main + gallery) are never public and never stored as
+          // URLs: sign them for this staff read only. A thumbnail that cannot be signed is
+          // omitted instead of failing the read, so editing never depends on Storage.
+          if (typeof command.animal_id === "string" && data && typeof data === "object") {
+            const draftBody = (data as { draft?: { body?: unknown } | null }).draft?.body;
+            if (draftBody && typeof draftBody === "object") {
+              (data as Record<string, unknown>).draft_photo_urls = await signAnimalDraftPhotoUrls({
+                animalId: command.animal_id,
+                body: draftBody,
+                createSignedUrl: async (path) => {
+                  const signed = await c.storage
+                    .from(ANIMAL_DRAFT_PHOTO_BUCKET)
+                    .createSignedUrl(path, ANIMAL_DRAFT_PHOTO_READ_URL_TTL_SECONDS);
+                  if (signed.error) throw signed.error;
+                  return signed.data.signedUrl;
+                },
+              });
+            }
+          }
         }
         if (error) {
           // enforce_editorial_review raises 22023 with this text when the
@@ -378,6 +480,11 @@ export const Route = createFileRoute("/api/admin/animals/publication/")({
             { status, headers: { "cache-control": "no-store" } },
           );
         }
+        // The publish transaction re-checks the review under the draft lock. An explicit
+        // demo/needs_review finding answered here was recorded after the editor's preview
+        // (or by the separate mark command), and the ordinary publish must not clear it.
+        if (data?.kind === "unpublishable")
+          return reviewUnpublishableResponse(data as Record<string, unknown>);
         const commandFailure = publicationCommandFailure(command.kind, data);
         if (commandFailure) {
           return Response.json(commandFailure.body, {

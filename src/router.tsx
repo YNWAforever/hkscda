@@ -1,10 +1,14 @@
 import { createRouter } from "@tanstack/react-router";
+import { setNonce } from "get-nonce";
 import { RouteError } from "./components/site/RouteError";
-import { currentCspNonce } from "./lib/csp-nonce";
+import { cspNonceFromDocument, currentCspNonce } from "./lib/csp-nonce";
 import { createQueryClient } from "./queryClient";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
+  // Radix dialogs install scroll-lock styles on open. Capture the document's nonce before hydration.
+  const documentNonce = cspNonceFromDocument();
+  if (documentNonce) setNonce(documentNonce);
   const queryClient = createQueryClient();
   // Read the nonce when TanStack stamps scripts, not when this factory first runs.
   // Start may reuse one router across requests; a snapshot here would stamp a stale

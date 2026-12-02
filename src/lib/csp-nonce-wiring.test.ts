@@ -18,7 +18,9 @@ describe("CSP nonce propagation wiring", () => {
 
   test("getRouter reads the request nonce when scripts are stamped, not when the router is first created", () => {
     const router = read("src/router.tsx");
-    expect(router).toContain('import { currentCspNonce } from "./lib/csp-nonce";');
+    expect(router).toMatch(
+      /import\s*\{[^}]*\bcurrentCspNonce\b[^}]*\}\s*from "\.\/lib\/csp-nonce"/,
+    );
     expect(router).toContain("get nonce()");
     expect(router).toContain("return currentCspNonce();");
     expect(router).not.toContain("ssr: { nonce }");

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 test("public smoke fixtures isolate inherited production and provider settings", () => {
   const result = Bun.spawnSync(
@@ -10,7 +11,7 @@ test("public smoke fixtures isolate inherited production and provider settings",
       "./tests/integration/public/smoke.test.ts",
     ],
     {
-      cwd: new URL("../../../", import.meta.url).pathname,
+      cwd: fileURLToPath(new URL("../../../", import.meta.url)),
       env: {
         ...process.env,
         NODE_ENV: "production",

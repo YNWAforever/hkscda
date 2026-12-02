@@ -31,13 +31,13 @@ describe("animal draft save recovery", () => {
       },
       readDraft: async () => {
         reads.push("read");
-        return { draft: { revision: 12 } };
+        return { draft: { revision: 12, body: { name: "Latest" } } };
       },
     });
 
     // "rebased" means the editor must not treat the save as done: the local edits are kept
     // and the next save uses revision 12 rather than the stale one it kept re-sending.
-    expect(outcome).toEqual({ status: "rebased", revision: 12 });
+    expect(outcome).toEqual({ status: "rebased", revision: 12, body: { name: "Latest" } });
     expect(reads).toEqual(["read"]);
   });
 

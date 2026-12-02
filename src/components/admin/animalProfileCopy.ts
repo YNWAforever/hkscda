@@ -1,0 +1,42 @@
+import { defineAdminCopy } from "./i18n/copy";
+
+/** Messages for public-profile validation and age calculated from a birth date. */
+export const animalProfileCopy = defineAdminCopy({
+  zh: {
+    errors: {
+      summary: (count: number) => `公開資料有 ${count} 個欄位需要修正，請按指示修改後再儲存。`,
+      tooLong: (label: string, limit: number, length: number) =>
+        `${label}最多 ${limit} 字（目前 ${length} 字）。`,
+      contactDetails: (label: string) => `${label}不可包含網址、電郵、電話或 < > 符號。`,
+      invalidDate: (label: string) => `${label}不是有效日期。`,
+      futureDate: (label: string) => `${label}不可晚於今天。`,
+      invalidReference: (label: string) =>
+        `${label}格式不正確，請只使用英文字母、數字、空格或 ( ) . / - 。`,
+      invalidText: (label: string) => `${label}不符合公開資料規則，請修改後再儲存。`,
+    },
+    age: {
+      required: "請填寫年齡，或填寫出生日期讓系統按出生日期計算。",
+      derived: (age: string) => `按出生日期計算：${age}`,
+    },
+  },
+  en: {
+    errors: {
+      summary: (count: number) =>
+        `Public information has ${count} ${count === 1 ? "field" : "fields"} to fix. Follow each message, then save again.`,
+      tooLong: (label: string, limit: number, length: number) =>
+        `${label} is limited to ${limit} characters (currently ${length}).`,
+      contactDetails: (label: string) =>
+        `${label} cannot contain web addresses, email addresses, phone numbers or < > symbols.`,
+      invalidDate: (label: string) => `${label} is not a valid date.`,
+      futureDate: (label: string) => `${label} cannot be later than today.`,
+      invalidReference: (label: string) =>
+        `${label} is not valid. Use letters, numbers, spaces or ( ) . / - only.`,
+      invalidText: (label: string) =>
+        `${label} breaks the public information rules. Edit it, then save again.`,
+    },
+    age: {
+      required: "Enter an age, or enter a date of birth so the system can work it out.",
+      derived: (age: string) => `Worked out from the date of birth: ${age}`,
+    },
+  },
+});

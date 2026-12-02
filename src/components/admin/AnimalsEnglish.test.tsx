@@ -263,9 +263,11 @@ describe("animal form in English", () => {
     const markup = renderAdminInEnglish(<AnimalForm />);
     expectNoChineseText(markup);
     for (const text of [
-      "Chinese content",
+      "Animal details",
       "Chinese name *",
-      "Chinese age *",
+      // The age is not mandatory when a date of birth is recorded, so its label names the
+      // alternative instead of carrying a required asterisk.
+      "Age (or date of birth)",
       "Chinese notes tag",
       "Chinese description",
       "English content",
@@ -276,8 +278,8 @@ describe("animal form in English", () => {
       "Status *",
       "Publication status",
       "Draft (never published)",
-      "Published",
-      "Unpublished",
+      "Choose a species",
+      "Choose a gender",
       "Listed on",
       "Available for adoption (shown on the adoption page)",
       "Available for sponsorship (shown in the sponsorship area)",
@@ -293,7 +295,7 @@ describe("animal form in English", () => {
       "Care and health needs (up to 2,000 characters)",
       "Story (up to 8,000 characters)",
       "Photo gallery and review details",
-      ">Save<",
+      ">Save draft<",
       ">Cancel<",
     ]) {
       expect(markup, text).toContain(text);
@@ -328,7 +330,7 @@ describe("animal form in English", () => {
   test("keeps the Chinese form as it was", () => {
     const markup = renderAdminInChinese(<AnimalForm />);
     for (const text of [
-      "中文內容",
+      "基本資料",
       "公開狀態",
       "草稿（未曾公開）",
       "刊登範圍",
@@ -336,6 +338,7 @@ describe("animal form in English", () => {
       "公開資料",
       "性格（最多 1000 字）",
       "牠的故事（最多 8000 字）",
+      "年齡（或出生日期）",
       "相片集及審核資料",
       "儲存",
     ]) {
@@ -416,16 +419,53 @@ describe("saved version preview", () => {
       "Reference number: C3761",
       "Story: 街頭獲救",
       "White cat",
-      // other is not a known field, so its key is shown as it was stored.
-      "other: x",
       "黑狗 (not approved, so it will not be public)",
     ]) {
       expect(markup, text).toContain(text);
     }
+    // A key the public reader would drop is not shown as if it were public, and neither is an
+    // empty value.
+    expect(markup).not.toContain("other: x");
     // An empty description_en falls back to the Chinese description.
     expect(markup).toContain("親人");
     // A gallery photo without a preview is left out.
     expect(markup).not.toContain("沒有預覽");
+  });
+
+  test("derives the same age and labels the public page shows, in both languages", async () => {
+    const now = () => new Date("2026-09-06T16:00:00Z"); // 2026-09-07 in Hong Kong
+    const draft = {
+      name: "Snowy",
+      name_en: "Snowy",
+      age: "2 years at intake",
+      age_en: "2 years at intake",
+      public_profile: {
+        birthday: "2020-01-10",
+        neutered: false,
+        suitability: "newbie",
+      },
+    };
+    const english = renderAdminInEnglish(
+      <SavedVersionPreview body={draft} revision={3} now={now} />,
+    );
+    expectNoChineseText(english);
+    for (const text of [
+      "6 years old",
+      "Date of birth: 2020-01-10",
+      // A recorded false is shown as a public label, not as "false".
+      "Neutered: Not neutered",
+      "Adoption experience: Suits first-time adopters",
+    ]) {
+      expect(english, text).toContain(text);
+    }
+    expect(english).not.toContain("2 years at intake");
+
+    const chinese = renderAdminInChinese(
+      <SavedVersionPreview body={draft} revision={3} now={now} />,
+    );
+    for (const text of ["6 歲", "出生日期：2020-01-10", "絕育：未絕育", "領養經驗：適合新手"]) {
+      expect(chinese, text).toContain(text);
+    }
   });
 
   test("keeps the Chinese preview as it was", () => {

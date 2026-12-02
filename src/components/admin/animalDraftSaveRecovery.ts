@@ -10,22 +10,14 @@ export function isStaleDraftSave(error: unknown): boolean {
 
 export type AnimalDraftSaveOutcome =
   | { status: "saved"; revision: number }
-  | { status: "rebased"; revision: number }
+  | { status: "rebased"; revision: number; body: Record<string, unknown> }
   | { status: "invalid" }
   | { status: "failed" };
 
-/**
- * Saves the animal draft, recovering once from a stale revision.
- *
- * A stale save is a dead end on its own: the editor keeps its `draftRevision`, every retry
- * re-sends the same revision and fails identically, and only a reload (which loses the typed
- * work) recovers. So on `409 stale_draft` this re-reads the draft, adopts the stored revision
- * and keeps the local edits, and the editor tells staff the draft was refreshed and can be
- * saved again (CMS-01; the same shape as `copyVersion`, AnimalForm.tsx).
- */
+/** Return the exact stored body and revision together so the editor can reconcile concurrent edits. */
 export async function saveAnimalDraft(options: {
   save: () => Promise<{ revision: number }>;
-  readDraft: () => Promise<{ draft: { revision: number } | null }>;
+  readDraft: () => Promise<{ draft: { revision: number; body: Record<string, unknown> } | null }>;
 }): Promise<AnimalDraftSaveOutcome> {
   try {
     const saved = await options.save();
@@ -37,8 +29,8 @@ export async function saveAnimalDraft(options: {
 
   try {
     const { draft } = await options.readDraft();
-    return typeof draft?.revision === "number"
-      ? { status: "rebased", revision: draft.revision }
+    return typeof draft?.revision === "number" && draft.body && typeof draft.body === "object"
+      ? { status: "rebased", revision: draft.revision, body: draft.body }
       : { status: "failed" };
   } catch {
     // The re-read is the only way to recover from the stale revision. If it fails too, the

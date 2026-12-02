@@ -724,6 +724,168 @@ describe("errors and loading", () => {
   );
 });
 
+describe("animal editor workflows", () => {
+  test(
+    "creates from each catalogue, keeps the draft URL, and resolves concurrent edits before publication",
+    async () => {
+      await signInAsAdminAndOpenDashboard();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const animal = animalRow({});
+      let revision = 0;
+      let draft: Record<string, unknown> = {};
+      let publicationState = "draft";
+      const savedIds: string[] = [];
+      const restored: string[] = [];
+      const sources: { source: string; note: string }[] = [];
+      const versions: { id: string; revision: number; created_at: string }[] = [
+        { id: "v1", revision: 1, created_at: "2026-10-01T03:00:00+08:00" },
+      ];
+      await page.route("**/api/admin/animals/publication/", async (route) => {
+        const command = route.request().postDataJSON();
+        if (command.kind === "read")
+          return route.fulfill({
+            json: {
+              animal: {
+                ...animal,
+                ...draft,
+                id: command.animal_id,
+                publication_state: publicationState,
+              },
+              draft: { body: draft, revision },
+              versions,
+            },
+          });
+        if (command.expected_revision !== revision)
+          return route.fulfill({
+            status: 409,
+            json: { error: { code: "stale_draft", message: "Changed" } },
+          });
+        if (command.kind === "save") {
+          savedIds.push(command.animal_id);
+          draft = command.body;
+          return route.fulfill({ json: { kind: "saved", revision: ++revision } });
+        }
+        if (command.kind === "copy") {
+          restored.push(command.version_id);
+          draft = { ...draft, name: "Restored" };
+          return route.fulfill({ json: { revision: ++revision } });
+        }
+        if (command.kind === "publish_with_review") {
+          sources.push({ source: command.source, note: command.note });
+          publicationState = "published";
+          // The real endpoint always names the version it published.
+          const version = {
+            id: crypto.randomUUID(),
+            revision,
+            created_at: new Date().toISOString(),
+          };
+          versions.push(version);
+          return route.fulfill({ json: { kind: "published", version_id: version.id } });
+        }
+        if (command.kind === "unpublish") {
+          publicationState = "unpublished";
+          return route.fulfill({
+            json: { kind: "visibility", publication_state: publicationState, revision: ++revision },
+          });
+        }
+        throw new Error(`Unexpected editor command ${command.kind}`);
+      });
+      for (const section of ["cat", "dog", "sponsor"]) {
+        await page.goto(`${APP}/admin?section=${section}`);
+        await page.locator('a[href*="/admin/animals/new"]').first().click();
+        const species = page.locator("#animal-type");
+        await species.waitFor();
+        expect(await species.inputValue()).toBe(section === "sponsor" ? "" : section);
+        expect(await page.locator("#animal-gender").inputValue()).toBe("");
+        expect(await page.locator("[name=sponsorship_eligible]").isChecked()).toBe(
+          section === "sponsor",
+        );
+        expect(await page.locator("[name=adoption_eligible]").isChecked()).toBe(
+          section !== "sponsor",
+        );
+      }
+      const save = page.getByRole("button", { name: "儲存草稿", exact: true });
+      const name = page.locator("input[name=name]");
+      for (const element of [save, page.locator("#animal-type")]) {
+        const box = await element.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(845);
+      }
+      expect(await page.locator("[name=name_en]").isVisible()).toBe(false);
+      await name.fill("First");
+      await page.locator("#animal-type").selectOption("dog");
+      await page.locator("#animal-gender").selectOption("male");
+      await page.locator("[name=age]").fill("2");
+      await save.click();
+      await page.waitForURL(/\/admin\/animals\/[\da-f-]+\/edit(?:\?.*)?$/);
+      await page.reload();
+      await name.waitFor();
+      expect(await name.inputValue()).toBe("First");
+      draft = { ...draft, description: "Second editor story" };
+      revision++;
+      await name.fill("Changed");
+      await save.click();
+      await page.getByRole("alert").filter({ hasText: "合併後" }).waitFor();
+      expect(await page.locator("textarea[name=description]").inputValue()).toBe(
+        "Second editor story",
+      );
+      await save.click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      expect(draft.description).toBe("Second editor story");
+      expect(new Set(savedIds).size).toBe(1);
+      draft = { ...draft, name: "Their name" };
+      revision++;
+      await name.fill("My name");
+      await save.click();
+      await page.getByRole("button", { name: /最新草稿.*Their name/ }).waitFor();
+      expect(await save.isDisabled()).toBe(true);
+      await page.getByRole("button", { name: /我的修改.*My name/ }).click();
+      await save.click();
+      const publish = page.getByRole("button", { name: "發布", exact: true });
+      const source = page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
+        .locator("select");
+      await source.selectOption("other");
+      await page.getByLabel("說明", { exact: true }).pressSequentially("abc");
+      await publish.click();
+      const link = page.getByRole("link", { name: "查看助養頁" });
+      await link.waitFor();
+      expect(await link.getAttribute("href")).toBe(`/sponsors/${savedIds[0]}`);
+      expect(sources).toEqual([{ source: "other", note: "abc" }]);
+      await name.fill("Uncommitted");
+      await page.getByRole("button", { name: "暫停公開", exact: true }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "暫停公開", exact: true })
+        .click();
+      await page.getByText("已暫停公開。", { exact: true }).waitFor();
+      expect(await name.inputValue()).toBe("Uncommitted");
+      expect(draft.name).toBe("My name");
+      const restore = page.getByRole("button", { name: "還原版本 1 為草稿", exact: true });
+      await restore.click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.waitFor();
+      expect(restored).toEqual([]);
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      expect(await name.inputValue()).toBe("Uncommitted");
+      await restore.click();
+      await dialog.getByRole("button", { name: "還原版本 1 為草稿", exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector<HTMLInputElement>("[name=name]")?.value === "Restored",
+      );
+      expect(restored).toEqual(["v1"]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+const fixturePng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+  "base64",
+);
+
 describe("animal photo editing", () => {
   test(
     "validates gallery photos before upload and keeps their previews and uploads on retry",
@@ -733,10 +895,7 @@ describe("animal photo editing", () => {
       const image = {
         name: "fixture.png",
         mimeType: "image/png",
-        buffer: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
-          "base64",
-        ),
+        buffer: fixturePng,
       };
       const path = `${animal.id}/test/fixture.png`;
       let signed = 0,
@@ -919,6 +1078,687 @@ describe("layout and keyboard", () => {
       await page.keyboard.type(E2E_PASSWORD);
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/admin\?section=/);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+// Intercept publication requests from the packaged editor so tests can control when another
+// staff member edits the draft and when delayed responses arrive.
+
+type EditorCommand = Record<string, unknown>;
+type EditorFulfill = (json: unknown, status?: number) => Promise<unknown>;
+type EditorReviewClassification = "approved" | "demo" | "needs_review";
+type EditorReview = { classification: EditorReviewClassification; evidence: string };
+
+type EditorFixture = {
+  id: string;
+  body: Record<string, unknown>;
+  revision: number;
+  versions: { id: string; revision: number; created_at: string }[];
+  review: EditorReview | null;
+  publicationState: "draft" | "published" | "unpublished";
+  publishedVersionId: string | null;
+  commands: EditorCommand[];
+};
+
+const EDITOR_TIMESTAMP = "2026-11-11T03:00:00Z";
+
+function editorFixture(overrides: Record<string, unknown> = {}): EditorFixture {
+  const id = crypto.randomUUID();
+  const body: Record<string, unknown> = {
+    name: "甲甲",
+    name_en: null,
+    type: "dog",
+    gender: "female",
+    age: "2 歲",
+    age_en: null,
+    status: "available",
+    adoption_eligible: true,
+    sponsorship_eligible: true,
+    description: "舊故事",
+    description_en: null,
+    notes: null,
+    notes_en: null,
+    publication_state: "draft",
+    public_profile: {},
+    image_url: null,
+    draft_image_path: null,
+    gallery: [],
+    ...overrides,
+  };
+  return {
+    id,
+    body,
+    revision: 4,
+    versions: [],
+    review: { classification: "approved", evidence: "職員現場紀錄" },
+    publicationState: "draft",
+    publishedVersionId: null,
+    commands: [],
+  };
+}
+
+/** Canonical animal row for the editor's `read` command (animal body plus server-owned columns). */
+function editorAnimal(fixture: EditorFixture) {
+  return {
+    ...fixture.body,
+    id: fixture.id,
+    publication_state: fixture.publicationState,
+    retired_at: null,
+    created_at: EDITOR_TIMESTAMP,
+    updated_at: EDITOR_TIMESTAMP,
+  };
+}
+
+/**
+ * Replaces the publication API with a stateful fixture. Commands behave like the real endpoint:
+ * every mutation is revision-fenced, publish records one version per revision, and the read
+ * command returns the same shape the route assembles (animal + draft + versions + saved review).
+ * A test can intercept a command first by returning `true` from `handle`.
+ */
+async function bindEditorFixture(
+  fixture: EditorFixture,
+  handle?: (command: EditorCommand, fulfill: EditorFulfill) => Promise<boolean> | boolean,
+) {
+  await page.route("**/api/admin/animals/publication/", async (route) => {
+    const command = route.request().postDataJSON() as EditorCommand;
+    fixture.commands.push(command);
+    const fulfill: EditorFulfill = (json, status = 200) => route.fulfill({ status, json });
+    if (handle && (await handle(command, fulfill))) return;
+    const kind = command.kind;
+    if (kind === "read")
+      return fulfill({
+        animal: editorAnimal(fixture),
+        draft: { body: fixture.body, revision: fixture.revision },
+        versions: fixture.versions,
+        review: fixture.review,
+      });
+    if (kind === "preview")
+      return fulfill({
+        preview_id: crypto.randomUUID(),
+        revision: fixture.revision,
+        body: structuredClone(fixture.body),
+      });
+    if (kind === "save") {
+      if (command.expected_revision !== fixture.revision)
+        return fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+      fixture.body = command.body as Record<string, unknown>;
+      fixture.revision += 1;
+      return fulfill({ kind: "saved", animal_id: fixture.id, revision: fixture.revision });
+    }
+    if (kind === "publish_with_review") {
+      if (command.expected_revision !== fixture.revision)
+        return fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+      if (fixture.publishedVersionId)
+        // The same revision is published once; a repeat replays its version instead of adding one.
+        return fulfill({
+          kind: "published",
+          version_id: fixture.publishedVersionId,
+          replayed: true,
+        });
+      const version = {
+        id: crypto.randomUUID(),
+        revision: fixture.revision,
+        created_at: new Date().toISOString(),
+      };
+      fixture.versions.push(version);
+      fixture.publishedVersionId = version.id;
+      fixture.publicationState = "published";
+      fixture.review = { classification: "approved", evidence: String(command.source ?? "") };
+      return fulfill({ kind: "published", version_id: version.id });
+    }
+    if (kind === "mark_unpublishable") {
+      if (command.expected_revision !== fixture.revision)
+        return fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+      fixture.review = { classification: "demo", evidence: "示範資料（不可發布）" };
+      return fulfill({ result: { kind: "mark_unpublishable", revision: fixture.revision } });
+    }
+    if (kind === "unpublish") {
+      if (command.expected_revision !== fixture.revision)
+        return fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+      fixture.publicationState = "unpublished";
+      fixture.revision += 1;
+      return fulfill({
+        kind: "visibility",
+        publication_state: "unpublished",
+        revision: fixture.revision,
+      });
+    }
+    if (kind === "copy") {
+      if (command.expected_revision !== fixture.revision)
+        return fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+      fixture.revision += 1;
+      return fulfill({ revision: fixture.revision });
+    }
+    throw new Error(`Unexpected editor command ${String(kind)}`);
+  });
+}
+
+const editorName = () => page.locator("input[name=name]");
+const editorSave = () => page.getByRole("button", { name: "儲存草稿", exact: true });
+const editorPublish = () => page.getByRole("button", { name: "發布", exact: true });
+const publishBarSection = () =>
+  page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
+    .last();
+const previewArticle = () => page.getByRole("article", { name: "已儲存版本預覽" });
+
+/** Signs in, opens the synthetic animal, and waits until the draft read has rendered the form. */
+async function openEditor(fixture: EditorFixture, search = "") {
+  await signInAsAdminAndOpenDashboard();
+  await page.goto(`${APP}/admin/animals/${fixture.id}/edit${search}`);
+  await editorName().waitFor();
+  await editorSave().waitFor();
+}
+
+/**
+ * Completed years between a stored birthday and today, counted in Hong Kong exactly as the
+ * public projection does. The test host's own timezone must not decide whether the birthday
+ * has passed yet.
+ */
+function hongKongFullYearsSince(isoDate: string, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: "year" | "month" | "day") =>
+    Number(parts.find((item) => item.type === type)?.value);
+  const [bornYear, bornMonth, bornDay] = isoDate.split("-").map(Number);
+  const years = part("year") - bornYear;
+  return (
+    years -
+    Number(part("month") < bornMonth || (part("month") === bornMonth && part("day") < bornDay))
+  );
+}
+
+/** Polls a fixture-side condition without assuming how many requests the page makes. */
+async function until(condition: () => boolean, description: string) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (condition()) return;
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`Timed out waiting for ${description}`);
+}
+
+describe("animal editor follow-up regressions", () => {
+  test(
+    "a demo-marked draft disables publish until an explicit review approves the revision",
+    async () => {
+      const fixture = editorFixture();
+      await bindEditorFixture(fixture);
+      const reviewRequests: EditorCommand[] = [];
+      await page.route("**/api/admin/content-review", async (route) => {
+        const request = route.request().postDataJSON() as EditorCommand;
+        reviewRequests.push(request);
+        fixture.review = {
+          classification: request.classification as EditorReviewClassification,
+          evidence: String(request.evidence ?? ""),
+        };
+        return route.fulfill({ json: { kind: "recorded" } });
+      });
+      await openEditor(fixture);
+
+      // Mark the saved revision as demo through the disclosure under the publish bar.
+      await page.getByText("標記為示範資料（不可發布）", { exact: true }).click();
+      await page.getByRole("button", { name: "標記為示範資料", exact: true }).click();
+      await until(() => fixture.review?.classification === "demo", "the demo mark response");
+
+      // A reload shows the saved demo classification, not just the in-memory notice.
+      await page.reload();
+      await editorName().waitFor();
+      await editorPublish().waitFor();
+      expect(await editorPublish().isDisabled()).toBe(true);
+      expect(
+        await page.getByText("示範資料（不可發布）", { exact: false }).count(),
+      ).toBeGreaterThan(0);
+
+      // The only way out is an explicit review of this stored revision.
+      await page.getByLabel("分類", { exact: true }).selectOption("approved");
+      await page.getByRole("button", { name: "職員現場紀錄", exact: true }).click();
+      await page.getByRole("button", { name: "記錄此版本審核", exact: true }).click();
+      await page.getByText("此版本的審核已記錄。公開內容尚未改動。", { exact: false }).waitFor();
+      expect(reviewRequests[0]).toMatchObject({
+        entity_kind: "animal",
+        classification: "approved",
+      });
+      expect(reviewRequests[0].revision_key).toBe("4");
+
+      await page.reload();
+      await editorName().waitFor();
+      await editorPublish().waitFor();
+      expect(await editorPublish().isDisabled()).toBe(false);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a preview answered for an older revision is discarded instead of being labelled current",
+    async () => {
+      const fixture = editorFixture();
+      let releasePreview!: () => void;
+      const previewGate = new Promise<void>((resolve) => {
+        releasePreview = resolve;
+      });
+      let previewRequested!: () => void;
+      const requested = new Promise<void>((resolve) => {
+        previewRequested = resolve;
+      });
+      let previewAnswered!: () => void;
+      const answered = new Promise<void>((resolve) => {
+        previewAnswered = resolve;
+      });
+      await bindEditorFixture(fixture, async (command, fulfill) => {
+        if (command.kind !== "preview") return false;
+        // Capture the revision this preview is about, then hold the response until the draft
+        // has moved on through a save — the race the report reproduced.
+        const revision = fixture.revision;
+        const body = structuredClone(fixture.body);
+        previewRequested();
+        await previewGate;
+        await fulfill({ preview_id: crypto.randomUUID(), revision, body });
+        previewAnswered();
+        return true;
+      });
+      await openEditor(fixture);
+
+      await page.getByRole("button", { name: "預覽", exact: true }).click();
+      await requested;
+      await editorName().fill("乙乙");
+      await editorSave().click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      releasePreview();
+      await answered;
+      await page.waitForTimeout(250);
+
+      // The stored draft revision is now 5 and the form shows 乙乙, so a preview of revision 4
+      // must not appear as "saved version 5" with the older name.
+      expect(await previewArticle().count()).toBe(0);
+      expect(await editorName().inputValue()).toBe("乙乙");
+      expect(fixture.commands.filter((command) => command.kind === "preview")[0]).toMatchObject({
+        animal_id: fixture.id,
+      });
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a refused publish keeps the chosen source and note, then retries the refreshed revision",
+    async () => {
+      const fixture = editorFixture();
+      let refusePublish = true;
+      await bindEditorFixture(fixture, async (command, fulfill) => {
+        if (command.kind !== "publish_with_review" || !refusePublish) return false;
+        refusePublish = false;
+        // Another editor saves between our draft load and our publish click.
+        fixture.body = { ...fixture.body, name: "其他職員更新" };
+        fixture.revision += 1;
+        await fulfill({ error: { code: "stale_draft", message: "The draft has changed" } }, 409);
+        return true;
+      });
+      await openEditor(fixture);
+
+      const source = publishBarSection().locator("select");
+      await source.selectOption("medical_report");
+      await page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
+        .getByLabel("說明", { exact: true })
+        .fill("診所覆診紀錄 A");
+      await editorPublish().click();
+      await page.waitForFunction(
+        () =>
+          (document.querySelector("input[name=name]") as HTMLInputElement | null)?.value ===
+          "其他職員更新",
+      );
+
+      // Re-reading the draft must not reset the staff's chosen review evidence.
+      expect(await source.inputValue()).toBe("medical_report");
+      await page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
+        .getByLabel("說明", { exact: true })
+        .waitFor();
+
+      await editorPublish().click();
+      await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
+      const publishes = fixture.commands.filter(
+        (command) => command.kind === "publish_with_review",
+      );
+      expect(
+        publishes.map((command) => [command.expected_revision, command.source, command.note]),
+      ).toEqual([
+        [4, "medical_report", "診所覆診紀錄 A"],
+        [5, "medical_report", "診所覆診紀錄 A"],
+      ]);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a refused unpublish re-reads the draft and confirms again with the latest revision",
+    async () => {
+      const fixture = editorFixture({ publication_state: "published" });
+      fixture.publicationState = "published";
+      fixture.versions = [{ id: "version-4", revision: 4, created_at: EDITOR_TIMESTAMP }];
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      // Unsaved local field the staff member must not lose while the conflict is resolved.
+      await editorName().fill("未儲存的新名");
+      // Another editor saves the draft first.
+      fixture.body = { ...fixture.body, name: "其他職員更新" };
+      fixture.revision += 1;
+
+      await page.getByRole("button", { name: "暫停公開", exact: true }).click();
+      const dialog = page.getByRole("alertdialog");
+      const confirm = dialog.getByRole("button", { name: "暫停公開", exact: true });
+      const readsBefore = fixture.commands.filter((command) => command.kind === "read").length;
+      await confirm.click();
+      await dialog.getByRole("alert").waitFor();
+      // The editor re-reads the draft before the same dialog can be confirmed again.
+      await until(
+        () => fixture.commands.filter((command) => command.kind === "read").length > readsBefore,
+        "the conflict re-read",
+      );
+      expect(await editorName().inputValue()).toBe("未儲存的新名");
+
+      // Same dialog, same confirm button: the second attempt must use the re-read revision.
+      await confirm.click();
+      await page.getByText("已暫停公開。", { exact: true }).waitFor();
+      // Radix keeps the dialog in the DOM through its close animation.
+      await dialog.waitFor({ state: "hidden" });
+      const attempts = fixture.commands.filter((command) => command.kind === "unpublish");
+      expect(attempts.map((command) => command.expected_revision)).toEqual([4, 5]);
+      expect(await editorName().inputValue()).toBe("未儲存的新名");
+      expect(await page.getByRole("alertdialog").count()).toBe(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a published revision enters the restore list at once and cannot be published twice",
+    async () => {
+      const fixture = editorFixture();
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      await editorPublish().click();
+      await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
+
+      // The new version is offered for restore without a page reload.
+      await page.getByRole("button", { name: "還原版本 4 為草稿", exact: true }).waitFor();
+      expect(await editorPublish().isDisabled()).toBe(true);
+      expect(fixture.versions).toHaveLength(1);
+
+      // After reload the same live revision still cannot be published a second time.
+      await page.reload();
+      await editorName().waitFor();
+      await page.getByRole("button", { name: "還原版本 4 為草稿", exact: true }).waitFor();
+      expect(await editorPublish().isDisabled()).toBe(true);
+      const publishes = fixture.commands.filter(
+        (command) => command.kind === "publish_with_review",
+      );
+      expect(publishes).toHaveLength(1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "publishing an animal in no public catalogue explains it is on neither list",
+    async () => {
+      const fixture = editorFixture({ adoption_eligible: false, sponsorship_eligible: false });
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      const explainsNoCatalogue = (text: string) =>
+        /領養/.test(text) &&
+        /助養/.test(text) &&
+        /未列入|不會列出|不會出現|不會刊登|不會顯示|不在.*名單/.test(text);
+      expect(explainsNoCatalogue(await page.locator("main").innerText())).toBe(true);
+      expect(await page.getByRole("link", { name: /領養頁|助養頁/ }).count()).toBe(0);
+
+      await editorPublish().click();
+      await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
+      // Publication is still recorded, but the success must not claim a public page changed.
+      const publishedText = await page.locator("main").innerText();
+      expect(explainsNoCatalogue(publishedText)).toBe(true);
+      expect(publishedText).toContain("領養及助養頁面均不會列出此動物。");
+      expect(publishedText).not.toContain("公開頁面已更新");
+      expect(await page.getByRole("link", { name: /領養頁|助養頁/ }).count()).toBe(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a draft saves from a date of birth and sends the derived age without a typed one",
+    async () => {
+      const birthday = "2023-06-15";
+      // The report's path is a blank profile: staff record the birthday instead of typing an age.
+      const fixture = editorFixture({ age: "", age_en: null, public_profile: {} });
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      await page.getByText("公開資料", { exact: true }).click();
+      await page.locator("#profile-birthday").fill(birthday);
+      await editorSave().click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      const saves = fixture.commands.filter((command) => command.kind === "save");
+      expect(saves).toHaveLength(1);
+      const body = saves[0].body as Record<string, unknown>;
+      expect(body.public_profile).toMatchObject({ birthday });
+      const age = String(body.age ?? "");
+      expect(age.trim()).not.toBe("");
+      expect(age).toContain(String(hongKongFullYearsSince(birthday)));
+      expect(await page.getByText("請填寫年齡", { exact: false }).count()).toBe(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a rejected story opens its group and focuses the field on a phone",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const fixture = editorFixture();
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      await page.getByText("公開資料", { exact: true }).click();
+      const story = page.locator("#profile-story");
+      await story.fill("甲".repeat(8001));
+      // Collapse the group before submitting: a failed save must bring staff back to the field.
+      await page.getByText("公開資料", { exact: true }).click();
+      await editorSave().click();
+
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: /公開資料|牠的故事/ })
+        .last();
+      await alert.waitFor();
+      expect(await story.isVisible()).toBe(true);
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("profile-story");
+      const box = await story.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y).toBeLessThan(844);
+      expect(fixture.commands.filter((command) => command.kind === "save")).toHaveLength(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "the English saved-version preview shows the public age and labels, not raw values",
+    async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const fixture = editorFixture({
+        name_en: "Juniper",
+        age: "救助時約 2 歲",
+        age_en: "2 years at intake",
+        public_profile: { birthday: "2020-01-10", neutered: false, suitability: "experienced" },
+      });
+      await bindEditorFixture(fixture);
+      await signInAsAdminAndOpenDashboard();
+      await page.evaluate(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.goto(`${APP}/admin/animals/${fixture.id}/edit`);
+      await page.getByRole("button", { name: "Preview", exact: true }).waitFor();
+
+      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      const preview = page.getByRole("article", { name: "Saved version preview" });
+      await preview.waitFor();
+      const text = await preview.innerText();
+
+      // The legacy free-text age must not stand in for the age the public page derives.
+      expect(text).not.toContain("2 years at intake");
+      // Booleans and enum keys belong to the editor's storage, not to a visitor-facing preview.
+      expect(text).not.toMatch(/\bfalse\b|\btrue\b/);
+      expect(text).not.toMatch(/:\s*(?:experienced|newbie)\b/);
+      expect(text).toContain(String(hongKongFullYearsSince("2020-01-10")));
+      expect(text).toMatch(/year/i);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "changing a field and changing it back leaves no unsaved state",
+    async () => {
+      const fixture = editorFixture();
+      await bindEditorFixture(fixture);
+      await openEditor(fixture);
+
+      await editorName().fill("乙乙");
+      await editorName().fill("甲甲");
+      await editorPublish().waitFor();
+      expect(await editorPublish().isEnabled()).toBe(true);
+      expect(await page.getByText("有未儲存的修改", { exact: false }).count()).toBe(0);
+
+      // Leaving must not ask to discard edits that no longer differ from the saved draft.
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await page.waitForURL(/\/admin(\?|$)/);
+      expect(await page.getByRole("alertdialog").count()).toBe(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "cancelling an edit returns to the same filtered animal list",
+    async () => {
+      const fixture = editorFixture({
+        name: "小白",
+        name_en: "UX fixture",
+        adoption_eligible: false,
+        sponsorship_eligible: true,
+      });
+      await bindEditorFixture(fixture);
+      await page.route("**/api/admin/animals/list?*", (route) =>
+        route.fulfill({ json: { animals: [editorAnimal(fixture)], page: 2, total: 1 } }),
+      );
+      const listSearch =
+        "section=sponsor&q=UX&status=available&page=2&archived=true&missingPhoto=true";
+
+      await signInAsAdminAndOpenDashboard();
+      await page.goto(`${APP}/admin?${listSearch}`);
+      const editLink = page.locator('a[href*="/edit"]').first();
+      await editLink.waitFor();
+      await editLink.click();
+      await editorName().waitFor();
+
+      // The originating list state travels on the editor URL (so a reload keeps it too).
+      const editorSearch = new URL(page.url()).searchParams;
+      for (const [key, value] of new URLSearchParams(listSearch)) {
+        expect(`${key}=${editorSearch.get(key)}`).toBe(`${key}=${value}`);
+      }
+
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await page.waitForURL(/\/admin(\?|$)/);
+      const returnedSearch = new URL(page.url()).searchParams;
+      for (const [key, value] of new URLSearchParams(listSearch)) {
+        expect(`${key}=${returnedSearch.get(key)}`).toBe(`${key}=${value}`);
+      }
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "saved private photos render as staff-only thumbnails and signed URLs are not saved",
+    async () => {
+      const fixture = editorFixture();
+      const mainPath = `${fixture.id}/${crypto.randomUUID()}/private-main.jpg`;
+      const galleryPath = `${fixture.id}/${crypto.randomUUID()}/gallery-1.jpg`;
+      const mainThumbnail = `${fake.url}/storage/v1/object/sign/animal-draft-images/${mainPath}?token=e2e`;
+      const galleryThumbnail = `${fake.url}/storage/v1/object/sign/animal-draft-images/${galleryPath}?token=e2e`;
+      for (const url of [mainThumbnail, galleryThumbnail]) {
+        await page.route(url, (route) =>
+          route.fulfill({ contentType: "image/png", body: fixturePng }),
+        );
+      }
+      Object.assign(fixture.body, {
+        draft_image_path: mainPath,
+        gallery: [
+          {
+            id: "gallery-1",
+            draft_path: galleryPath,
+            url: null,
+            alt_zh: "第一張",
+            alt_en: "Gallery one",
+            source: "測試",
+            review_status: "pending",
+            focal_x: 50,
+            focal_y: 50,
+            sort_order: 0,
+          },
+        ],
+      });
+      await bindEditorFixture(fixture, async (command, fulfill) => {
+        if (command.kind !== "read") return false;
+        await fulfill({
+          animal: editorAnimal(fixture),
+          draft: { body: fixture.body, revision: fixture.revision },
+          versions: fixture.versions,
+          review: fixture.review,
+          // The read command resolves the paths to short-lived signed URLs. The editor must
+          // only display them: they are never written back into the saved draft.
+          draft_photo_urls: { [mainPath]: mainThumbnail, [galleryPath]: galleryThumbnail },
+        });
+        return true;
+      });
+      await openEditor(fixture);
+
+      const mainPhoto = page.locator("#animal-photo").locator("xpath=..");
+      const galleryCard = page.locator("form article").first();
+      for (const photo of [
+        mainPhoto.locator(`img[src="${mainThumbnail}"]`),
+        galleryCard.locator(`img[src="${galleryThumbnail}"]`),
+      ]) {
+        await photo.evaluate((image: HTMLImageElement) => image.decode());
+      }
+      expect(
+        await page.getByRole("button", { name: "移除", exact: true }).first().isEnabled(),
+      ).toBe(true);
+
+      await galleryCard.getByLabel(/中文替代文字/).fill("第一張（已核對）");
+      await editorSave().click();
+      await page.getByRole("status").filter({ hasText: "草稿已儲存" }).waitFor();
+      const saves = fixture.commands.filter((command) => command.kind === "save");
+      expect(saves).toHaveLength(1);
+      const serialized = JSON.stringify(saves[0].body);
+      expect(serialized).not.toContain("token=e2e");
+      expect(serialized).not.toContain(mainThumbnail);
+      expect(serialized).not.toContain(galleryThumbnail);
+      expect(consoleErrors).toEqual([]);
     },
     TEST_TIMEOUT,
   );

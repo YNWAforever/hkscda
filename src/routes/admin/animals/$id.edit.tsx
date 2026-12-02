@@ -5,9 +5,11 @@ import { AdminLayout } from "../../../components/admin/AdminLayout";
 import { requireAdminPageAccess } from "../../../lib/admin/pageAccess";
 import type { Animal } from "../../../types/animal";
 import { EditAnimalContent } from "./-editAnimalContent";
+import { animalEditorSearch } from "../../../lib/animals/adminListState";
 
 export const Route = createFileRoute("/admin/animals/$id/edit")({
   ssr: false,
+  validateSearch: animalEditorSearch,
   beforeLoad: async ({ context }) => {
     await requireAdminPageAccess("animals", context.queryClient);
   },
@@ -16,6 +18,7 @@ export const Route = createFileRoute("/admin/animals/$id/edit")({
 
 function EditAnimalPage() {
   const { id } = Route.useParams();
+  const returnSearch = Route.useSearch();
 
   const {
     data: animal,
@@ -35,10 +38,11 @@ function EditAnimalPage() {
 
   return (
     <AdminLayout
-      activeSection={(animal?.type ?? "cat") as "cat" | "dog" | "sponsor" | "applications"}
+      activeSection={returnSearch.section ?? animal?.type ?? "cat"}
       recordName={animal?.name}
     >
       <EditAnimalContent
+        returnSearch={returnSearch}
         animal={animal}
         isLoading={isLoading}
         error={error}
