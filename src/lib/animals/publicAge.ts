@@ -16,9 +16,7 @@ export const AGE_UNIT_YEARS = "歲";
 export const AGE_UNIT_MONTHS = "個月";
 
 /** Matches manually entered zh ages stored on `animals.age`, e.g. `6歲` / `4個月`. */
-export const simpleEstimatedAge = new RegExp(
-  `^(\\d+)\\s*(${AGE_UNIT_YEARS}|${AGE_UNIT_MONTHS})$`,
-);
+export const simpleEstimatedAge = new RegExp(`^(\\d+)\\s*(${AGE_UNIT_YEARS}|${AGE_UNIT_MONTHS})$`);
 
 export type PublicAge = { zh: string; en: string };
 

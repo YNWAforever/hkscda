@@ -1098,7 +1098,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                         className={selectField}
                         value={estimateUnit === AGE_UNIT_YEARS ? "years" : "months"}
                         onChange={(event) => {
-                          const unit = event.target.value === "years" ? AGE_UNIT_YEARS : AGE_UNIT_MONTHS;
+                          const unit =
+                            event.target.value === "years" ? AGE_UNIT_YEARS : AGE_UNIT_MONTHS;
                           setPreferredUnit(unit);
                           if (parsedEstimate)
                             setValue("age", parsedEstimate[1] + unit, {
