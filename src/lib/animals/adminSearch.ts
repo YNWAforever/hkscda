@@ -34,11 +34,17 @@ function normalize(value: string): string {
  * straight off the jsonb, so a malformed stored value behaves the same here as
  * it does on the public page instead of being searchable while invisible.
  */
+export function animalReference(animal: Pick<Animal, "id" | "code" | "public_profile">): string {
+  return (
+    parsePublicAnimalProfile({ code: animal.code ?? animal.public_profile?.code }).code ?? animal.id
+  );
+}
+
 export function matchesAnimalSearch(animal: Animal, term: string): boolean {
   const needle = normalize(term);
   if (!needle) return true;
 
-  const code = parsePublicAnimalProfile(animal.public_profile ?? {}).code ?? "";
+  const code = animalReference(animal);
   return [animal.name, animal.name_en ?? "", code].some((candidate) =>
     normalize(candidate).includes(needle),
   );

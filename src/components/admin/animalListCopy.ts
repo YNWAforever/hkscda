@@ -19,6 +19,9 @@ function waitDuration(seconds: number, language: "zh" | "en") {
 export const animalListCopy = defineAdminCopy({
   zh: {
     search: "搜尋名稱或編號",
+    reference: "編號",
+    profileTasks: "資料及任務",
+    moreActions: "更多操作",
     archived: "顯示已封存記錄",
     allStatuses: "所有狀態",
     clearFilters: "清除篩選",
@@ -75,6 +78,9 @@ export const animalListCopy = defineAdminCopy({
   },
   en: {
     search: "Search name or reference number",
+    reference: "Reference",
+    profileTasks: "Profile & tasks",
+    moreActions: "More actions",
     archived: "Include archived records",
     allStatuses: "All statuses",
     clearFilters: "Clear filters",

@@ -12,6 +12,8 @@
  * parameter so tests do not rot on a calendar date.
  */
 
+export const simpleEstimatedAge = /^(\d+)\s*(歲|個月)$/;
+
 export type PublicAge = { zh: string; en: string };
 
 export const UNKNOWN_PUBLIC_AGE: PublicAge = { zh: "不詳", en: "Unknown" };
@@ -104,6 +106,13 @@ export function publicAgePresentation(input: {
   if (birthdayStatus === "future") return UNKNOWN_PUBLIC_AGE;
 
   const zh = input.age?.trim() || UNKNOWN_PUBLIC_AGE.zh;
-  const en = input.age_en?.trim() || (zh === UNKNOWN_PUBLIC_AGE.zh ? UNKNOWN_PUBLIC_AGE.en : zh);
+  const numericAge = simpleEstimatedAge.exec(zh);
+  const unit = numericAge?.[2] === "歲" ? "year" : "month";
+  const fallback = numericAge
+    ? `${numericAge[1]} ${unit}${Number(numericAge[1]) === 1 ? "" : "s"} old`
+    : zh === UNKNOWN_PUBLIC_AGE.zh
+      ? UNKNOWN_PUBLIC_AGE.en
+      : zh;
+  const en = input.age_en?.trim() || fallback;
   return { zh, en };
 }

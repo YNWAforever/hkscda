@@ -5,7 +5,7 @@ import { isRangeNotSatisfiable } from "../postgrestRange";
 import { quotedContainsOperand } from "../postgrestLike";
 import type { Animal } from "../../types/animal";
 export const ANIMAL_ADMIN_SUMMARY_COLUMNS =
-  "id,type,name,name_en,gender,age,age_en,status,adoption_eligible,sponsorship_eligible,retired_at,publication_state,image_url,created_at,updated_at,code:public_profile->>code";
+  "id,type,name,name_en,gender,age,age_en,status,adoption_eligible,sponsorship_eligible,retired_at,publication_state,image_url,created_at,updated_at,code:public_profile->>code,birthday:public_profile->>birthday";
 export function createAnimalAdminList(client: SupabaseClient) {
   return async (raw: unknown, missingPhoto = false) => {
     const input = adminListSearchSchema.parse(raw);
@@ -26,7 +26,8 @@ export function createAnimalAdminList(client: SupabaseClient) {
       if (missingPhoto) query = query.or("image_url.is.null,image_url.eq.");
       if (term)
         query = query.or(
-          `name.ilike.${operand},name_en.ilike.${operand},public_profile->>code.ilike.${operand}`,
+          `name.ilike.${operand},name_en.ilike.${operand},public_profile->>code.ilike.${operand}` +
+            (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(term) ? `,id.eq.${term}` : ""),
         );
       return query.range(from, to);
     };
@@ -43,10 +44,11 @@ export function createAnimalAdminList(client: SupabaseClient) {
     const rows = (result.data ?? []) as unknown as Array<
       Omit<Animal, "description" | "description_en" | "notes" | "notes_en"> & {
         code: string | null;
+        birthday: string | null;
       }
     >;
     return {
-      animals: rows.map(({ code, ...animal }) => ({
+      animals: rows.map(({ code, birthday, ...animal }) => ({
         ...animal,
         description: null,
         description_en: null,
@@ -54,7 +56,7 @@ export function createAnimalAdminList(client: SupabaseClient) {
         notes_en: null,
         public_profile: {
           code,
-          birthday: null,
+          birthday,
           neutered: null,
           suitability: null,
           personality: null,

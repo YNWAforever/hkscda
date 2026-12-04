@@ -141,7 +141,7 @@ export type ArrivalSourceRecord = ArrivalSourceSummary & { is_active: boolean };
 
 export type AnimalPipelineRow = Pick<
   Animal,
-  "id" | "type" | "name" | "name_en" | "gender" | "age" | "status" | "image_url"
+  "id" | "type" | "name" | "name_en" | "gender" | "age" | "status" | "image_url" | "code"
 > & {
   created_at: string | null;
   updated_at: string | null;

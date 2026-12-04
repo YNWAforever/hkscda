@@ -2176,7 +2176,8 @@ describe("createSupabaseAdoptionCoordinatorRepository", () => {
     expect(calls).toContainEqual({
       table: "animals",
       method: "select",
-      payload: "id,type,name,name_en,gender,age,status,image_url,created_at,updated_at",
+      payload:
+        "id,type,name,name_en,gender,age,status,image_url,created_at,updated_at,code:public_profile->>code",
       options: { count: "exact" },
     });
     expect(calls).toContainEqual({

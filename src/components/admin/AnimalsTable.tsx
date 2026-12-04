@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { fetchAdminJson } from "../../lib/admin/session";
-import { isArchivedAnimal } from "../../lib/animals/adminSearch";
+import { publicAgePresentation } from "../../lib/animals/publicAge";
+import { animalReference, isArchivedAnimal } from "../../lib/animals/adminSearch";
 import {
   getAnimalListPage,
   updateAnimalListFilters,
@@ -109,7 +110,7 @@ export function AnimalsTable({
     resultsState.kind === "ready" &&
     confirmDelete?.state === state &&
     confirmDelete.animals === animals
-      ? confirmDelete.id
+      ? (animals.find((animal) => animal.id === confirmDelete.id) ?? null)
       : null;
   // The controls survive query transitions; a confirmation belongs only to the
   // result snapshot on which it was opened, including cached navigation.
@@ -171,42 +172,47 @@ export function AnimalsTable({
     onDeleted();
   }
 
-  function AnimalActions({ animal }: { animal: Animal }) {
+  function renderAnimalActions(animal: Animal) {
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Link
           to="/admin/coordinator/animals"
           search={{ animalId: animal.id }}
-          className="inline-flex min-h-11 items-center px-1 text-xs text-[var(--color-primary)] hover:underline"
+          className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-primary)] hover:underline"
         >
-          {copy.common.workflow}
+          {text.profileTasks}
         </Link>
         <Link
           to="/admin/animals/$id/edit"
           params={{ id: animal.id }}
           search={editorSearch}
-          className="inline-flex min-h-11 items-center px-1 text-xs text-[var(--color-panel)] hover:underline"
+          className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-panel)] hover:underline"
         >
           {copy.common.edit}
         </Link>
-        {isArchivedAnimal(animal) ? (
-          <button
-            type="button"
-            onClick={() => handleArchive(animal.id, true)}
-            className="inline-flex min-h-11 items-center px-1 text-xs text-[var(--color-primary)] hover:underline"
-          >
-            {text.unarchive}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmDelete({ id: animal.id, state, animals })}
-            className="inline-flex min-h-11 items-center px-1 text-xs text-[var(--color-error)] hover:underline"
-            title={text.archiveHint}
-          >
-            {text.archive}
-          </button>
-        )}
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center px-2 text-sm">
+            {text.moreActions}
+          </summary>
+          {isArchivedAnimal(animal) ? (
+            <button
+              type="button"
+              onClick={() => handleArchive(animal.id, true)}
+              className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-primary)] hover:underline"
+            >
+              {text.unarchive}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete({ id: animal.id, state, animals })}
+              className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-error)] hover:underline"
+              title={text.archiveHint}
+            >
+              {text.archive}
+            </button>
+          )}
+        </details>
       </div>
     );
   }
@@ -222,17 +228,15 @@ export function AnimalsTable({
       header: copy.table.name,
       cell: (animal) => (
         <span className="font-medium">
-          {localizedText(animal.name, animal.name_en, language)}
-          {(animal.code ?? animal.public_profile?.code) ? (
-            <span className="ml-2 text-xs text-[var(--color-text-muted)]">
-              #{animal.code ?? animal.public_profile?.code}
-            </span>
-          ) : null}
+          <span>{localizedText(animal.name, animal.name_en, language)}</span>
           {englishAlongside(animal.name_en, language) && (
             <span className="ml-1 font-normal text-[var(--color-text-muted)]">
               {animal.name_en}
             </span>
           )}
+          <span className="block break-all text-xs font-normal text-[var(--color-text-muted)]">
+            {text.reference} · {animalReference(animal)}
+          </span>
         </span>
       ),
     },
@@ -244,7 +248,8 @@ export function AnimalsTable({
     {
       id: "age",
       header: copy.table.age,
-      cell: (animal) => localizedText(animal.age, animal.age_en, language),
+      cell: (animal) =>
+        publicAgePresentation({ ...animal, birthday: animal.public_profile?.birthday })[language],
     },
     {
       id: "status",
@@ -262,7 +267,7 @@ export function AnimalsTable({
     {
       id: "actions",
       header: copy.table.actions,
-      cell: (animal) => <AnimalActions animal={animal} />,
+      cell: renderAnimalActions,
     },
   ];
 
@@ -273,13 +278,17 @@ export function AnimalsTable({
         onOpenChange={(open) => {
           if (!open) setConfirmDelete(null);
         }}
-        title={text.archive}
+        title={
+          archiveTarget
+            ? `${text.archive} · ${localizedText(archiveTarget.name, archiveTarget.name_en, language)} · ${animalReference(archiveTarget)}`
+            : text.archive
+        }
         consequence={text.archiveHint}
         confirmLabel={text.archive}
         destructive
         reason="none"
         onConfirm={async () => {
-          if (archiveTarget !== null) await handleArchive(archiveTarget, false);
+          if (archiveTarget !== null) await handleArchive(archiveTarget.id, false);
         }}
       />
       <div className="flex flex-wrap items-center gap-4">
@@ -377,7 +386,7 @@ export function AnimalsTable({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">
-                      {localizedText(animal.name, animal.name_en, language)}
+                      <span>{localizedText(animal.name, animal.name_en, language)}</span>
                       {englishAlongside(animal.name_en, language) && (
                         <span className="ml-1 font-normal text-[var(--color-text-muted)]">
                           {animal.name_en}
@@ -386,11 +395,19 @@ export function AnimalsTable({
                     </span>
                     <AnimalStatus status={animal.status} />
                   </div>
+                  <span className="block break-all text-xs font-normal text-[var(--color-text-muted)]">
+                    {text.reference} · {animalReference(animal)}
+                  </span>
                   <p className="text-xs text-[var(--color-text-muted)]">
                     {copy.gender[animal.gender]} ·{" "}
-                    {localizedText(animal.age, animal.age_en, language)}
+                    {
+                      publicAgePresentation({
+                        ...animal,
+                        birthday: animal.public_profile?.birthday,
+                      })[language]
+                    }
                   </p>
-                  <AnimalActions animal={animal} />
+                  {renderAnimalActions(animal)}
                 </div>
               </div>
             )}

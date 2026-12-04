@@ -65,6 +65,9 @@ export interface AdminCopy {
     noAdminAccess: string;
     forgotPassword: string;
     resetTitle: string;
+    emailRequired: string;
+    emailFormat: string;
+    passwordRequired: string;
     resetInstructions: string;
     sendResetLink: string;
     sendingResetLink: string;
@@ -276,6 +279,9 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       noAdminAccess: "此帳戶沒有管理後台權限，或已被停用。如需協助，請聯絡管理員。",
       forgotPassword: "忘記密碼？",
       resetTitle: "重設密碼",
+      emailRequired: "請輸入電郵地址。",
+      emailFormat: "請輸入有效的電郵地址，例如 name@example.org。",
+      passwordRequired: "請輸入密碼。",
       resetInstructions: "輸入管理員帳戶的電郵，我們會發送重設連結。",
       sendResetLink: "發送重設連結",
       sendingResetLink: "正在發送...",
@@ -345,7 +351,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       type: "類別 *",
       gender: "性別 *",
       status: "狀態 *",
-      chineseAge: "年齡（或出生日期）",
+      chineseAge: "估計年齡",
       englishAge: "Age",
       chineseNotes: "備注標籤",
       englishNotes: "Notes tag",
@@ -455,6 +461,9 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         "This account has no admin access or has been disabled. Contact an admin if you need help.",
       forgotPassword: "Forgot password?",
       resetTitle: "Reset password",
+      emailRequired: "Enter your email address.",
+      emailFormat: "Enter an address in the format name@example.org.",
+      passwordRequired: "Enter your password.",
       resetInstructions: "Enter your admin email and we will send you a reset link.",
       sendResetLink: "Send reset link",
       sendingResetLink: "Sending...",
@@ -526,7 +535,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       type: "Type *",
       gender: "Gender *",
       status: "Status *",
-      chineseAge: "Age (or date of birth)",
+      chineseAge: "Estimated age",
       englishAge: "Age",
       chineseNotes: "Chinese notes tag",
       englishNotes: "Notes tag",
@@ -537,7 +546,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       saveError: "Could not save. Check the form and try again.",
       uploadError: "Could not upload the image. Try again.",
       namePlaceholder: "The animal's name in Chinese",
-      agePlaceholder: "Age in Chinese, e.g. 6 years / 4 months",
+      agePlaceholder: "Enter an estimate if the birthday is unknown",
       notesPlaceholder: "Short tags in Chinese, e.g. friendly, bonded pair",
       descriptionPlaceholder: "Write temperament, health notes or adoption details in Chinese",
       englishNamePlaceholder: "e.g. Hami",

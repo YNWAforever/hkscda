@@ -207,10 +207,12 @@ test("animal dashboard retains focus, debounces IME, cancels reads and recovers 
 
 test("animal dashboard discards archive confirmations when the list changes", async () => {
   await runDashboard(`
+ await page.getByText("More actions",{exact:true}).first().click();
  await input.fill("next");
  await page.getByRole("button",{name:"Archive",exact:true}).first().click();
  await settle("next");
  assert.equal(await page.getByRole("alertdialog").count(),0,"old confirmation must not reopen after loading");
+ await page.getByText("More actions",{exact:true}).first().click();
  await page.getByRole("button",{name:"Archive",exact:true}).first().click();
  await page.goBack();await settle("initial");
  assert.equal(await page.getByRole("alertdialog").count(),0,"cached navigation must discard the old confirmation");

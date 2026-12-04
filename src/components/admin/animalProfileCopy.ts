@@ -15,6 +15,10 @@ export const animalProfileCopy = defineAdminCopy({
       invalidText: (label: string) => `${label}不符合公開資料規則，請修改後再儲存。`,
     },
     age: {
+      unit: "單位",
+      months: "個月",
+      years: "歲",
+      legacy: "這是舊有的年齡記錄。請核對含糊的單位；清空此欄可改用數字及單位。",
       required: "請填寫年齡，或填寫出生日期讓系統按出生日期計算。",
       derived: (age: string) => `按出生日期計算：${age}`,
     },
@@ -35,6 +39,11 @@ export const animalProfileCopy = defineAdminCopy({
         `${label} breaks the public information rules. Edit it, then save again.`,
     },
     age: {
+      unit: "Age unit",
+      months: "Months",
+      years: "Years",
+      legacy:
+        "Check the units in this older entry. Clear it to enter a number and select months or years.",
       required: "Enter an age, or enter a date of birth so the system can work it out.",
       derived: (age: string) => `Worked out from the date of birth: ${age}`,
     },

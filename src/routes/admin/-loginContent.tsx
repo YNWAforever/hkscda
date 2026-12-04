@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AdminLanguageToggle, useAdminLanguage } from "../../components/admin/adminI18n";
 import { adminLanguageTag } from "../../components/admin/i18n/pageLanguage";
 import { getAdminAuthClient } from "../../lib/admin/adminAuthClient";
@@ -36,20 +36,55 @@ export function AdminLoginContent({
   const [loading, setLoading] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
+  const [invalid, setInvalid] = useState<
+    "emailRequired" | "emailFormat" | "passwordRequired" | null
+  >(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const forgot = useRef<HTMLButtonElement>(null);
+  const modeChanged = useRef(false);
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${mode === "sign-in" ? copy.login.subtitle : copy.login.resetTitle} · HKSCDA`;
+    return () => {
+      document.title = previous;
+    };
+  }, [mode, copy.login]);
+  useEffect(() => {
+    if (modeChanged.current) (mode === "sign-in" ? forgot.current : heading.current)?.focus();
+  }, [mode]);
+  function validate(event: FormEvent<HTMLFormElement>) {
+    const field = event.currentTarget.querySelector<HTMLInputElement>("input:invalid");
+    if (!field) return true;
+    setInvalid(
+      field.type === "password"
+        ? "passwordRequired"
+        : field.validity.valueMissing
+          ? "emailRequired"
+          : "emailFormat",
+    );
+    field.focus();
+    return false;
+  }
+  const emailInvalid = invalid === "emailRequired" || invalid === "emailFormat";
   function showSignIn() {
+    modeChanged.current = true;
+    setInvalid(null);
     setMode("sign-in");
     setError(null);
     setResetSent(false);
   }
 
   function showPasswordReset() {
+    modeChanged.current = true;
+    setInvalid(null);
     setMode("request-reset");
     setError(null);
     setResetSent(false);
   }
 
-  async function handleSignIn(e: FormEvent) {
+  async function handleSignIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!validate(e)) return;
     setError(null);
     setLoading(true);
     // The session BFF sets the HttpOnly cookies and returns the short-lived access token,
@@ -70,8 +105,9 @@ export function AdminLoginContent({
     if ((await onSignedIn()) === "no_admin_access") setError(copy.login.noAdminAccess);
   }
 
-  async function handleResetRequest(e: FormEvent) {
+  async function handleResetRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!validate(e)) return;
     setError(null);
     setLoading(true);
     const result = await requestAdminPasswordReset({
@@ -98,7 +134,11 @@ export function AdminLoginContent({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-2xl font-bold">HKSCDA</p>
-            <h1 className="text-sm font-normal tracking-normal text-[var(--color-text-muted)] mt-1">
+            <h1
+              tabIndex={-1}
+              ref={heading}
+              className="text-sm font-normal tracking-normal text-[var(--color-text-muted)] mt-1"
+            >
               {mode === "request-reset" ? copy.login.resetTitle : copy.login.subtitle}
             </h1>
           </div>
@@ -141,7 +181,7 @@ export function AdminLoginContent({
               </button>
             </div>
           ) : (
-            <form onSubmit={handleResetRequest} className="space-y-4">
+            <form noValidate onSubmit={handleResetRequest} className="space-y-4">
               <p className="text-sm text-[var(--color-text-muted)]">
                 {copy.login.resetInstructions}
               </p>
@@ -153,11 +193,25 @@ export function AdminLoginContent({
                   id="admin-reset-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={emailInvalid || undefined}
+                  aria-describedby={emailInvalid ? "admin-email-error" : undefined}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailInvalid) setInvalid(null);
+                  }}
                   autoComplete="email"
                   required
                   className="w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
                 />
+                {emailInvalid && (
+                  <p
+                    id="admin-email-error"
+                    role="alert"
+                    className="text-sm text-[var(--color-error)]"
+                  >
+                    {copy.login[invalid]}
+                  </p>
+                )}
               </div>
               {error && (
                 <p role="alert" className="text-[var(--color-error)] text-sm">
@@ -182,7 +236,7 @@ export function AdminLoginContent({
             </form>
           )
         ) : (
-          <form onSubmit={handleSignIn} className="space-y-4">
+          <form noValidate onSubmit={handleSignIn} className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-1" htmlFor="admin-login-email">
                 {copy.login.email}
@@ -191,11 +245,25 @@ export function AdminLoginContent({
                 id="admin-login-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={emailInvalid || undefined}
+                aria-describedby={emailInvalid ? "admin-email-error" : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailInvalid) setInvalid(null);
+                }}
                 autoComplete="email"
                 required
                 className="w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
               />
+              {emailInvalid && (
+                <p
+                  id="admin-email-error"
+                  role="alert"
+                  className="text-sm text-[var(--color-error)]"
+                >
+                  {copy.login[invalid]}
+                </p>
+              )}
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between gap-3">
@@ -204,6 +272,7 @@ export function AdminLoginContent({
                 </label>
                 <button
                   type="button"
+                  ref={forgot}
                   onClick={showPasswordReset}
                   className="text-sm font-medium text-[var(--color-primary)] hover:underline"
                 >
@@ -214,11 +283,27 @@ export function AdminLoginContent({
                 id="admin-login-password"
                 type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={invalid === "passwordRequired" || undefined}
+                aria-describedby={
+                  invalid === "passwordRequired" ? "admin-password-error" : undefined
+                }
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (invalid === "passwordRequired") setInvalid(null);
+                }}
                 autoComplete="current-password"
                 required
                 className="w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
               />
+              {invalid === "passwordRequired" && (
+                <p
+                  id="admin-password-error"
+                  role="alert"
+                  className="text-sm text-[var(--color-error)]"
+                >
+                  {copy.login[invalid]}
+                </p>
+              )}
             </div>
             {error && (
               <p role="alert" className="text-[var(--color-error)] text-sm">

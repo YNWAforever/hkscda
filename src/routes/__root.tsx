@@ -137,7 +137,8 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body>
         <a href="#main-content" className="skip-link">
-          跳至主要內容
+          <span className="skip-link-zh">跳至主要內容</span>
+          <span className="skip-link-en">Skip to main content</span>
         </a>
         {children}
         <Scripts />

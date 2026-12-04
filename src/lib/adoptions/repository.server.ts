@@ -126,7 +126,7 @@ type AnimalExportAnimalRow = AnimalRow & {
 };
 
 const animalPipelineAnimalColumns =
-  "id,type,name,name_en,gender,age,status,image_url,created_at,updated_at";
+  "id,type,name,name_en,gender,age,status,image_url,created_at,updated_at,code:public_profile->>code";
 
 const animalPipelineProfileColumns =
   "animal_id,internal_code,arrival_date,arrival_source_id,current_position_id,cage,has_chip,chip_remarks,is_desexed,desexed_at,desex_remarks,is_adoptable,is_inside_support_pool,adopted_at,deceased_at,internal_remarks";
@@ -926,6 +926,7 @@ function mapAnimalPipelineRow(
 
   return {
     id: row.id as string,
+    code: typeof row.code === "string" ? row.code : null,
     type: row.type as AnimalPipelineRow["type"],
     name: row.name as string,
     name_en: (row.name_en as string | null) ?? null,

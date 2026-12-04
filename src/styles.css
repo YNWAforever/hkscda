@@ -288,6 +288,13 @@
  * .site-shell, and serves the admin surface too - scoping it would leave it
  * unstyled everywhere.
  */
+.skip-link-en,
+html:lang(en) .skip-link-zh {
+  display: none;
+}
+html:lang(en) .skip-link-en {
+  display: inline;
+}
 .skip-link {
   position: fixed;
   top: 12px;

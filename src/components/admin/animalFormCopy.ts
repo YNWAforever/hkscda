@@ -10,6 +10,7 @@ export const animalFormCopy = defineAdminCopy({
     editor: {
       basics: "基本資料",
       save: "儲存草稿",
+      saveHint: "草稿只供職員查看。要在網站顯示修改，請先預覽，再發佈此版本。",
       hide: "暫停公開",
       hideHint: "領養及助養頁會立即隱藏這隻動物。現有草稿會保留。",
       hidden: "已暫停公開。",
@@ -148,6 +149,8 @@ export const animalFormCopy = defineAdminCopy({
     editor: {
       basics: "Animal details",
       save: "Save draft",
+      saveHint:
+        "Saves your edits for staff. To show these changes on the website, preview the saved draft and publish this version.",
       hide: "Unpublish",
       hideHint:
         "The adoption and sponsorship pages will hide this animal immediately. Your working draft will be kept.",

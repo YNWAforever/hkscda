@@ -1786,6 +1786,82 @@ describe("animal editor follow-up regressions", () => {
   );
 
   test(
+    "animal references and draft guidance identify the selected record",
+    async () => {
+      const fixture = editorFixture({
+        type: "cat",
+        public_profile: { code: "C-074" },
+        name_en: "Koi",
+      });
+      fixture.publicationState = "published";
+      await bindEditorFixture(fixture);
+      const legacy = animalRow({ name_en: "Koi", code: null });
+      await page.route("**/api/admin/animals/list?*", (route) =>
+        route.fulfill({
+          json: { animals: [editorAnimal(fixture), legacy], page: 1, total: 2 },
+        }),
+      );
+      await signInAsAdminAndOpenDashboard();
+      await page.evaluate(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.reload();
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page
+          .getByText("Reference · C-074", { exact: true })
+          .filter({ visible: true })
+          .waitFor();
+        await page
+          .getByText(`Reference · ${legacy.id}`, { exact: true })
+          .filter({ visible: true })
+          .waitFor();
+      }
+      await page
+        .getByText("More actions", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await page.getByRole("button", { name: "Archive", exact: true }).click();
+      await page.getByRole("alertdialog", { name: /Koi.*C-074/ }).waitFor();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.getByRole("link", { name: "Edit", exact: true }).first().click();
+      await page.getByText("Reference · C-074", { exact: true }).waitFor();
+      const save = page.getByRole("button", { name: "Save draft" });
+      expect(await save.getAttribute("aria-describedby")).toBe("animal-save-hint");
+      expect(await page.locator("#animal-save-hint").innerText()).toContain(
+        "preview the saved draft and publish",
+      );
+      await page.getByLabel("Estimated age", { exact: true }).fill("7");
+      await page.getByLabel("Age unit", { exact: true }).selectOption("months");
+      await page.getByLabel("Chinese name *", { exact: true }).fill("小白");
+      await save.click();
+      await page.getByText(/Draft saved.*public information has not changed/).waitFor();
+      expect(fixture.body.age).toBe("7個月");
+      expect(fixture.publicationState).toBe("published");
+      expect(fixture.versions).toHaveLength(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "sign-in validation and recovery follow the selected language and focus",
+    async () => {
+      await page.goto(`${APP}/admin/login`);
+      await page.getByRole("button", { name: "English" }).click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByText("Enter your email address.").waitFor();
+      await page.getByLabel("Email", { exact: true }).fill("wrong");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByText(/Enter an address in the format/).waitFor();
+      await page.getByRole("button", { name: "Forgot password?" }).click();
+      expect(await page.locator(":focus").innerText()).toBe("Reset password");
+      await page.getByRole("button", { name: "Back to sign in" }).click();
+      expect(await page.locator(":focus").innerText()).toBe("Forgot password?");
+      expect(await page.title()).toContain("Admin sign in");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
     "cancelling an edit returns to the same filtered animal list",
     async () => {
       const fixture = editorFixture({

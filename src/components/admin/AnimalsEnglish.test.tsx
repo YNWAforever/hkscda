@@ -152,7 +152,7 @@ describe("animals table in English", () => {
       ">Status<",
       ">Publication status<",
       ">Actions<",
-      "Workflow",
+      "Profile &amp; tasks",
       ">Edit<",
       ">Archive<",
       "Female",
@@ -175,7 +175,7 @@ describe("animals table in English", () => {
     expect(markup).toContain("Lucky");
     // name_en: null falls back to the Chinese name; an empty age_en falls back to the age.
     expect(markup).toContain("阿黑");
-    expect(markup).toContain("3歲");
+    expect(markup).toContain("3 years old");
     // The Chinese name is not listed beside an English one.
     expect(markup).not.toContain("小白");
     expect(markup).not.toContain("旺財");
@@ -267,7 +267,7 @@ describe("animal form in English", () => {
       "Chinese name *",
       // The age is not mandatory when a date of birth is recorded, so its label names the
       // alternative instead of carrying a required asterisk.
-      "Age (or date of birth)",
+      "Estimated age",
       "Chinese notes tag",
       "Chinese description",
       "English content",
@@ -338,7 +338,7 @@ describe("animal form in English", () => {
       "公開資料",
       "性格（最多 1000 字）",
       "牠的故事（最多 8000 字）",
-      "年齡（或出生日期）",
+      "估計年齡",
       "相片集及審核資料",
       "儲存",
     ]) {

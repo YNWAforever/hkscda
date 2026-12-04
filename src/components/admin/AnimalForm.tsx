@@ -1,3 +1,5 @@
+import { animalReference } from "../../lib/animals/adminSearch";
+import { animalListCopy } from "./animalListCopy";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
   chooseDraftValue,
@@ -32,7 +34,7 @@ import {
   type PublicProfileFields,
   type PublicProfileIssue,
 } from "../../lib/animals/publicProfileInput";
-import { derivedPublicAge } from "../../lib/animals/publicAge";
+import { derivedPublicAge, simpleEstimatedAge } from "../../lib/animals/publicAge";
 import { publicDraftPresentation } from "../../lib/animals/publicProfilePresentation";
 import { publicProfileErrorMessages, publicProfileFieldId } from "./animalProfileValidation";
 import { animalProfileCopy } from "./animalProfileCopy";
@@ -794,6 +796,11 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         : formCopy.editor.empty;
     return value == null || value === "" ? formCopy.editor.empty : String(value);
   }
+  const estimate = watch("age") ?? "";
+  const parsedEstimate = simpleEstimatedAge.exec(estimate);
+  const [preferredUnit, setPreferredUnit] = useState("個月");
+  const estimateUnit = parsedEstimate?.[2] ?? preferredUnit;
+  const isLegacyEstimate = Boolean(estimate && !parsedEstimate);
   const visible = isPubliclyVisibleStatus(watch("status")) && !existing?.retired_at;
   const publicLinks = [];
   if (visible && watch("adoption_eligible") && ["cat", "dog"].includes(watch("type")))
@@ -909,6 +916,11 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         onConfirm={unpublish}
       />
       <div className="max-w-3xl space-y-4">
+        {existing && (
+          <p className="break-all text-sm">
+            {animalListCopy[language].reference} · {animalReference(existing)}
+          </p>
+        )}
         <form
           id="animal-editor"
           onChange={markDirty}
@@ -1013,17 +1025,87 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-birthday">
+                    {formCopy.profile.birthday}
+                  </label>
+                  <input
+                    id="profile-birthday"
+                    type="date"
+                    className={field}
+                    value={profileFields.birthday}
+                    onChange={(e) => setProfileField("birthday", e.target.value)}
+                    aria-invalid={Boolean(profileFieldErrors.birthday)}
+                    aria-describedby={
+                      profileFieldErrors.birthday
+                        ? "profile-birthday-error"
+                        : "profile-birthday-hint"
+                    }
+                  />
+                  {profileFieldError("birthday")}
+                  {/* Age is derived from this one source rather than kept as a second
+                copy that can disagree with it. */}
+                  <p
+                    id="profile-birthday-hint"
+                    className="mt-1 text-xs text-[var(--color-text-muted)]"
+                  >
+                    {formCopy.profile.birthdayHint}
+                  </p>
+                </div>
+                <div>
                   <label className="block text-sm font-medium mb-1" htmlFor="animal-age">
                     {copy.form.chineseAge}
                   </label>
-                  <input
-                    {...register("age")}
-                    id="animal-age"
-                    aria-label={copy.form.chineseAge}
-                    aria-describedby={derivedAgeHint ? "animal-age-hint" : undefined}
-                    placeholder={copy.form.agePlaceholder}
-                    className={field}
-                  />
+                  {isLegacyEstimate ? (
+                    <>
+                      <input
+                        {...register("age")}
+                        id="animal-age"
+                        aria-describedby="legacy-age-hint"
+                        className={field}
+                      />
+                      <p
+                        id="legacy-age-hint"
+                        className="mt-1 text-xs text-[var(--color-text-muted)]"
+                      >
+                        {profileCopy.age.legacy}
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        id="animal-age"
+                        type="number"
+                        min="0"
+                        step="1"
+                        className={field}
+                        value={parsedEstimate?.[1] ?? ""}
+                        aria-describedby={derivedAgeHint ? "animal-age-hint" : undefined}
+                        onChange={(event) => {
+                          const amount = event.target.value;
+                          if (/^\d*$/.test(amount))
+                            setValue("age", amount ? amount + estimateUnit : "", {
+                              shouldDirty: true,
+                            });
+                        }}
+                      />
+                      <select
+                        aria-label={profileCopy.age.unit}
+                        className={selectField}
+                        value={estimateUnit === "歲" ? "years" : "months"}
+                        onChange={(event) => {
+                          const unit = event.target.value === "years" ? "歲" : "個月";
+                          setPreferredUnit(unit);
+                          if (parsedEstimate)
+                            setValue("age", parsedEstimate[1] + unit, {
+                              shouldDirty: true,
+                            });
+                        }}
+                      >
+                        <option value="months">{profileCopy.age.months}</option>
+                        <option value="years">{profileCopy.age.years}</option>
+                      </select>
+                    </div>
+                  )}
                   {errors.age && (
                     <p role="alert" className="text-[var(--color-error)] text-xs mt-1">
                       {errors.age.message}
@@ -1173,33 +1255,6 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                     aria-describedby={profileFieldErrors.code ? "profile-code-error" : undefined}
                   />
                   {profileFieldError("code")}
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium" htmlFor="profile-birthday">
-                    {formCopy.profile.birthday}
-                  </label>
-                  <input
-                    id="profile-birthday"
-                    type="date"
-                    className={field}
-                    value={profileFields.birthday}
-                    onChange={(e) => setProfileField("birthday", e.target.value)}
-                    aria-invalid={Boolean(profileFieldErrors.birthday)}
-                    aria-describedby={
-                      profileFieldErrors.birthday
-                        ? "profile-birthday-error"
-                        : "profile-birthday-hint"
-                    }
-                  />
-                  {profileFieldError("birthday")}
-                  {/* Age is derived from this one source rather than kept as a second
-                copy that can disagree with it. */}
-                  <p
-                    id="profile-birthday-hint"
-                    className="mt-1 text-xs text-[var(--color-text-muted)]"
-                  >
-                    {formCopy.profile.birthdayHint}
-                  </p>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium" htmlFor="profile-neutered">
@@ -1522,8 +1577,12 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         )}
         {preview && <SavedVersionPreview body={preview.body} revision={preview.revision} />}
 
-        <div className="sticky bottom-0 z-10 flex gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="sticky bottom-0 z-10 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <p id="animal-save-hint" className="w-full text-sm text-[var(--color-text-muted)]">
+            {formCopy.editor.saveHint}
+          </p>
           <button
+            aria-describedby="animal-save-hint"
             type="submit"
             form="animal-editor"
             disabled={
