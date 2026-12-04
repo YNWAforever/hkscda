@@ -12,7 +12,13 @@
  * parameter so tests do not rot on a calendar date.
  */
 
-export const simpleEstimatedAge = /^(\d+)\s*(歲|個月)$/;
+export const AGE_UNIT_YEARS = "歲";
+export const AGE_UNIT_MONTHS = "個月";
+
+/** Matches manually entered zh ages stored on `animals.age`, e.g. `6歲` / `4個月`. */
+export const simpleEstimatedAge = new RegExp(
+  `^(\\d+)\\s*(${AGE_UNIT_YEARS}|${AGE_UNIT_MONTHS})$`,
+);
 
 export type PublicAge = { zh: string; en: string };
 
@@ -107,7 +113,7 @@ export function publicAgePresentation(input: {
 
   const zh = input.age?.trim() || UNKNOWN_PUBLIC_AGE.zh;
   const numericAge = simpleEstimatedAge.exec(zh);
-  const unit = numericAge?.[2] === "歲" ? "year" : "month";
+  const unit = numericAge?.[2] === AGE_UNIT_YEARS ? "year" : "month";
   const fallback = numericAge
     ? `${numericAge[1]} ${unit}${Number(numericAge[1]) === 1 ? "" : "s"} old`
     : zh === UNKNOWN_PUBLIC_AGE.zh
