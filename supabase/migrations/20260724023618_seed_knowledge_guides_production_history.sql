@@ -1,0 +1,6 @@
+-- Historical production migration: 20260724023618_seed_knowledge_guides
+-- Corresponding repository migration (also recorded in production):
+-- 20260718121000_seed_knowledge_guides.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 6d95c18038a137c77dad4ec3d4934d873d00c0739a097c22831bba157e5fc832

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029182843_crm_create_refuses_existing_email
+-- Corresponding repository migration (also recorded in production):
+-- 20261029170000_crm_create_refuses_existing_email.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): f44b2d81ddc8be2bc7c5326a85c2fb89e6430511c9d54a0747c2af1d2f042750

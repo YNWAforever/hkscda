@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074117_animal_images_bucket
+-- Corresponding repository migration (also recorded in production):
+-- 20260911130000_animal_images_bucket.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 905cc48837091d0da2d3145e2f26b2c9964d074c37655fd199a9d05a442eab61

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022803_volunteer_roster_attendance_receipts
+-- Corresponding repository migration (also recorded in production):
+-- 20261016092546_volunteer_roster_attendance_receipts.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 894a3307cba22de903b4acce2ff9f91eb5227cefbbecc15b4df67d182525e80c

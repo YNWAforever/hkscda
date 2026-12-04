@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022538_volunteer_pending_work_snapshot
+-- Corresponding repository migration (also recorded in production):
+-- 20261016084636_volunteer_pending_work_snapshot.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 977c1760da360a66a0e915651090a5eea4fc7bcf6fa919323e14776a96f83c9b

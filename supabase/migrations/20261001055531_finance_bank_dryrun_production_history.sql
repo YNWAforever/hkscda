@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001055531_finance_bank_dryrun
+-- Corresponding repository migration (also recorded in production):
+-- 20260928090000_finance_bank_dryrun.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b3476fa944a0057e42805944bdba9e36d58b29d4d47221a306ab9f0bfaa20f0a

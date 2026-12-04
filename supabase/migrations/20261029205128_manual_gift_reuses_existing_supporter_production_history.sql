@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029205128_manual_gift_reuses_existing_supporter
+-- Corresponding repository migration (also recorded in production):
+-- 20261029200000_manual_gift_reuses_existing_supporter.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d88f42e3f5eb8164e77cbcbd539396c7acd9617a8fab4530e75685f16d8fa1fe

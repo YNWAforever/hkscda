@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929010634_donation_delivery_recovery
+-- Corresponding repository migration (also recorded in production):
+-- 20260927140000_donation_delivery_recovery.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 61403f7019dd3e81d749c742043942d3fcc2d52358490def2b02d5a9efe50803

@@ -1,0 +1,6 @@
+-- Historical production migration: 20260724023312_group_enquiries_and_knowledge
+-- Corresponding repository migration (also recorded in production):
+-- 20260718120000_group_enquiries_and_knowledge.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): e0c8a1f19af6eaf1a179f9c6d2dc6b1eee7dfa996f4c236b7f8e048aed46faec

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022950_r01_payment_idempotency_forward
+-- Corresponding repository migration (also recorded in production):
+-- 20261001101333_r01_payment_idempotency_forward.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 966102b18f33ad644b8cae017a62dd143d786e698f9b6475971dbbd5ec60a7c7

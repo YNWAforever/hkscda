@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022503_volunteer_workspace_single_projection
+-- Corresponding repository migration (also recorded in production):
+-- 20261015122315_volunteer_workspace_single_projection.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 8691ec54f96d7a0865e8df1a0c9fb4361a1eac6ffc47c090e4c30772f95ff377

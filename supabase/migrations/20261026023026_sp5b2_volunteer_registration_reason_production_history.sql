@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026023026_sp5b2_volunteer_registration_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130100_sp5b2_volunteer_registration_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 66a20e4968b946abcb489e2377a3587d25a3e6fd1df9535b264de220b16060e1

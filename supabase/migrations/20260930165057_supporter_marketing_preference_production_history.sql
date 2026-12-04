@@ -1,0 +1,6 @@
+-- Historical production migration: 20260930165057_supporter_marketing_preference
+-- Corresponding repository migration (also recorded in production):
+-- 20260927163302_supporter_marketing_preference.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d1c35edd084f4b8f2412d6418b05e8f6a0f4e24b7894a8ff1c9e485249964f69

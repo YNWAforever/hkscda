@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001022601_adoption_assignment_bulk
+-- Corresponding repository migration (also recorded in production):
+-- 20260927183000_adoption_assignment_bulk.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 319ff20d9cf2d8bb98d34eb9700443ae837d869ea5d31dcd60593ee7e5ff3ff4

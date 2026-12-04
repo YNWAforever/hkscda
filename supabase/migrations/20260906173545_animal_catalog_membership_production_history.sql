@@ -1,0 +1,6 @@
+-- Historical production migration: 20260906173545_animal_catalog_membership
+-- Corresponding repository migration (also recorded in production):
+-- 20260906162436_animal_catalog_membership.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 711d3cc4087063a0ea58235d3e5cdf1e52be13fe69226bfcb447ac8d4258fd2a

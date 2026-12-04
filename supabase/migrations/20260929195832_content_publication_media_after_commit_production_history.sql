@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929195832_content_publication_media_after_commit
+-- Corresponding repository migration (also recorded in production):
+-- 20260926190000_content_publication_media_after_commit.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b8e4b7eda188a6d5631328c5815c9e1f3fc0c7ea9357dc636e4fe39f8401dd85

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001072505_crm_assignment_bulk
+-- Corresponding repository migration (also recorded in production):
+-- 20260928120000_crm_assignment_bulk.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b2ddf060a29318a1473f3274380f4810db81ae98e19bfa662b2ed4f7cb640b16

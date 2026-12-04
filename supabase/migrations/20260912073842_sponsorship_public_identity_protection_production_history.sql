@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912073842_sponsorship_public_identity_protection
+-- Corresponding repository migration (also recorded in production):
+-- 20260911120000_sponsorship_public_identity_protection.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d523c6254b30198661e6ff811906837bd3839f12dca4c6292c477af092a46245

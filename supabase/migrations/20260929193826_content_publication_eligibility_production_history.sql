@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929193826_content_publication_eligibility
+-- Corresponding repository migration (also recorded in production):
+-- 20260927122000_content_publication_eligibility.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 1b5a219bf52d6b4d20b4bbfff11996a705ea4e4ecf41ab01f2fc76446415028f

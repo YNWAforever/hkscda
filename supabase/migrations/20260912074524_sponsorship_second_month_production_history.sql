@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074524_sponsorship_second_month
+-- Corresponding repository migration (also recorded in production):
+-- 20260911180000_sponsorship_second_month.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 7488853d6940c48ea51cdbe0719b509b98fc7f93b2f3ad83361ed670104ef710

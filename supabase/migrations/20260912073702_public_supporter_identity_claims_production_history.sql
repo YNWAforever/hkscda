@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912073702_public_supporter_identity_claims
+-- Corresponding repository migration (also recorded in production):
+-- 20260905144848_public_supporter_identity_claims.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 15211672d21176f1e44b2f76fadc35de2dc786523951a34a604ac1da940fc1f0

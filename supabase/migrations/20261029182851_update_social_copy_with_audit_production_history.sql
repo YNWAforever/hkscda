@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029182851_update_social_copy_with_audit
+-- Corresponding repository migration (also recorded in production):
+-- 20261029180000_update_social_copy_with_audit.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 2b2807cea4e1575663fe3eedfaef0c64324541ecab93cf7f6db88f86d44cdd00

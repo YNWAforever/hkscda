@@ -1,0 +1,6 @@
+-- Historical production migration: 20260707094012_story_promotion_center
+-- Corresponding repository migration (also recorded in production):
+-- 20260705120000_story_promotion_center.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 2689936875b3897859e452dc197da4122b8fce5372b05752b34a6832b416a4b4

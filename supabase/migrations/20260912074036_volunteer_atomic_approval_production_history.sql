@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074036_volunteer_atomic_approval
+-- Corresponding repository migration (also recorded in production):
+-- 20260905163900_volunteer_atomic_approval.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 332d04e4b7a43fec4f0f018ceba1668d502796b2796570bc3710a984272ba4f4

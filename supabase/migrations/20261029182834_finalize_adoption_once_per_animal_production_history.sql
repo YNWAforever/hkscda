@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029182834_finalize_adoption_once_per_animal
+-- Corresponding repository migration (also recorded in production):
+-- 20261029160000_finalize_adoption_once_per_animal.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 0f93fe0ca0b38d76dc052d0b62c1d2784135ac22b4bcc148bd9cfcfa0c90ec88

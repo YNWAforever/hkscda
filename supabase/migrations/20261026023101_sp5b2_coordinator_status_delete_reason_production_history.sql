@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026023101_sp5b2_coordinator_status_delete_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130500_sp5b2_coordinator_status_delete_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b36a0092adc03df06430aa1ee0ae91bf71bb7aa5c99bd543747abd1e4c95f05b

@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074747_sponsorship_assignments
+-- Corresponding repository migration (also recorded in production):
+-- 20260912120000_sponsorship_assignments.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 4e3009e8cb47d8a65e3d3718121bb5037a429c18af74b84a591c70e5f6f0a64e

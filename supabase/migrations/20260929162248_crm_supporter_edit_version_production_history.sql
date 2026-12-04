@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929162248_crm_supporter_edit_version
+-- Corresponding repository migration (also recorded in production):
+-- 20260927110000_crm_supporter_edit_version.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 76c78f2d21cc2ad57d75c3039671bb0428d4aa1b14860d7c6973f8d42182c3fd

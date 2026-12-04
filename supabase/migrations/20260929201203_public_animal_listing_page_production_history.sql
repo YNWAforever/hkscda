@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929201203_public_animal_listing_page
+-- Corresponding repository migration (also recorded in production):
+-- 20260927143710_public_animal_listing_page.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 307c7ebb26630cf0e13ab65e60b3c480fa745d5a5eb6ed38ac95b846e3ed6a66

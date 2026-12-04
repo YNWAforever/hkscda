@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001031157_cms_review_bulk
+-- Corresponding repository migration (also recorded in production):
+-- 20260927190000_cms_review_bulk.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b2a121f1aa98a72e30bd700d54b963687405ae67d99f347eaa10c9dc56463a48

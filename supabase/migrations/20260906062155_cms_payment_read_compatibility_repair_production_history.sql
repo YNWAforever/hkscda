@@ -1,0 +1,13 @@
+-- Historical production migration: 20260906062155_cms_payment_read_compatibility_repair
+-- One-time production compatibility repair. Its precondition requires an unrepaired database.
+-- See docs/evidence/cms-payment-debug-20260906/production-repair-result.md.
+-- Repository migrations referenced by the recorded repair:
+-- 20260831120000_payment_public_config.sql
+-- 20260831160000_content_media_storage_bucket.sql
+-- 20260905150012_content_revision_lifecycle.sql
+-- 20260905155426_content_private_media_sessions.sql
+-- 20260905162615_crm_complete_read_models.sql
+-- 20260905163559_content_bounded_authoring_reads.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 4b3ff87e85dec125dc37ded421e174d11101cd136660f2f5ec8dc334ec4c0703

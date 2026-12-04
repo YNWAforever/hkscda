@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074346_correct_legacy_sponsor_species
+-- Corresponding repository migration (also recorded in production):
+-- 20260911160000_correct_legacy_sponsor_species.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 3a09174749ced53ed3d06dfaafde429d6aad9331c57d369405ca63ebe8d8bf05

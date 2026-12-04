@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074430_publish_fostered_animals
+-- Corresponding repository migration (also recorded in production):
+-- 20260911170000_publish_fostered_animals.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 638fb44aff859f77a9851f205a89ccf90fec1b702705f76845c3915db4dde7d4

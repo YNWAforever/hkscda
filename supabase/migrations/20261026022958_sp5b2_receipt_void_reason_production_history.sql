@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022958_sp5b2_receipt_void_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130000_sp5b2_receipt_void_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): b28968eae133812c7765075ec116c5abeaa08aa70305607005f05698be582ea0

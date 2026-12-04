@@ -1,0 +1,6 @@
+-- Historical production migration: 20260930180311_crm_tag_bulk
+-- Corresponding repository migration (also recorded in production):
+-- 20260927172030_crm_tag_bulk.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 8e64cc484636995163a01c81c6c6d8f3ca3a92b098228c572076448095e76b4a

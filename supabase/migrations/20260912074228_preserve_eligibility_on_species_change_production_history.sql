@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074228_preserve_eligibility_on_species_change
+-- Corresponding repository migration (also recorded in production):
+-- 20260911150000_preserve_eligibility_on_species_change.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): a11d6994c8ebbca353948e4100500c8a12c95e4e20e5dd3ffb6ef0b3bb3fa219

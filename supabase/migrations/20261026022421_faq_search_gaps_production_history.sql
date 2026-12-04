@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022421_faq_search_gaps
+-- Corresponding repository migration (also recorded in production):
+-- 20261008143512_faq_search_gaps.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 92630eed8e20e0aedbb18e139d76e5511c9ea3d1b324930653a296f905e628bf

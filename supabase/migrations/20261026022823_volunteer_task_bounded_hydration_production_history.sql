@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022823_volunteer_task_bounded_hydration
+-- Corresponding repository migration (also recorded in production):
+-- 20261016191050_volunteer_task_bounded_hydration.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 9c62cf097979f31a59582267fc2ecc9535d25aa0fefca86e3edc186eb2a836dd

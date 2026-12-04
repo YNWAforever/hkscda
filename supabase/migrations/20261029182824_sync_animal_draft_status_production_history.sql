@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029182824_sync_animal_draft_status
+-- Corresponding repository migration (also recorded in production):
+-- 20261029150000_sync_animal_draft_status.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d8b3753609d22223dd8e9422b2c8eaed78a1eef4aae43ca66574f0a765a5f57b

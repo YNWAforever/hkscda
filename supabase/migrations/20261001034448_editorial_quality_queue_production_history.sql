@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001034448_editorial_quality_queue
+-- Corresponding repository migration (also recorded in production):
+-- 20260927211801_editorial_quality_queue.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): bd89afeceb21b38fddc68152c74efc89708896802bb9863203c9210537080055

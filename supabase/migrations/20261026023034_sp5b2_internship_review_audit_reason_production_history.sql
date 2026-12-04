@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026023034_sp5b2_internship_review_audit_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130200_sp5b2_internship_review_audit_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 4284e4790b407777fe5959ba3f3a99af4e468aa12cebd43cc13a652c120c5c61

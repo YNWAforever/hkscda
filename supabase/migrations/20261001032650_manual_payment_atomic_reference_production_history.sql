@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001032650_manual_payment_atomic_reference
+-- Corresponding repository migration (also recorded in production):
+-- 20260927201916_manual_payment_atomic_reference.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): ad6a0c854e36dbe452a5e644b7f72e00c44c75beeb542cbe17ac8965ed862b4c

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001061046_finance_delivery_retry_guard
+-- Corresponding repository migration (also recorded in production):
+-- 20260928100000_finance_delivery_retry_guard.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): ec8c24cafa871b921ead38c0b7f937a491d2e8f5cfd3347c0f341862164ce2dc

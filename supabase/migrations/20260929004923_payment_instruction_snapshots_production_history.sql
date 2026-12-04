@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929004923_payment_instruction_snapshots
+-- Corresponding repository migration (also recorded in production):
+-- 20260927130000_payment_instruction_snapshots.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 61c64fb2c5ce2c66422b029805536eccf98e4099a5a996dd34ba2375defda47a

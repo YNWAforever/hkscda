@@ -1,0 +1,6 @@
+-- Historical production migration: 20260930163010_supporter_recovery_single_use
+-- Corresponding repository migration (also recorded in production):
+-- 20260930120000_supporter_recovery_single_use.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d9ca48c42e385a6d97ab4937ae8e4e1e8dea56dfe6537a23ec2d785452d19eb2

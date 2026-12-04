@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001014620_service_readonly_evidence_privileges
+-- Corresponding repository migration (also recorded in production):
+-- 20261001080000_service_readonly_evidence_privileges.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 38e4c31df36b63872ed65f61a336638b5c960bea4da5dc15292081d18a740980

@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929193915_sponsor_public_profile_fields
+-- Corresponding repository migration (also recorded in production):
+-- 20260927130600_sponsor_public_profile_fields.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 6df7471fec81885633e42a79d6e76f5ca3f339bdc2739d224e20dc3dcbeec26e

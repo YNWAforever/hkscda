@@ -1,0 +1,6 @@
+-- Historical production migration: 20260726170246_correct_service_slogan
+-- Corresponding repository migration (also recorded in production):
+-- 20260718122000_correct_service_slogan.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 60c162270cb6bf182e5b7ac126410f930b98a05fd01d9b06082e7c5d90d734d2

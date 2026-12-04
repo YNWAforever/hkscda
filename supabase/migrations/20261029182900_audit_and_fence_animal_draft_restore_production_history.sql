@@ -1,0 +1,6 @@
+-- Historical production migration: 20261029182900_audit_and_fence_animal_draft_restore
+-- Corresponding repository migration (also recorded in production):
+-- 20261029190000_audit_and_fence_animal_draft_restore.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 1f940c4bfeba4115e6476a0c1bb871a60646f59d86e076bc270c03b17ff4888a

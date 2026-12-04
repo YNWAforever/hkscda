@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026023054_sp5b2_admin_content_delete_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130400_sp5b2_admin_content_delete_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 203a1ba7344866e3bef17452d7de16d748e7ac3004e7b40c4ef34762aa190ff0

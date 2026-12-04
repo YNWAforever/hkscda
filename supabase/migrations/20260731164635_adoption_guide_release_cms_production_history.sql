@@ -1,0 +1,6 @@
+-- Historical production migration: 20260731164635_adoption_guide_release_cms
+-- Corresponding repository migration (also recorded in production):
+-- 20260731120000_adoption_guide_release_cms.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 17e503cfa01b5eca18d9561d062ea62d50177b595b8239ebf2c9a45dca12778f

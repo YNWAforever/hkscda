@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026021505_volunteer_runtime_finish_expired_lease
+-- Corresponding repository migration (also recorded in production):
+-- 20261025190000_volunteer_runtime_finish_expired_lease.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 0c0c9d9fa046be1ad62b89509d5478976754ead69415b7d4f83032d57479d38c

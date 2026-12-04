@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929195809_animal_publication_publish_receipt
+-- Corresponding repository migration (also recorded in production):
+-- 20260926180000_animal_publication_publish_receipt.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): f86a31d46f50d82db1cd680eb277afd6ac7616705d942a6992bac171f6c3d2e7

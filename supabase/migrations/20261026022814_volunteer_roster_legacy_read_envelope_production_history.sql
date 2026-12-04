@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026022814_volunteer_roster_legacy_read_envelope
+-- Corresponding repository migration (also recorded in production):
+-- 20261016112454_volunteer_roster_legacy_read_envelope.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 3f8d0f94dacd803db121e698a7b0e90b0e0a3b1fe5d4dda4a1de4850ecc1e7ce

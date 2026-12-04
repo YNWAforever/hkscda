@@ -1,0 +1,6 @@
+-- Historical production migration: 20260907011009_animal_public_profile
+-- Corresponding repository migration (also recorded in production):
+-- 20260906181657_animal_public_profile.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 96a4587c9684fbbac186d15a6cefe3c0a8a90d7be571d2a7d83b632170e0f483

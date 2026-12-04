@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001070942_crm_supporter_version_fence
+-- Corresponding repository migration (also recorded in production):
+-- 20260928113000_crm_supporter_version_fence.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 51f6c9d19f2e3365f20209e23ea20dde3fd713f701a87b83b91ce3eb35102e13

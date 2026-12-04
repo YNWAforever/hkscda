@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929003610_checkout_policy_gate
+-- Corresponding repository migration (also recorded in production):
+-- 20260927120000_checkout_policy_gate.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 5e8608d96afb3e390e30f551b33f9e57227a428de16d41ad015280582c9ac3ba

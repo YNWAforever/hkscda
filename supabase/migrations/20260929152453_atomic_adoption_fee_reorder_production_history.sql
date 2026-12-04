@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929152453_atomic_adoption_fee_reorder
+-- Corresponding repository migration (also recorded in production):
+-- 20260927130500_atomic_adoption_fee_reorder.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 1be351e89fa6bce57a27462fea8334a081a88abb00bb8e13a634c295f418008e

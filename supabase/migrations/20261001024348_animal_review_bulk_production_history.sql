@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001024348_animal_review_bulk
+-- Corresponding repository migration (also recorded in production):
+-- 20260927184500_animal_review_bulk.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 2578960108262053c9b54ef19fb127b10b0cc9d4c050915a9d21c118d5a10a57

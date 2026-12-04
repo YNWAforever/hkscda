@@ -1,0 +1,6 @@
+-- Historical production migration: 20261001063913_finance_bank_match_confirmation
+-- Corresponding repository migration (also recorded in production):
+-- 20260928110000_finance_bank_match_confirmation.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 53dfb237c15a31a856526d0c61ecb203b938ac0d1343ad346b990e40e9bf5e4f

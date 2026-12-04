@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929195857_media_repair_retry_schedule
+-- Corresponding repository migration (also recorded in production):
+-- 20260927140500_media_repair_retry_schedule.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): d727727f77f60fd2e97407a05f7f600dea617860ef87ca86c1a1b733dfb5897b

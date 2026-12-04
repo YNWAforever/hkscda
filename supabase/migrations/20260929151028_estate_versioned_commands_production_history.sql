@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929151028_estate_versioned_commands
+-- Corresponding repository migration (also recorded in production):
+-- 20260927120500_estate_versioned_commands.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): a7faa625aa2a0d0cd5d561e3ba52665577622f31c1d6b39cd4e25153577d3d10

@@ -1,0 +1,6 @@
+-- Historical production migration: 20260929160535_crm_private_export_jobs
+-- Corresponding repository migration (also recorded in production):
+-- 20260927090000_crm_private_export_jobs.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): fb4053fbce6de42ac36abe84ea2aafcf03722a274603bc7a52f2740e90bbf18b

@@ -1,0 +1,6 @@
+-- Historical production migration: 20261026023042_sp5b2_faq_deactivate_reason
+-- Corresponding repository migration (also recorded in production):
+-- 20261010130300_sp5b2_faq_deactivate_reason.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 808ea50c8118aed9e9cb5513947a5d53f09f56e2f34486834f3672a4a8b32add

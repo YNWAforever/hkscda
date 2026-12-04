@@ -1,0 +1,6 @@
+-- Historical production migration: 20260912074006_crm_manual_gift_delivery_jobs
+-- Corresponding repository migration (also recorded in production):
+-- 20260905155357_crm_manual_gift_delivery_jobs.sql
+-- See docs/migration-baseline-2026-11-10.md for the production baseline.
+-- No SQL to replay.
+-- SHA-256 of CLI-fetched SQL (UTF-8, LF): 9efd30a7f8c73181db34e2f60ae437b530aa257221fd5286c69370be6fd90fed
