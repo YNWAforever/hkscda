@@ -56,8 +56,14 @@ and SQL before applying it:
 ```bash
 supabase migration list --linked
 supabase db push --linked --dry-run
-supabase db push --linked
+bun run deploy:db
 ```
+
+The deployment command waits for the linked push and its catalog export to finish,
+then checks the full migration history with `--include-all --dry-run`. Run one
+linked deployment at a time for this project. For a standalone catalog refresh,
+`bun run deploy:db --after <refresh-command> [args...]` runs the same check after
+the refresh command exits successfully.
 
 The earlier `20260623160506_phase_2_donations_mvp.sql` migration creates the
 donation, supporter, consent, receipt, message, webhook, audit, and admin-role
