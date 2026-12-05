@@ -125,79 +125,22 @@ On the failing revision of #297, the log confirms draft privacy before stopping 
 
 ### Windows fallback using Docker Desktop
 
-Use this path if the Windows `bunx` launcher fails with `MODULE_NOT_FOUND` or Vite returns HTTP 500 during startup. Supabase runs on the Windows host through Docker Desktop. The app, dependencies, and browser run in a fresh Linux checkout. The browser test uses the same local database, URLs, and assertions as CI.
+From Git Bash at the repository root, use Docker Desktop in Linux-container mode and Node/npm on the host. Reserve the local Supabase ports and start with the `hkscda` stack stopped. The script starts local Supabase, runs the committed app and Chromium in Linux, then removes its runner and stops the stack. Supabase retains its local data volume.
 
-Use **Git Bash** with Docker Desktop in Linux-container mode and Node/npm on the host. Start in the disposable PR #297 worktree created above, with the local `hkscda` stack reserved for this test. Keep the same shell for the following blocks. The CLI version is pinned to 2.120.0. The Playwright image matches the checkout's Playwright 1.60.0 and supplies Node 24 and Chromium.
-
-```bash
-stack() { npx --yes supabase@2.120.0 "$@"; }
-# Docker needs literal Linux paths such as /work when invoked from Git Bash.
-dk() { MSYS_NO_PATHCONV=1 docker "$@"; }
-runner="animal-pr297-$RANDOM-$$"
-gitdir=$(cygpath -am "$(git rev-parse --path-format=absolute --git-common-dir)")
-stack --agent=no start --exclude studio,postgres-meta,imgproxy,inbucket,realtime,edge-runtime,logflare,vector,supavisor
-dk run -d --name "$runner" --shm-size=1g \
-  --mount "type=bind,source=$gitdir,target=/source.git,readonly" \
-  mcr.microsoft.com/playwright:v1.60.0-noble sleep infinity
-dk exec -i "$runner" bash -se <<'LINUX'
-git -c safe.directory=/source.git clone --no-checkout file:///source.git /work
-cd /work
-git -c safe.directory=/source.git fetch /source.git a6a019ccd32043950bec6e6c782368b03cdeddd9
-git switch --detach 4d0b0810ac0a135859c45a4ecc5b2ffe2dc8be76
-npm install -g "bun@$(cat .bun-version)"
-bun install --frozen-lockfile
-mkdir -p /opt/google/chrome
-ln -s /ms-playwright/chromium-*/chrome-linux64/chrome /opt/google/chrome/chrome
-LINUX
-```
-
-The test enforces `127.0.0.1:55321`. Inside the runner, forward that loopback port to the host's Supabase API. The function below obtains the local keys from CLI status and passes them to the test process by environment variable name.
+Run `bash scripts/ci/animal-publication-windows.sh` to test the current commit, or pass a fetched Git revision. For [PR #297](https://github.com/YNWAforever/hkscda/pull/297), run these commands individually from the checkout containing the script:
 
 ```bash
-dk exec -d "$runner" node -e '
-  const net = require("node:net");
-  net.createServer(client => {
-    const api = net.connect(55321, "host.docker.internal");
-    api.on("error", () => client.destroy());
-    client.on("error", () => api.destroy());
-    client.pipe(api).pipe(client);
-  }).listen(55321, "127.0.0.1");'
-
-run_animal_check() (
-  set -euo pipefail
-  source <(stack status --agent=no -o env)
-  test "$API_URL" = "http://127.0.0.1:55321"
-  export SUPABASE_URL="$API_URL" VITE_SUPABASE_URL="$API_URL"
-  export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" VITE_SUPABASE_ANON_KEY="$ANON_KEY"
-  dk exec -i -w /work -e SUPABASE_URL -e VITE_SUPABASE_URL \
-    -e SUPABASE_SERVICE_ROLE_KEY -e VITE_SUPABASE_ANON_KEY "$runner" bash -se <<'LINUX'
-git rev-parse --short HEAD
-node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 57440 --strictPort >/tmp/vite.log 2>&1 &
-server=$!
-trap 'kill "$server" 2>/dev/null || true' EXIT
-curl --fail --silent --show-error --retry 25 --retry-delay 1 --retry-connrefused \
-  http://127.0.0.1:57440/admin/login -o /dev/null
-node scripts/ci/animal-publication-browser.mjs
-LINUX
-)
-run_animal_check
+git fetch origin refs/pull/297/head
+bash scripts/ci/animal-publication-windows.sh 4d0b0810ac0a135859c45a4ecc5b2ffe2dc8be76
 ```
 
-At `4d0b0810`, expect exit **1** with `Intentional failure probe: edited draft still equals original` **after** the draft-privacy confirmation. If Playwright instead times out waiting for the saved-draft status, inspect `dk exec "$runner" tail -n 50 /tmp/vite.log`. During the Windows rehearsal, Vite optimized new dependencies and reloaded the editor. Rerunning `run_animal_check` on the **same commit and container** after that reload produced the expected assertion.
-
-Once the intentional assertion is confirmed, switch the Linux checkout to the fixed commit and repeat:
+Expect exit **1** after the browser confirms the saved edit appeared in preview while the signed-out page and published row retained the original. Look for the exact assertion `Intentional failure probe: edited draft still equals original`. A setup error or Playwright timeout is a different failure.
 
 ```bash
-dk exec -w /work "$runner" git switch --detach a6a019ccd32043950bec6e6c782368b03cdeddd9 &&
-  run_animal_check
+bash scripts/ci/animal-publication-windows.sh a6a019ccd32043950bec6e6c782368b03cdeddd9
 ```
 
-At `a6a019cc`, expect exit **0** with `Verified edited description publicly visible` followed by `Verified restored revision 3 in the public browser and database`. Each invocation creates its own synthetic animal. After recording the result, remove the runner and stop the local stack:
-
-```bash
-dk stop "$runner" && dk rm "$runner"
-stack stop --agent=no
-```
+Expect exit **0** with `Verified edited description publicly visible` followed by `Verified restored revision 3 in the public browser and database`. Each run creates a new synthetic animal.
 
 ### Confirm GitHub clears the merge block
 
