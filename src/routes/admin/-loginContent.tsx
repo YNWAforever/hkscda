@@ -191,6 +191,7 @@ export function AdminLoginContent({
                 </label>
                 <input
                   id="admin-reset-email"
+                  disabled={!ready}
                   type="email"
                   value={email}
                   aria-invalid={emailInvalid || undefined}
@@ -243,6 +244,7 @@ export function AdminLoginContent({
               </label>
               <input
                 id="admin-login-email"
+                disabled={!ready}
                 type="email"
                 value={email}
                 aria-invalid={emailInvalid || undefined}
@@ -281,6 +283,7 @@ export function AdminLoginContent({
               </div>
               <input
                 id="admin-login-password"
+                disabled={!ready}
                 type="password"
                 value={password}
                 aria-invalid={invalid === "passwordRequired" || undefined}
