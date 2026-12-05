@@ -86,12 +86,22 @@ node -e '
     client.pipe(api).pipe(client);
   }).listen(55321, "127.0.0.1");' &
 proxy=$!
-node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 57440 --strictPort >/tmp/vite.log 2>&1 &
+# Build before starting the readiness clock. Serving immutable assets also
+# prevents Vite's dependency optimizer from reloading the editor during save.
+bun run build
+PORT=57440 node scripts/nitro-preview-fast.mjs >/tmp/preview.log 2>&1 &
 server=$!
 trap 'kill "$server" "$proxy" 2>/dev/null || true' EXIT
-trap 'tail -n 30 /tmp/vite.log >&2' ERR
-curl --fail --silent --show-error --retry 25 --retry-delay 1 --retry-connrefused \
-  http://127.0.0.1:57440/admin/login -o /dev/null
+trap 'tail -n 30 /tmp/preview.log >&2' ERR
+deadline=$((SECONDS + 180))
+until curl --fail --silent --max-time 5 http://127.0.0.1:57440/admin/login -o /dev/null; do
+  if ! kill -0 "$server" 2>/dev/null || (( SECONDS >= deadline )); then
+    echo "Local preview did not serve the admin login page." >&2
+    tail -n 30 /tmp/preview.log >&2
+    exit 1
+  fi
+  sleep 1
+done
 # Historical tests fill the SSR form immediately. Warm its client modules
 # before running them unchanged; only the hydrated form enables submit.
 node --input-type=module <<'BROWSER'
