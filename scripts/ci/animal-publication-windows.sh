@@ -39,7 +39,9 @@ if [[ -n "$active" ]]; then
   exit 1
 fi
 started_stack=true
-stack start --exclude studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor >/dev/null
+# The CLI's short service-health window can expire during Storage migrations.
+# Keep this single start alive and gate the test on the actual services below.
+stack start --ignore-health-check --exclude studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor >/dev/null
 stack status -o env > "$scratch/local.env"
 source "$scratch/local.env"
 if [[ "$API_URL" != http://127.0.0.1:55321 ]]; then
@@ -48,6 +50,22 @@ if [[ "$API_URL" != http://127.0.0.1:55321 ]]; then
 fi
 export SUPABASE_URL="$API_URL" VITE_SUPABASE_URL="$API_URL"
 export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" VITE_SUPABASE_ANON_KEY="$ANON_KEY"
+
+deadline=$((SECONDS + 120))
+while :; do
+  storage=$(dk inspect --format '{{.State.Health.Status}}' supabase_storage_hkscda)
+  if [[ "$storage" == healthy ]] &&
+    curl -fsS --max-time 4 -H "apikey: $ANON_KEY" "$API_URL/auth/v1/health" -o /dev/null &&
+    curl -fsS --max-time 4 -H "apikey: $ANON_KEY" "$API_URL/rest/v1/" -o /dev/null; then
+    echo "Storage is healthy and the local Auth and REST endpoints are ready."
+    break
+  fi
+  if (( SECONDS >= deadline )); then
+    echo "Supabase readiness timed out (Storage: $storage)." >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 dk exec "$runner" mkdir /work
 git archive "$commit" | dk exec -i "$runner" tar -xf - -C /work
@@ -74,5 +92,19 @@ trap 'kill "$server" "$proxy" 2>/dev/null || true' EXIT
 trap 'tail -n 30 /tmp/vite.log >&2' ERR
 curl --fail --silent --show-error --retry 25 --retry-delay 1 --retry-connrefused \
   http://127.0.0.1:57440/admin/login -o /dev/null
+# Historical tests fill the SSR form immediately. Warm its client modules
+# before running them unchanged; only the hydrated form enables submit.
+node --input-type=module <<'BROWSER'
+import { chromium } from "playwright";
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  await page.goto("http://127.0.0.1:57440/admin/login");
+  await page.locator('#admin-login-password').waitFor();
+  await page.locator('form button[type=submit]:enabled').waitFor({ timeout: 45000 });
+} finally {
+  await browser.close();
+}
+BROWSER
 node scripts/ci/animal-publication-browser.mjs
 LINUX
