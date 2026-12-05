@@ -34,7 +34,12 @@ import {
   type PublicProfileFields,
   type PublicProfileIssue,
 } from "../../lib/animals/publicProfileInput";
-import { derivedPublicAge, simpleEstimatedAge } from "../../lib/animals/publicAge";
+import {
+  AGE_UNIT_MONTHS,
+  AGE_UNIT_YEARS,
+  derivedPublicAge,
+  simpleEstimatedAge,
+} from "../../lib/animals/publicAge";
 import { publicDraftPresentation } from "../../lib/animals/publicProfilePresentation";
 import { publicProfileErrorMessages, publicProfileFieldId } from "./animalProfileValidation";
 import { animalProfileCopy } from "./animalProfileCopy";
@@ -798,7 +803,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
   }
   const estimate = watch("age") ?? "";
   const parsedEstimate = simpleEstimatedAge.exec(estimate);
-  const [preferredUnit, setPreferredUnit] = useState("個月");
+  const [preferredUnit, setPreferredUnit] = useState(AGE_UNIT_MONTHS);
   const estimateUnit = parsedEstimate?.[2] ?? preferredUnit;
   const isLegacyEstimate = Boolean(estimate && !parsedEstimate);
   const visible = isPubliclyVisibleStatus(watch("status")) && !existing?.retired_at;
@@ -1091,9 +1096,10 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                       <select
                         aria-label={profileCopy.age.unit}
                         className={selectField}
-                        value={estimateUnit === "歲" ? "years" : "months"}
+                        value={estimateUnit === AGE_UNIT_YEARS ? "years" : "months"}
                         onChange={(event) => {
-                          const unit = event.target.value === "years" ? "歲" : "個月";
+                          const unit =
+                            event.target.value === "years" ? AGE_UNIT_YEARS : AGE_UNIT_MONTHS;
                           setPreferredUnit(unit);
                           if (parsedEstimate)
                             setValue("age", parsedEstimate[1] + unit, {
