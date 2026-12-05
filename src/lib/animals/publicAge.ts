@@ -12,6 +12,9 @@
  * parameter so tests do not rot on a calendar date.
  */
 
+// Canonical suffixes stored in animals.age in both editor languages.
+export const estimatedAgeUnits = { months: "個月", years: "歲" };
+
 export const simpleEstimatedAge = /^(\d+)\s*(歲|個月)$/;
 
 export type PublicAge = { zh: string; en: string };
