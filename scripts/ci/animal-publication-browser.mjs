@@ -128,7 +128,6 @@ try {
     revision,
     "while anonymous page and public row retained the original",
   );
-  assert.equal(await desc.inputValue(), original, "Intentional failure probe: edited draft still equals original");
   await publish("Verify publication");
   await checkPublic(edited);
   console.log("Verified edited description publicly visible");
