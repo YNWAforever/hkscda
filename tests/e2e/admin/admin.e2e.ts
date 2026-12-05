@@ -816,7 +816,7 @@ describe("animal editor workflows", () => {
       await name.fill("First");
       await page.locator("#animal-type").selectOption("dog");
       await page.locator("#animal-gender").selectOption("male");
-      await page.locator("[name=age]").fill("2");
+      await page.locator("#animal-age").fill("2");
       await save.click();
       await page.waitForURL(/\/admin\/animals\/[\da-f-]+\/edit(?:\?.*)?$/);
       await page.reload();
