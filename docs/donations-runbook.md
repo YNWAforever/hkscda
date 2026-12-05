@@ -127,6 +127,8 @@ On the failing revision of #297, the log confirms draft privacy before stopping 
 
 From Git Bash at the repository root, use Docker Desktop in Linux-container mode and Node/npm on the host. Reserve the local Supabase ports and start with the `hkscda` stack stopped. The script starts local Supabase, runs the committed app and Chromium in Linux, then removes its runner and stops the stack. Supabase retains its local data volume.
 
+On a cold start, the Vite development server could exceed the old readiness window before accepting a connection. It could also discover dependencies while the editor was open and trigger a page reload just as Playwright reloaded the saved draft, causing `ERR_ABORTED`. The fallback now finishes `bun run build` before starting the local Nitro preview and its 180-second readiness window. Chromium tests the built assets, so dependency optimization cannot trigger a second navigation during the save check.
+
 Run `bash scripts/ci/animal-publication-windows.sh` to test the current commit, or pass a fetched Git revision. For [PR #297](https://github.com/YNWAforever/hkscda/pull/297), run these commands individually from the checkout containing the script:
 
 ```bash
@@ -141,6 +143,15 @@ bash scripts/ci/animal-publication-windows.sh a6a019ccd32043950bec6e6c782368b03c
 ```
 
 Expect exit **0** with `Verified edited description publicly visible` followed by `Verified restored revision 3 in the public browser and database`. Each run creates a new synthetic animal.
+
+#### Verified first-attempt results
+
+From a fresh checkout of `main` at `1cd2283e`, the merged fallback ran each revision once against local Supabase. Both runs completed with one stack start and one login, without rerunning the browser test.
+
+| PR #297 revision | Exit | Observed result |
+| --- | --- | --- |
+| Intentional failure `4d0b0810` | `1` | Revision 2 appeared in preview while the signed-out page and published database row retained the original. The test then stopped at `Intentional failure probe: edited draft still equals original`. |
+| Fixed commit `a6a019cc` | `0` | For test animal `ccb3dbc8-633a-462b-a50b-e7cf5fdeacc1`, revision 2 stayed private through save and preview and appeared publicly only after publishing. Republishing the original restored it on the signed-out page and in the database at revision 3. |
 
 ### Confirm GitHub clears the merge block
 
