@@ -146,12 +146,12 @@ Expect exit **0** with `Verified edited description publicly visible` followed b
 
 #### Verified first-attempt results
 
-From a fresh checkout of `main` at `39457493`, the merged fallback ran each revision once against local Supabase. Both runs completed with one stack start and one login, without rerunning the browser test.
+From a fresh checkout of `main` at `b129aef3`, the merged fallback ran each revision once against local Supabase. Both runs completed with one stack start and one login, without rerunning the browser test.
 
 | PR #297 revision | Exit | Observed result |
 | --- | --- | --- |
 | Intentional failure `4d0b0810` | `1` | Revision 2 appeared in preview while the signed-out page and published database row retained the original. The test then stopped at `Intentional failure probe: edited draft still equals original`. |
-| Fixed commit `a6a019cc` | `0` | For test animal `47fe2ccd-4edf-466f-af01-914ed9506bbe`, revision 2 stayed private through save and preview and appeared publicly only after publishing. Republishing the original restored it on the signed-out page and in the database at revision 3. |
+| Fixed commit `a6a019cc` | `0` | For test animal `26ce0a48-f2f0-47f1-a6e5-10c6e018895d`, revision 2 stayed private through save and preview and appeared publicly only after publishing. Republishing the original restored it on the signed-out page and in the database at revision 3. |
 
 ### Confirm GitHub clears the merge block
 
