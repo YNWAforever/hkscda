@@ -564,6 +564,20 @@ describe("createSupabaseSponsorshipAdminRepository", () => {
     expect(result.total).toBe(1);
   });
 
+  test("an exact public reference includes both UUID bounds and excludes adjacent prefixes", async () => {
+    const ids = [
+      "3a304732-ffff-ffff-ffff-ffffffffffff",
+      "3a304733-0000-0000-0000-000000000000",
+      "3a304733-ffff-ffff-ffff-ffffffffffff",
+      "3a304734-0000-0000-0000-000000000000",
+    ];
+    const { client } = createFakeClient({ pledgeRows: ids.map((id) => pledgeRow({ id })) });
+    const repo = createSupabaseSponsorshipAdminRepository(client);
+    const result = await repo.listPledges({ q: "SP-3A304733", page: 1, pageSize: 25 });
+    expect(result.pledges.map((pledge) => pledge.id).sort()).toEqual(ids.slice(1, 3));
+    expect(result.total).toBe(2);
+  });
+
   test("reference search includes ids beyond a capped response", async () => {
     const ids = [
       "11111111-2222-4333-8444-555555555551",
