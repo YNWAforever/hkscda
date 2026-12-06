@@ -27,8 +27,11 @@ function isPlanOrSpecDocumentation(repositoryPath: string): boolean {
   );
 }
 
-function trackedContentFiles(): string[] {
-  return execFileSync("git", ["ls-files", "-z"], { cwd: process.cwd(), encoding: "utf8" })
+async function trackedContentFiles(): Promise<string[]> {
+  const git = Bun.spawn(["git", "ls-files", "-z"], { stdout: "pipe", stderr: "inherit" });
+  const [output, exitCode] = await Promise.all([new Response(git.stdout).text(), git.exited]);
+  if (exitCode !== 0) throw new Error(`git ls-files exited with code ${exitCode}`);
+  return output
     .split("\0")
     .filter((repositoryPath) => repositoryPath.length > 0)
     .filter((repositoryPath) => !excludedAuditPaths.has(repositoryPath))
@@ -131,7 +134,7 @@ describe("service slogan correction", () => {
     expect(migration).toContain("update public.content_item");
     expect(migration).toContain("select id, slug, title");
 
-    const auditFilePaths = trackedContentFiles();
+    const auditFilePaths = await trackedContentFiles();
     expect(
       auditFilePaths.map((filePath) => relative(process.cwd(), filePath).replaceAll("\\", "/")),
     ).toEqual(
