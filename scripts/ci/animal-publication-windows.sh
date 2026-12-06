@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Run a committed revision of animal-publication-browser against local Supabase.
+# Run a committed browser regression against local Supabase.
 set -euo pipefail
 
-if (( $# > 1 )); then
-  echo "Usage: bash scripts/ci/animal-publication-windows.sh [git-revision]" >&2
+suite=${2:-animal-publication}
+if (( $# > 2 )) || [[ "$suite" != animal-publication && "$suite" != sponsorship-reference ]]; then
+  echo "Usage: bash scripts/ci/animal-publication-windows.sh [git-revision] [animal-publication|sponsorship-reference]" >&2
   exit 2
 fi
 cd "$(git rev-parse --show-toplevel)"
 commit=$(git rev-parse --verify --end-of-options "${1:-HEAD}^{commit}")
-echo "Testing animal publication at $commit"
+echo "Testing $suite at $commit"
 
 # Keep Linux paths in Docker arguments untouched when running in Git Bash.
 dk() { MSYS_NO_PATHCONV=1 docker "$@"; }
@@ -70,7 +71,7 @@ done
 dk exec "$runner" mkdir /work
 git archive "$commit" | dk exec -i "$runner" tar -xf - -C /work
 dk exec -i -w /work -e SUPABASE_URL -e VITE_SUPABASE_URL \
-  -e SUPABASE_SERVICE_ROLE_KEY -e VITE_SUPABASE_ANON_KEY "$runner" bash -se <<'LINUX'
+  -e SUPABASE_SERVICE_ROLE_KEY -e VITE_SUPABASE_ANON_KEY -e "BROWSER_SUITE=$suite" "$runner" bash -se <<'LINUX'
 npm install -g "bun@$(cat .bun-version)"
 bun install --frozen-lockfile
 mkdir -p /opt/google/chrome
@@ -116,5 +117,5 @@ try {
   await browser.close();
 }
 BROWSER
-node scripts/ci/animal-publication-browser.mjs
+node "scripts/ci/${BROWSER_SUITE}-browser.mjs"
 LINUX
