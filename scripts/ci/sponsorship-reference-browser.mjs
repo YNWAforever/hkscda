@@ -15,6 +15,7 @@ const reference = "SP-" + pledgeId.slice(0, 8).toUpperCase();
 const supporter = "Test pledge " + supporterId.slice(0, 8);
 const email = supporterId + "@example.test";
 const animal = "Local test sponsor cat";
+const animalId = randomUUID();
 const adminEmail = "admin-" + randomUUID() + "@example.test";
 const password = randomUUID() + "Qa1!";
 const summary = [reference, supporter, email, "待付款", "HK$100.00/月"];
@@ -102,6 +103,20 @@ try {
       .insert({ auth_user_id: user.id, email: adminEmail, role: "admin", status: "active" }),
   );
   checked(await db.from("supporter").insert({ id: supporterId, name: supporter, email }));
+  checked(
+    await db.from("animals").insert({
+      id: animalId,
+      name: animal,
+      type: "sponsor",
+      gender: "female",
+      age: "2",
+      status: "available",
+      publication_state: "published",
+      adoption_eligible: false,
+      sponsorship_eligible: true,
+      public_profile: {},
+    }),
+  );
   // A second pledge makes an ignored search filter fail even on an empty database.
   checked(
     await db.from("sponsorship_pledge").insert(
@@ -118,6 +133,7 @@ try {
   checked(
     await db.from("sponsorship_preference").insert({
       pledge_id: pledgeId,
+      sponsor_animal_id: animalId,
       rank: 1,
       animal_name_snapshot: animal,
       animal_type_snapshot: "sponsor",
@@ -133,6 +149,7 @@ try {
 } finally {
   checked(await db.from("sponsorship_pledge").delete().eq("supporter_id", supporterId));
   checked(await db.from("supporter").delete().eq("id", supporterId));
+  checked(await db.from("animals").delete().eq("id", animalId));
   checked(await db.from("admin_user").delete().eq("auth_user_id", user.id));
   checked(await db.auth.admin.deleteUser(user.id));
 }
