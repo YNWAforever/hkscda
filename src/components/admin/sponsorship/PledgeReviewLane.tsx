@@ -1,3 +1,4 @@
+import { pledgeReference } from "../../../lib/sponsorship/statusSummary";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ListChecks, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -209,6 +210,7 @@ export function PledgeReviewLane() {
       cell: (pledge) => (
         <div>
           <div className="font-semibold text-[var(--color-panel)]">{pledge.supporterName}</div>
+          <div className="font-mono text-xs">{pledgeReference(pledge.id)}</div>
           <div className="text-xs text-[var(--color-text-muted)]">
             {formatFallback(pledge.supporterEmail)}
           </div>
@@ -277,6 +279,7 @@ export function PledgeReviewLane() {
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="font-semibold text-[var(--color-panel)]">{pledge.supporterName}</div>
+            <div className="font-mono text-xs">{pledgeReference(pledge.id)}</div>
             <div className="text-xs text-[var(--color-text-muted)]">
               {formatFallback(pledge.supporterEmail)}
             </div>

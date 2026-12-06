@@ -1,3 +1,4 @@
+import { pledgeReference } from "../../../lib/sponsorship/statusSummary";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { FinancePanel } from "./FinancePanel";
 import { ReminderDraftPanel } from "./ReminderDraftPanel";
@@ -509,6 +510,7 @@ export function PledgeDetailDrawer({
                   {pledgeStatusLabel[pledge.status]}
                 </StatusPill>
               </div>
+              <p className="font-mono text-sm">{pledgeReference(pledge.id)}</p>
               <p className="text-sm text-[var(--color-text-muted)]">
                 {formatFallback(pledge.supporterEmail)} · {formatFallback(pledge.supporterPhone)}
               </p>

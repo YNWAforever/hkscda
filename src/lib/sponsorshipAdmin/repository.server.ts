@@ -180,11 +180,11 @@ function sanitizeOrLikeValue(value: string) {
 // reference (optionally partial) are treated as an id search; anything else
 // (e.g. a supporter name) yields null and only the supporter-name/email
 // branch runs.
-const REFERENCE_QUERY_PATTERN = /^sp-?([0-9a-f]*)$/i;
+const REFERENCE_QUERY_PATTERN = /^sp-?([0-9a-f]{1,8})$/i;
 
 function referenceSearchHexPrefix(q: string): string | null {
   const match = REFERENCE_QUERY_PATTERN.exec(q.trim());
-  if (!match || match[1].length === 0) return null;
+  if (!match) return null;
   return match[1].toLowerCase();
 }
 
@@ -194,12 +194,6 @@ function referenceSearchHexPrefix(q: string): string | null {
  * Resolving ids up front lets the caller apply the filter in the SQL query
  * (via `.in()`) so that `count: "exact"` and pagination stay correct for
  * matches that fall outside the current page window.
- *
- * `sponsorship_pledge.id` is a `uuid` column, which Postgres has no
- * ilike/~~* operator for — a bare `.ilike("id", ...)` throws at the database
- * level. Reference search instead casts to text (`id::text`) via `.filter()`
- * and anchors the pattern to a prefix, since the reference only ever encodes
- * the id's first segment.
  */
 async function readPledgeSearchIds(
   readPage: (from: number) => Promise<{ data: unknown; error: unknown; count: number | null }>,
@@ -233,7 +227,9 @@ async function searchPledgeIds(client: SupabaseClient, q: string): Promise<strin
             await client
               .from("sponsorship_pledge")
               .select("id", { count: "exact" })
-              .filter("id::text", "ilike", hexPrefix + "%")
+              // UUIDs sharing the displayed prefix occupy one inclusive range.
+              .gte("id", hexPrefix.padEnd(8, "0") + "-0000-0000-0000-000000000000")
+              .lte("id", hexPrefix.padEnd(8, "f") + "-ffff-ffff-ffff-ffffffffffff")
               .order("id", { ascending: true })
               .range(from, from + 999),
         )

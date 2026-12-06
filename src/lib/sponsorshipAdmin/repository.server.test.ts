@@ -79,7 +79,7 @@ function matchesOrFilter(row: Record<string, unknown>, filter: string) {
 
 class FakeQuery {
   private filters: Array<{ column: string; value: unknown }> = [];
-  private likeFilters: Array<{ column: string; value: string }> = [];
+  private predicates: Array<(row: Record<string, unknown>) => boolean> = [];
   private orFilters: string[] = [];
   private orders: Array<{ column: string; ascending: boolean }> = [];
   private rangeBounds: [number, number] | null = null;
@@ -110,25 +110,13 @@ class FakeQuery {
     return this;
   }
 
-  ilike(column: string, value: unknown) {
-    this.likeFilters.push({ column, value: String(value) });
-    this.state.calls.push({ table: this.table, method: "ilike", payload: { column, value } });
+  gte(column: string, value: string) {
+    this.predicates.push((row) => String(row[column]) >= value);
     return this;
   }
 
-  filter(column: string, operator: string, value: unknown) {
-    // PostgREST supports a `column::type` cast prefix (used here for
-    // `id::text` since uuid columns have no ilike operator); the fake only
-    // needs to match against the underlying column, so strip the cast.
-    const baseColumn = column.split("::")[0];
-    if (operator === "ilike") {
-      this.likeFilters.push({ column: baseColumn, value: String(value) });
-    }
-    this.state.calls.push({
-      table: this.table,
-      method: "filter",
-      payload: { column, operator, value },
-    });
+  lte(column: string, value: string) {
+    this.predicates.push((row) => String(row[column]) <= value);
     return this;
   }
 
@@ -180,9 +168,7 @@ class FakeQuery {
         return row[filter.column] === filter.value;
       });
     }
-    for (const like of this.likeFilters) {
-      rows = rows.filter((row) => matchesLike(row[like.column], like.value));
-    }
+    for (const predicate of this.predicates) rows = rows.filter(predicate);
     for (const orFilter of this.orFilters) {
       rows = rows.filter((row) => matchesOrFilter(row, orFilter));
     }
@@ -559,11 +545,6 @@ describe("createSupabaseSponsorshipAdminRepository", () => {
   });
 
   test("listPledges filters by q against the pledge's human-facing reference", async () => {
-    // pledgeReference() (src/lib/sponsorship/statusSummary.ts) formats a
-    // pledge's reference as "SP-" + the id's first segment, e.g. `pledgeId`
-    // here ("11111111-...") displays as "SP-11111111". `sponsorship_pledge.id`
-    // is a uuid column with no ilike operator, so this exercises the
-    // `id::text` cast path via `.filter()` rather than `.ilike()`.
     const otherPledgeId = "99999999-2222-4333-8444-555555555555";
     const { client } = createFakeClient({
       pledgeRows: [
