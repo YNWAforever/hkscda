@@ -100,7 +100,7 @@ try {
   checked(
     await db
       .from("admin_user")
-      .insert({ auth_user_id: user.id, email: adminEmail, role: "admin", status: "active" }),
+      .insert({ auth_user_id: user.id, email: adminEmail, role: "staff", status: "active" }),
   );
   checked(await db.from("supporter").insert({ id: supporterId, name: supporter, email }));
   checked(
