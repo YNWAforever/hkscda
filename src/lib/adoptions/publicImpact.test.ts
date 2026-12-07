@@ -32,6 +32,32 @@ describe("trailingMonths", () => {
 });
 
 describe("buildAdoptionImpactReport", () => {
+  test("uses an association figure for that month and marks its source", () => {
+    const report = buildAdoptionImpactReport({
+      total: 342,
+      monthlyCounts: { "2026-08": 5, "2026-06": 2 },
+      manualCounts: { "2026-08": 12, "2026-07": 0 },
+      now: new Date("2026-08-15T00:00:00.000Z"),
+    });
+
+    expect(report.total).toBe(342);
+    expect(report.monthly.find((m) => m.month === "2026-08")).toEqual({
+      month: "2026-08",
+      label: "2026年8月",
+      count: 12,
+      source: "manual",
+    });
+    // A real zero supplied by the association is still a manual month, not a fallback.
+    expect(report.monthly.find((m) => m.month === "2026-07")).toMatchObject({
+      count: 0,
+      source: "manual",
+    });
+    expect(report.monthly.find((m) => m.month === "2026-06")).toMatchObject({
+      count: 2,
+      source: "system",
+    });
+  });
+
   test("zero-fills months with no adoptions and keeps the lifetime total separate", () => {
     const report = buildAdoptionImpactReport({
       total: 342,

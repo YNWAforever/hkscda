@@ -12,6 +12,7 @@ export const adoptionInformationCopy = defineAdminCopy({
     title: "領養資料管理",
     intro: "管理公開領養費用及可養狗屋苑參考名單。",
     guideReleases: "領養後指南版本",
+    adoptionImpact: "歷年領養數字",
     tabs: {
       fees: "領養費用",
       page: "頁面內容",
@@ -88,6 +89,7 @@ export const adoptionInformationCopy = defineAdminCopy({
     title: adminCommonCopy.en.navItems["adoption-information"],
     intro: "Manage the public adoption fees and the reference list of dog-friendly estates.",
     guideReleases: "Post-adoption guide releases",
+    adoptionImpact: "Historical adoption figures",
     tabs: {
       fees: "Adoption fees",
       page: "Page content",

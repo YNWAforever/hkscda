@@ -5,9 +5,20 @@ import {
   formatAdminDateTime,
   formatAdminDateTimeOrNull,
   formatAdminMoney,
+  formatAdminMonth,
   hongKongDay,
   pluralCount,
 } from "./format";
+
+describe("formatAdminMonth", () => {
+  test("renders a stored month in both languages and leaves other text alone", () => {
+    expect(formatAdminMonth("2026-03", "zh")).toBe("2026年3月");
+    expect(formatAdminMonth("2026-12", "en")).toBe("Dec 2026");
+    expect(formatAdminMonth("2026-06", "zh")).toBe("2026年6月");
+    expect(formatAdminMonth("not a month", "zh")).toBe("not a month");
+    expect(formatAdminMonth("2026-13", "en")).toBe("2026-13");
+  });
+});
 
 describe("formatAdminDate", () => {
   test("formats a date as year-month-day with the weekday in Chinese", () => {

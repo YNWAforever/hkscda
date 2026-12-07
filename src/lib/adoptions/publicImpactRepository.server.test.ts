@@ -5,6 +5,7 @@ import {
   getAdoptionLifetimeTotal,
   getAdoptionMonthlyCounts,
   getAdoptionSpeciesTotals,
+  getManualAdoptionMonthlyCounts,
 } from "./publicImpactRepository.server";
 
 type FakeResult = {
@@ -37,6 +38,10 @@ function createBuilder(calls: unknown[], result: FakeResult) {
     },
     in(column: string, values: unknown[]) {
       calls.push({ name: "in", column, values });
+      return builder;
+    },
+    order(column: string, options?: unknown) {
+      calls.push({ name: "order", column, options });
       return builder;
     },
     limit(count: number) {
@@ -212,5 +217,31 @@ describe("getAdoptionMonthlyCounts", () => {
     );
     expect(returnedFilters).toHaveLength(12);
     expect(returnedFilters).toContainEqual({ name: "is", column: "returned_at", value: null });
+  });
+});
+
+describe("getManualAdoptionMonthlyCounts", () => {
+  test("keys stored association figures by YYYY-MM for the requested months", async () => {
+    const client = createClient({
+      adoption_impact_months: {
+        data: [
+          {
+            month: "2026-03-01",
+            count: 12,
+            version: 1,
+            updated_at: "2026-03-08T00:00:00.000Z",
+          },
+        ],
+        error: null,
+      },
+    });
+    await expect(getManualAdoptionMonthlyCounts(client, ["2026-03", "2026-04"])).resolves.toEqual({
+      "2026-03": 12,
+    });
+    expect(client.calls).toContainEqual({
+      name: "in",
+      column: "month",
+      values: ["2026-03-01", "2026-04-01"],
+    });
   });
 });

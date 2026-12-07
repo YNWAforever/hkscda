@@ -8,7 +8,7 @@ import type { AdoptionImpactReport } from "../../lib/adoptions/publicImpact";
 import { jsonLdScript, datasetSchema } from "@/lib/schema";
 
 const pageDescription =
-  "本頁統計本站領養系統已記錄的成功領養個案，並列出過去 12 個月的宗數。協會自創會以來的領養成效載於年度報告。";
+  "本頁統計本站領養系統已記錄的成功領養個案，並列出過去 12 個月的宗數；標示「＊」的月份由協會提供。協會自創會以來的領養成效載於年度報告。";
 const adoptionImpactSchema = datasetSchema("HKSCDA 領養工作成效", pageDescription);
 
 export const Route = createFileRoute("/report/adoption")({
@@ -92,13 +92,26 @@ export function AdoptionImpactReportPage({ report }: { report: AdoptionImpactRep
           >
             {report.monthly.map((m) => (
               <li key={m.month} className="flex items-center justify-between py-3">
-                <span className="text-[var(--color-text-muted)]">{m.label}</span>
+                <span className="text-[var(--color-text-muted)]">
+                  {m.label}
+                  {m.source === "manual" ? (
+                    <>
+                      <sup aria-hidden="true">＊</sup>
+                      <span className="sr-only">（協會提供）</span>
+                    </>
+                  ) : null}
+                </span>
                 <span className="font-bold text-[var(--color-text)]">{m.count}</span>
               </li>
             ))}
           </ul>
 
-          <p className="mt-4 text-sm text-[var(--color-text-muted)]">
+          {report.monthly.some((m) => m.source === "manual") ? (
+            <p className="mt-4 text-sm text-[var(--color-text-muted)]">
+              ＊ 該月數字由協會提供，並非本站個案系統記錄。
+            </p>
+          ) : null}
+          <p className="mt-2 text-sm text-[var(--color-text-muted)]">
             資料截至 {formatAsOf(report.asOf)}
           </p>
         </div>

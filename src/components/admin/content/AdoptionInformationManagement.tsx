@@ -547,12 +547,20 @@ export function AdoptionInformationManagementView({
         <p className="text-sm font-semibold text-[var(--color-primary)]">{copy.eyebrow}</p>
         <h1 className="mt-1 text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
         <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-        <a
-          href="/admin/content/adoption-guides"
-          className="mt-3 inline-flex rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
-        >
-          {copy.guideReleases}
-        </a>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a
+            href="/admin/content/adoption-guides"
+            className="inline-flex rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
+          >
+            {copy.guideReleases}
+          </a>
+          <a
+            href="/admin/content/adoption-impact"
+            className="inline-flex rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)]"
+          >
+            {copy.adoptionImpact}
+          </a>
+        </div>
       </div>
 
       <AdoptionContentTabs activeTab={activeTab} onTabChange={(tab) => onTabChange?.(tab)} />
