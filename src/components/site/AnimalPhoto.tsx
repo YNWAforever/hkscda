@@ -49,7 +49,11 @@ export function AnimalPhoto({
           width={detail ? 1200 : 800}
           height={detail ? 900 : 600}
           srcSet={variants?.srcSet}
-          sizes={variants?.sizes ?? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"}
+          sizes={
+            detail
+              ? "(max-width: 1023px) 100vw, 55vw"
+              : (variants?.sizes ?? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw")
+          }
           loading={detail || priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}
           decoding="async"

@@ -925,11 +925,13 @@ html:lang(en) .skip-link-en {
   margin: -20px -20px 0;
   border-radius: 0;
 }
+/* The whole animal stays visible: the 4:3 frame is a stage, not a crop. A
+   portrait photo therefore shows its full height with neutral side bars. */
 .animal-profile-photo img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .animal-profile-photo-empty {
   display: flex;
@@ -1024,6 +1026,38 @@ html:lang(en) .skip-link-en {
 @media (min-width: 1024px) {
   .animal-profile-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Compact listing for phones: two animals per row, a square photo and only the
+   facts that identify the animal. The whole card remains one large tap target.
+   Desktop keeps the standard grid; the toggle is only offered below 640px. */
+@media (max-width: 639px) {
+  .animal-profile-grid--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .animal-profile-grid--compact .animal-profile-card-link {
+    gap: 8px;
+    padding: 10px 10px 12px;
+  }
+  .animal-profile-grid--compact .animal-profile-photo-card {
+    aspect-ratio: 1 / 1;
+    margin: -10px -10px 0;
+  }
+  .animal-profile-grid--compact .animal-profile-identity {
+    gap: 8px;
+  }
+  .animal-profile-grid--compact .animal-profile-identity h2 {
+    font-size: 1.05rem;
+  }
+  .animal-profile-grid--compact .animal-profile-code {
+    font-size: 0.75rem;
+  }
+  .animal-profile-grid--compact .animal-profile-facts,
+  .animal-profile-grid--compact .animal-profile-summary,
+  .animal-profile-grid--compact .animal-profile-card-actions {
+    display: none;
   }
 }
 

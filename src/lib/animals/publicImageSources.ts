@@ -26,7 +26,9 @@ export function publicAnimalImageSources(
         const variant = new URL(image);
         variant.searchParams.set("width", String(width));
         variant.searchParams.set("height", String(Math.round(width * 0.75)));
-        variant.searchParams.set("resize", "cover");
+        // The public frames show the whole animal; a cover transform would crop
+        // the source before the page ever sees it.
+        variant.searchParams.set("resize", "contain");
         variant.searchParams.set("quality", "75");
         return variant.toString() + " " + width + "w";
       })

@@ -1449,6 +1449,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                 file={imageFile ?? savedMainFile}
                 url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
                 alt={copy.form.imageAlt}
+                fit="contain"
+                className="mt-2 h-48 w-full max-w-sm"
               />
               {savedDraftImage && !imageFile && !savedMainFile && !photoUrls[savedDraftImage] && (
                 <p className="text-sm">{formCopy.upload.savedPrivate}</p>

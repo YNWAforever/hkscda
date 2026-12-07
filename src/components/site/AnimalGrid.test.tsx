@@ -79,6 +79,18 @@ test("exposes labelled profile controls, active filters and empty recovery", asy
     expect(markup).toContain(value);
 });
 
+test("offers a remembered standard or compact card view on phones", async () => {
+  const { AnimalGrid } = await import("./AnimalGrid");
+  const markup = renderToStaticMarkup(
+    <AnimalGrid animals={[]} total={0} page={1} ageFilter="all" genderFilter="all" />,
+  );
+  expect(markup).toContain('role="group"');
+  expect(markup).toContain("動物卡片顯示方式");
+  expect(markup).toContain('aria-pressed="true"');
+  expect(markup).toContain("標準");
+  expect(markup).toContain("精簡");
+});
+
 test("detailed filters open for a filtered URL and start collapsed otherwise", async () => {
   const { AnimalGrid } = await import("./AnimalGrid");
   for (const suitability of ["all", "newbie"] as const) {

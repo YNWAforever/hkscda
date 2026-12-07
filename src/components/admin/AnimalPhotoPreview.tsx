@@ -24,12 +24,17 @@ export function AnimalPhotoPreview({
   alt,
   focalX = 50,
   focalY = 50,
+  fit = "cover",
+  className = "mt-2 h-32 w-40 max-w-full",
 }: {
   file?: File | null;
   url?: string | null;
   alt: string;
   focalX?: number;
   focalY?: number;
+  /** The main photo shows its whole frame; gallery previews keep the focal crop. */
+  fit?: "cover" | "contain";
+  className?: string;
 }) {
   const copy = useAdminCopy(animalFormCopy).upload;
   const [local, setLocal] = useState<{ file: File; url: string | null } | null>(null);
@@ -53,7 +58,7 @@ export function AnimalPhotoPreview({
       src={src}
       alt={alt}
       style={{ objectPosition: `${focalX}% ${focalY}%` }}
-      className="mt-2 h-32 w-40 max-w-full rounded-lg object-cover"
+      className={`rounded-lg ${fit === "contain" ? "object-contain" : "object-cover"} ${className}`}
     />
   ) : null;
 }

@@ -2070,18 +2070,29 @@
     gap: 8px;
   }
 
-  .detail-gallery > img,
   .detail-gallery > .detail-image-fallback {
     grid-column: 1 / -1;
     width: 100%;
     aspect-ratio: 4 / 3;
     border-radius: var(--public-radius);
     box-shadow: var(--public-shadow-raised);
-    object-fit: cover;
   }
 
+  /* The detail photo shows the whole image at its own ratio. The height cap
+     keeps a portrait from filling several phone screens; the neutral background
+     carries any letterboxing instead of cropping the animal. */
   .detail-gallery > img {
-    background: var(--color-primary-highlight);
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 78vh;
+    max-height: min(78svh, 46rem);
+    object-fit: contain;
+    border-radius: var(--public-radius);
+    background: var(--color-surface-offset);
+    box-shadow: var(--public-shadow-raised);
   }
 
   .detail-gallery > figure {
@@ -2741,7 +2752,6 @@
       font-size: clamp(2.2rem, 12vw, 2.6rem);
     }
 
-    .detail-gallery > img,
     .detail-gallery > .detail-image-fallback {
       aspect-ratio: 1 / 1;
     }
