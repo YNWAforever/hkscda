@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: "24"
       - run: bun install --frozen-lockfile
+      - name: Pause for temporary merge gate verification
+        run: sleep 100
       - name: Start local Supabase with repository migrations
         run: bunx supabase@2.120.0 --agent=no start --exclude studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
       - name: Search and reload a test pledge on desktop and mobile
