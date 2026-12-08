@@ -31,6 +31,8 @@ test.skipIf(!enabled)(
         status: "available",
         image_url: null,
         draft_image_path: null,
+        image_focal_x: 20,
+        image_focal_y: 70,
         adoption_eligible: true,
         sponsorship_eligible: false,
         publication_state: "published",
@@ -75,8 +77,27 @@ test.skipIf(!enabled)(
       });
       expect(published.kind).toBe("published");
       expect(
-        (await db`select name,publication_state from public.animals where id=${animal}::uuid`)[0],
-      ).toMatchObject({ name: "Lifecycle cat", publication_state: "published" });
+        (
+          await db`
+          select name,publication_state,image_focal_x,image_focal_y
+          from public.animals where id=${animal}::uuid`
+        )[0],
+      ).toMatchObject({
+        name: "Lifecycle cat",
+        publication_state: "published",
+        image_focal_x: 20,
+        image_focal_y: 70,
+      });
+      const listing = (
+        await db`
+          select public.public_animal_listing_page(
+            ${JSON.stringify({ purpose: "adoption", species: "cat" })}::jsonb
+          ) page`
+      )[0].page as { items: Array<{ id: string; image_focal_x: number; image_focal_y: number }> };
+      expect(listing.items.find((item) => item.id === animal)).toMatchObject({
+        image_focal_x: 20,
+        image_focal_y: 70,
+      });
       await rejects(
         () =>
           db`update public.animal_publication_version set reason='changed' where id=${published.version_id}::uuid`,
@@ -108,6 +129,20 @@ test.skipIf(!enabled)(
             order by "timestamp",action`
         ).map((row: { action: string; revision: string }) => `${row.action}@${row.revision}`),
       ).toEqual(["animal.draft.save@1", "animal.draft.copy@2"]);
+
+      await rejects(() =>
+        command({
+          kind: "save",
+          animal_id: animal,
+          expected_revision: 2,
+          body: { ...body, image_focal_x: 101 },
+        }),
+      );
+      expect(
+        (
+          await db`select image_focal_x,image_focal_y from public.animals where id=${animal}::uuid`
+        )[0],
+      ).toEqual({ image_focal_x: 20, image_focal_y: 70 });
     } finally {
       await db.close({ timeout: 1 });
     }

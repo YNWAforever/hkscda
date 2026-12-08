@@ -96,6 +96,8 @@ export function projectPublicAnimal(animal: Animal, now = () => new Date()): Ani
     retired_at: animal.retired_at,
     publication_state: animal.publication_state,
     image_url: animal.image_url,
+    image_focal_x: animal.image_focal_x ?? 50,
+    image_focal_y: animal.image_focal_y ?? 50,
     gallery: (animal.gallery ?? [])
       .filter((item) => item.review_status === "approved" && Boolean(item.url))
       .sort((a, b) => a.sort_order - b.sort_order),

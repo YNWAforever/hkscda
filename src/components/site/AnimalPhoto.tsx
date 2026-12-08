@@ -34,6 +34,10 @@ export function AnimalPhoto({
         .sort((a, b) => a.sort_order - b.sort_order)
     : [];
   const Icon = animal.type === "dog" ? Dog : Cat;
+  const focal = (value: number | null | undefined) => {
+    const number = typeof value === "number" && Number.isFinite(value) ? value : 50;
+    return Math.min(100, Math.max(0, number));
+  };
   return (
     <div
       className={
@@ -47,7 +51,10 @@ export function AnimalPhoto({
           src={animal.image_url!}
           alt={animal.name + "的相片"}
           width={detail ? 1200 : 800}
-          height={detail ? 900 : 600}
+          height={detail ? 1200 : 800}
+          style={{
+            objectPosition: `${focal(animal.image_focal_x)}% ${focal(animal.image_focal_y)}%`,
+          }}
           srcSet={variants?.srcSet}
           sizes={
             detail

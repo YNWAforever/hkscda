@@ -44,6 +44,20 @@ test("public profile excludes private keys and rejects invalid fields independen
     recordDate: "2026-09-07",
   });
 });
+test("public projection carries the staff-chosen square crop", () => {
+  const result = projectPublicAnimal({
+    ...animal,
+    image_url: "https://example.test/cat.jpg",
+    image_focal_x: 20,
+    image_focal_y: 80,
+  });
+  expect(result.image_focal_x).toBe(20);
+  expect(result.image_focal_y).toBe(80);
+  expect(
+    projectPublicAnimal({ ...animal, image_url: "https://example.test/cat.jpg" }),
+  ).toMatchObject({ image_focal_x: 50, image_focal_y: 50 });
+});
+
 test("pre-migration animals keep their age and lose internal notes", () => {
   const result = projectPublicAnimal({
     ...animal,

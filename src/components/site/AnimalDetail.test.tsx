@@ -89,6 +89,26 @@ describe("AnimalDetail", () => {
     expect(unavailable).not.toContain("追星");
     expect(unavailable).not.toContain("加入領養清單");
   });
+  test("applies the main photo crop position on the detail page", async () => {
+    const { AnimalDetail } = await import("./AnimalDetail");
+    const markup = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalDetail
+          animal={{
+            ...animal,
+            image_url: "https://example.test/cat.jpg",
+            image_focal_x: 30,
+            image_focal_y: 60,
+          }}
+          backHref="/animals/cat"
+          backLabel="返回"
+        />
+      </ShortlistProvider>,
+    );
+    expect(markup).toContain("object-position:30% 60%");
+    expect(markup).toContain("animal-profile-photo-detail");
+  });
+
   test("returns to the visitor's listing page and filters", async () => {
     const { AnimalDetail } = await import("./AnimalDetail");
     const markup = renderToStaticMarkup(

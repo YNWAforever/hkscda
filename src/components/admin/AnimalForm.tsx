@@ -9,6 +9,7 @@ import {
   type FieldConflict,
 } from "./animalDraftMerge";
 import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
+import { clampAnimalFocal } from "./animalPhotoCrop";
 import {
   ANIMAL_GALLERY_LIMIT,
   ANIMAL_IMAGE_MIME_TYPES,
@@ -150,6 +151,8 @@ function editorSnapshot(body: DraftBody) {
     public_profile: toPublicProfileFields(body.public_profile as Animal["public_profile"]),
     image_url: body.image_url ?? null,
     draft_image_path: body.draft_image_path ?? null,
+    image_focal_x: typeof body.image_focal_x === "number" ? body.image_focal_x : 50,
+    image_focal_y: typeof body.image_focal_y === "number" ? body.image_focal_y : 50,
     gallery: items.map(galleryValues),
   };
 }
@@ -212,6 +215,10 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
   }, []);
   const [savedImage, setSavedImage] = useState(existing?.image_url ?? null);
   const [savedDraftImage, setSavedDraftImage] = useState<string | null>(null);
+  const [mainFocal, setMainFocal] = useState(() => ({
+    x: clampAnimalFocal(existing?.image_focal_x ?? 50),
+    y: clampAnimalFocal(existing?.image_focal_y ?? 50),
+  }));
   const markDirty = () => {
     editVersion.current += 1;
     invalidatePreview();
@@ -274,6 +281,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     public_profile: profileFields,
     image_url: savedImage,
     draft_image_path: imageFile ?? savedDraftImage,
+    image_focal_x: mainFocal.x,
+    image_focal_y: mainFocal.y,
     gallery: gallery.map((item, index) => ({
       ...galleryValues(item, index),
       ...(item.file && { file: item.file }),
@@ -291,6 +300,10 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     (body: DraftBody) => {
       setSavedImage(typeof body.image_url === "string" ? body.image_url : null);
       setSavedDraftImage(typeof body.draft_image_path === "string" ? body.draft_image_path : null);
+      setMainFocal({
+        x: clampAnimalFocal(typeof body.image_focal_x === "number" ? body.image_focal_x : 50),
+        y: clampAnimalFocal(typeof body.image_focal_y === "number" ? body.image_focal_y : 50),
+      });
       setProfileFields(toPublicProfileFields(body.public_profile as Animal["public_profile"]));
       const nextGallery = Array.isArray(body.gallery)
         ? (body.gallery as EditableGalleryItem[])
@@ -533,6 +546,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
       public_profile: profileResult.profile,
       image_url,
       draft_image_path: uploadedPath ?? savedDraftImage,
+      image_focal_x: mainFocal.x,
+      image_focal_y: mainFocal.y,
       gallery: preparedGallery,
     };
 
@@ -786,6 +801,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
       gallery: formCopy.gallery.legend,
       draft_image_path: copy.form.photo,
       image_url: copy.form.photo,
+      image_focal_x: formCopy.upload.cropX,
+      image_focal_y: formCopy.upload.cropY,
       publication_state: formCopy.publication.label,
     };
     return labels[key] ?? key;
@@ -798,6 +815,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
       return typeof value === "string"
         ? (value.split("/").pop() ?? copy.form.photo)
         : formCopy.editor.empty;
+    if (key === "image_focal_x" || key === "image_focal_y")
+      return value == null ? formCopy.editor.empty : `${value}%`;
     return value == null || value === "" ? formCopy.editor.empty : String(value);
   }
   const estimate = watch("age") ?? "";
@@ -1445,13 +1464,64 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                   {mainPhotoError}
                 </p>
               )}
-              <AnimalPhotoPreview
-                file={imageFile ?? savedMainFile}
-                url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
-                alt={copy.form.imageAlt}
-                fit="contain"
-                className="mt-2 h-48 w-full max-w-sm"
-              />
+              {imageFile || savedMainFile || savedImage || savedDraftImage ? (
+                <div className="mt-2 space-y-2">
+                  <AnimalPhotoPreview
+                    file={imageFile ?? savedMainFile}
+                    url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
+                    alt={copy.form.imageAlt}
+                    focalX={mainFocal.x}
+                    focalY={mainFocal.y}
+                    editable
+                    onFocalChange={(focal) => {
+                      setMainFocal(focal);
+                      markDirty();
+                    }}
+                    className="w-full max-w-sm"
+                  />
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    {formCopy.upload.cropHint}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        ["x", formCopy.upload.cropX],
+                        ["y", formCopy.upload.cropY],
+                      ] as const
+                    ).map(([axis, label]) => (
+                      <label key={axis} className="text-xs font-semibold">
+                        {label}
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={mainFocal[axis]}
+                          onChange={(event) => {
+                            setMainFocal((current) => ({
+                              ...current,
+                              [axis]: clampAnimalFocal(Number(event.target.value)),
+                            }));
+                            markDirty();
+                          }}
+                          className="mt-1 w-full"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setMainFocal({ x: 50, y: 50 });
+                      markDirty();
+                    }}
+                  >
+                    {formCopy.upload.cropReset}
+                  </Button>
+                </div>
+              ) : null}
               {savedDraftImage && !imageFile && !savedMainFile && !photoUrls[savedDraftImage] && (
                 <p className="text-sm">{formCopy.upload.savedPrivate}</p>
               )}

@@ -2072,24 +2072,22 @@
 
   .detail-gallery > .detail-image-fallback {
     grid-column: 1 / -1;
-    width: 100%;
-    aspect-ratio: 4 / 3;
+    justify-self: center;
+    width: min(100%, 36rem, 78svh);
+    aspect-ratio: 1 / 1;
     border-radius: var(--public-radius);
     box-shadow: var(--public-shadow-raised);
   }
 
-  /* The detail photo shows the whole image at its own ratio. The height cap
-     keeps a portrait from filling several phone screens; the neutral background
-     carries any letterboxing instead of cropping the animal. */
+  /* A fixed square, matching the card crop. Staff choose the visible part with
+     object-position; the frame itself never changes size. */
   .detail-gallery > img {
     grid-column: 1 / -1;
     justify-self: center;
-    width: auto;
-    max-width: 100%;
+    width: min(100%, 36rem, 78svh);
+    aspect-ratio: 1 / 1;
     height: auto;
-    max-height: 78vh;
-    max-height: min(78svh, 46rem);
-    object-fit: contain;
+    object-fit: cover;
     border-radius: var(--public-radius);
     background: var(--color-surface-offset);
     box-shadow: var(--public-shadow-raised);

@@ -78,6 +78,9 @@ function animal(index, type, gender, age) {
     sponsorship_eligible: type === "sponsor",
     retired_at: null,
     image_url: index % 3 === 0 ? null : IMAGE,
+    // A non-central crop so the verifier can see object-position taking effect.
+    image_focal_x: index === 1 ? 20 : 50,
+    image_focal_y: index === 1 ? 70 : 50,
     public_profile: {
       code: `${type === "cat" ? "C" : type === "dog" ? "D" : "S"}${n}`,
       // Null birthday preserves the existing age bands across calendar years.
