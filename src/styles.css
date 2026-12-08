@@ -909,22 +909,22 @@ html:lang(en) .skip-link-en {
   border-radius: 8px;
   background: var(--color-surface-offset);
 }
-/* Card variant: the photograph leads the card rather than sitting beside the
-   name as an 88px square. Must stay immediately after `.animal-profile-photo`
-   -- both are single-class selectors, so this wins only by source order, which
-   is also why the `aspect-ratio: 4/3` on `.public-animal-media` never took
-   effect. The negative margin bleeds the photo to the card's edges against
+/* Card variant: the photograph leads the card in a fixed square, so every card
+   keeps the same shape. Must stay immediately after `.animal-profile-photo` --
+   both are single-class selectors, so this wins only by source order. The
+   negative margin bleeds the photo to the card's edges against
    `.animal-profile-card-link`'s `padding: 20px 20px 0`; the card already sets
-   `overflow: hidden`, so the corners stay clipped. 4:3 is the portrait ratio
-   the brand guidance asks for and keeps ears and eyes inside the crop. */
+   `overflow: hidden`, so the corners stay clipped. Staff choose the crop with
+   `object-position` and the square frame never changes size. */
 .animal-profile-photo-card {
   width: auto;
   height: auto;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 1;
   flex: none;
   margin: -20px -20px 0;
   border-radius: 0;
 }
+/* The frame is fixed; staff choose which part of the photo fills it. */
 .animal-profile-photo img {
   display: block;
   width: 100%;
@@ -1024,6 +1024,38 @@ html:lang(en) .skip-link-en {
 @media (min-width: 1024px) {
   .animal-profile-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Compact listing for phones: two animals per row, a square photo and only the
+   facts that identify the animal. The whole card remains one large tap target.
+   Desktop keeps the standard grid; the toggle is only offered below 640px. */
+@media (max-width: 639px) {
+  .animal-profile-grid--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .animal-profile-grid--compact .animal-profile-card-link {
+    gap: 8px;
+    padding: 10px 10px 12px;
+  }
+  .animal-profile-grid--compact .animal-profile-photo-card {
+    aspect-ratio: 1 / 1;
+    margin: -10px -10px 0;
+  }
+  .animal-profile-grid--compact .animal-profile-identity {
+    gap: 8px;
+  }
+  .animal-profile-grid--compact .animal-profile-identity h2 {
+    font-size: 1.05rem;
+  }
+  .animal-profile-grid--compact .animal-profile-code {
+    font-size: 0.75rem;
+  }
+  .animal-profile-grid--compact .animal-profile-facts,
+  .animal-profile-grid--compact .animal-profile-summary,
+  .animal-profile-grid--compact .animal-profile-card-actions {
+    display: none;
   }
 }
 

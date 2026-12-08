@@ -107,6 +107,10 @@ export const animalFormCopy = defineAdminCopy({
       mainPhoto: (fileName: string) => `${fileName} → 主相片`,
       galleryPhoto: (fileName: string) => `${fileName} → 相片集`,
       hint: "先儲存草稿及預覽；只有已批准的相片在發布完成後公開。",
+      cropHint: "拖動相片，或用滑桿調整合適嘅方格位置。卡片同詳情頁會用同一個裁切。",
+      cropX: "水平位置",
+      cropY: "垂直位置",
+      cropReset: "重設置中",
     },
     publish: {
       heading: "預覽及發布",
@@ -256,6 +260,11 @@ export const animalFormCopy = defineAdminCopy({
       mainPhoto: (fileName: string) => `${fileName} → main photo`,
       galleryPhoto: (fileName: string) => `${fileName} → gallery`,
       hint: "Save the draft and preview it first. Only approved photos become public after publishing.",
+      cropHint:
+        "Drag the photo, or use the sliders, to choose the square crop. The card and detail page use the same crop.",
+      cropX: "Horizontal position",
+      cropY: "Vertical position",
+      cropReset: "Reset to centre",
     },
     publish: {
       heading: "Preview and publish",

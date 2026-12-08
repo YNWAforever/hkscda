@@ -68,6 +68,9 @@ export interface Animal {
    */
   publication_state?: AnimalPublicationState;
   image_url: string | null;
+  /** The square card/detail crop, in percent from the top-left; 50 is the centre. */
+  image_focal_x?: number | null;
+  image_focal_y?: number | null;
   gallery?: AnimalGalleryItem[];
   created_at: string;
   updated_at: string;

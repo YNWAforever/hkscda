@@ -1,7 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { AnimalCard } from "./AnimalCard";
+import {
+  readAnimalListingDensity,
+  writeAnimalListingDensity,
+  type AnimalListingDensity,
+} from "./animalListingDensity";
 import type {
   AgeFilter,
   Animal,
@@ -75,6 +80,14 @@ export function AnimalGrid({
   isRefreshing = false,
 }: AnimalGridProps) {
   const navigate = useNavigate();
+  const [density, setDensity] = useState<AnimalListingDensity>("standard");
+  useEffect(() => {
+    setDensity(readAnimalListingDensity());
+  }, []);
+  const chooseDensity = (next: AnimalListingDensity) => {
+    setDensity(next);
+    writeAnimalListingDensity(next);
+  };
   const totalPages = Math.ceil(total / pageSize);
   // Only the species listing routes declare a `gender` search param. Consumers that
   // omit the prop (e.g. /sponsors) get no gender controls and no gender in the URL.
@@ -292,6 +305,32 @@ export function AnimalGrid({
           {profileFiltersEnabled && total > 0 ? " · 最近更新優先" : ""}
           {isRefreshing ? " · 正在更新結果" : ""}
         </span>
+        <div
+          role="group"
+          aria-label="動物卡片顯示方式"
+          className="flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-1 sm:hidden"
+        >
+          {(
+            [
+              ["standard", "標準"],
+              ["compact", "精簡"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => chooseDensity(value)}
+              aria-pressed={density === value}
+              className={
+                density === value
+                  ? "min-h-11 rounded-full bg-[var(--color-primary)] px-4 text-sm font-bold text-white"
+                  : "min-h-11 rounded-full px-4 text-sm text-[var(--color-text-muted)]"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {activeFilters.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto" aria-label="已套用篩選">
             {activeFilters.map((item) => (
@@ -353,7 +392,13 @@ export function AnimalGrid({
           />
         )
       ) : (
-        <div className="animal-profile-grid">
+        <div
+          className={
+            density === "compact"
+              ? "animal-profile-grid animal-profile-grid--compact"
+              : "animal-profile-grid"
+          }
+        >
           {animals.map((animal, index) => (
             <AnimalCard
               intent={intent}

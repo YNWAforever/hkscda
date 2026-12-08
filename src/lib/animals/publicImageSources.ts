@@ -24,9 +24,10 @@ export function publicAnimalImageSources(
     const srcSet = [360, 720, 1080]
       .map((width) => {
         const variant = new URL(image);
+        // Width only: the browser receives the whole source and applies the
+        // staff-chosen focal crop itself. Asking for a fixed aspect here would
+        // crop before staff's crop position is considered.
         variant.searchParams.set("width", String(width));
-        variant.searchParams.set("height", String(Math.round(width * 0.75)));
-        variant.searchParams.set("resize", "cover");
         variant.searchParams.set("quality", "75");
         return variant.toString() + " " + width + "w";
       })

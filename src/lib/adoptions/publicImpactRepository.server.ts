@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { listAdoptionImpactMonths } from "../adoptionImpact/repository.server";
+import { countAdoptionMonths } from "./adoptionMonthlyCounts.server";
 import { trailingMonths } from "./publicImpact";
 import type { SpeciesTotals } from "./publicImpact";
 
@@ -78,18 +80,14 @@ export async function getAdoptionMonthlyCounts(
   client: SupabaseClient,
   now: Date,
 ): Promise<Record<string, number>> {
-  const months = trailingMonths(now);
-  const counts = await Promise.all(
-    months.map((m) =>
-      countRows(
-        client
-          .from("successful_adoption")
-          .select("id", { count: "exact", head: true })
-          .is(RETURNED_AT, null)
-          .gte("approval_date", m.start)
-          .lt("approval_date", m.end),
-      ),
-    ),
-  );
-  return Object.fromEntries(months.map((m, i) => [m.month, counts[i]]));
+  return countAdoptionMonths(client, trailingMonths(now));
+}
+
+/** The association-provided figures for the supplied months, keyed `YYYY-MM`. */
+export async function getManualAdoptionMonthlyCounts(
+  client: SupabaseClient,
+  monthKeys: string[],
+): Promise<Record<string, number>> {
+  const rows = await listAdoptionImpactMonths(client, monthKeys);
+  return Object.fromEntries(rows.map((row) => [row.month, row.count]));
 }

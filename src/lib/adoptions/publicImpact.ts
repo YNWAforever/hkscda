@@ -7,9 +7,16 @@ export type TrailingMonth = {
   label: string; // zh-HK, e.g. "2026年8月"
 };
 
+export type AdoptionImpactMonthSource = "system" | "manual";
+
 export type AdoptionImpactReport = {
   total: number;
-  monthly: Array<{ month: string; label: string; count: number }>;
+  monthly: Array<{
+    month: string;
+    label: string;
+    count: number;
+    source: AdoptionImpactMonthSource;
+  }>;
   asOf: string; // ISO
 };
 
@@ -47,16 +54,23 @@ export function trailingMonths(now: Date, count = 12): TrailingMonth[] {
 export function buildAdoptionImpactReport(input: {
   total: number;
   monthlyCounts: Record<string, number>;
+  /** Association-provided figures, keyed `YYYY-MM`; they replace that month's system count. */
+  manualCounts?: Record<string, number>;
   now: Date;
 }): AdoptionImpactReport {
   const months = trailingMonths(input.now);
+  const manual = input.manualCounts ?? {};
   return {
     total: input.total,
-    monthly: months.map((m) => ({
-      month: m.month,
-      label: m.label,
-      count: input.monthlyCounts[m.month] ?? 0,
-    })),
+    monthly: months.map((m) => {
+      const hasManual = Object.prototype.hasOwnProperty.call(manual, m.month);
+      return {
+        month: m.month,
+        label: m.label,
+        count: hasManual ? manual[m.month] : (input.monthlyCounts[m.month] ?? 0),
+        source: hasManual ? "manual" : "system",
+      };
+    }),
     asOf: input.now.toISOString(),
   };
 }

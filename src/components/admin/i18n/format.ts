@@ -74,6 +74,35 @@ export function formatAdminDateTime(value: Date | string, language: AdminLanguag
   return `${dateText(date, parts, language)} ${parts.hour}:${parts.minute}`;
 }
 
+const MONTH_NAMES_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/**
+ * A stored `YYYY-MM` month for a monthly report row. Values that are not months are
+ * returned unchanged, like an unreadable date, rather than throwing on one bad row.
+ */
+export function formatAdminMonth(value: string, language: AdminLanguage): string {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
+  if (!match) return value;
+  if (language === "zh") {
+    // admin-copy-exempt: the year and month characters of the zh-HK month pattern
+    return `${match[1]}年${Number(match[2])}月`;
+  }
+  return `${MONTH_NAMES_EN[Number(match[2]) - 1]} ${match[1]}`;
+}
+
 /**
  * The shapes a stored date can take: a calendar day (`2026-10-07`), or an ISO date-time with an
  * optional seconds part, fraction and zone (`2026-10-07T04:00:00Z`, `2026-10-07 04:00:00+00:00`).

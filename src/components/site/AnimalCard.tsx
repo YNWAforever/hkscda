@@ -148,7 +148,7 @@ export function AnimalCard({
           ) : null}
         </div>
       </Link>
-      <div className="px-5 pb-5">
+      <div className="animal-profile-card-actions px-5 pb-5">
         <ShortlistActionButton intent={intent} animal={animal} compact />
       </div>
     </article>

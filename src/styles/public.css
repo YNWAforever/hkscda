@@ -2070,18 +2070,27 @@
     gap: 8px;
   }
 
-  .detail-gallery > img,
   .detail-gallery > .detail-image-fallback {
     grid-column: 1 / -1;
-    width: 100%;
-    aspect-ratio: 4 / 3;
+    justify-self: center;
+    width: min(100%, 36rem, 78svh);
+    aspect-ratio: 1 / 1;
     border-radius: var(--public-radius);
     box-shadow: var(--public-shadow-raised);
-    object-fit: cover;
   }
 
+  /* A fixed square, matching the card crop. Staff choose the visible part with
+     object-position; the frame itself never changes size. */
   .detail-gallery > img {
-    background: var(--color-primary-highlight);
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, 36rem, 78svh);
+    aspect-ratio: 1 / 1;
+    height: auto;
+    object-fit: cover;
+    border-radius: var(--public-radius);
+    background: var(--color-surface-offset);
+    box-shadow: var(--public-shadow-raised);
   }
 
   .detail-gallery > figure {
@@ -2741,7 +2750,6 @@
       font-size: clamp(2.2rem, 12vw, 2.6rem);
     }
 
-    .detail-gallery > img,
     .detail-gallery > .detail-image-fallback {
       aspect-ratio: 1 / 1;
     }

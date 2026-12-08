@@ -62,6 +62,7 @@ import { Route as AdminContentIdRouteImport } from './routes/admin/content/$id'
 import { Route as AdminContentAboutRouteImport } from './routes/admin/content/about'
 import { Route as AdminContentAdoptionRouteImport } from './routes/admin/content/adoption'
 import { Route as AdminContentAdoptionGuidesRouteImport } from './routes/admin/content/adoption-guides'
+import { Route as AdminContentAdoptionImpactRouteImport } from './routes/admin/content/adoption-impact'
 import { Route as AdminContentAdoptionPreviewRouteImport } from './routes/admin/content/adoption-preview'
 import { Route as AdminContentAnnualReportsRouteImport } from './routes/admin/content/annual-reports'
 import { Route as AdminContentDocumentsRouteImport } from './routes/admin/content/documents'
@@ -93,6 +94,7 @@ import { Route as AnimalsCatIdRouteImport } from './routes/animals/cat_.$id'
 import { Route as AnimalsDogIdRouteImport } from './routes/animals/dog_.$id'
 import { Route as ApiAdminAboutPagesRouteImport } from './routes/api/admin/about-pages'
 import { Route as ApiAdminAdoptionGuideReleasesRouteImport } from './routes/api/admin/adoption-guide-releases'
+import { Route as ApiAdminAdoptionImpactRouteImport } from './routes/api/admin/adoption-impact'
 import { Route as ApiAdminAdoptionInformationRouteImport } from './routes/api/admin/adoption-information'
 import { Route as ApiAdminAdoptionInstructionsRouteImport } from './routes/api/admin/adoption-instructions'
 import { Route as ApiAdminAnnualReportsRouteImport } from './routes/api/admin/annual-reports'
@@ -577,6 +579,12 @@ const AdminContentAdoptionGuidesRoute =
     path: '/adoption-guides',
     getParentRoute: () => AdminContentRoute,
   } as any)
+const AdminContentAdoptionImpactRoute =
+  AdminContentAdoptionImpactRouteImport.update({
+    id: '/adoption-impact',
+    path: '/adoption-impact',
+    getParentRoute: () => AdminContentRoute,
+  } as any)
 const AdminContentAdoptionPreviewRoute =
   AdminContentAdoptionPreviewRouteImport.update({
     id: '/adoption-preview',
@@ -744,6 +752,11 @@ const ApiAdminAdoptionGuideReleasesRoute =
     path: '/api/admin/adoption-guide-releases',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAdminAdoptionImpactRoute = ApiAdminAdoptionImpactRouteImport.update({
+  id: '/api/admin/adoption-impact',
+  path: '/api/admin/adoption-impact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminAdoptionInformationRoute =
   ApiAdminAdoptionInformationRouteImport.update({
     id: '/api/admin/adoption-information',
@@ -2030,6 +2043,7 @@ export interface FileRoutesByFullPath {
   '/admin/content/about': typeof AdminContentAboutRoute
   '/admin/content/adoption': typeof AdminContentAdoptionRoute
   '/admin/content/adoption-guides': typeof AdminContentAdoptionGuidesRoute
+  '/admin/content/adoption-impact': typeof AdminContentAdoptionImpactRoute
   '/admin/content/adoption-preview': typeof AdminContentAdoptionPreviewRoute
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
@@ -2061,6 +2075,7 @@ export interface FileRoutesByFullPath {
   '/animals/dog/$id': typeof AnimalsDogIdRoute
   '/api/admin/about-pages': typeof ApiAdminAboutPagesRoute
   '/api/admin/adoption-guide-releases': typeof ApiAdminAdoptionGuideReleasesRouteWithChildren
+  '/api/admin/adoption-impact': typeof ApiAdminAdoptionImpactRoute
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
@@ -2332,6 +2347,7 @@ export interface FileRoutesByTo {
   '/admin/content/about': typeof AdminContentAboutRoute
   '/admin/content/adoption': typeof AdminContentAdoptionRoute
   '/admin/content/adoption-guides': typeof AdminContentAdoptionGuidesRoute
+  '/admin/content/adoption-impact': typeof AdminContentAdoptionImpactRoute
   '/admin/content/adoption-preview': typeof AdminContentAdoptionPreviewRoute
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
@@ -2363,6 +2379,7 @@ export interface FileRoutesByTo {
   '/animals/dog/$id': typeof AnimalsDogIdRoute
   '/api/admin/about-pages': typeof ApiAdminAboutPagesRoute
   '/api/admin/adoption-guide-releases': typeof ApiAdminAdoptionGuideReleasesRouteWithChildren
+  '/api/admin/adoption-impact': typeof ApiAdminAdoptionImpactRoute
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
@@ -2636,6 +2653,7 @@ export interface FileRoutesById {
   '/admin/content/about': typeof AdminContentAboutRoute
   '/admin/content/adoption': typeof AdminContentAdoptionRoute
   '/admin/content/adoption-guides': typeof AdminContentAdoptionGuidesRoute
+  '/admin/content/adoption-impact': typeof AdminContentAdoptionImpactRoute
   '/admin/content/adoption-preview': typeof AdminContentAdoptionPreviewRoute
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
@@ -2667,6 +2685,7 @@ export interface FileRoutesById {
   '/animals/dog_/$id': typeof AnimalsDogIdRoute
   '/api/admin/about-pages': typeof ApiAdminAboutPagesRoute
   '/api/admin/adoption-guide-releases': typeof ApiAdminAdoptionGuideReleasesRouteWithChildren
+  '/api/admin/adoption-impact': typeof ApiAdminAdoptionImpactRoute
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
@@ -2941,6 +2960,7 @@ export interface FileRouteTypes {
     | '/admin/content/about'
     | '/admin/content/adoption'
     | '/admin/content/adoption-guides'
+    | '/admin/content/adoption-impact'
     | '/admin/content/adoption-preview'
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
@@ -2972,6 +2992,7 @@ export interface FileRouteTypes {
     | '/animals/dog/$id'
     | '/api/admin/about-pages'
     | '/api/admin/adoption-guide-releases'
+    | '/api/admin/adoption-impact'
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
@@ -3243,6 +3264,7 @@ export interface FileRouteTypes {
     | '/admin/content/about'
     | '/admin/content/adoption'
     | '/admin/content/adoption-guides'
+    | '/admin/content/adoption-impact'
     | '/admin/content/adoption-preview'
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
@@ -3274,6 +3296,7 @@ export interface FileRouteTypes {
     | '/animals/dog/$id'
     | '/api/admin/about-pages'
     | '/api/admin/adoption-guide-releases'
+    | '/api/admin/adoption-impact'
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
@@ -3546,6 +3569,7 @@ export interface FileRouteTypes {
     | '/admin/content/about'
     | '/admin/content/adoption'
     | '/admin/content/adoption-guides'
+    | '/admin/content/adoption-impact'
     | '/admin/content/adoption-preview'
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
@@ -3577,6 +3601,7 @@ export interface FileRouteTypes {
     | '/animals/dog_/$id'
     | '/api/admin/about-pages'
     | '/api/admin/adoption-guide-releases'
+    | '/api/admin/adoption-impact'
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
@@ -3855,6 +3880,7 @@ export interface RootRouteChildren {
   AnimalsDogIdRoute: typeof AnimalsDogIdRoute
   ApiAdminAboutPagesRoute: typeof ApiAdminAboutPagesRoute
   ApiAdminAdoptionGuideReleasesRoute: typeof ApiAdminAdoptionGuideReleasesRouteWithChildren
+  ApiAdminAdoptionImpactRoute: typeof ApiAdminAdoptionImpactRoute
   ApiAdminAdoptionInformationRoute: typeof ApiAdminAdoptionInformationRoute
   ApiAdminAdoptionInstructionsRoute: typeof ApiAdminAdoptionInstructionsRouteWithChildren
   ApiAdminAnnualReportsRoute: typeof ApiAdminAnnualReportsRouteWithChildren
@@ -4355,6 +4381,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminContentAdoptionGuidesRouteImport
       parentRoute: typeof AdminContentRoute
     }
+    '/admin/content/adoption-impact': {
+      id: '/admin/content/adoption-impact'
+      path: '/adoption-impact'
+      fullPath: '/admin/content/adoption-impact'
+      preLoaderRoute: typeof AdminContentAdoptionImpactRouteImport
+      parentRoute: typeof AdminContentRoute
+    }
     '/admin/content/adoption-preview': {
       id: '/admin/content/adoption-preview'
       path: '/adoption-preview'
@@ -4570,6 +4603,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/adoption-guide-releases'
       fullPath: '/api/admin/adoption-guide-releases'
       preLoaderRoute: typeof ApiAdminAdoptionGuideReleasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/adoption-impact': {
+      id: '/api/admin/adoption-impact'
+      path: '/api/admin/adoption-impact'
+      fullPath: '/api/admin/adoption-impact'
+      preLoaderRoute: typeof ApiAdminAdoptionImpactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/adoption-information': {
@@ -6139,6 +6179,7 @@ interface AdminContentRouteChildren {
   AdminContentAboutRoute: typeof AdminContentAboutRoute
   AdminContentAdoptionRoute: typeof AdminContentAdoptionRoute
   AdminContentAdoptionGuidesRoute: typeof AdminContentAdoptionGuidesRoute
+  AdminContentAdoptionImpactRoute: typeof AdminContentAdoptionImpactRoute
   AdminContentAdoptionPreviewRoute: typeof AdminContentAdoptionPreviewRoute
   AdminContentAnnualReportsRoute: typeof AdminContentAnnualReportsRoute
   AdminContentDocumentsRoute: typeof AdminContentDocumentsRoute
@@ -6151,6 +6192,7 @@ const AdminContentRouteChildren: AdminContentRouteChildren = {
   AdminContentAboutRoute: AdminContentAboutRoute,
   AdminContentAdoptionRoute: AdminContentAdoptionRoute,
   AdminContentAdoptionGuidesRoute: AdminContentAdoptionGuidesRoute,
+  AdminContentAdoptionImpactRoute: AdminContentAdoptionImpactRoute,
   AdminContentAdoptionPreviewRoute: AdminContentAdoptionPreviewRoute,
   AdminContentAnnualReportsRoute: AdminContentAnnualReportsRoute,
   AdminContentDocumentsRoute: AdminContentDocumentsRoute,
@@ -6965,6 +7007,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminAboutPagesRoute: ApiAdminAboutPagesRoute,
   ApiAdminAdoptionGuideReleasesRoute:
     ApiAdminAdoptionGuideReleasesRouteWithChildren,
+  ApiAdminAdoptionImpactRoute: ApiAdminAdoptionImpactRoute,
   ApiAdminAdoptionInformationRoute: ApiAdminAdoptionInformationRoute,
   ApiAdminAdoptionInstructionsRoute:
     ApiAdminAdoptionInstructionsRouteWithChildren,

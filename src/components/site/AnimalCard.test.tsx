@@ -56,6 +56,24 @@ describe("AnimalCard", () => {
     );
   });
 
+  test("applies the staff-chosen crop position to the square photo", async () => {
+    const { AnimalCard } = await import("./AnimalCard");
+    const markup = renderToStaticMarkup(
+      <ShortlistProvider>
+        <AnimalCard
+          animal={{
+            ...animal,
+            image_url: "https://example.test/cat.jpg",
+            image_focal_x: 20,
+            image_focal_y: 80,
+          }}
+        />
+      </ShortlistProvider>,
+    );
+    expect(markup).toContain("object-position:20% 80%");
+    expect(markup).toContain("animal-profile-photo-card");
+  });
+
   test("uses explicit status text and neutral identity treatment", async () => {
     const { AnimalCard } = await import("./AnimalCard");
     const markup = renderToStaticMarkup(
@@ -192,7 +210,7 @@ test("first visible public card reserves image space and requests its photo eage
     </ShortlistProvider>,
   );
   expect(markup).toContain('width="800"');
-  expect(markup).toContain('height="600"');
+  expect(markup).toContain('height="800"');
   expect(markup).toContain('loading="eager"');
   expect(markup).toContain('sizes="(max-width: 640px) 100vw');
 });

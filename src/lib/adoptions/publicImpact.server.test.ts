@@ -25,6 +25,9 @@ function createBuilder(result: FakeResult) {
     in() {
       return builder;
     },
+    order() {
+      return builder;
+    },
     limit() {
       return builder;
     },
@@ -65,6 +68,40 @@ describe("loadAdoptionImpactReport", () => {
 
     expect(report.total).toBe(342);
     expect(report.monthly.find((m) => m.month === "2026-08")?.count).toBe(5);
+  });
+
+  test("replaces a month with the association figure while keeping the system total", async () => {
+    const now = new Date("2026-08-15T00:00:00.000Z");
+    const monthlyResults: FakeResult[] = Array.from({ length: 12 }, (_, i) => ({
+      count: i === 11 ? 5 : 0,
+      error: null,
+    }));
+    const client = createFakeClient({
+      successful_adoption: [{ count: 342, error: null }, ...monthlyResults],
+      adoption_impact_months: {
+        data: [
+          {
+            month: "2026-08-01",
+            count: 12,
+            version: 2,
+            updated_at: "2026-08-08T00:00:00.000Z",
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const report = await loadAdoptionImpactReport(now, () => client);
+
+    expect(report.total).toBe(342);
+    expect(report.monthly.find((m) => m.month === "2026-08")).toMatchObject({
+      count: 12,
+      source: "manual",
+    });
+    expect(report.monthly.find((m) => m.month === "2026-07")).toMatchObject({
+      count: 0,
+      source: "system",
+    });
   });
 });
 

@@ -5,8 +5,9 @@ import {
   getAdoptionLifetimeTotal,
   getAdoptionMonthlyCounts,
   getAdoptionSpeciesTotals,
+  getManualAdoptionMonthlyCounts,
 } from "./publicImpactRepository.server";
-import { buildAdoptionImpactReport } from "./publicImpact";
+import { buildAdoptionImpactReport, trailingMonths } from "./publicImpact";
 import type { AdoptionImpactReport, SpeciesTotals } from "./publicImpact";
 
 type ClientFactory = () => SupabaseClient;
@@ -16,11 +17,16 @@ export async function loadAdoptionImpactReport(
   createClient: ClientFactory = createSupabaseServiceClient,
 ): Promise<AdoptionImpactReport> {
   const client = createClient();
-  const [total, monthlyCounts] = await Promise.all([
+  const months = trailingMonths(now);
+  const [total, monthlyCounts, manualCounts] = await Promise.all([
     getAdoptionLifetimeTotal(client),
     getAdoptionMonthlyCounts(client, now),
+    getManualAdoptionMonthlyCounts(
+      client,
+      months.map((month) => month.month),
+    ),
   ]);
-  return buildAdoptionImpactReport({ total, monthlyCounts, now });
+  return buildAdoptionImpactReport({ total, monthlyCounts, manualCounts, now });
 }
 
 export async function loadAdoptionSpeciesTotals(

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { animalFocalAfterDrag, type AnimalFocalPoint } from "./animalPhotoCrop";
 import { useAdminCopy } from "./i18n/copy";
 import { animalFormCopy } from "./animalFormCopy";
 
@@ -24,15 +25,32 @@ export function AnimalPhotoPreview({
   alt,
   focalX = 50,
   focalY = 50,
+  fit = "cover",
+  className = "mt-2 h-32 w-40 max-w-full",
+  editable = false,
+  onFocalChange,
 }: {
   file?: File | null;
   url?: string | null;
   alt: string;
   focalX?: number;
   focalY?: number;
+  fit?: "cover" | "contain";
+  className?: string;
+  /** The main photo's square frame can be dragged to choose the visible crop. */
+  editable?: boolean;
+  onFocalChange?: (focal: AnimalFocalPoint) => void;
 }) {
   const copy = useAdminCopy(animalFormCopy).upload;
   const [local, setLocal] = useState<{ file: File; url: string | null } | null>(null);
+  const drag = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    focal: AnimalFocalPoint;
+    width: number;
+    height: number;
+  } | null>(null);
   useEffect(() => {
     if (!file) return;
     let active = true;
@@ -48,12 +66,69 @@ export function AnimalPhotoPreview({
   if (file && local?.file === file && !local.url)
     return <p className="text-xs">{copy.previewUnavailable}</p>;
   const src = file ? (local?.file === file ? local.url : null) : url;
-  return src ? (
-    <img
-      src={src}
-      alt={alt}
-      style={{ objectPosition: `${focalX}% ${focalY}%` }}
-      className="mt-2 h-32 w-40 max-w-full rounded-lg object-cover"
-    />
-  ) : null;
+  if (!src) return null;
+  if (!editable) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        style={{ objectPosition: `${focalX}% ${focalY}%` }}
+        className={`rounded-lg ${fit === "contain" ? "object-contain" : "object-cover"} ${className}`}
+      />
+    );
+  }
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!onFocalChange) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    drag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      focal: { x: focalX, y: focalY },
+      width: rect.width,
+      height: rect.height,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== event.pointerId || !onFocalChange) return;
+    onFocalChange(
+      animalFocalAfterDrag(current.focal, {
+        dx: event.clientX - current.startX,
+        dy: event.clientY - current.startY,
+        width: current.width,
+        height: current.height,
+      }),
+    );
+  };
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  return (
+    <div
+      aria-hidden="true"
+      data-photo-crop="main"
+      className={`relative overflow-hidden rounded-lg bg-[var(--color-surface-offset)] ${className}`}
+      style={{ aspectRatio: "1 / 1", cursor: "grab", touchAction: "none" }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+    >
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        style={{ objectPosition: `${focalX}% ${focalY}%` }}
+        className="h-full w-full select-none object-cover"
+      />
+    </div>
+  );
 }
