@@ -215,25 +215,16 @@ test("first visible public card reserves image space and requests its photo eage
   expect(markup).toContain('sizes="(max-width: 640px) 100vw');
 });
 
-describe("profile update date", () => {
-  test("shows the Hong Kong calendar day and names the profile link", async () => {
+describe("listing card update date", () => {
+  test("does not show the update date in the list", async () => {
     const { AnimalCard } = await import("./AnimalCard");
     const html = renderToStaticMarkup(
       <ShortlistProvider>
         <AnimalCard animal={{ ...animal, updated_at: "2026-01-01T17:00:00Z" }} />
       </ShortlistProvider>,
     );
-    expect(html).toContain('dateTime="2026-01-01T17:00:00Z">2026年1月2日</time>');
-    expect(html).toContain(`aria-label="查看${animal.name}的詳細資料"`);
-  });
-
-  test("omits the date when the timestamp is unavailable", async () => {
-    const { AnimalCard } = await import("./AnimalCard");
-    const html = renderToStaticMarkup(
-      <ShortlistProvider>
-        <AnimalCard animal={{ ...animal, updated_at: "" }} />
-      </ShortlistProvider>,
-    );
     expect(html).not.toContain("<time");
+    expect(html).not.toContain("更新於");
+    expect(html).toContain(`aria-label="查看${animal.name}的詳細資料"`);
   });
 });

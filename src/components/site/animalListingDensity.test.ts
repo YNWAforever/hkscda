@@ -19,23 +19,24 @@ function storage(initial: string | null = null) {
 }
 
 describe("animal listing density", () => {
-  test("only the stored compact value selects two-up cards", () => {
+  test("defaults to compact and only a stored standard value selects one-up cards", () => {
     expect(parseAnimalListingDensity("compact")).toBe("compact");
     expect(parseAnimalListingDensity("standard")).toBe("standard");
-    expect(parseAnimalListingDensity(null)).toBe("standard");
-    expect(parseAnimalListingDensity("something else")).toBe("standard");
+    expect(parseAnimalListingDensity(null)).toBe("compact");
+    expect(parseAnimalListingDensity("something else")).toBe("compact");
   });
 
   test("reads the stored choice and survives a storage failure", () => {
     expect(readAnimalListingDensity(storage("compact"))).toBe("compact");
-    expect(readAnimalListingDensity(storage())).toBe("standard");
+    expect(readAnimalListingDensity(storage("standard"))).toBe("standard");
+    expect(readAnimalListingDensity(storage())).toBe("compact");
     expect(
       readAnimalListingDensity({
         getItem() {
           throw new Error("storage unavailable");
         },
       }),
-    ).toBe("standard");
+    ).toBe("compact");
   });
 
   test("writes the choice and ignores a refusing browser", () => {

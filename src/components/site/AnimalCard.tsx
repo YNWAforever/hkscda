@@ -7,13 +7,6 @@ import { PublicStatusBadge } from "./PublicStatusBadge";
 import { ShortlistActionButton } from "./ShortlistActionButton";
 import { AnimalPhoto } from "./AnimalPhoto";
 
-const updateDate = new Intl.DateTimeFormat("zh-HK", {
-  timeZone: "Asia/Hong_Kong",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
-
 interface AnimalCardProps {
   animal: Animal;
   intent?: "adoption" | "sponsorship";
@@ -32,7 +25,6 @@ export function AnimalCard({
       ? "/sponsors/" + animal.id
       : "/animals/" + animal.type + "/" + animal.id;
   const profile = animal.public_profile;
-  const updatedAt = Date.parse(animal.updated_at);
   return (
     <article className="public-animal-card animal-profile-card">
       <Link
@@ -134,18 +126,13 @@ export function AnimalCard({
             ) : null}
           </dl>
         ) : null}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3">
+        <div className="mt-auto flex flex-wrap items-center gap-x-3">
           <span className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--color-primary)]">
             查看詳細資料{" "}
             <span className="ml-1" aria-hidden="true">
               →
             </span>
           </span>
-          {Number.isFinite(updatedAt) ? (
-            <span className="text-sm text-[var(--color-text-muted)]">
-              更新於 <time dateTime={animal.updated_at}>{updateDate.format(updatedAt)}</time>
-            </span>
-          ) : null}
         </div>
       </Link>
       <div className="animal-profile-card-actions px-5 pb-5">

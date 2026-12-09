@@ -86,9 +86,8 @@ test("offers a remembered standard or compact card view on phones", async () => 
   );
   expect(markup).toContain('role="group"');
   expect(markup).toContain("動物卡片顯示方式");
-  expect(markup).toContain('aria-pressed="true"');
-  expect(markup).toContain("標準");
-  expect(markup).toContain("精簡");
+  expect(markup).toMatch(/aria-pressed="false"[^>]*>標準<\/button>/);
+  expect(markup).toMatch(/aria-pressed="true"[^>]*>精簡<\/button>/);
 });
 
 test("detailed filters open for a filtered URL and start collapsed otherwise", async () => {

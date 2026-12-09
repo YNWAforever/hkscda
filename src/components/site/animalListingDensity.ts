@@ -1,8 +1,8 @@
 /**
  * The public listing lets a phone show one large card or two compact cards per
- * row. The choice is a client preference, so it lives in localStorage; the
- * server render always starts standard and the effect below adopts the stored
- * value after hydration.
+ * row. Compact is the default so a phone shows more animals immediately; the
+ * choice is a client preference in localStorage, and the effect below adopts a
+ * stored standard choice after hydration.
  */
 export type AnimalListingDensity = "standard" | "compact";
 
@@ -12,7 +12,7 @@ type ReadStorage = Pick<Storage, "getItem">;
 type WriteStorage = Pick<Storage, "setItem">;
 
 export function parseAnimalListingDensity(value: string | null): AnimalListingDensity {
-  return value === "compact" ? "compact" : "standard";
+  return value === "standard" ? "standard" : "compact";
 }
 
 function browserStorage(): Storage | null {
@@ -30,7 +30,7 @@ export function readAnimalListingDensity(
   try {
     return parseAnimalListingDensity(storage?.getItem(ANIMAL_LISTING_DENSITY_KEY) ?? null);
   } catch {
-    return "standard";
+    return "compact";
   }
 }
 
