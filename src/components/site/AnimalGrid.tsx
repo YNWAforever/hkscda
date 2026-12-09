@@ -80,7 +80,7 @@ export function AnimalGrid({
   isRefreshing = false,
 }: AnimalGridProps) {
   const navigate = useNavigate();
-  const [density, setDensity] = useState<AnimalListingDensity>("standard");
+  const [density, setDensity] = useState<AnimalListingDensity>("compact");
   useEffect(() => {
     setDensity(readAnimalListingDensity());
   }, []);
