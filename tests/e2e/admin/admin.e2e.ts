@@ -3,6 +3,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
+import { shortRecordReference } from "../../../src/lib/admin/recordReference";
 import { E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
 
 /**
@@ -1835,7 +1836,8 @@ describe("animal editor follow-up regressions", () => {
           .filter({ visible: true })
           .waitFor();
         await page
-          .getByText(`Reference · ${legacy.id}`, { exact: true })
+          // A record without a code shows a short reference, not the whole UUID.
+          .getByText(`Reference · ${shortRecordReference(legacy.id)}`, { exact: true })
           .filter({ visible: true })
           .waitFor();
       }
