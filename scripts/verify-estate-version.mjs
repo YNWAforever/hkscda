@@ -77,14 +77,14 @@ try {
   assert.deepEqual(rows.map((row) => row.estateName), ["甲屋苑", "乙屋苑"]);
 
   const first = page.getByRole("heading", { name: "編輯屋苑" }).first().locator("..");
-  await first.getByRole("button", { name: "發佈", exact: true }).click();
-  await first.getByRole("button", { name: "取消發佈" }).waitFor();
+  await first.getByRole("button", { name: "發布", exact: true }).click();
+  await first.getByRole("button", { name: "取消發布" }).waitFor();
   await first.getByRole("textbox", { name: "屋苑名稱" }).fill("甲新名");
   await first.getByRole("button", { name: "編輯" }).click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="屋苑名稱"][value="甲新名"]') !== null);
   assert.equal(rows[0].isPublished, true);
-  await first.getByRole("button", { name: "取消發佈" }).click();
-  await first.getByRole("button", { name: "發佈", exact: true }).waitFor();
+  await first.getByRole("button", { name: "取消發布" }).click();
+  await first.getByRole("button", { name: "發布", exact: true }).waitFor();
   assert.equal(rows[0].isPublished, false);
 
   await first.getByRole("textbox", { name: "屋苑名稱" }).fill("本機修改");

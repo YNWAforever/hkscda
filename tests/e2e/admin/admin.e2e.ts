@@ -295,7 +295,7 @@ describe("receipt recovery", () => {
       }
       await dialog.getByRole("alert").filter({ hasText: "收款及稽核已記錄" }).waitFor();
       // The refreshed row has lost the reconcile button while its recovery dialog stays mounted.
-      await page.getByText("核對後發佈", { exact: true }).first().waitFor({ state: "attached" });
+      await page.getByText("核對後發布", { exact: true }).first().waitFor({ state: "attached" });
       expect(await dialog.getByRole("button", { name: "確認收款" }).isDisabled()).toBe(true);
       await dialog.getByRole("button", { name: "重試收條及電郵" }).click();
       await dialog.waitFor({ state: "hidden" });
@@ -304,7 +304,7 @@ describe("receipt recovery", () => {
       await page.route("**/api/admin/receipts/receipt-1/publish", (route) =>
         route.fulfill({ status: 503, json: { error: "unavailable" } }),
       );
-      await page.getByRole("button", { name: "核對後發佈" }).click();
+      await page.getByRole("button", { name: "核對後發布" }).click();
       await page
         .getByRole("alert")
         .filter({ hasText: `未能確認收條 ${receiptNo}` })
@@ -1006,7 +1006,7 @@ describe("content authoring", () => {
         await page.getByRole("tab", { name: isFee ? "領養費用" : "可養狗屋苑" }).click();
         const field = page.getByLabel(isFee ? "價格" : "地區", { exact: true }).last();
         const save = page.getByRole("button", { name: isFee ? "儲存" : "編輯", exact: true });
-        const rowAction = page.getByRole("button", { name: isFee ? "上移" : "發佈", exact: true });
+        const rowAction = page.getByRole("button", { name: isFee ? "上移" : "發布", exact: true });
         const refresh = async () => {
           version++;
           await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
