@@ -131,10 +131,8 @@ describe("adminPageCopy page headers", () => {
   test("uses the glossary's one English word for each zh term", () => {
     const en = adminPageCopy.en;
     const zh = adminPageCopy.zh;
-    // 家庭人數 is "household size", in both of the manual intake's sections.
-    expect(en.manualIntake.fields.householdSize).toBe("Household size");
+    // 家庭人數 is "household size".
     expect(en.manualIntake.fields.familySize).toBe("Household size");
-    expect(zh.manualIntake.fields.householdSize).toBe("家庭人數");
     expect(zh.manualIntake.fields.familySize).toBe("家庭人數");
     // 備註 is "note".
     expect(en.taskPanel.labels.remarks).toBe("Note");

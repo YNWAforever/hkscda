@@ -502,7 +502,8 @@ export function TaskPanel({
       </div>
 
       {showCreateForm && (
-        <div className="grid gap-4 border-b border-[var(--color-border)] p-4 lg:grid-cols-[minmax(220px,1fr)_200px_180px_180px_minmax(220px,1fr)_auto]">
+        // Wrapping columns: the old six-column row pushed the add button out of view even at 1440px.
+        <div className="grid gap-4 border-b border-[var(--color-border)] p-4 md:grid-cols-2 xl:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="task-title">{copy.labels.title}</Label>
             <Input
@@ -550,13 +551,7 @@ export function TaskPanel({
               placeholder={copy.placeholders.optional}
             />
           </div>
-          <div className="flex items-end">
-            <Button type="button" onClick={() => createMutation.mutate()} disabled={!canCreate}>
-              <Plus className="h-4 w-4" />
-              {copy.addTask}
-            </Button>
-          </div>
-          <div className="space-y-1.5 lg:col-span-2">
+          <div className="space-y-1.5">
             <Label htmlFor="task-due">{copy.labels.due}</Label>
             <Input
               id="task-due"
@@ -568,7 +563,7 @@ export function TaskPanel({
               }
             />
           </div>
-          <div className="space-y-1.5 lg:col-span-2">
+          <div className="space-y-1.5">
             <Label htmlFor="task-scheduled">{copy.labels.scheduled}</Label>
             <Input
               id="task-scheduled"
@@ -580,7 +575,7 @@ export function TaskPanel({
               }
             />
           </div>
-          <div className="space-y-1.5 lg:col-span-2">
+          <div className="space-y-1.5 md:col-span-2 xl:col-span-3">
             <Label htmlFor="task-remarks">{copy.labels.remarks}</Label>
             <Textarea
               id="task-remarks"
@@ -591,6 +586,12 @@ export function TaskPanel({
               className="min-h-9"
               placeholder={copy.placeholders.remarks}
             />
+          </div>
+          <div className="flex justify-end md:col-span-2 xl:col-span-3">
+            <Button type="button" onClick={() => createMutation.mutate()} disabled={!canCreate}>
+              <Plus className="h-4 w-4" />
+              {copy.addTask}
+            </Button>
           </div>
         </div>
       )}

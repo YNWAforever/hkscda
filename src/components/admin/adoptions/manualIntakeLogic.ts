@@ -266,6 +266,80 @@ export function candidateContactPrefill(
   return { phone: candidate.phone ?? "", email: candidate.email ?? "" };
 }
 
+export type ManualIntakeIdentityChoice = {
+  mode: ManualCaseIdentityForm["kind"];
+  existingSupporterId: string;
+  existingAdopterProfileId: string;
+  language: "zh-HK" | "en";
+  adopterNames: Pick<ManualAdopterProfileForm, "nameEnglish" | "nameChinese">;
+};
+
+/**
+ * The identity a manual case is filed under. Staff enter the person once, in the applicant
+ * fields: a new supporter record and the adopter profile are built from those, rather than from
+ * a second and third copy of the same name, phone, address and household size.
+ */
+export function intakeIdentity(
+  choice: ManualIntakeIdentityChoice,
+  caseForm: ManualCaseForm,
+): ManualCaseIdentityForm | null {
+  const adopterProfile: ManualAdopterProfileForm = {
+    nameEnglish: choice.adopterNames.nameEnglish ?? "",
+    nameChinese: choice.adopterNames.nameChinese ?? "",
+    address: caseForm.applicantAddress ?? "",
+    householdSize: caseForm.familySize ?? "",
+  };
+
+  if (choice.mode === "existing_adopter") {
+    return choice.existingAdopterProfileId
+      ? { kind: "existing_adopter", adopterProfileId: choice.existingAdopterProfileId }
+      : null;
+  }
+
+  if (choice.mode === "existing_supporter") {
+    return choice.existingSupporterId
+      ? { kind: "existing_supporter", supporterId: choice.existingSupporterId, adopterProfile }
+      : null;
+  }
+
+  return {
+    kind: "new_supporter",
+    supporter: {
+      name: caseForm.applicantName,
+      phone: caseForm.applicantPhone,
+      email: caseForm.applicantEmail ?? "",
+      language: choice.language,
+    },
+    adopterProfile,
+  };
+}
+
+export type ManualIntakeField =
+  | "identity"
+  | "initialStatus"
+  | "animalType"
+  | "applicantName"
+  | "applicantPhone"
+  | "taskStatus"
+  | "taskTitle";
+
+/** Every field that blocks the case, in the order they appear on the page. */
+export function manualIntakeIssues(
+  identity: ManualCaseIdentityForm | null,
+  caseForm: ManualCaseForm,
+  initialTask: ManualInitialTaskForm,
+): ManualIntakeField[] {
+  const issues: ManualIntakeField[] = [];
+  if (!identity) issues.push("identity");
+  if (!caseForm.initialStatusId) issues.push("initialStatus");
+  if (!caseForm.animalType.trim()) issues.push("animalType");
+  if (!caseForm.applicantName.trim()) issues.push("applicantName");
+  if (!caseForm.applicantPhone.trim()) issues.push("applicantPhone");
+  if (initialTask.enabled && !initialTask.statusId) issues.push("taskStatus");
+  if (initialTask.enabled && !initialTask.title.trim()) issues.push("taskTitle");
+  return issues;
+}
+
 export function buildIdentitySearchParams(filters: IdentitySearchFilters) {
   const params = new URLSearchParams();
   appendTrimmed(params, "q", filters.q);

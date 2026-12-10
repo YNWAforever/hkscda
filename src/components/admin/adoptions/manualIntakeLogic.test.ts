@@ -9,6 +9,10 @@ import {
   candidateContactPrefill,
   codedManualIntakeErrorMessage,
   intakeCaseStatuses,
+  intakeIdentity,
+  manualIntakeIssues,
+  type ManualCaseForm,
+  type ManualInitialTaskForm,
 } from "./manualIntakeLogic";
 
 describe("manual intake logic", () => {
@@ -160,5 +164,105 @@ describe("manual intake logic", () => {
         volunteer: "May",
       },
     });
+  });
+});
+
+describe("one applicant block (P2-4)", () => {
+  const caseForm: ManualCaseForm = {
+    initialStatusId: "status-new",
+    animalType: "cat",
+    applicantName: " Chan Tai Man ",
+    applicantPhone: "91234567",
+    applicantEmail: "chan@example.test",
+    applicantAddress: "Sha Tin",
+    familySize: "3",
+  };
+  const choice = {
+    mode: "new_supporter" as const,
+    existingSupporterId: "",
+    existingAdopterProfileId: "",
+    language: "en" as const,
+    adopterNames: { nameChinese: "陳大文", nameEnglish: "" },
+  };
+  const noTask: ManualInitialTaskForm = {
+    enabled: false,
+    statusId: "",
+    title: "",
+    priority: "normal",
+  };
+
+  test("a new record is built from the applicant fields, not a second copy", () => {
+    expect(intakeIdentity(choice, caseForm)).toEqual({
+      kind: "new_supporter",
+      supporter: {
+        name: " Chan Tai Man ",
+        phone: "91234567",
+        email: "chan@example.test",
+        language: "en",
+      },
+      adopterProfile: {
+        nameChinese: "陳大文",
+        nameEnglish: "",
+        address: "Sha Tin",
+        householdSize: "3",
+      },
+    });
+    const payload = buildManualCasePayload({
+      identity: intakeIdentity(choice, caseForm)!,
+      caseForm,
+    });
+    expect(payload.identity).toEqual({
+      kind: "new_supporter",
+      supporter: {
+        name: "Chan Tai Man",
+        phone: "91234567",
+        email: "chan@example.test",
+        language: "en",
+      },
+      adopterProfile: { nameChinese: "陳大文", address: "Sha Tin", householdSize: "3" },
+    });
+  });
+
+  test("an existing supporter keeps its id and gets the adopter profile from the case", () => {
+    expect(
+      intakeIdentity(
+        { ...choice, mode: "existing_supporter", existingSupporterId: "sup-1" },
+        caseForm,
+      ),
+    ).toEqual({
+      kind: "existing_supporter",
+      supporterId: "sup-1",
+      adopterProfile: {
+        nameChinese: "陳大文",
+        nameEnglish: "",
+        address: "Sha Tin",
+        householdSize: "3",
+      },
+    });
+    expect(
+      intakeIdentity(
+        { ...choice, mode: "existing_adopter", existingAdopterProfileId: "ad-1" },
+        caseForm,
+      ),
+    ).toEqual({ kind: "existing_adopter", adopterProfileId: "ad-1" });
+    expect(intakeIdentity({ ...choice, mode: "existing_adopter" }, caseForm)).toBeNull();
+  });
+
+  test("every blocking field is reported at once, in page order", () => {
+    const blank: ManualCaseForm = {
+      ...caseForm,
+      initialStatusId: "",
+      applicantName: " ",
+      applicantPhone: "",
+    };
+    expect(manualIntakeIssues(null, blank, { ...noTask, enabled: true })).toEqual([
+      "identity",
+      "initialStatus",
+      "applicantName",
+      "applicantPhone",
+      "taskStatus",
+      "taskTitle",
+    ]);
+    expect(manualIntakeIssues(intakeIdentity(choice, caseForm), caseForm, noTask)).toEqual([]);
   });
 });

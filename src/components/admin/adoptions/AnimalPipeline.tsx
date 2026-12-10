@@ -1,4 +1,4 @@
-import { animalReference } from "../../../lib/animals/adminSearch";
+import { animalDisplayReference } from "../../../lib/animals/adminSearch";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit3, RefreshCcw, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -995,7 +995,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
       <AnimalProfileDialog
         open={Boolean(selectedAnimalId)}
         animalName={
-          selectedRow ? `${animalName(selectedRow)} · ${animalReference(selectedRow)}` : null
+          selectedRow ? `${animalName(selectedRow)} · ${animalDisplayReference(selectedRow)}` : null
         }
         profileForm={profileForm}
         sourceOptions={profileSourceOptions}

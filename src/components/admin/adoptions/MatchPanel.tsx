@@ -1,12 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import type {
-  AnimalMatchSummary,
-  CoordinatorStatus,
-  MatchableAnimalOption,
-} from "../../../lib/adoptions/types";
+import type { AnimalMatchSummary, CoordinatorStatus } from "../../../lib/adoptions/types";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
@@ -21,6 +17,8 @@ import { fetchCoordinatorJson } from "./api";
 import { filterStatusesByCategory, formatFallback, isBeforeHomeVisit } from "./caseWorkflowLogic";
 import { matchPanelCopy } from "./copy";
 import { codedMatchErrorMessage, getDefaultMatchStatusId } from "./matchPanelLogic";
+import { MatchableAnimalSelect } from "./MatchableAnimalSelect";
+import { useMatchableAnimals } from "./matchableAnimals";
 import { LoadFailure } from "../LoadFailure";
 
 type MatchPanelProps = {
@@ -49,21 +47,8 @@ export function MatchPanelAsyncError({ message }: { message: string }) {
   );
 }
 
-function animalOptionLabel(
-  animal: MatchableAnimalOption,
-  copy: (typeof matchPanelCopy)["zh"],
-  animalTypes: ReturnType<typeof useAdminPageCopy>["pageCopy"]["animalTypes"],
-) {
-  const typeLabel =
-    animalTypes[animal.type as keyof typeof animalTypes] ?? animalTypes.unknown ?? animal.type;
-  const animalStatusLabels = copy.animalStatuses as Record<string, string>;
-  const statusLabel = animalStatusLabels[animal.status] ?? animal.status;
-
-  return copy.animalOption(animal.name, animal.name_en, typeLabel, statusLabel);
-}
-
 export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }: MatchPanelProps) {
-  const { language, pageCopy } = useAdminPageCopy();
+  const { language } = useAdminPageCopy();
   const copy = useAdminCopy(matchPanelCopy);
   const [animalId, setAnimalId] = useState("");
   const [statusId, setStatusId] = useState("");
@@ -71,20 +56,7 @@ export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }:
 
   const matchStatuses = useMemo(() => filterStatusesByCategory(statuses, "match"), [statuses]);
 
-  const {
-    data: animals = [],
-    error: animalsError,
-    isLoading: animalsLoading,
-    refetch: refetchAnimals,
-  } = useQuery<MatchableAnimalOption[], Error>({
-    queryKey: ["admin-active-animal-options"],
-    queryFn: async () =>
-      (
-        await fetchCoordinatorJson<{ animals: MatchableAnimalOption[] }>(
-          "/api/admin/adoptions/animals/match-options",
-        )
-      ).animals,
-  });
+  const { error: animalsError, refetch: refetchAnimals } = useMatchableAnimals();
 
   useEffect(() => {
     if (statusId || matchStatuses.length === 0) return;
@@ -137,18 +109,7 @@ export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }:
       <div className="grid gap-4 border-b border-[var(--color-border)] p-4 xl:grid-cols-[minmax(220px,1fr)_220px_minmax(240px,1fr)_auto]">
         <div className="space-y-1.5">
           <Label htmlFor="match-animal">{copy.animal}</Label>
-          <Select value={animalId} onValueChange={setAnimalId} disabled={animalsLoading}>
-            <SelectTrigger id="match-animal" className="h-9">
-              <SelectValue placeholder={animalsLoading ? copy.loadingAnimals : copy.chooseAnimal} />
-            </SelectTrigger>
-            <SelectContent>
-              {animals.map((animal) => (
-                <SelectItem key={animal.id} value={animal.id}>
-                  {animalOptionLabel(animal, copy, pageCopy.animalTypes)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MatchableAnimalSelect id="match-animal" value={animalId} onChange={setAnimalId} />
         </div>
 
         <div className="space-y-1.5">
