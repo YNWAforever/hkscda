@@ -21,6 +21,15 @@ export const publishBarCopy = defineAdminCopy({
     publishing: "發布中…",
     preview: "預覽",
     previewed: "預覽已建立。",
+    previewFirst: "請先按「預覽」檢查已儲存版本，才可發布。",
+    confirm: {
+      title: "發布此版本？",
+      consequence: (source: string, note: string) =>
+        `發布後，此版本會即時顯示在公開網站。來源：${source}${note ? `（${note}）` : ""}。`,
+      action: "確認發布",
+      /** Chinese sentences sit together; English ones are separated by a space. */
+      sentenceGap: "",
+    },
     dirty: "有未儲存的修改。請先儲存，再發布。",
     published: "已發布，公開頁面已更新。",
     unlisted: "按目前的刊登範圍及狀態，此動物不會出現在領養或助養頁面。",
@@ -54,6 +63,14 @@ export const publishBarCopy = defineAdminCopy({
     publishing: "Publishing…",
     preview: "Preview",
     previewed: "Preview created.",
+    previewFirst: "Preview the saved version before publishing.",
+    confirm: {
+      title: "Publish this version?",
+      consequence: (source: string, note: string) =>
+        `Once published, this version appears on the public website straight away. Source: ${source}${note ? ` (${note})` : ""}.`,
+      action: "Publish",
+      sentenceGap: " ",
+    },
     dirty: "There are unsaved changes. Save first, then publish.",
     published: "Published. The public page is updated.",
     unlisted:

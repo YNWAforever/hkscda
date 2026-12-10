@@ -1,8 +1,10 @@
 import { useState } from "react";
 
 import { Button } from "../../ui/button";
+import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { useAdminCopy } from "../i18n/copy";
 import { publishBarCopy } from "./publishBarCopy";
+import { publishGate } from "./publishGate";
 
 export type PublishSource = "staff_on_site" | "medical_report" | "volunteer_report" | "other";
 
@@ -28,6 +30,8 @@ export type PublishBarProps = {
   onMarkUnpublishable?: () => void | Promise<void>;
   errorText?: string;
   noticeText?: string;
+  /** Problems the confirm dialog lists before publishing, such as a version with no photo. */
+  warnings?: string[];
 };
 
 /**
@@ -52,22 +56,39 @@ export function PublishBar({
   onMarkUnpublishable,
   errorText,
   noticeText,
+  warnings = [],
 }: PublishBarProps) {
   const copy = useAdminCopy(publishBarCopy);
   const publishDisabled = disabled || pending || blocked || published;
+  const { canPublish, needsPreview } = publishGate({
+    disabled,
+    pending,
+    blocked,
+    published,
+    previewOffered: !!onPreview,
+    previewed,
+  });
   const unlisted = publishedLinks?.length === 0;
   const [noteError, setNoteError] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [unpublishablePending, setUnpublishablePending] = useState(false);
 
   const submit = () => {
-    if (publishDisabled) return;
+    if (!canPublish) return;
     if (source === "other" && !note.trim()) {
       setNoteError(true);
       return;
     }
     setNoteError(false);
-    void onPublish({ source, note: note.trim() });
+    setConfirming(true);
   };
+  const consequence = [
+    copy.confirm.consequence(copy.sources[source], note.trim()),
+    ...warnings,
+    unlisted ? copy.unlisted : "",
+  ]
+    .filter(Boolean)
+    .join(copy.confirm.sentenceGap);
 
   return (
     <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
@@ -165,11 +186,27 @@ export function PublishBar({
             {copy.preview}
           </Button>
         ) : null}
-        <Button type="button" disabled={publishDisabled} onClick={submit}>
+        <Button type="button" disabled={!canPublish} onClick={submit}>
           {pending ? copy.publishing : copy.publish}
         </Button>
         {previewed ? <span className="text-sm">{copy.previewed}</span> : null}
+        {needsPreview ? (
+          <span role="status" className="text-sm text-[var(--color-text-muted)]">
+            {copy.previewFirst}
+          </span>
+        ) : null}
       </div>
+      <ConfirmActionDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={copy.confirm.title}
+        consequence={consequence}
+        confirmLabel={copy.confirm.action}
+        reason="none"
+        onConfirm={async () => {
+          await onPublish({ source, note: note.trim() });
+        }}
+      />
       {onMarkUnpublishable ? (
         <details className="text-sm">
           <summary className="cursor-pointer text-[var(--color-text-muted)]">

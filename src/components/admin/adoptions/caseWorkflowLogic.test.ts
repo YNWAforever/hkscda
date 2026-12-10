@@ -8,8 +8,62 @@ import {
   findApprovedMatches,
   findDefaultAdoptedOutcomeStatus,
   findJointApprovedMatches,
+  finalizationIssues,
   formatFallback,
+  isBeforeHomeVisit,
 } from "./caseWorkflowLogic";
+
+describe("finalisation safeguards", () => {
+  const form = {
+    matchId: "match-1",
+    outcomeStatusId: "outcome-1",
+    caseNumber: "HK-2026-001",
+    adoptionFeeHkd: "1200",
+    approvalDate: "2026-12-10",
+    pickupDate: "2026-12-12",
+  };
+  const today = "2026-12-10";
+
+  test("a complete form with sensible dates has no issues", () => {
+    expect(finalizationIssues(form, today)).toEqual([]);
+    expect(finalizationIssues({ ...form, pickupDate: "" }, today)).toEqual([]);
+    expect(finalizationIssues({ ...form, pickupDate: form.approvalDate }, today)).toEqual([]);
+  });
+
+  test("a pickup before approval is refused, in the issues and in the payload", () => {
+    const early = { ...form, pickupDate: "2026-12-01" };
+    expect(finalizationIssues(early, today)).toEqual(["pickupBeforeApproval"]);
+    expect(buildFinalizationPayload(early)).toBeNull();
+  });
+
+  test("an approval date later than today is refused", () => {
+    expect(finalizationIssues({ ...form, approvalDate: "2026-12-11" }, today)).toContain(
+      "approvalDateInFuture",
+    );
+  });
+
+  test("a fee that is not dollars and cents is named, not just a disabled button", () => {
+    expect(finalizationIssues({ ...form, adoptionFeeHkd: "abc" }, today)).toEqual(["invalidFee"]);
+    expect(finalizationIssues({ ...form, adoptionFeeHkd: "1200.505" }, today)).toEqual([
+      "invalidFee",
+    ]);
+    expect(finalizationIssues({ ...form, adoptionFeeHkd: "" }, today)).toEqual([]);
+  });
+
+  test("missing case number and approval date are reported", () => {
+    expect(finalizationIssues({ ...form, caseNumber: " ", approvalDate: "" }, today)).toEqual([
+      "caseNumberMissing",
+      "approvalDateMissing",
+    ]);
+  });
+
+  test("only the stages before the home visit count as early", () => {
+    for (const key of ["new", "screening", "contacted"]) expect(isBeforeHomeVisit(key)).toBe(true);
+    for (const key of ["home_visit", "matching", "approved", null, undefined]) {
+      expect(isBeforeHomeVisit(key)).toBe(false);
+    }
+  });
+});
 
 function status(overrides: Partial<CoordinatorStatus> = {}): CoordinatorStatus {
   return {

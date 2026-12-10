@@ -10,7 +10,7 @@ export const animalFormCopy = defineAdminCopy({
     editor: {
       basics: "基本資料",
       save: "儲存草稿",
-      saveHint: "草稿只供職員查看。要在網站顯示修改，請先預覽，再發佈此版本。",
+      saveHint: "草稿只供職員查看。要在網站顯示修改，請先預覽，再發布此版本。",
       hide: "暫停公開",
       hideHint: "領養及助養頁會立即隱藏這隻動物。現有草稿會保留。",
       hidden: "已暫停公開。",
@@ -129,6 +129,7 @@ export const animalFormCopy = defineAdminCopy({
       conflict: "草稿已變更或發布失敗，請重新預覽。",
       reviewRequired: "此已儲存版本尚未通過來源審核。請在上方「來源審核」核准此版本，然後再發布。",
       unconfirmed: "未能確認發布結果。請重試發布；不會建立重複版本。",
+      noPhotoWarning: "此版本沒有主相片或已批准的相片，公開頁面只會顯示預設圖示。",
     },
     gallery: {
       legend: "相片集及審核資料",
@@ -286,6 +287,8 @@ export const animalFormCopy = defineAdminCopy({
         "This saved version has not passed source review. Approve it in the source review above, then publish.",
       unconfirmed:
         "Could not confirm the publish result. Publish again; this will not create a duplicate version.",
+      noPhotoWarning:
+        "This version has no main photo or approved photo, so the public page will show a placeholder.",
     },
     gallery: {
       legend: "Photo gallery and review details",
