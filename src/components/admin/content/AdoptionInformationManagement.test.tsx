@@ -81,8 +81,8 @@ describe("AdoptionInformationManagement", () => {
     expect(markup).toContain('value="需預約，狗隻須繫繩"');
     expect(markup).toContain('aria-label="屋苑名稱"');
     // The estate is not published yet, so it offers to publish it; every estate can be deleted.
-    expect(markup).toContain(">發佈</button>");
-    expect(markup).not.toContain("取消發佈");
+    expect(markup).toContain(">發布</button>");
+    expect(markup).not.toContain("取消發布");
     expect(markup).toContain("刪除</button>");
     expect(markup).toContain(">編輯</button>");
   });
@@ -96,8 +96,8 @@ describe("AdoptionInformationManagement", () => {
       <AdoptionInformationManagementView activeTab="estates" data={published} query="" />,
     );
 
-    expect(markup).toContain(">取消發佈</button>");
-    expect(markup).not.toContain(">發佈</button>");
+    expect(markup).toContain(">取消發布</button>");
+    expect(markup).not.toContain(">發布</button>");
     expect(markup).toContain("刪除</button>");
   });
 

@@ -11,7 +11,7 @@ export const cmsStateCopy = defineAdminCopy<Record<CmsWorkflowState, string>>({
   zh: {
     draft: "草稿",
     in_review: "審閱中",
-    published: "已發佈",
+    published: "已發布",
     archived: "已封存",
   },
   en: {

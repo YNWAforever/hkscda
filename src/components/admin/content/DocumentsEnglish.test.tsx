@@ -427,7 +427,7 @@ describe("documents in English", () => {
     expectAll(markup, [
       ">宣傳內容</p>",
       ">文件</h1>",
-      "管理公開 PDF、語言版本與發佈狀態。",
+      "管理公開 PDF、語言版本與發布狀態。",
       "PDF 檔案",
       "上載</button>",
       'aria-label="搜尋文件"',
@@ -435,8 +435,8 @@ describe("documents in English", () => {
       ">全部類型</option>",
       ">婚宴回禮表格</option>",
       ">中英雙語</option>",
-      ">未發佈</td>",
-      ">已發佈</td>",
+      ">未發布</td>",
+      ">已發布</td>",
       "由領養指南版本管理",
       `aria-label="刪除 ${DOC_TITLE}"`,
     ]);
@@ -557,10 +557,10 @@ describe("annual reports in English", () => {
     expectAll(markup, [
       ">宣傳內容</p>",
       ">年度報告</h1>",
-      "安排公開報告年度、次序及發佈狀態。",
+      "安排公開報告年度、次序及發布狀態。",
       ">選擇文件</option>",
       `${DOC_TITLE} · 草稿`,
-      "請先發佈 PDF",
+      "請先發布 PDF",
       `aria-label="${REPORT_TITLE} 次序"`,
       `aria-label="刪除 ${REPORT_TITLE}"`,
     ]);
@@ -726,7 +726,7 @@ describe("post-adoption guide releases in English", () => {
     expectAll(markup, [
       ">宣傳內容</p>",
       ">領養後指南</h1>",
-      "管理中英文 PDF、知識庫內容和發佈流程。",
+      "管理中英文 PDF、知識庫內容和發布流程。",
       "新增指南",
       'aria-label="篩選領養後指南"',
       ">審閱中</option>",
@@ -738,7 +738,7 @@ describe("post-adoption guide releases in English", () => {
       "Previous",
       "Next",
       "1. 主題及物種",
-      "5. 預覽及發佈",
+      "5. 預覽及發布",
       "5. 預覽及提交",
       "選擇 中文版 PDF",
       "只可上傳 PDF 檔案；此欄只顯示 adoption_guide 的 zh-HK 文件。",
@@ -956,7 +956,7 @@ describe("the post-adoption guide logic's messages", () => {
       chinese_pdf: "中文 PDF",
       english_pdf: "English PDF",
       knowledge: "知識庫內容",
-      preview: "預覽及發佈",
+      preview: "預覽及發布",
     });
     expect(adoptionGuideCopy.en.steps).toEqual({
       topic: "Topic and species",

@@ -101,8 +101,15 @@ function roleCanOpen(admin: AdminIdentity, path: string): boolean {
 }
 
 /**
+ * Where a sign-in with no page to return to lands: the task overview, first in the navigation
+ * and open to every role, so staff start from their work queues rather than one section.
+ */
+export const ADMIN_SIGN_IN_LANDING = "/admin/tasks";
+
+/**
  * Where to go once signed in: the page asked for when it is safe and the role can open it,
- * else the role's first allowed page (so staff never land on access-denied).
+ * else the task overview, else the role's first allowed page (so staff never land on
+ * access-denied).
  */
 export function postSignInDestination(
   redirectParam: unknown,
@@ -111,9 +118,11 @@ export function postSignInDestination(
   const requested = safeAdminRedirect(redirectParam);
   if (!admin) {
     // Unlike firstAllowedAdminRouteForIdentity (which answers /admin/login for no identity, the
-    // one place we must not send someone who just signed in), /admin picks the page by role.
-    return requested ?? "/admin";
+    // one place we must not send someone who just signed in), the task overview is open to every
+    // role and checks the identity itself.
+    return requested ?? ADMIN_SIGN_IN_LANDING;
   }
   if (requested !== null && roleCanOpen(admin, requested)) return requested;
+  if (roleCanOpen(admin, ADMIN_SIGN_IN_LANDING)) return ADMIN_SIGN_IN_LANDING;
   return getFirstAllowedAdminRoute(admin.role);
 }

@@ -94,7 +94,7 @@ const { adopterDetailCopy } = await import("./adopterDetailCopy");
 const { animalPipelineCopy } = await import("./animalPipelineCopy");
 const { adoptionFormatCopy } = await import("./formatCopy");
 const { intakeUrgencyLabel } = await import("./intakeInboxLogic");
-const { bilingualStatusName } = await import("../adminPageCopy");
+const { statusDisplayName } = await import("../adminPageCopy");
 const { AdminSessionError } = await import("../../../lib/admin/session");
 const { PipelineLookupError } = await import("./animalPipelineLogic");
 
@@ -502,7 +502,6 @@ describe("case detail in English", () => {
       "Application photos",
       "Status link",
       "Assessment and preferences",
-      "Status controls",
       ">Matches<",
       "Finalisation",
       "Review summary",
@@ -518,7 +517,81 @@ describe("case detail in English", () => {
     ]) {
       expect(markup, text).toContain(text);
     }
-    expect(markup).not.toContain("Not finalised");
+    expect(markup).not.toContain("Not completed");
+  });
+
+  test("finding 18: a finalised case shows a read-only summary instead of the forms", () => {
+    load();
+    const markup = renderAdminInEnglish(<CaseDetail caseId="c-1" />);
+    expectNoChineseText(markup, { allow: CASE_FIXTURE_TEXT });
+    for (const text of [
+      ">Adoption finalised<",
+      "The case is complete. These records are read-only.",
+      "Final outcome",
+      "Adopted",
+      "Finalised on",
+      "Adopted animals",
+      "Approved match",
+      "3 Oct 2026 (Sat)",
+      "so its status, matches and finalisation can no longer change",
+      "You can still add follow-up tasks.",
+      "so matches can no longer be added or approved.",
+    ]) {
+      expect(markup, text).toContain(text);
+    }
+    // The status, match and finalisation forms are gone, not just disabled.
+    for (const gone of [
+      "Status controls",
+      'id="case-status"',
+      "Save status",
+      'id="match-animal"',
+      "Add match",
+      'id="final-case-number"',
+      "Finalise adoption",
+    ]) {
+      expect(markup, gone).not.toContain(gone);
+    }
+    // The 完成狀態 field is a state with its date, not the case number.
+    const auditFrom = markup.indexOf(">Review summary<");
+    const audit = markup.slice(auditFrom);
+    expect(audit).toContain("Completed · 3 Oct 2026 (Sat)");
+    expect(audit).not.toContain("HK-2026-001");
+  });
+
+  test("finding 18: the Chinese finalised case and its 完成狀態", () => {
+    load();
+    const markup = renderAdminInChinese(<CaseDetail caseId="c-1" />);
+    for (const text of [
+      "已完成領養",
+      "最終結果",
+      "完成日期",
+      "領養動物",
+      "已完成 · 2026年10月3日 (六)",
+    ]) {
+      expect(markup, text).toContain(text);
+    }
+    expect(markup).not.toContain("儲存狀態");
+    expect(markup).not.toContain("新增配對");
+    load({ successfulAdoption: null });
+    expect(renderAdminInChinese(<CaseDetail caseId="c-1" />)).toContain("未完成");
+  });
+
+  test("finding 18: once every placement is returned the case opens again", () => {
+    load({
+      successfulAdoption: {
+        ...caseDetail.successfulAdoption,
+        returnedAt: "2026-11-01T00:00:00Z",
+        returnReason: "Allergy",
+      },
+    });
+    const markup = renderAdminInEnglish(<CaseDetail caseId="c-1" />);
+    expect(markup).toContain("Status controls");
+    expect(markup).toContain("Add match");
+    expect(markup).toContain('id="final-case-number"');
+    expect(markup).not.toContain(">Adoption finalised<");
+    expect(markup).toContain("Not completed");
+    // The returned placement stays listed above the new finalisation form.
+    expect(markup).toContain("Returned");
   });
 
   test("shows an unfinished case in English", () => {
@@ -531,8 +604,10 @@ describe("case detail in English", () => {
     });
     const markup = renderAdminInEnglish(<CaseDetail caseId="c-1" />);
     expectNoChineseText(markup, { allow: CASE_FIXTURE_TEXT });
-    expect(markup).toContain("Not finalised");
+    expect(markup).toContain("Not completed");
     expect(markup).toContain("No matches yet");
+    expect(markup).toContain("Status controls");
+    expect(markup).toContain("Add match");
   });
 
   test("shows the status link states and the empty public details in English", () => {
@@ -617,7 +692,10 @@ describe("case detail in English", () => {
     expect(caseDetailCopy.en.statusesError("x")).toBe(
       "Could not load statuses (x). Refresh the page to try again.",
     );
-    expect(caseDetailCopy.en.notFinalized).toBe("Not finalised");
+    expect(caseDetailCopy.en.notFinalized).toBe("Not completed");
+    expect(caseDetailCopy.zh.notFinalized).toBe("未完成");
+    expect(caseDetailCopy.en.finalizedOn("3 Oct 2026")).toBe("Completed · 3 Oct 2026");
+    expect(caseDetailCopy.zh.finalizedOn("x")).toBe("已完成 · x");
     // 家庭人數 is "household size", as the glossary has it.
     expect(caseDetailCopy.en.labels.familySize).toBe("Household size");
     expect(caseDetailCopy.zh.labels.familySize).toBe("家庭人數");
@@ -1094,22 +1172,23 @@ describe("finalisation panel in English", () => {
 
 describe("status labels in selects", () => {
   // Radix select items are not rendered in a static render, so the option label is tested directly.
-  test("Chinese lists both labels, as before, and English lists only the English label", () => {
+  test("each language lists only its own label; the language toggle shows the other", () => {
     const pending = status({ labelZh: "待處理", labelEn: "Pending" });
-    expect(bilingualStatusName(pending, "zh")).toBe("待處理 / Pending");
-    expect(bilingualStatusName(pending, "en")).toBe("Pending");
+    expect(statusDisplayName(pending, "zh")).toBe("待處理");
+    expect(statusDisplayName(pending, "en")).toBe("Pending");
   });
 
   test("English falls back to the Chinese label when label_en is empty or missing", () => {
     const noEnglish = status({ labelZh: "跟進中", labelEn: "" });
-    expect(bilingualStatusName(noEnglish, "en")).toBe("跟進中");
-    expect(bilingualStatusName(noEnglish, "zh")).toBe("跟進中");
-    expect(bilingualStatusName({ labelZh: "跟進中" }, "en")).toBe("跟進中");
+    expect(statusDisplayName(noEnglish, "en")).toBe("跟進中");
+    expect(statusDisplayName(noEnglish, "zh")).toBe("跟進中");
+    expect(statusDisplayName({ labelZh: "跟進中" }, "en")).toBe("跟進中");
   });
 
-  test("no fixture status shows Chinese beside its English label in English", () => {
+  test("no fixture status shows a second label beside its own in either language", () => {
     for (const item of statuses) {
-      const label = bilingualStatusName(item, "en");
+      expect(statusDisplayName(item, "zh")).toBe(item.labelZh);
+      const label = statusDisplayName(item, "en");
       expect(label).toBe(item.labelEn);
       expect(label).not.toContain(" / ");
     }

@@ -21,12 +21,7 @@ import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { Textarea } from "../../ui/textarea";
 import type { AdminLanguage } from "../adminI18n";
-import {
-  bilingualStatusName,
-  formatAdminNumber,
-  statusDisplayName,
-  useAdminPageCopy,
-} from "../adminPageCopy";
+import { formatAdminNumber, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
 import { StatusBadge } from "../StatusBadge";
 import { DestinationHeading } from "../DestinationHeading";
@@ -46,10 +41,12 @@ import {
 } from "./caseStatusChange";
 import { openPendingPhotoWindow, openSignedPhotoUrl } from "./caseDetailPhotoWindow";
 import { caseDetailCopy } from "./caseDetailCopy";
+import { caseFinalizationSummary } from "./caseFinalization";
 import { filterStatusesByCategory, findApprovedMatches, formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
 import { finalizationCopy } from "./copy";
 import { FinalizationPanel } from "./FinalizationPanel";
+import { FinalizedCaseSummary } from "./FinalizedCaseSummary";
 import { MatchPanel } from "./MatchPanel";
 import { TaskPanel } from "./TaskPanel";
 
@@ -443,6 +440,7 @@ function AuditSummary({
   const approvedMatches = findApprovedMatches(adoptionCase.matches);
   const copy = useAdminCopy(caseDetailCopy);
   const format = useAdminCopy(adoptionFormatCopy);
+  const finalization = caseFinalizationSummary(adoptionCase);
 
   return (
     <Section title={copy.auditSummary} subtitle={copy.auditSubtitle}>
@@ -465,8 +463,9 @@ function AuditSummary({
           },
           {
             label: copy.labels.finalized,
-            value: adoptionCase.successfulAdoption
-              ? adoptionCase.successfulAdoption.caseNumber
+            // A state, not the case number: completed with its date, or not completed.
+            value: finalization.finalized
+              ? copy.finalizedOn(format.date(finalization.finalizedOn))
               : copy.notFinalized,
           },
           {
@@ -539,9 +538,9 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
   const closing = isClosingStatusChoice(statuses, selectedStatusId);
   // BUG-34: reopening a closed case needs a reason too, and a finalised case cannot change.
   const reopening = isReopeningStatusChoice(statuses, adoptionCase?.status.id, selectedStatusId);
-  const statusLocked = Boolean(
-    adoptionCase?.successfulAdoptions?.length || adoptionCase?.successfulAdoption,
-  );
+  // Finalised = an unreturned placement, the rule the status, match and finalise RPCs apply.
+  const finalization = adoptionCase ? caseFinalizationSummary(adoptionCase) : null;
+  const statusLocked = Boolean(finalization?.finalized);
   const jointAdoption = readStaffJointAdoption(
     adoptionCase?.preferences,
     adoptionCase?.publicAdoption?.animalPreferences,
@@ -746,93 +745,95 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         <RecordSummary title={copy.labels.preferences} record={adoptionCase.preferences} />
       </Section>
 
-      <Section title={copy.sections.statusControls}>
-        {/* The inline note is disabled while a closing status is chosen; what it holds opens the dialog's reason. */}
-        {/* required-reason: adoption_case.close */}
-        <ConfirmActionDialog
-          open={closeOpen}
-          onOpenChange={setCloseOpen}
-          title={copy.saveStatus}
-          consequence={reopening ? copy.reopenConsequence : copy.closeConsequence}
-          confirmLabel={copy.saveStatus}
-          destructive
-          reason={requiredReasonDialog}
-          initialReason={statusNote}
-          onConfirm={async (reason) => {
-            const request = caseStatusChangeRequest({
-              caseId,
-              statusId: selectedStatusId,
-              closing: true,
-              note: statusNote,
-              reason,
-            });
-            if (request) await statusMutation.mutateAsync(request);
-          }}
+      {/* A finalised case cannot change status, so a read-only summary replaces the controls. */}
+      {finalization?.finalized ? (
+        <FinalizedCaseSummary
+          summary={finalization}
+          caseStatus={adoptionCase.status}
+          statuses={statuses}
         />
-        <form
-          onSubmit={handleStatusSubmit}
-          className="grid gap-4 p-4 lg:grid-cols-[260px_1fr_auto]"
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="case-status">{copy.labels.caseStatus}</Label>
-            <Select
-              value={selectedStatusId}
-              onValueChange={setSelectedStatusId}
-              disabled={statusLocked}
-            >
-              <SelectTrigger id="case-status" className="h-9">
-                <SelectValue placeholder={copy.chooseStatus} />
-              </SelectTrigger>
-              <SelectContent>
-                {caseStatuses.map((status) => (
-                  <SelectItem key={status.id} value={status.id}>
-                    {bilingualStatusName(status, language)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="case-status-note">{copy.labels.note}</Label>
-            <Textarea
-              id="case-status-note"
-              value={statusNote}
-              onChange={(event) => setStatusNote(event.target.value)}
-              disabled={closing}
-              className="min-h-9"
-              placeholder={copy.optionalStatusNote}
-            />
-          </div>
-          <div className="flex items-end">
-            <Button
-              type="submit"
-              disabled={!selectedStatusId || statusLocked || statusMutation.isPending}
-            >
-              <Save className="h-4 w-4" />
-              {copy.saveStatus}
-            </Button>
-          </div>
-          {statusLocked && (
-            <p className="text-sm text-[var(--color-text-muted)] lg:col-span-3">
-              {copy.finalizedStatusLocked}
-            </p>
-          )}
-          {inlineFailure && (
-            <p className="text-sm text-[var(--color-error)]" role="alert">
-              {adminErrorMessage(inlineFailure, language) ?? ""}
-            </p>
-          )}
-        </form>
-      </Section>
+      ) : (
+        <Section title={copy.sections.statusControls}>
+          {/* The inline note is disabled while a closing status is chosen; what it holds opens the dialog's reason. */}
+          {/* required-reason: adoption_case.close */}
+          <ConfirmActionDialog
+            open={closeOpen}
+            onOpenChange={setCloseOpen}
+            title={copy.saveStatus}
+            consequence={reopening ? copy.reopenConsequence : copy.closeConsequence}
+            confirmLabel={copy.saveStatus}
+            destructive
+            reason={requiredReasonDialog}
+            initialReason={statusNote}
+            onConfirm={async (reason) => {
+              const request = caseStatusChangeRequest({
+                caseId,
+                statusId: selectedStatusId,
+                closing: true,
+                note: statusNote,
+                reason,
+              });
+              if (request) await statusMutation.mutateAsync(request);
+            }}
+          />
+          <form
+            onSubmit={handleStatusSubmit}
+            className="grid gap-4 p-4 lg:grid-cols-[260px_1fr_auto]"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="case-status">{copy.labels.caseStatus}</Label>
+              <Select value={selectedStatusId} onValueChange={setSelectedStatusId}>
+                <SelectTrigger id="case-status" className="h-9">
+                  <SelectValue placeholder={copy.chooseStatus} />
+                </SelectTrigger>
+                <SelectContent>
+                  {caseStatuses.map((status) => (
+                    <SelectItem key={status.id} value={status.id}>
+                      {statusDisplayName(status, language)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="case-status-note">{copy.labels.note}</Label>
+              <Textarea
+                id="case-status-note"
+                value={statusNote}
+                onChange={(event) => setStatusNote(event.target.value)}
+                disabled={closing}
+                className="min-h-9"
+                placeholder={copy.optionalStatusNote}
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                type="submit"
+                disabled={!selectedStatusId || statusLocked || statusMutation.isPending}
+              >
+                <Save className="h-4 w-4" />
+                {copy.saveStatus}
+              </Button>
+            </div>
+            {inlineFailure && (
+              <p className="text-sm text-[var(--color-error)]" role="alert">
+                {adminErrorMessage(inlineFailure, language) ?? ""}
+              </p>
+            )}
+          </form>
+        </Section>
+      )}
 
       <MatchPanel
         caseId={caseId}
         matches={adoptionCase.matches}
         statuses={statuses}
         caseStatus={adoptionCase.status}
+        locked={statusLocked}
         onChanged={invalidateCase}
       />
 
+      {/* Follow-up tasks stay open after finalisation: the server still accepts them. */}
       <TaskPanel
         tasks={adoptionCase.followups}
         statuses={statuses}

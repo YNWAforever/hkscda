@@ -294,7 +294,9 @@ describe("animal form in English", () => {
       "Personality (up to 1,000 characters)",
       "Care and health needs (up to 2,000 characters)",
       "Story (up to 8,000 characters)",
-      "Photo gallery and review details",
+      // A new animal has no record for photos yet: the form explains that instead of pickers.
+      ">Photos<",
+      "You can add photos after you save this draft for the first time.",
       ">Save draft<",
       ">Cancel<",
     ]) {
@@ -302,6 +304,7 @@ describe("animal form in English", () => {
     }
     expect(markup).toContain('placeholder="The animal&#x27;s name in Chinese"');
     expect(markup).toContain('placeholder="e.g. C3761"');
+    expect(markup).not.toContain('type="file"');
   });
 
   test("shows the saved draft message in English while an existing animal loads", () => {
@@ -339,7 +342,7 @@ describe("animal form in English", () => {
       "性格（最多 1000 字）",
       "牠的故事（最多 8000 字）",
       "估計年齡",
-      "相片集及審核資料",
+      "首次儲存草稿後才可加入相片。",
       "儲存",
     ]) {
       expect(markup, text).toContain(text);
@@ -579,6 +582,9 @@ describe("gallery editor", () => {
     for (const text of [
       "Photo gallery and review details",
       'aria-label="Add gallery photos"',
+      ">Add gallery photos</label>",
+      "Extra photos for the gallery on the public page.",
+      "file:rounded-md",
       "Photo 1",
       "Photo 2",
       ">Move up<",

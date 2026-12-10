@@ -10,7 +10,7 @@ import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../ui/table";
 import { Textarea } from "../../ui/textarea";
-import { bilingualStatusName, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
+import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { StatusBadge } from "../StatusBadge";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchCoordinatorJson } from "./api";
@@ -27,6 +27,8 @@ type MatchPanelProps = {
   statuses: CoordinatorStatus[];
   /** The case's current status, so approving a match before the home visit is called out. */
   caseStatus?: CoordinatorStatus | null;
+  /** A finalised case refuses new matches on the server, so the form is not offered. */
+  locked?: boolean;
   onChanged?: () => Promise<void> | void;
 };
 
@@ -47,7 +49,14 @@ export function MatchPanelAsyncError({ message }: { message: string }) {
   );
 }
 
-export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }: MatchPanelProps) {
+export function MatchPanel({
+  caseId,
+  matches,
+  statuses,
+  caseStatus,
+  locked = false,
+  onChanged,
+}: MatchPanelProps) {
   const { language } = useAdminPageCopy();
   const copy = useAdminCopy(matchPanelCopy);
   const [animalId, setAnimalId] = useState("");
@@ -105,73 +114,81 @@ export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }:
         </div>
       </div>
 
-      {/* xl, not lg: beside the sidebar a 1024px window cannot fit these columns, and the add button was pushed off-screen. */}
-      <div className="grid gap-4 border-b border-[var(--color-border)] p-4 xl:grid-cols-[minmax(220px,1fr)_220px_minmax(240px,1fr)_auto]">
-        <div className="space-y-1.5">
-          <Label htmlFor="match-animal">{copy.animal}</Label>
-          <MatchableAnimalSelect id="match-animal" value={animalId} onChange={setAnimalId} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="match-status">{copy.matchStatus}</Label>
-          <Select value={statusId} onValueChange={setStatusId}>
-            <SelectTrigger id="match-status" className="h-9">
-              <SelectValue placeholder={copy.chooseStatus} />
-            </SelectTrigger>
-            <SelectContent>
-              {matchStatuses.map((status) => (
-                <SelectItem key={status.id} value={status.id}>
-                  {bilingualStatusName(status, language)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="match-notes">{copy.notes}</Label>
-          <Textarea
-            id="match-notes"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            className="min-h-9"
-            placeholder={copy.optionalNote}
-          />
-        </div>
-
-        <div className="flex items-end">
-          <Button type="button" onClick={() => createMutation.mutate()} disabled={!canCreate}>
-            <Plus className="h-4 w-4" />
-            {copy.addMatch}
-          </Button>
-        </div>
-      </div>
-
-      {approvingEarly && caseStatus ? (
-        <p
-          role="status"
-          className="border-b border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-warning)]"
-        >
-          {copy.earlyApprovalWarning(statusDisplayName(caseStatus, language))}
+      {locked ? (
+        <p className="border-b border-[var(--color-border)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
+          {copy.lockedFinalized}
         </p>
-      ) : null}
+      ) : (
+        <>
+          {/* xl, not lg: beside the sidebar a 1024px window cannot fit these columns, and the add button was pushed off-screen. */}
+          <div className="grid gap-4 border-b border-[var(--color-border)] p-4 xl:grid-cols-[minmax(220px,1fr)_220px_minmax(240px,1fr)_auto]">
+            <div className="space-y-1.5">
+              <Label htmlFor="match-animal">{copy.animal}</Label>
+              <MatchableAnimalSelect id="match-animal" value={animalId} onChange={setAnimalId} />
+            </div>
 
-      {animalsError && (
-        <LoadFailure
-          error={animalsError}
-          onRetry={() => void refetchAnimals()}
-          title={adminErrorMessage(animalsError, language) ?? undefined}
-          className="rounded-none border-0 border-b"
-        />
-      )}
-      {createMutation.error && (
-        <MatchPanelAsyncError
-          message={
-            codedMatchErrorMessage(createMutation.error, copy) ??
-            adminErrorMessage(createMutation.error, language) ??
-            ""
-          }
-        />
+            <div className="space-y-1.5">
+              <Label htmlFor="match-status">{copy.matchStatus}</Label>
+              <Select value={statusId} onValueChange={setStatusId}>
+                <SelectTrigger id="match-status" className="h-9">
+                  <SelectValue placeholder={copy.chooseStatus} />
+                </SelectTrigger>
+                <SelectContent>
+                  {matchStatuses.map((status) => (
+                    <SelectItem key={status.id} value={status.id}>
+                      {statusDisplayName(status, language)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="match-notes">{copy.notes}</Label>
+              <Textarea
+                id="match-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                className="min-h-9"
+                placeholder={copy.optionalNote}
+              />
+            </div>
+
+            <div className="flex items-end">
+              <Button type="button" onClick={() => createMutation.mutate()} disabled={!canCreate}>
+                <Plus className="h-4 w-4" />
+                {copy.addMatch}
+              </Button>
+            </div>
+          </div>
+
+          {approvingEarly && caseStatus ? (
+            <p
+              role="status"
+              className="border-b border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-warning)]"
+            >
+              {copy.earlyApprovalWarning(statusDisplayName(caseStatus, language))}
+            </p>
+          ) : null}
+
+          {animalsError && (
+            <LoadFailure
+              error={animalsError}
+              onRetry={() => void refetchAnimals()}
+              title={adminErrorMessage(animalsError, language) ?? undefined}
+              className="rounded-none border-0 border-b"
+            />
+          )}
+          {createMutation.error && (
+            <MatchPanelAsyncError
+              message={
+                codedMatchErrorMessage(createMutation.error, copy) ??
+                adminErrorMessage(createMutation.error, language) ??
+                ""
+              }
+            />
+          )}
+        </>
       )}
 
       <Table>

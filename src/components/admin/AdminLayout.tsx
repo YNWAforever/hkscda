@@ -14,6 +14,12 @@ import { AdminHomeRouteContext } from "./adminHomeRoute";
 import { AdminBreadcrumb } from "./AdminBreadcrumb";
 import { breadcrumbTrail } from "./breadcrumbTrail";
 import { BreadcrumbRecordContext } from "./adminBreadcrumbRecord";
+import {
+  AdminPageTitleContext,
+  adminDocumentTitle,
+  adminPageTitleLabel,
+  useAdminDocumentTitle,
+} from "./adminDocumentTitle";
 import { getAdminNavigation, getActiveAdminNavItemIds } from "./adminNav";
 import type { AdminNavigationGroup, AdminSection } from "./adminNav";
 import { adminLanguageTag } from "./i18n/pageLanguage";
@@ -196,6 +202,14 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const [mobileOpen, setMobileOpen] = useState(false);
   // The record name a child page reports once it has loaded (see `useBreadcrumbRecordName`).
   const [reportedRecordName, setReportedRecordName] = useState<string | null>(null);
+  // A page that is no navigation destination (access denied) names itself for the tab title.
+  const [reportedPageTitle, setReportedPageTitle] = useState<string | null>(null);
+  useAdminDocumentTitle(
+    adminDocumentTitle(
+      reportedPageTitle ?? adminPageTitleLabel(pathname, language, activeSection),
+      language,
+    ),
+  );
   const focusPageOnClose = useRef(false);
   const queryClient = useQueryClient();
   // A lapsed session sends staff to sign-in and back to this page; a deliberate logout must not.
@@ -350,11 +364,13 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
             </div>
           )}
           <BreadcrumbRecordContext.Provider value={setReportedRecordName}>
-            <AdminHomeRouteContext.Provider
-              value={identity ? getFirstAllowedAdminRoute(identity.admin.role) : null}
-            >
-              {children}
-            </AdminHomeRouteContext.Provider>
+            <AdminPageTitleContext.Provider value={setReportedPageTitle}>
+              <AdminHomeRouteContext.Provider
+                value={identity ? getFirstAllowedAdminRoute(identity.admin.role) : null}
+              >
+                {children}
+              </AdminHomeRouteContext.Provider>
+            </AdminPageTitleContext.Provider>
           </BreadcrumbRecordContext.Provider>
         </main>
       </div>

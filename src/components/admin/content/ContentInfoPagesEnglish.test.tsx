@@ -702,7 +702,7 @@ describe("adoption information in English", () => {
       ">編輯屋苑</h2>",
       'placeholder="備註（選填）"',
       ">編輯</button>",
-      ">取消發佈</button>",
+      ">取消發布</button>",
     ]);
   });
 });

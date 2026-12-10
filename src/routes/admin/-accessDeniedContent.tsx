@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { useAdminPageTitle } from "../../components/admin/adminDocumentTitle";
 import { useAdminCopy } from "../../components/admin/i18n/copy";
 import {
   adminIdentityQueryOptions,
@@ -10,6 +11,7 @@ import { accessDeniedCopy } from "./-accessDeniedCopy";
 // Kept out of the route file: an extra export there stays in the entry bundle.
 export function AccessDeniedContent() {
   const t = useAdminCopy(accessDeniedCopy);
+  useAdminPageTitle(t.title);
   const { data } = useQuery(adminIdentityQueryOptions());
   const backHref = firstAllowedAdminRouteForIdentity(data?.admin);
 

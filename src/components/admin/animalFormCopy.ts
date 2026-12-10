@@ -115,6 +115,11 @@ export const animalFormCopy = defineAdminCopy({
       cropX: "水平位置",
       cropY: "垂直位置",
       cropReset: "重設置中",
+      photosHeading: "相片",
+      afterFirstSave:
+        "首次儲存草稿後才可加入相片。儲存草稿後，頁面會轉到編輯頁，屆時可加入主相片及相片集相片。",
+      mainPhotoLabel: "主相片",
+      mainPhotoHint: "用於動物卡片及公開頁面頂部的一張相片，發布後公開。",
     },
     publish: {
       heading: "預覽及發布",
@@ -139,6 +144,7 @@ export const animalFormCopy = defineAdminCopy({
       legend: "相片集及審核資料",
       hint: "只有已批准並已發布的相片會公開。請設定排序、焦點、雙語替代文字及來源。",
       addLabel: "新增相片集相片",
+      pickerHint: "用於公開頁面相片集的額外相片；每張須審核批准，發布後才會公開。可一次選取多張。",
       photoNumber: (number: number) => `相片 ${number}`,
       moveUp: "上移",
       moveDown: "下移",
@@ -274,6 +280,12 @@ export const animalFormCopy = defineAdminCopy({
       cropX: "Horizontal position",
       cropY: "Vertical position",
       cropReset: "Reset to centre",
+      photosHeading: "Photos",
+      afterFirstSave:
+        "You can add photos after you save this draft for the first time. Save the draft, and the page opens the editor where you can add the main photo and gallery photos.",
+      mainPhotoLabel: "Main photo",
+      mainPhotoHint:
+        "One photo for the animal's card and the top of its public page. It is shown after you publish.",
     },
     publish: {
       heading: "Preview and publish",
@@ -302,6 +314,8 @@ export const animalFormCopy = defineAdminCopy({
       legend: "Photo gallery and review details",
       hint: "Only approved, published photos are shown to the public. Set the order, focal point, alt text in both languages and the source.",
       addLabel: "Add gallery photos",
+      pickerHint:
+        "Extra photos for the gallery on the public page. Each one needs review and approval, and is public only after you publish. You can choose several at once.",
       photoNumber: (number: number) => `Photo ${number}`,
       moveUp: "Move up",
       moveDown: "Move down",

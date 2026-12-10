@@ -74,7 +74,7 @@ export const faqCopy = defineAdminCopy({
       referToStaff: "轉介職員",
       matchedQuestions: "配對的問題：",
       advisedToContact: "此問題會建議訪客聯絡職員",
-      cacheNote: "已發佈的修改最多需要 5 分鐘才會在訪客的頁面上出現。",
+      cacheNote: "已發布的修改最多需要 5 分鐘才會在訪客的頁面上出現。",
     },
     gaps: {
       heading: "搜尋未有答案的主題（過去 30 日）",

@@ -197,7 +197,7 @@ export const editorCopy = defineAdminCopy({
       occurredAt: "發生時間",
       visibility: "可見度",
       body: "內容",
-      allowDrafts: "發佈後可產生領養人通知草稿",
+      allowDrafts: "發布後可產生領養人通知草稿",
       add: "新增故事更新",
     },
     media: {

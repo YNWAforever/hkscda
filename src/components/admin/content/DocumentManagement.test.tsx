@@ -36,7 +36,7 @@ describe("DocumentManagement", () => {
 
     expect(markup).toContain("文件");
     expect(markup).toContain("Annual Report 2025/26");
-    expect(markup).toContain("未發佈");
+    expect(markup).toContain("未發布");
   });
   test("guards release-managed documents while preserving unrelated controls", () => {
     const releaseId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";

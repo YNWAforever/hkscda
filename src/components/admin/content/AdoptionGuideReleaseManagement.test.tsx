@@ -96,7 +96,7 @@ describe("AdoptionGuideReleaseManagementView", () => {
     expect(html).toContain("中文 PDF");
     expect(html).toContain("English PDF");
     expect(html).toContain("知識庫內容");
-    expect(html).toContain("預覽及發佈");
+    expect(html).toContain("預覽及發布");
     expect(html).toContain("English PDF is required before submission.");
     expect(html).toContain("disabled");
   });
@@ -105,8 +105,8 @@ describe("AdoptionGuideReleaseManagementView", () => {
     const staffHtml = renderAdminInChinese(view({ role: "staff", release: readyReview }));
     const adminHtml = renderAdminInChinese(view({ role: "admin", release: readyReview }));
 
-    expect(staffHtml).not.toContain("正式發佈");
-    expect(adminHtml).toContain("正式發佈");
+    expect(staffHtml).not.toContain("正式發布");
+    expect(adminHtml).toContain("正式發布");
   });
 
   test("renders loading, API error, empty-list, filters, and history states", () => {

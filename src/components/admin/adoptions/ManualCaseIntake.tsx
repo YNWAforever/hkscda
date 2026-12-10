@@ -16,7 +16,7 @@ import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { Textarea } from "../../ui/textarea";
-import { bilingualStatusName, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
+import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure } from "../LoadFailure";
 import { fetchCoordinatorJson } from "./api";
 import { MatchableAnimalSelect } from "./MatchableAnimalSelect";
@@ -251,7 +251,7 @@ function StatusSelect({
       <SelectContent>
         {statuses.map((status) => (
           <SelectItem key={status.id} value={status.id}>
-            {bilingualStatusName(status, language)}
+            {statusDisplayName(status, language)}
           </SelectItem>
         ))}
       </SelectContent>

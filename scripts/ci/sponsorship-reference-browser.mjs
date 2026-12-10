@@ -34,7 +34,7 @@ async function verifyViewport(browser, label, viewport) {
     await page.locator("#admin-login-email").fill(adminEmail);
     await page.locator("#admin-login-password").fill(password);
     await submit.click();
-    await page.waitForURL((url) => /^\/admin\/?$/.test(url.pathname));
+    await page.waitForURL((url) => /^\/admin\/tasks\/?$/.test(url.pathname));
     await page.goto(app + "/admin/sponsorships");
 
     const search = page.getByRole("textbox", { name: "搜尋支持者姓名、電郵或編號" });

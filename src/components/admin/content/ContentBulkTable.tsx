@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import type { ContentSummary } from "../../../lib/content/types";
+import { Button } from "../../ui/button";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { managementCopy } from "./managementCopy";
@@ -52,6 +53,9 @@ export function ContentBulkTable({
   const [result, setResult] = useState<{ saved: number; failed: string[] } | null>(null);
   const locked = busy || loading || fetching || Boolean(error);
   const eligible = rows.filter(editable);
+  // Once the list has loaded, say why the action is off instead of leaving a dead button.
+  const nothingToEdit = !editing && !locked && eligible.length === 0;
+  const hintId = useId();
   const maxLength = field === "contentOwner" ? 120 : 500;
   const text = value.trim();
   const stale = selected.some(
@@ -118,20 +122,29 @@ export function ContentBulkTable({
     <>
       {onSaved && (
         <div className="space-y-3">
-          <button
-            type="button"
-            className="btn-secondary min-h-11"
-            aria-expanded={editing}
-            disabled={busy || (!editing && (locked || !eligible.length))}
-            onClick={() => {
-              setEditing(!editing);
-              setSelected([]);
-              setValue("");
-              setResult(null);
-            }}
-          >
-            {editing ? bulk.close : bulk.edit}
-          </button>
+          {/* A neutral action: bulk edit changes metadata, it does not delete anything. */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={editing}
+              aria-describedby={nothingToEdit ? hintId : undefined}
+              disabled={busy || (!editing && (locked || !eligible.length))}
+              onClick={() => {
+                setEditing(!editing);
+                setSelected([]);
+                setValue("");
+                setResult(null);
+              }}
+            >
+              {editing ? bulk.close : bulk.edit}
+            </Button>
+            {nothingToEdit && (
+              <p id={hintId} className="text-sm text-[var(--color-text-muted)]">
+                {bulk.nothingToEdit}
+              </p>
+            )}
+          </div>
           {editing && (
             <fieldset
               disabled={locked}

@@ -61,7 +61,7 @@ other way round.
 | 個案       | case                 | An adoption case handled by a coordinator. Not "ticket" or "file".                                                |
 | 家庭人數   | household size       | The number of people in an adopter's home. Not "family size".                                                     |
 | 退回       | return               | An adopted animal coming back. 記錄退回 is "Record return"; the adoption record stays.                            |
-| 配對       | match                | Linking an adopter to an animal. The verb is "match".                                                             |
+| 配對       | match                | Linking an adopter to an animal. The verb is "match". An approved match is 已批核配對 and its status 已批核, not 配對批准. |
 | 動物       | animal               | The record of a cat or dog.                                                                                       |
 | 動物流程   | animal lifecycle     | The stages an animal moves through. It is also a coordinator status category.                                     |
 | 探訪       | visit                | A visit in an adoption case. 探訪跟進 is "Visit follow-up" and 探訪偏好 is "Visit preferences".                   |
@@ -196,7 +196,7 @@ other way round.
 | 年度報告     | annual report           | The yearly report page and its documents.                                                               |
 | 批核         | approve                 | Decide yes. 批准, 核准 and 審批 mean the same: always write "approve". 已批核 is "Approved".            |
 | 來源審核     | source review           | Checking where content comes from before it can be published. 示範資料 is "demo data": not publishable. |
-| 取消發佈     | unpublish               | Make a published version non-public again.                                                              |
+| 取消發布     | unpublish               | Make a published version non-public again.                                                              |
 | 拒絕         | reject                  | Decide no. 已拒絕 is "Rejected". 不批准 is "Not approved".                                              |
 | 版本         | version                 | One saved state of a record. 新版本 is "new version".                                                   |
 | 知識庫       | knowledge base          | Reference content behind the help search.                                                               |
@@ -217,8 +217,8 @@ other way round.
 | 救援故事     | rescue story            | A content type: the story of one rescue. 故事更新 is "story update", 故事牆 is "story wall".            |
 | 通知草稿     | notification draft      | A message staff send to an adopter or supporter by hand. 略過 is "Dismiss"; the status is "Dismissed".  |
 | 替代文字     | alt text                | The text read out for an image.                                                                         |
+| 發布         | publish                 | Make a version public. Write 發布, never the variant 發佈. 已發布 is "Published".                        |
 | 發布資格     | publication eligibility | The content editor settings that decide whether a piece of content may be published.                    |
-| 發佈         | publish                 | Make a version public. 發布 means the same: always write "publish". 已發佈 is "Published".              |
 | 預覽         | preview                 | Shows the result before it is published or applied. The verb is "preview".                              |
 | 團隊與管治   | team and governance     | The team profiles and governance documents.                                                             |
 | 慈善市集     | charity market          | A content type.                                                                                         |
@@ -305,7 +305,7 @@ other way round.
 | 工作區       | workspace           | The page where a task is done. The link is "Open workspace".                                                                                                                                                      |
 | 成功         | succeeded           | The result of one item in a bulk action.                                                                                                                                                                          |
 | 技術參考     | technical reference | The operation id of a bulk action, to quote when reporting a problem.                                                                                                                                             |
-| 步驟         | step                | A numbered suggestion on the task overview.                                                                                                                                                                       |
+| 步驟         | step                | One stage of an in-page guide (本頁步驟 is "Steps on this page") or of the about page's journey. The task overview's cards are independent queues, not steps, so they are not numbered.                           |
 | 後台         | admin               | The back office, as in the breadcrumb root "Admin". 後台使用者 is "admin users".                                                                                                                                  |
 | 原本／套用後 | before / after      | The value before and after a bulk action.                                                                                                                                                                         |
 | 略過         | skipped             | Left out of a bulk action or a reconciliation on purpose: 已略過 is "Skipped". A notification draft a staff member chose not to send is the other sense: 略過 is "Dismiss" and 已略過 "Dismissed" (see 通知草稿). |

@@ -122,7 +122,7 @@ describe("FaqAnswerTester", () => {
   });
 
   test("the 5-minute cache line is always shown", () => {
-    const line = "已發佈的修改最多需要 5 分鐘才會在訪客的頁面上出現。";
+    const line = "已發布的修改最多需要 5 分鐘才會在訪客的頁面上出現。";
 
     expect(textOf(render())).toContain(line);
     expect(textOf(render({ query: "探訪收容所", draftHidden: true }))).toContain(line);

@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { AnimalGalleryItem } from "../../types/animal";
 import { animalFormCopy } from "./animalFormCopy";
+import { animalPhotoInputClass } from "./animalPhotoInput";
 import { useAdminCopy } from "./i18n/copy";
 
 export type EditableGalleryItem = AnimalGalleryItem & { file?: File; previewFile?: File };
@@ -35,14 +36,20 @@ export function AnimalGalleryEditor({
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
       <legend className="px-1 text-sm font-semibold">{copy.legend}</legend>
-      <p className="text-xs text-[var(--color-text-muted)]">
-        {copy.hint} {upload.formats}
+      <label htmlFor="animal-gallery-photos" className="block text-sm font-medium">
+        {copy.addLabel}
+      </label>
+      <p id="animal-gallery-photos-hint" className="text-xs text-[var(--color-text-muted)]">
+        {copy.pickerHint} {upload.formats}
       </p>
       <input
+        id="animal-gallery-photos"
         aria-label={copy.addLabel}
+        aria-describedby="animal-gallery-photos-hint animal-gallery-hint"
         type="file"
         accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
         multiple
+        className={animalPhotoInputClass}
         onChange={(event) => {
           const errors: string[] = [];
           const valid = Array.from(event.target.files ?? []).filter((file) => {
@@ -70,6 +77,9 @@ export function AnimalGalleryEditor({
           event.currentTarget.value = "";
         }}
       />
+      <p id="animal-gallery-hint" className="text-xs text-[var(--color-text-muted)]">
+        {copy.hint}
+      </p>
       {fileErrors.length > 0 && (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {fileErrors.join(" ")}

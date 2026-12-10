@@ -21,6 +21,9 @@ export const animalProfileCopy = defineAdminCopy({
       legacy: "這是舊有的年齡記錄。請核對含糊的單位；清空此欄可改用數字及單位。",
       required: "請填寫年齡，或填寫出生日期讓系統按出生日期計算。",
       derived: (age: string) => `按出生日期計算：${age}`,
+      derivedWins: "已填寫出生日期，公開頁面會顯示按出生日期計算的年齡，不會顯示估計年齡。",
+      conflict: (typed: string, derived: string) =>
+        `估計年齡（${typed}）與出生日期不符。公開頁面會顯示按出生日期計算的 ${derived}；請更正估計年齡或出生日期，或清空估計年齡。`,
     },
   },
   en: {
@@ -46,6 +49,10 @@ export const animalProfileCopy = defineAdminCopy({
         "Check the units in this older entry. Clear it to enter a number and select months or years.",
       required: "Enter an age, or enter a date of birth so the system can work it out.",
       derived: (age: string) => `Worked out from the date of birth: ${age}`,
+      derivedWins:
+        "A date of birth is recorded, so the public page shows the age worked out from it, not the estimated age.",
+      conflict: (typed: string, derived: string) =>
+        `The estimated age (${typed}) doesn't match the date of birth. The public page shows ${derived}, worked out from the date of birth. Correct the estimated age or the date of birth, or clear the estimated age.`,
     },
   },
 });

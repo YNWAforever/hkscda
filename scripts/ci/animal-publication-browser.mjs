@@ -64,7 +64,7 @@ try {
   await staff.locator("#admin-login-password").fill(password);
   await staff.locator("button[type=submit]").click();
   await staff
-    .waitForURL((u) => u.pathname === "/admin" || u.pathname === "/admin/")
+    .waitForURL((u) => u.pathname === "/admin/tasks" || u.pathname === "/admin/tasks/")
     .catch(async (e) => {
       console.log("Login status:", await staff.getByRole("alert").allTextContents());
       throw e;

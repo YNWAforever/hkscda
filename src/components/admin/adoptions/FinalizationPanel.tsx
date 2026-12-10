@@ -15,7 +15,7 @@ import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
-import { bilingualStatusName, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
+import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { useAdminCopy } from "../i18n/copy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
@@ -36,6 +36,7 @@ import {
   isBeforeHomeVisit,
 } from "./caseWorkflowLogic";
 import type { FinalizationFormState, FinalizationIssue } from "./caseWorkflowLogic";
+import { isCaseFinalized } from "./caseFinalization";
 import { finalizationCopy } from "./copy";
 import { adoptionFormatCopy } from "./formatCopy";
 
@@ -104,6 +105,8 @@ export function FinalizationPanel({
   const placements = successfulAdoptions ?? (successfulAdoption ? [successfulAdoption] : []);
   const placementToReturn = placements.find((placement) => placement.id === returnId);
   const jointNames = jointAdoption?.kind === "joint" ? jointAdoption.animalNames.join(" / ") : null;
+  // Only an unreturned placement locks the case; once every animal is back it can be finalised again.
+  const finalized = isCaseFinalized(placements);
   const jointHistory =
     placements.length > 1 || placements.some((placement) => placement.jointPosition != null);
 
@@ -165,7 +168,7 @@ export function FinalizationPanel({
 
   const finalizeMutation = useMutation<FinalizeResponse, Error, void>({
     mutationFn: () => {
-      if (!payload || placements.length || !selectedOutcomeIsAdopted) {
+      if (!payload || finalized || !selectedOutcomeIsAdopted) {
         throw new Error(copy.completeRequired);
       }
 
@@ -198,7 +201,7 @@ export function FinalizationPanel({
   const invalidSelectedOutcome = Boolean(selectedOutcome && !selectedOutcomeIsAdopted);
   const canFinalize =
     Boolean(payload) &&
-    placements.length === 0 &&
+    !finalized &&
     !missingApprovedMatch &&
     !missingAdoptedOutcome &&
     !invalidSelectedOutcome &&
@@ -221,7 +224,7 @@ export function FinalizationPanel({
       </div>
 
       {placements.length ? (
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 border-b border-[var(--color-border)] p-4 last:border-b-0">
           {jointHistory ? (
             <h3 className="font-semibold text-[var(--color-panel)]">{copy.jointPlacements}</h3>
           ) : null}
@@ -327,7 +330,9 @@ export function FinalizationPanel({
             }}
           />
         </div>
-      ) : (
+      ) : null}
+      {/* The finalisation form only while no placement is in force: the server refuses a second one. */}
+      {finalized ? null : (
         <div className="space-y-4 p-4">
           {jointNames ? (
             <div>
@@ -388,7 +393,7 @@ export function FinalizationPanel({
                 <SelectContent>
                   {outcomeStatuses.map((status) => (
                     <SelectItem key={status.id} value={status.id}>
-                      {bilingualStatusName(status, language)}
+                      {statusDisplayName(status, language)}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -25,7 +25,7 @@ export const paymentMethodsCopy = defineAdminCopy({
     add: "新增付款方式設定",
     submit: "提交審批",
     withdraw: "撤回",
-    approveAndPublish: "核准並發佈",
+    approveAndPublish: "核准並發布",
     needsAnotherApprover: "需要由另一位財務或管理員核准",
     needsPublishingRole: "只有財務或管理員可以核准。",
     form: {

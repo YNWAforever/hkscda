@@ -8,30 +8,41 @@ import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { operationsCopy } from "./copy";
+import { hasNoOpenTasks } from "./taskOverviewState";
 
 export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
   const { language } = useAdminLanguage();
   const copy = pickAdminCopy(operationsCopy, language).guidance;
+  // Every queue read and empty: one "nothing to do" instead of a card per empty queue.
+  if (hasNoOpenTasks(cards)) {
+    return (
+      <section
+        aria-labelledby="task-guidance-title"
+        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
+      >
+        <h2 id="task-guidance-title" className="text-xl font-semibold text-[var(--color-panel)]">
+          {copy.nothingToDo}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.nothingToDoDetail}</p>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="task-guidance-title">
       <h2 id="task-guidance-title" className="text-xl font-semibold text-[var(--color-panel)]">
         {copy.heading}
       </h2>
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      <ol className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card, index) => {
+      {/* The queues are independent, so they are a list, not a numbered sequence. */}
+      <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map((card) => {
           // The server sends zh-HK text; the card key finds the text in the active language, and an
           // unknown key (version skew after a deploy) falls back to the server text.
           const text = taskCardTextFor(card, language);
           return (
             <li key={card.key}>
               <article className="h-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-                <p className="text-sm font-semibold text-[var(--color-text-muted)]">
-                  {copy.step(index + 1)}
-                </p>
-                <h3 className="mt-1 text-lg font-semibold text-[var(--color-panel)]">
-                  {text.label}
-                </h3>
+                <h3 className="text-lg font-semibold text-[var(--color-panel)]">{text.label}</h3>
                 <p className="mt-2 text-sm text-[var(--color-text-muted)]">{text.guidance}</p>
                 <p className="mt-2 text-2xl font-bold" role="status">
                   {card.metric.state === "ready" ? card.metric.count : copy.unavailable}
@@ -51,7 +62,7 @@ export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
             </li>
           );
         })}
-      </ol>
+      </ul>
     </section>
   );
 }
