@@ -1162,7 +1162,7 @@ describe("content editor in English", () => {
       "動物 · 主要主角",
       "故事牆設定",
       ">暫養康復</option>",
-      "發佈後可產生領養人通知草稿",
+      "發布後可產生領養人通知草稿",
       "上傳圖片作為封面或故事更新相片（JPG、PNG 或 WEBP，8 MiB 以內）。",
       `${UPDATE_TWO}（內部）</option>`,
       "（未命名活動）",
@@ -2144,7 +2144,7 @@ describe("the copy modules", () => {
     expect(cmsStateCopy.zh).toEqual({
       draft: "草稿",
       in_review: "審閱中",
-      published: "已發佈",
+      published: "已發布",
       archived: "已封存",
     });
     expect(cmsStateCopy.en).toEqual({

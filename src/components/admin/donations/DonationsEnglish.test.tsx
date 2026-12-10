@@ -270,6 +270,28 @@ describe("payments reconcile in English", () => {
     expect(staff).not.toContain("Issue receipt");
   });
 
+  test("puts the payment list first and the reconcile tools below it, collapsed", () => {
+    loadPayments();
+    const markup = renderAdminInEnglish(<PaymentsReconcile />);
+    const list = markup.indexOf(">Payment status<");
+    const tools = markup.indexOf(">Reconcile and import tools</h2>");
+    const bank = markup.indexOf("Bank statement preview and one-by-one confirmation");
+    const jobs = markup.indexOf("Failed receipt and notification jobs");
+    expect(list).toBeGreaterThan(-1);
+    expect(tools).toBeGreaterThan(list);
+    expect(bank).toBeGreaterThan(tools);
+    expect(jobs).toBeGreaterThan(tools);
+    // Collapsed by default: the details element carries no open attribute.
+    const details = markup.match(/<details[^>]*>/)?.[0] ?? "";
+    expect(details).not.toBe("");
+    expect(details).not.toMatch(/\sopen/);
+    expect(markup).toContain(
+      "Bank statement preview, failed receipt and notification jobs, and external donation imports.",
+    );
+    loadPayments("staff");
+    expect(renderAdminInEnglish(<PaymentsReconcile />)).not.toContain("Reconcile and import tools");
+  });
+
   test("BUG-28: Export CSV is offered to a treasurer but not to staff, whose export always 403s", () => {
     loadPayments();
     expect(renderAdminInEnglish(<PaymentsReconcile />)).toContain("Export CSV");
@@ -498,7 +520,10 @@ describe("bank statement dry run in English", () => {
     for (const text of [
       "Bank statement preview and one-by-one confirmation",
       "Step one is a preview and candidate search only.",
-      "Standard columns: <code>bank_reference,received_on,currency,amount_hkd,payment_hint</code>",
+      "The first line of the CSV must be these five column names",
+      "<code>received_on</code> — the date received, as YYYY-MM-DD",
+      "<code>amount_hkd</code> — the amount in HK$ with two decimals",
+      "The first line must read exactly: <code>bank_reference,received_on,currency,amount_hkd,payment_hint</code>",
       ">Choose the standard CSV<",
       ">Create read-only preview<",
     ]) {
@@ -576,7 +601,8 @@ describe("bank statement dry run in English", () => {
     expect(panel).toContain(
       "第一步只作預覽與候選搜尋，不會確認入帳、退款或發送通知。銀行原始格式須先轉成內部標準 CSV；每檔最多 1,000 筆，僅接受 HKD 入款。只有建立快照後逐筆確認，才會記錄入帳及可恢復的收條工作。",
     );
-    expect(panel).toContain("標準欄位：<code>");
+    expect(panel).toContain("第一行須與此完全相同：<code>");
+    expect(panel).toContain("<code>received_on</code> — 收款日期，格式為 YYYY-MM-DD");
   });
 });
 

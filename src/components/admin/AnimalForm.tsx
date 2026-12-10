@@ -38,6 +38,7 @@ import {
 import {
   derivedPublicAge,
   estimatedAgeUnits,
+  publicAgePresentation,
   simpleEstimatedAge,
 } from "../../lib/animals/publicAge";
 import { publicDraftPresentation } from "../../lib/animals/publicProfilePresentation";
@@ -45,6 +46,8 @@ import { publicProfileErrorMessages, publicProfileFieldId } from "./animalProfil
 import { animalProfileCopy } from "./animalProfileCopy";
 import type { Animal } from "../../types/animal";
 import { AnimalGalleryEditor, type EditableGalleryItem } from "./AnimalGalleryEditor";
+import { ageEstimateConflictsWithBirthday } from "./animalAgeEstimate";
+import { animalPhotoInputClass } from "./animalPhotoInput";
 import { hasPublishablePhoto } from "./animalPublishWarnings";
 import { useAdminLanguage } from "./adminI18n";
 import { animalFormCopy } from "./animalFormCopy";
@@ -888,6 +891,14 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
   // under the manual age fields (and null when the birthday is empty, malformed or in the
   // future; the public-information validation reports those cases).
   const derivedAgeHint = derivedPublicAge(profileFields.birthday);
+  // A typed estimate that disagrees with the birthday would be saved but never shown publicly;
+  // warn while staff are editing instead of saving the mismatch silently.
+  const ageConflict = ageEstimateConflictsWithBirthday(estimate, derivedAgeHint);
+  const ageHintIds = derivedAgeHint
+    ? ageConflict
+      ? "animal-age-hint animal-age-conflict"
+      : "animal-age-hint"
+    : undefined;
   const { fieldErrors: profileFieldErrors } = publicProfileErrorMessages(profileIssues, language);
   // One public-profile field's rejection, rendered directly under the control. `role="alert"`
   // announces it when it appears, and the control points at the id through aria-describedby.
@@ -1141,7 +1152,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                       <input
                         {...register("age")}
                         id="animal-age"
-                        aria-describedby="legacy-age-hint"
+                        aria-describedby={["legacy-age-hint", ageHintIds].filter(Boolean).join(" ")}
+                        aria-invalid={ageConflict || undefined}
                         className={field}
                       />
                       <p
@@ -1160,7 +1172,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                         step="1"
                         className={field}
                         value={parsedEstimate?.[1] ?? ""}
-                        aria-describedby={derivedAgeHint ? "animal-age-hint" : undefined}
+                        aria-describedby={ageHintIds}
+                        aria-invalid={ageConflict || undefined}
                         onChange={(event) => {
                           const amount = event.target.value;
                           if (/^\d*$/.test(amount))
@@ -1198,6 +1211,21 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                   {derivedAgeHint && (
                     <p id="animal-age-hint" className="text-[var(--color-text-muted)] text-xs mt-1">
                       {profileCopy.age.derived(
+                        language === "en" ? derivedAgeHint.en : derivedAgeHint.zh,
+                      )}{" "}
+                      {profileCopy.age.derivedWins}
+                    </p>
+                  )}
+                  {derivedAgeHint && ageConflict && (
+                    <p
+                      id="animal-age-conflict"
+                      role="status"
+                      className="mt-1 rounded-md border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] px-2 py-1 text-xs text-[var(--color-warning)]"
+                    >
+                      {profileCopy.age.conflict(
+                        language === "en"
+                          ? publicAgePresentation({ age: estimate }).en
+                          : estimate.trim(),
                         language === "en" ? derivedAgeHint.en : derivedAgeHint.zh,
                       )}
                     </p>
@@ -1498,123 +1526,147 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
               </div>
             </details>
 
-            <div>
-              <label htmlFor="animal-photo" className="block text-sm font-medium mb-1">
-                {copy.form.photo}
-              </label>
-              <input
-                id="animal-photo"
-                type="file"
-                accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
-                onChange={(e) => {
-                  const file = e.currentTarget.files?.[0];
-                  e.currentTarget.value = "";
-                  if (!file) return;
-                  const issue = animalPhotoFileIssue(file);
-                  setMainPhotoError(issue ? `${file.name} · ${formCopy.upload[issue]}` : "");
-                  if (!issue) setImageFile(file);
-                }}
-                className="text-sm"
-              />
-              <p className="text-xs text-[var(--color-text-muted)]">{formCopy.upload.formats}</p>
-              {mainPhotoError && (
-                <p role="alert" className="text-sm text-[var(--color-error)]">
-                  {mainPhotoError}
+            {/* A new animal has no record to attach photos to until its first save, which opens
+                the editor; say so instead of offering pickers here. */}
+            {!existing ? (
+              <section
+                aria-labelledby="animal-photos-heading"
+                className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-4"
+              >
+                <h3 id="animal-photos-heading" className="text-sm font-semibold">
+                  {formCopy.upload.photosHeading}
+                </h3>
+                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                  {formCopy.upload.afterFirstSave}
                 </p>
-              )}
-              {imageFile || savedMainFile || savedImage || savedDraftImage ? (
-                <div className="mt-2 space-y-2">
-                  <AnimalPhotoPreview
-                    file={imageFile ?? savedMainFile}
-                    url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
-                    alt={copy.form.imageAlt}
-                    focalX={mainFocal.x}
-                    focalY={mainFocal.y}
-                    editable
-                    onFocalChange={(focal) => {
-                      setMainFocal(focal);
-                      markDirty();
-                    }}
-                    className="w-full max-w-sm"
-                  />
-                  <p className="text-xs text-[var(--color-text-muted)]">
-                    {formCopy.upload.cropHint}
+              </section>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="animal-photo" className="block text-sm font-medium mb-1">
+                    {formCopy.upload.mainPhotoLabel}
+                  </label>
+                  <p id="animal-photo-hint" className="mb-2 text-xs text-[var(--color-text-muted)]">
+                    {formCopy.upload.mainPhotoHint} {formCopy.upload.formats}
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {(
-                      [
-                        ["x", formCopy.upload.cropX],
-                        ["y", formCopy.upload.cropY],
-                      ] as const
-                    ).map(([axis, label]) => (
-                      <label key={axis} className="text-xs font-semibold">
-                        {label}
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={mainFocal[axis]}
-                          onChange={(event) => {
-                            setMainFocal((current) => ({
-                              ...current,
-                              [axis]: clampAnimalFocal(Number(event.target.value)),
-                            }));
-                            markDirty();
-                          }}
-                          className="mt-1 w-full"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setMainFocal({ x: 50, y: 50 });
-                      markDirty();
+                  <input
+                    id="animal-photo"
+                    type="file"
+                    aria-describedby="animal-photo-hint"
+                    accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      e.currentTarget.value = "";
+                      if (!file) return;
+                      const issue = animalPhotoFileIssue(file);
+                      setMainPhotoError(issue ? `${file.name} · ${formCopy.upload[issue]}` : "");
+                      if (!issue) setImageFile(file);
                     }}
-                  >
-                    {formCopy.upload.cropReset}
-                  </Button>
+                    className={animalPhotoInputClass}
+                  />
+                  {mainPhotoError && (
+                    <p role="alert" className="text-sm text-[var(--color-error)]">
+                      {mainPhotoError}
+                    </p>
+                  )}
+                  {imageFile || savedMainFile || savedImage || savedDraftImage ? (
+                    <div className="mt-2 space-y-2">
+                      <AnimalPhotoPreview
+                        file={imageFile ?? savedMainFile}
+                        url={savedDraftImage ? photoUrls[savedDraftImage] : savedImage}
+                        alt={copy.form.imageAlt}
+                        focalX={mainFocal.x}
+                        focalY={mainFocal.y}
+                        editable
+                        onFocalChange={(focal) => {
+                          setMainFocal(focal);
+                          markDirty();
+                        }}
+                        className="w-full max-w-sm"
+                      />
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {formCopy.upload.cropHint}
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(
+                          [
+                            ["x", formCopy.upload.cropX],
+                            ["y", formCopy.upload.cropY],
+                          ] as const
+                        ).map(([axis, label]) => (
+                          <label key={axis} className="text-xs font-semibold">
+                            {label}
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={mainFocal[axis]}
+                              onChange={(event) => {
+                                setMainFocal((current) => ({
+                                  ...current,
+                                  [axis]: clampAnimalFocal(Number(event.target.value)),
+                                }));
+                                markDirty();
+                              }}
+                              className="mt-1 w-full"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setMainFocal({ x: 50, y: 50 });
+                          markDirty();
+                        }}
+                      >
+                        {formCopy.upload.cropReset}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {savedDraftImage &&
+                    !imageFile &&
+                    !savedMainFile &&
+                    !photoUrls[savedDraftImage] && (
+                      <p className="text-sm">{formCopy.upload.savedPrivate}</p>
+                    )}
+                  {imageFile && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setImageFile(null);
+                        setMainPhotoError("");
+                        markDirty();
+                      }}
+                    >
+                      {formCopy.upload.cancel}
+                    </Button>
+                  )}
+                  {imageFile || gallery.some((item) => item.file) ? (
+                    <UploadCheckNotice
+                      existing={existing}
+                      animalId={animalId}
+                      imageFileName={imageFile?.name ?? null}
+                      galleryFiles={gallery.flatMap((item) =>
+                        item.file ? [{ id: item.id, name: item.file.name }] : [],
+                      )}
+                    />
+                  ) : null}
                 </div>
-              ) : null}
-              {savedDraftImage && !imageFile && !savedMainFile && !photoUrls[savedDraftImage] && (
-                <p className="text-sm">{formCopy.upload.savedPrivate}</p>
-              )}
-              {imageFile && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setImageFile(null);
-                    setMainPhotoError("");
+                <AnimalGalleryEditor
+                  items={gallery}
+                  photoUrls={photoUrls}
+                  onChange={(items) => {
+                    setGallery(items);
                     markDirty();
                   }}
-                >
-                  {formCopy.upload.cancel}
-                </Button>
-              )}
-              {imageFile || gallery.some((item) => item.file) ? (
-                <UploadCheckNotice
-                  existing={existing}
-                  animalId={animalId}
-                  imageFileName={imageFile?.name ?? null}
-                  galleryFiles={gallery.flatMap((item) =>
-                    item.file ? [{ id: item.id, name: item.file.name }] : [],
-                  )}
                 />
-              ) : null}
-            </div>
-            <AnimalGalleryEditor
-              items={gallery}
-              photoUrls={photoUrls}
-              onChange={(items) => {
-                setGallery(items);
-                markDirty();
-              }}
-            />
+              </>
+            )}
           </fieldset>
         </form>
         {versions.length > 0 && (

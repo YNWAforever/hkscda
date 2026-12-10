@@ -181,7 +181,7 @@ describe("content (posts, timelines, governance, FAQ, guides, instructions, link
     const history = adoptionGuideCopy.zh.history;
     expect(history.created(BOUNDARY)).toBe(`建立：${ZH_BOUNDARY}`);
     expect(history.submitted(NOON)).toBe(`提交：${ZH_NOON}`);
-    expect(history.published(NOON)).toBe(`發佈：${ZH_NOON}`);
+    expect(history.published(NOON)).toBe(`發布：${ZH_NOON}`);
     expect(history.archived(NOON)).toBe(`封存：${ZH_NOON}`);
     expect(adoptionInstructionsCopy.zh.lastUpdated(BOUNDARY, null)).toBe(
       `最後更新：${ZH_BOUNDARY} · 系統`,

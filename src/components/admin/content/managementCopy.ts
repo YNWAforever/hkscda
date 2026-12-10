@@ -30,6 +30,7 @@ export const managementCopy = defineAdminCopy({
     bulk: {
       edit: "批次編輯",
       close: "結束批次編輯",
+      nothingToEdit: "本頁沒有可批次編輯的內容。",
       select: "選取",
       selectTitle: (title: string) => `選取 ${title}`,
       selectPage: "選取本頁",
@@ -132,6 +133,7 @@ export const managementCopy = defineAdminCopy({
     bulk: {
       edit: "Bulk edit",
       close: "Close bulk editor",
+      nothingToEdit: "There is nothing on this page to bulk edit.",
       select: "Select",
       selectTitle: (title: string) => `Select ${title}`,
       selectPage: "Select this page",

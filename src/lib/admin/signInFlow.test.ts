@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 
-import { getFirstAllowedAdminRoute, type AdminIdentity } from "./access";
+import type { AdminIdentity } from "./access";
 import { ADMIN_IDENTITY_QUERY_KEY } from "./identity";
 import { AdminHttpError, type AdminMeResponse } from "./session";
 import { completeSignIn, signOutAndLeave } from "./signInFlow";
@@ -52,16 +52,16 @@ describe("completeSignIn", () => {
     expect(queryClient.getQueryData<string[]>(["animals"])).toEqual(["old"]);
   });
 
-  test("falls back to the role's first page for an unsafe redirect", async () => {
+  test("falls back to the task overview for an unsafe redirect", async () => {
     const { queryClient, push, signOut } = signInSetup(meResponse(staff));
     await completeSignIn({ queryClient, redirectParam: "//evil.example/admin", push, signOut });
-    expect(push).toHaveBeenCalledWith(getFirstAllowedAdminRoute("staff"));
+    expect(push).toHaveBeenCalledWith("/admin/tasks");
   });
 
-  test("falls back to /admin when the identity fetch fails", async () => {
+  test("falls back to the task overview when the identity fetch fails", async () => {
     const { queryClient, push, signOut } = signInSetup(new Error("offline"));
     await completeSignIn({ queryClient, redirectParam: undefined, push, signOut });
-    expect(push).toHaveBeenCalledWith("/admin");
+    expect(push).toHaveBeenCalledWith("/admin/tasks");
   });
 
   test("clears the whole cache when a previous identity exists and the new one cannot be confirmed", async () => {
@@ -69,7 +69,7 @@ describe("completeSignIn", () => {
     await completeSignIn({ queryClient, redirectParam: undefined, push, signOut });
     expect(queryClient.getQueryData(["animals"])).toBeUndefined();
     expect(queryClient.getQueryData(ADMIN_IDENTITY_QUERY_KEY)).toBeUndefined();
-    expect(push).toHaveBeenCalledWith("/admin");
+    expect(push).toHaveBeenCalledWith("/admin/tasks");
   });
 
   test("clears the whole cache when a different person signs in", async () => {
@@ -79,7 +79,7 @@ describe("completeSignIn", () => {
     expect(
       queryClient.getQueryData<AdminMeResponse>(ADMIN_IDENTITY_QUERY_KEY)?.admin.authUserId,
     ).toBe("u2");
-    expect(push).toHaveBeenCalledWith(getFirstAllowedAdminRoute("staff"));
+    expect(push).toHaveBeenCalledWith("/admin/tasks");
   });
 
   test("BUG-57: /me 403 after sign-in signs out locally and returns an error instead of navigating", async () => {
@@ -109,7 +109,7 @@ describe("completeSignIn", () => {
     const result = await completeSignIn({ queryClient, redirectParam: undefined, push, signOut });
     expect(result).toBeUndefined();
     expect(signOut).not.toHaveBeenCalled();
-    expect(push).toHaveBeenCalledWith("/admin");
+    expect(push).toHaveBeenCalledWith("/admin/tasks");
   });
 });
 

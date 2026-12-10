@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { getFirstAllowedAdminRoute, type AdminIdentity } from "./access";
-import { loginUrlFor, postSignInDestination, safeAdminRedirect } from "./loginRedirect";
+import type { AdminIdentity } from "./access";
+import {
+  ADMIN_SIGN_IN_LANDING,
+  loginUrlFor,
+  postSignInDestination,
+  safeAdminRedirect,
+} from "./loginRedirect";
 
 const admin: AdminIdentity = {
   id: "a1",
@@ -135,34 +140,36 @@ describe("postSignInDestination", () => {
     expect(postSignInDestination("/admin/payment-methods", admin)).toBe("/admin/payment-methods");
   });
 
-  test("uses the role's first allowed page when there is no safe redirect", () => {
-    expect(postSignInDestination(undefined, admin)).toBe(getFirstAllowedAdminRoute("treasurer"));
-    expect(postSignInDestination("//evil.example", admin)).toBe(
-      getFirstAllowedAdminRoute("treasurer"),
-    );
-    expect(postSignInDestination("/admin/../../evil", staff)).toBe(
-      getFirstAllowedAdminRoute("staff"),
-    );
+  test("lands on the task overview when there is no safe redirect", () => {
+    expect(postSignInDestination(undefined, admin)).toBe(ADMIN_SIGN_IN_LANDING);
+    expect(postSignInDestination("//evil.example", admin)).toBe(ADMIN_SIGN_IN_LANDING);
+    expect(postSignInDestination("/admin/../../evil", staff)).toBe(ADMIN_SIGN_IN_LANDING);
   });
 
   test("never returns staff to a sign-in page through case or percent-encoding", () => {
     for (const alias of ["/admin/%6Cogin", "/admin/Login", "/admin/reset-%70assword"]) {
-      expect(postSignInDestination(alias, staff)).toBe(getFirstAllowedAdminRoute("staff"));
+      expect(postSignInDestination(alias, staff)).toBe(ADMIN_SIGN_IN_LANDING);
     }
   });
 
-  test("uses the first allowed page when the role cannot open the requested one", () => {
+  test("lands on the task overview when the role cannot open the requested one", () => {
     // /admin/supporters is a treasurer page that staff cannot open; animals is the reverse.
-    expect(postSignInDestination("/admin/supporters", staff)).toBe(
-      getFirstAllowedAdminRoute("staff"),
-    );
-    expect(postSignInDestination("/admin/animals", admin)).toBe(
-      getFirstAllowedAdminRoute("treasurer"),
-    );
+    expect(postSignInDestination("/admin/supporters", staff)).toBe(ADMIN_SIGN_IN_LANDING);
+    expect(postSignInDestination("/admin/animals", admin)).toBe(ADMIN_SIGN_IN_LANDING);
   });
 
-  test("keeps a safe redirect when the identity could not be read, else /admin", () => {
+  test("keeps a safe redirect when the identity could not be read, else the task overview", () => {
     expect(postSignInDestination("/admin/animals", null)).toBe("/admin/animals");
-    expect(postSignInDestination(undefined, null)).toBe("/admin");
+    expect(postSignInDestination(undefined, null)).toBe("/admin/tasks");
+  });
+
+  test("lands every role on the task overview, the first page in the navigation", () => {
+    expect(ADMIN_SIGN_IN_LANDING).toBe("/admin/tasks");
+    for (const role of ["staff", "treasurer", "admin"] as const) {
+      expect(postSignInDestination(undefined, { ...admin, role })).toBe("/admin/tasks");
+      expect(postSignInDestination("", { ...admin, role })).toBe("/admin/tasks");
+    }
+    // An explicit, openable redirect still wins over the landing page.
+    expect(postSignInDestination("/admin?section=cat", staff)).toBe("/admin?section=cat");
   });
 });

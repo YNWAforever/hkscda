@@ -116,8 +116,14 @@ async function signIn(email: string, password = E2E_PASSWORD) {
   await page.click("button[type=submit]");
 }
 
+/** Sign-in with no redirect lands on the task overview, first in the navigation. */
+const SIGN_IN_LANDING = /\/admin\/tasks\/?(?:\?|$)/;
+
 async function signInAsAdminAndOpenDashboard() {
   await signIn("admin@e2e.test");
+  await page.waitForURL(SIGN_IN_LANDING);
+  // The tests below start from the animal dashboard, one navigation away from the landing page.
+  await page.goto(`${APP}/admin?section=cat`);
   await page.waitForURL(/\/admin\?section=/);
   await page.getByRole("heading", { level: 1 }).first().waitFor();
 }
@@ -444,7 +450,7 @@ describe("authorization", () => {
     "a treasurer opening access management is shown access denied",
     async () => {
       await signIn("treasurer@e2e.test");
-      await page.waitForURL(/\/admin\?section=payments/);
+      await page.waitForURL(SIGN_IN_LANDING);
       await page.goto(`${APP}/admin?section=payments#delivery-jobs`);
       await page.locator("#delivery-jobs").waitFor();
       await page.goto(`${APP}/admin/access`);
@@ -457,7 +463,7 @@ describe("authorization", () => {
     "staff opening the supporter CRM are shown access denied",
     async () => {
       await signIn("staff@e2e.test");
-      await page.waitForURL(/\/admin\?section=/);
+      await page.waitForURL(SIGN_IN_LANDING);
       await page.goto(`${APP}/admin/supporters`);
       await page.waitForURL(/\/admin\/access-denied/);
     },
@@ -1214,7 +1220,7 @@ describe("layout and keyboard", () => {
       if (focused !== "admin-login-password") await page.locator("#admin-login-password").focus();
       await page.keyboard.type(E2E_PASSWORD);
       await page.keyboard.press("Enter");
-      await page.waitForURL(/\/admin\?section=/);
+      await page.waitForURL(SIGN_IN_LANDING);
     },
     TEST_TIMEOUT,
   );

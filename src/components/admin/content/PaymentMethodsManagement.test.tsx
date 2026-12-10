@@ -70,7 +70,7 @@ describe("PaymentMethodsManagementView", () => {
         onPublish={noop}
       />,
     );
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).toContain('disabled=""');
     // The explanation must be reachable without a mouse hover: associated via
     // aria-describedby and rendered as always-visible text, not a title attribute.
@@ -89,7 +89,7 @@ describe("PaymentMethodsManagementView", () => {
         onPublish={noop}
       />,
     );
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).not.toContain('disabled=""');
     expect(html).not.toContain("aria-describedby");
     expect(html).not.toContain("需要由另一位財務或管理員核准");
@@ -106,7 +106,7 @@ describe("PaymentMethodsManagementView", () => {
         onPublish={noop}
       />,
     );
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).toContain('disabled=""');
     expect(html).toContain(`aria-describedby="publish-hint-${BASE_CONFIG.id}"`);
     expect(html).toContain("需要由另一位財務或管理員核准");
@@ -138,7 +138,7 @@ describe("PaymentMethodsManagementView", () => {
       />,
     );
     expect(html).not.toContain("撤回");
-    expect(html).not.toContain("核准並發佈");
+    expect(html).not.toContain("核准並發布");
   });
 
   test("shows only the submit button, with a translated state label, for a draft config", () => {
@@ -154,7 +154,7 @@ describe("PaymentMethodsManagementView", () => {
     );
     expect(html).toContain("提交審批");
     expect(html).not.toContain("撤回");
-    expect(html).not.toContain("核准並發佈");
+    expect(html).not.toContain("核准並發布");
     expect(html).toContain("草稿");
   });
 
@@ -170,7 +170,7 @@ describe("PaymentMethodsManagementView", () => {
       />,
     );
     expect(html).toContain("撤回");
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).not.toContain("提交審批");
     expect(html).toContain("審閱中");
   });
@@ -189,7 +189,7 @@ describe("PaymentMethodsManagementView", () => {
       );
       expect(html).not.toContain("提交審批");
       expect(html).not.toContain("撤回");
-      expect(html).not.toContain("核准並發佈");
+      expect(html).not.toContain("核准並發布");
     }
   });
 
@@ -236,7 +236,7 @@ describe("PaymentMethodsManagementView", () => {
         onPublish={noop}
       />,
     );
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).toContain("撤回");
     expect(html).toContain("提交審批");
     // Every action button (submit, withdraw, publish) must be disabled while pending,
@@ -331,7 +331,7 @@ describe("payment authoring round 2", () => {
     expect(html).toContain("新增付款方式設定");
     expect(html).toContain("編輯草稿");
     expect(html).toContain("提交審批");
-    expect(html).toContain("核准並發佈");
+    expect(html).toContain("核准並發布");
     expect(html).toContain('disabled=""');
     expect(html).toContain("只有財務或管理員可以核准。");
     expect(html).toContain(`aria-describedby="publish-hint-${BASE_CONFIG.id}"`);

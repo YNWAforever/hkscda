@@ -52,6 +52,8 @@ export interface AdminCopy {
     primaryNavigation: string;
     workspaceNavigation: string;
     breadcrumb: string;
+    /** The end of every admin tab title, after the page's name. */
+    documentTitleSuffix: string;
   };
   login: {
     subtitle: string;
@@ -266,6 +268,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       primaryNavigation: "後台主要導覽",
       workspaceNavigation: "工作區導覽",
       breadcrumb: "導覽路徑",
+      documentTitleSuffix: "HKSCDA 管理後台",
     },
     login: {
       subtitle: "管理後台登入",
@@ -447,6 +450,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       primaryNavigation: "Admin primary navigation",
       workspaceNavigation: "Workspace navigation",
       breadcrumb: "Breadcrumb",
+      documentTitleSuffix: "HKSCDA admin",
     },
     login: {
       subtitle: "Admin sign in",

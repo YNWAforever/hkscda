@@ -96,7 +96,15 @@ export const bankPanelCopy = defineAdminCopy({
     heading: "銀行對帳檔預覽與逐組確認",
     intro:
       "第一步只作預覽與候選搜尋，不會確認入帳、退款或發送通知。銀行原始格式須先轉成內部標準 CSV；每檔最多 1,000 筆，僅接受 HKD 入款。只有建立快照後逐筆確認，才會記錄入帳及可恢復的收條工作。",
-    standardColumns: "標準欄位：",
+    columnsIntro: "CSV 第一行須是以下五個欄位名稱，次序及拼法須完全相同；其後每行一筆入款：",
+    columnDescriptions: {
+      bank_reference: "銀行參考編號",
+      received_on: "收款日期，格式為 YYYY-MM-DD，例如 2026-09-30",
+      currency: "貨幣，只接受 HKD",
+      amount_hkd: "港元金額，須有兩位小數，例如 100.00",
+      payment_hint: "付款參考，用來尋找相符的付款",
+    },
+    exactHeader: "第一行須與此完全相同：",
     chooseFile: "選擇標準 CSV",
     preview: "產生唯讀預覽",
     checking: "正在核對…",
@@ -121,7 +129,16 @@ export const bankPanelCopy = defineAdminCopy({
     heading: "Bank statement preview and one-by-one confirmation",
     intro:
       "Step one is a preview and candidate search only. It does not credit payments, refund or send notifications. Convert the bank's own format to the standard internal CSV first. A file can hold up to 1,000 rows, and only HKD deposits are accepted. A payment is credited, and a recoverable receipt job recorded, only when you confirm it one by one from a snapshot.",
-    standardColumns: "Standard columns: ",
+    columnsIntro:
+      "The first line of the CSV must be these five column names, spelled and ordered exactly as shown, with one deposit on each line after it:",
+    columnDescriptions: {
+      bank_reference: "the bank's reference for the deposit",
+      received_on: "the date received, as YYYY-MM-DD, for example 2026-09-30",
+      currency: "the currency, which must be HKD",
+      amount_hkd: "the amount in HK$ with two decimals, for example 100.00",
+      payment_hint: "the payment reference, used to find the matching payment",
+    },
+    exactHeader: "The first line must read exactly: ",
     chooseFile: "Choose the standard CSV",
     preview: "Create read-only preview",
     checking: "Checking…",

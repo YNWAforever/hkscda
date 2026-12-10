@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { TaskOverviewView } from "./TaskOverview";
+import { hasNoOpenTasks } from "./taskOverviewState";
 import { renderAdminInChinese } from "../i18n/testing";
 
 test("task overview distinguishes real zero from unavailable", () => {
@@ -28,7 +30,7 @@ test("task overview distinguishes real zero from unavailable", () => {
   expect(html).toContain("/admin?section=payments");
 });
 
-test("task overview presents the role tasks as an ordered guide with direct destinations", () => {
+test("task overview presents the role tasks as independent queues with direct destinations", () => {
   const html = renderAdminInChinese(
     <TaskOverviewView
       cards={[
@@ -42,8 +44,48 @@ test("task overview presents the role tasks as an ordered guide with direct dest
       ]}
     />,
   );
-  expect(html).toContain("<ol");
-  expect(html).toContain("工作起步建議");
+  expect(html).toContain("<ul");
+  expect(html).not.toContain("<ol");
+  expect(html).not.toContain("步驟");
+  expect(html).toContain("各項待辦");
   expect(html).toContain("核對付款證據及對帳資料");
   expect(html).toContain('href="/admin?section=payments"');
+});
+
+const queue = (key: TaskCard["key"], metric: TaskCard["metric"]): TaskCard => ({
+  key,
+  label: key,
+  guidance: key,
+  href: "/admin/tasks",
+  metric,
+});
+
+test("task overview shows one empty state when every queue is 0", () => {
+  const cards = [
+    queue("payment_pending", { state: "ready", count: 0, oldestAt: null }),
+    queue("delivery_attention", { state: "ready", count: 0, oldestAt: null }),
+  ];
+  expect(hasNoOpenTasks(cards)).toBe(true);
+  const html = renderAdminInChinese(<TaskOverviewView cards={cards} />);
+  expect(html).toContain("目前沒有待辦");
+  expect(html).not.toContain("<li");
+  expect(html).not.toContain("開啟工作區");
+});
+
+test("task overview keeps the cards when any queue has work or could not be read", () => {
+  const zero = queue("payment_pending", { state: "ready", count: 0, oldestAt: null });
+  const busy = [zero, queue("delivery_attention", { state: "ready", count: 3, oldestAt: null })];
+  const unknown = [zero, queue("delivery_attention", { state: "unavailable" })];
+  for (const cards of [busy, unknown]) {
+    expect(hasNoOpenTasks(cards)).toBe(false);
+    const html = renderAdminInChinese(<TaskOverviewView cards={cards} />);
+    expect(html).not.toContain("目前沒有待辦");
+    expect((html.match(/<li/g) ?? []).length).toBe(2);
+  }
+});
+
+test("task overview does not call an answer with no queues 'nothing to do'", () => {
+  // No cards means nothing was read (every role has queues), not that every queue is empty.
+  expect(hasNoOpenTasks([])).toBe(false);
+  expect(renderAdminInChinese(<TaskOverviewView cards={[]} />)).not.toContain("目前沒有待辦");
 });

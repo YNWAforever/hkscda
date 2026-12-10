@@ -16,7 +16,7 @@ import { Checkbox } from "../../ui/checkbox";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
-import { bilingualStatusName, useAdminPageCopy } from "../adminPageCopy";
+import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
@@ -412,7 +412,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
               <SelectItem value="all">{copy.allStatuses}</SelectItem>
               {caseStatuses.map((status) => (
                 <SelectItem key={status.id} value={status.id}>
-                  {bilingualStatusName(status, language)}
+                  {statusDisplayName(status, language)}
                 </SelectItem>
               ))}
             </SelectContent>

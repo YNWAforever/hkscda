@@ -36,6 +36,7 @@ import { BankStatementDryRunPanel } from "./BankStatementDryRunPanel";
 import { paymentsCopy, reconcileDialogCopy } from "./copy";
 import { DonationDeliveryWorklist } from "./DonationDeliveryWorklist";
 import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
+import { FinanceToolsDisclosure } from "./FinanceToolsDisclosure";
 import { donationFormatCopy } from "./formatCopy";
 import { ReconcileDialog } from "./ReconcileDialog";
 import { sendReceiptVoid } from "./receiptVoid";
@@ -474,25 +475,6 @@ export function PaymentsReconcile() {
         ))}
       </section>
 
-      {!identityError &&
-        identityData?.admin.status === "active" &&
-        liveActor === identityData.admin.authUserId &&
-        (adminRole === "treasurer" || adminRole === "admin") && (
-          <BankStatementDryRunPanel
-            key={`${identityData.admin.authUserId}:${adminRole}`}
-            actorUserId={identityData.admin.authUserId}
-            onPaymentsChanged={refresh}
-          />
-        )}
-      {(adminRole === "treasurer" || adminRole === "admin") && <DonationDeliveryWorklist />}
-      {(adminRole === "treasurer" || adminRole === "admin") && (
-        <ExternalDonationImportPanel
-          onPaymentsChanged={refresh}
-          key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
-          actorUserId={identityData?.admin.authUserId}
-        />
-      )}
-
       <section className="flex flex-wrap items-center gap-2">
         <Input
           {...queryInput}
@@ -614,6 +596,28 @@ export function PaymentsReconcile() {
           </Button>
         </div>
       </div>
+
+      {/* The payment list comes first; the reconcile, failed job and import tools sit
+          below it, collapsed, for the treasurer and admin roles that can use them. */}
+      {(adminRole === "treasurer" || adminRole === "admin") && (
+        <FinanceToolsDisclosure>
+          {!identityError &&
+            identityData?.admin.status === "active" &&
+            liveActor === identityData.admin.authUserId && (
+              <BankStatementDryRunPanel
+                key={`${identityData.admin.authUserId}:${adminRole}`}
+                actorUserId={identityData.admin.authUserId}
+                onPaymentsChanged={refresh}
+              />
+            )}
+          <DonationDeliveryWorklist />
+          <ExternalDonationImportPanel
+            onPaymentsChanged={refresh}
+            key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
+            actorUserId={identityData?.admin.authUserId}
+          />
+        </FinanceToolsDisclosure>
+      )}
 
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
         <h2 className="text-lg font-semibold text-[var(--color-panel)]">{copy.activityTitle}</h2>

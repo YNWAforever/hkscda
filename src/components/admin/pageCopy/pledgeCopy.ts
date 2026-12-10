@@ -102,7 +102,7 @@ export const pledgePageCopy = defineAdminCopy({
         searchPlaceholder: "名字或編號",
         resultsLabel: "可新增的動物",
         searching: "正在搜尋動物…",
-        noResults: "沒有符合的動物。只會列出已發佈、可助養而且仍在協會照顧的動物。",
+        noResults: "沒有符合的動物。只會列出已發布、可助養而且仍在協會照顧的動物。",
         loadFailed: "未能載入可新增的動物",
         end: "結束助養關係",
         reasonLabel: "結束原因",

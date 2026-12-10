@@ -667,7 +667,7 @@ describe("payment method settings in English", () => {
       "(fps)",
       ">審閱中</span>",
       ">撤回</button>",
-      ">核准並發佈</button>",
+      ">核准並發布</button>",
       "需要由另一位財務或管理員核准",
     ]);
     // The review block shows both stored names, so the English name appears here as data too.

@@ -13,9 +13,11 @@ export const operationsCopy = defineAdminCopy({
       description: "按你目前的職員權限顯示工作量。未能讀取的來源會顯示未知，請到工作區核對及處理。",
     },
     guidance: {
-      heading: "工作起步建議",
-      intro: "依目前職員權限列出常用步驟；按個案情況核對資料後再處理。",
-      step: (position: number) => `步驟 ${position}`,
+      heading: "各項待辦",
+      intro:
+        "依目前職員權限列出各項待辦。每項各自獨立，可按任何次序處理；請按個案情況核對資料後再處理。",
+      nothingToDo: "目前沒有待辦",
+      nothingToDoDetail: "你可處理的工作區暫時沒有等候處理的項目。",
       unavailable: "未能讀取",
       oldest: (oldestAt: string) =>
         `最早：${formatAdminDateTimeOrNull(oldestAt, "zh") ?? oldestAt}`,
@@ -34,10 +36,11 @@ export const operationsCopy = defineAdminCopy({
         "Shows the workload for your current access. A source that could not be read is shown as unknown: open its workspace to check and handle it.",
     },
     guidance: {
-      heading: "Suggested first steps",
+      heading: "Open tasks",
       intro:
-        "Common steps for your current staff access. Check the details of each case before you act.",
-      step: (position: number) => `Step ${position}`,
+        "Tasks for your current staff access. Each one stands alone, so handle them in any order. Check the details of each case before you act.",
+      nothingToDo: "Nothing to do right now",
+      nothingToDoDetail: "No workspace you can open has anything waiting.",
       unavailable: "Could not be read",
       oldest: (oldestAt: string) => `Oldest: ${formatAdminDateTime(oldestAt, "en")}`,
       openWorkspace: "Open workspace",

@@ -11,6 +11,7 @@ export const caseDetailCopy = defineAdminCopy({
     yes: "是",
     no: "否",
     notFinalized: "未完成",
+    finalizedOn: (date: string) => `已完成 · ${date}`,
     auditSummary: "審核摘要",
     auditSubtitle: "根據目前個案資料整理",
     sections: {
@@ -95,7 +96,18 @@ export const caseDetailCopy = defineAdminCopy({
     saveStatus: "儲存狀態",
     closeConsequence: "",
     reopenConsequence: "此狀態會重新開啟已結束的個案。原因會連同狀態變更記錄在個案歷史中。",
-    finalizedStatusLocked: "此個案已完成領養，狀態不能再更改。",
+    finalizedCase: {
+      title: "已完成領養",
+      subtitle: "個案已完成，以下紀錄只供查閱",
+      locked:
+        "此個案已完成領養，個案狀態、配對及完成領養紀錄不能再更改。如動物退回，請在「完成領養」部分記錄退回，個案便會重新開放。跟進工作仍可新增。",
+      finalOutcome: "最終結果",
+      adopted: "已領養",
+      finalizedOn: "完成日期",
+      animals: "領養動物",
+      approvedMatch: "已批核配對",
+      caseNumber: "個案編號",
+    },
   },
   en: {
     backToCases: "Back to cases",
@@ -106,7 +118,8 @@ export const caseDetailCopy = defineAdminCopy({
     noDataCaptured: "No data captured",
     yes: "Yes",
     no: "No",
-    notFinalized: "Not finalised",
+    notFinalized: "Not completed",
+    finalizedOn: (date: string) => `Completed · ${date}`,
     auditSummary: "Review summary",
     auditSubtitle: "Summary from current case data",
     sections: {
@@ -193,6 +206,17 @@ export const caseDetailCopy = defineAdminCopy({
       "This status closes the case. The reason is saved with the status change in the case history.",
     reopenConsequence:
       "This status reopens a closed case. The reason is saved with the status change in the case history.",
-    finalizedStatusLocked: "This case's adoption is finalised, so its status can no longer change.",
+    finalizedCase: {
+      title: "Adoption finalised",
+      subtitle: "The case is complete. These records are read-only.",
+      locked:
+        "This case's adoption is finalised, so its status, matches and finalisation can no longer change. If the animal comes back, record the return under Finalisation and the case opens again. You can still add follow-up tasks.",
+      finalOutcome: "Final outcome",
+      adopted: "Adopted",
+      finalizedOn: "Finalised on",
+      animals: "Adopted animals",
+      approvedMatch: "Approved match",
+      caseNumber: "Case number",
+    },
   },
 });

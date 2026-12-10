@@ -7,7 +7,8 @@ export const accessCopy = defineAdminCopy({
     title: "權限管理",
     subtitle: "管理後台使用者、邀請及最近權限變更紀錄。",
     invite: "邀請使用者",
-    inviteDescription: "Supabase 會向此電郵發送管理後台邀請。",
+    inviteDescription: "系統會向此電郵發送管理後台邀請。",
+    close: "關閉",
     email: "電郵",
     role: "角色",
     status: "狀態",
@@ -52,6 +53,14 @@ export const accessCopy = defineAdminCopy({
       treasurer: "司庫",
       admin: "管理員",
     },
+    roleDescriptionsLabel: "各角色可使用的範圍",
+    /** What each role can open, following the role matrix in lib/admin/access.ts. */
+    roleDescriptions: {
+      staff:
+        "處理動物、領養個案、協調員工作、義工、實習、網站內容及常見問題，並可查看收款及助養。不能使用支持者紀錄、團隊與管治或權限管理。",
+      treasurer: "處理收款、對帳、支持者紀錄及助養財務。不能管理動物、領養個案、義工或網站內容。",
+      admin: "可使用管理後台所有範圍，包括權限管理、團隊與管治及義工政策設定。",
+    },
     actionLabels: {
       "admin_user.invite": "邀請",
       "admin_user.invite_resend": "重發邀請",
@@ -66,7 +75,8 @@ export const accessCopy = defineAdminCopy({
     title: "Access management",
     subtitle: "Manage admin users, invitations and recent access changes.",
     invite: "Invite user",
-    inviteDescription: "Supabase will send an admin invitation to this email.",
+    inviteDescription: "The system will send an admin invitation to this email.",
+    close: "Close",
     email: "Email",
     role: "Role",
     status: "Status",
@@ -110,6 +120,15 @@ export const accessCopy = defineAdminCopy({
       staff: "Staff",
       treasurer: "Treasurer",
       admin: "Admin",
+    },
+    roleDescriptionsLabel: "What each role can do",
+    roleDescriptions: {
+      staff:
+        "Works with animals, adoption cases, coordinator tasks, volunteers, internships, website content and the FAQ, and can view payments and sponsorships. Cannot open supporter records, team and governance, or access management.",
+      treasurer:
+        "Handles payments, reconciliation, supporter records and sponsorship finance. Cannot manage animals, adoption cases, volunteers or website content.",
+      admin:
+        "Can use every area of the admin, including access management, team and governance, and volunteer policy settings.",
     },
     actionLabels: {
       "admin_user.invite": "Invited",

@@ -153,7 +153,7 @@ try {
   await a.locator('input[type="email"]').fill(email);
   await a.locator('input[type="password"]').fill(password);
   await a.locator('button[type="submit"]').click();
-  await a.waitForURL((url) => /^\/admin\/?$/.test(url.pathname));
+  await a.waitForURL((url) => /^\/admin\/tasks\/?$/.test(url.pathname));
   await a.goto(`${base}/admin/content/${contentId}`);
   await title(a).waitFor();
   check("real staff UI login and authenticated draft editor");

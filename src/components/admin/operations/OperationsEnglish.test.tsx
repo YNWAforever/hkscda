@@ -45,8 +45,10 @@ describe("task overview in English", () => {
     for (const role of ["staff", "treasurer", "admin"] as const) {
       const markup = renderAdminInEnglish(<TaskOverviewView cards={cardsFor(role)} />);
       expectNoChineseText(markup);
-      expect(markup).toContain("Suggested first steps");
-      expect(markup).toContain("Step 1");
+      expect(markup).toContain("Open tasks");
+      // The queues are independent: no "Step n" numbering and no ordered list.
+      expect(markup).not.toMatch(/Step \d/);
+      expect(markup).not.toContain("<ol");
       expect(markup).toContain("Open workspace");
       expect(markup).toContain("Could not be read");
       expect(markup).toContain("Oldest: 1 Oct 2026 (Thu) 10:30");
@@ -120,13 +122,25 @@ describe("task overview in English", () => {
     identity = { ...ACTIVE, isError: true, error: new Error("offline") };
     const kept = renderAdminInEnglish(<TaskOverview />);
     expect(kept).not.toContain("Could not confirm an active staff account");
-    expect(kept).toContain("<ol");
+    expect(kept).toContain("<ul");
 
     // With no identity at all, the page still says it could not confirm one.
     identity = { isError: true, error: new Error("offline") };
     expect(renderAdminInEnglish(<TaskOverview />)).toContain(
       "Could not confirm an active staff account. Sign in again.",
     );
+  });
+
+  test("shows one empty state instead of the cards when every queue is 0", () => {
+    const empty = cardsFor("admin").map((card) => ({
+      ...card,
+      metric: { state: "ready" as const, count: 0, oldestAt: null },
+    }));
+    const markup = renderAdminInEnglish(<TaskOverviewView cards={empty} />);
+    expectNoChineseText(markup);
+    expect(markup).toContain("Nothing to do right now");
+    expect(markup).not.toContain("<li");
+    expect(markup).not.toContain("Open workspace");
   });
 
   test("has no Chinese anywhere in the English copy", () => {
@@ -174,7 +188,7 @@ describe("task overview in Chinese", () => {
     }
     // OLDEST is 02:30Z, 10:30 in Hong Kong, written in the shared admin format.
     expect(markup).toContain("最早：2026年10月1日 (四) 10:30");
-    expect(markup).toContain("步驟 1");
+    expect(markup).not.toContain("步驟");
     expect(markup).toContain("開啟工作區");
     expect(markup).toContain("未能讀取");
   });

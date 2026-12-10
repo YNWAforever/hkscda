@@ -17,7 +17,7 @@ export const adoptionGuideCopy = defineAdminCopy({
   zh: {
     eyebrow: "宣傳內容",
     title: "領養後指南",
-    intro: "管理中英文 PDF、知識庫內容和發佈流程。",
+    intro: "管理中英文 PDF、知識庫內容和發布流程。",
     add: "新增指南",
     species: { cat: "貓", dog: "狗", general: "一般" },
     filters: {
@@ -48,7 +48,7 @@ export const adoptionGuideCopy = defineAdminCopy({
       chinese_pdf: "中文 PDF",
       english_pdf: "English PDF",
       knowledge: "知識庫內容",
-      preview: "預覽及發佈",
+      preview: "預覽及發布",
     },
     sections: {
       topic: "1. 主題及物種",
@@ -98,11 +98,11 @@ export const adoptionGuideCopy = defineAdminCopy({
       leaveConsequence: "離開頁面會清走指南編輯器未儲存的修改。",
     },
     history: {
-      label: "發佈歷史",
+      label: "發布歷史",
       heading: "歷史",
       created: (value: string) => `建立：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
       submitted: (value: string) => `提交：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
-      published: (value: string) => `發佈：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
+      published: (value: string) => `發布：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
       archived: (value: string) => `封存：${formatAdminDateTimeOrNull(value, "zh") ?? value}`,
     },
     actions: {
@@ -110,7 +110,7 @@ export const adoptionGuideCopy = defineAdminCopy({
       submit: "提交審閱",
       withdraw: "撤回提交",
       returnToDraft: "退回草稿",
-      publish: "正式發佈",
+      publish: "正式發布",
       refreshPreview: "重新整理預覽",
     },
     /** What a failed save says when the server gave no reason, by its code. */

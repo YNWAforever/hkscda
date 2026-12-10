@@ -12,7 +12,7 @@ export const legacyReconciliationCopy = defineAdminCopy({
     choose: "請選擇",
     contact: (email: string) => `原報名聯絡：${email}。`,
     policyBound: "已有政策；連結後請義工登入並確認此場次最新條款，再由職員按政策審批。",
-    policyNotBound: "尚未綁定政策；管理員須先在設定中心預覽並發佈套用於此場次的政策。",
+    policyNotBound: "尚未綁定政策；管理員須先在設定中心預覽並發布套用於此場次的政策。",
     profile: "已核實義工",
     chooseProfile: "請選擇已核實身份",
     profileFromSearch: "請先在上方搜尋並選擇義工；只可連結已核實身份。",

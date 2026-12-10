@@ -295,16 +295,19 @@ describe("BUG-34: reopening a closed case asks for a reason; a finalised case ca
     expect(inlineCaseStatusFailure(STATUSES, failure, request, OPEN_STATUS)).toBe(failure);
   });
 
-  test("BUG-34: a finalised case's status control is locked with a note", async () => {
+  test("BUG-34 / finding 18: a finalised case replaces the status control with a read-only summary", async () => {
     const source = await Bun.file(SOURCE).text();
-    expect(source).toMatch(
-      /const statusLocked = Boolean\(\s*adoptionCase\?\.successfulAdoptions\?\.length \|\| adoptionCase\?\.successfulAdoption/,
+    expect(source).toContain("const statusLocked = Boolean(finalization?.finalized);");
+    // The form is not rendered at all on a finalised case, and the submit guard stays.
+    const summary = source.indexOf("{finalization?.finalized ? (");
+    expect(summary).toBeGreaterThan(0);
+    expect(source.indexOf("<FinalizedCaseSummary", summary)).toBeGreaterThan(summary);
+    expect(source.indexOf("<Section title={copy.sections.statusControls}>")).toBeGreaterThan(
+      summary,
     );
-    const from = source.indexOf('type="submit"');
-    expect(from).toBeGreaterThan(0);
-    expect(source.slice(from, source.indexOf(">", from))).toContain("statusLocked");
-    expect(source).toContain("copy.finalizedStatusLocked");
-    expect(caseDetailCopy.zh.finalizedStatusLocked).toContain("完成領養");
-    expect(caseDetailCopy.en.finalizedStatusLocked).toContain("finalised");
+    const submit = source.slice(source.indexOf("function handleStatusSubmit"));
+    expect(submit.slice(0, submit.indexOf("closing)"))).toContain("statusLocked");
+    expect(caseDetailCopy.zh.finalizedCase.locked).toContain("完成領養");
+    expect(caseDetailCopy.en.finalizedCase.locked).toContain("finalised");
   });
 });

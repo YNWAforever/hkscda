@@ -7,15 +7,7 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { ADMIN_IDENTITY_QUERY_KEY, adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { Button } from "../../ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "../../ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "../../ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { DataTable, type DataTableColumn } from "../DataTable";
@@ -33,6 +25,7 @@ import {
   type AccessConfirmation,
 } from "./accessActions";
 import { accessCopy } from "./copy";
+import { InviteUserDialogBody } from "./InviteUserDialogBody";
 
 type AdminAccessUser = {
   id: string;
@@ -328,52 +321,17 @@ export function AccessManagement() {
               {t.invite}
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t.invite}</DialogTitle>
-              <DialogDescription>{t.inviteDescription}</DialogDescription>
-            </DialogHeader>
-            <form
-              className="space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                inviteMutation.mutate();
-              }}
-            >
-              <label className="block space-y-1 text-sm font-medium text-[var(--color-panel)]">
-                <span>{t.email}</span>
-                <input
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(event) => setInviteEmail(event.target.value)}
-                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="block space-y-1 text-sm font-medium text-[var(--color-panel)]">
-                <span>{t.role}</span>
-                <Select
-                  value={inviteRole}
-                  onValueChange={(role) => setInviteRole(role as AdminRole)}
-                >
-                  <SelectTrigger aria-label={t.role}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map((role) => (
-                      <SelectItem key={role} value={role}>
-                        {t.roles[role]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <DialogFooter>
-                <Button type="submit" disabled={inviteMutation.isPending}>
-                  {inviteMutation.isPending ? t.sending : t.submitInvite}
-                </Button>
-              </DialogFooter>
-            </form>
+          {/* The primitive's own close button is English-only; the body supplies a labelled one
+              in the admin's language, so the built-in one (the content's last button) is hidden. */}
+          <DialogContent className="[&>button:last-child]:hidden">
+            <InviteUserDialogBody
+              email={inviteEmail}
+              role={inviteRole}
+              pending={inviteMutation.isPending}
+              onEmailChange={setInviteEmail}
+              onRoleChange={setInviteRole}
+              onSubmit={() => inviteMutation.mutate()}
+            />
           </DialogContent>
         </Dialog>
       </div>

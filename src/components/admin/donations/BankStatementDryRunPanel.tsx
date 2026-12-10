@@ -13,6 +13,7 @@ import { Label } from "../../ui/label";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { useAdminCopy } from "../i18n/copy";
 import { BankMatchOperationReview } from "./BankMatchOperationReview";
+import { BANK_STATEMENT_COLUMNS } from "./bankColumns";
 import { bankPanelCopy, bankPreviewCopy, bankReviewCopy } from "./bankCopy";
 import { donationFormatCopy } from "./formatCopy";
 
@@ -385,10 +386,20 @@ export function BankStatementDryRunPanel({
       />
       <h3 className="font-semibold text-[var(--color-panel)]">{copy.heading}</h3>
       <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      <p className="break-all text-xs text-[var(--color-text-muted)]">
-        {copy.standardColumns}
-        <code>{BANK_STATEMENT_HEADER}</code>
-      </p>
+      <div className="space-y-1 text-xs text-[var(--color-text-muted)]">
+        <p>{copy.columnsIntro}</p>
+        <ul className="list-disc space-y-0.5 pl-5">
+          {BANK_STATEMENT_COLUMNS.map((column) => (
+            <li key={column}>
+              <code>{column}</code> — {copy.columnDescriptions[column]}
+            </li>
+          ))}
+        </ul>
+        <p className="break-all">
+          {copy.exactHeader}
+          <code>{BANK_STATEMENT_HEADER}</code>
+        </p>
+      </div>
       <div className="space-y-1">
         <Label htmlFor="bank-statement-csv">{copy.chooseFile}</Label>
         <Input

@@ -35,8 +35,8 @@ describe("AnnualReportManagement", () => {
 
     expect(markup).toContain("年度報告");
     expect(markup).toContain("Annual Report 2025/26");
-    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>發佈<\/button>/);
-    expect(markup).toContain("請先發佈 PDF");
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>發布<\/button>/);
+    expect(markup).toContain("請先發布 PDF");
   });
 
   test("locks ordering while a report action is pending", () => {
@@ -121,9 +121,9 @@ describe("AnnualReportManagement", () => {
     expect(markup).toContain("編輯「Annual Report 2025/26」");
     expect(markup).toContain('value="Corrected annual report"');
     expect(markup).toContain('value="2024/25"');
-    expect(markup).toContain("Published PDF · 已發佈");
+    expect(markup).toContain("Published PDF · 已發布");
     expect(markup).not.toContain("Draft PDF · 草稿");
-    expect(markup).toContain("已發佈的年報只可選用已發佈的 PDF。");
+    expect(markup).toContain("已發布的年報只可選用已發布的 PDF。");
     expect(markup).toContain("取消</button>");
     expect(markup.slice(markup.indexOf('<button type="submit"'))).not.toContain('disabled=""');
   });
@@ -151,7 +151,7 @@ describe("AnnualReportManagement", () => {
     );
 
     expect(markup).toContain("Draft PDF · 草稿");
-    expect(markup).not.toContain("已發佈的年報只可選用已發佈的 PDF。");
+    expect(markup).not.toContain("已發布的年報只可選用已發布的 PDF。");
     const saveStart = markup.indexOf('<button type="submit"');
     const saveButton = markup.slice(saveStart, markup.indexOf("</button>", saveStart));
     expect(saveButton).toContain('disabled=""');

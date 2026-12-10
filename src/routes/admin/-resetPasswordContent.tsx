@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AdminLanguageToggle, useAdminLanguage } from "../../components/admin/adminI18n";
+import {
+  adminDocumentTitle,
+  useAdminDocumentTitle,
+} from "../../components/admin/adminDocumentTitle";
 import { adminLanguageTag } from "../../components/admin/i18n/pageLanguage";
 import {
   completeAdminPasswordReset,
@@ -113,6 +117,9 @@ export function AdminResetPasswordForm({
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const invite = intent === "invite";
+  useAdminDocumentTitle(
+    adminDocumentTitle(invite ? copy.login.setPasswordTitle : copy.login.resetTitle, language),
+  );
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
