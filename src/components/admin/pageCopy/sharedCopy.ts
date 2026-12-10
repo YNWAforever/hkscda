@@ -71,7 +71,7 @@ export const sharedPageCopy = defineAdminCopy({
       internal: "內部",
     },
     identityModes: {
-      new_supporter: "新支持者",
+      new_supporter: "新紀錄",
       existing_supporter: "現有支持者",
       existing_adopter: "現有領養人",
     },
@@ -142,7 +142,7 @@ export const sharedPageCopy = defineAdminCopy({
       internal: "Internal",
     },
     identityModes: {
-      new_supporter: "New supporter",
+      new_supporter: "New record",
       existing_supporter: "Existing supporter",
       existing_adopter: "Existing adopter",
     },

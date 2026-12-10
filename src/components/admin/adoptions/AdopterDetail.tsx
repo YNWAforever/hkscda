@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
+import { shortRecordReference } from "../../../lib/admin/recordReference";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import type { AdopterDetail as AdopterDetailData } from "../../../lib/adoptions/types";
 import { Badge } from "../../ui/badge";
@@ -463,7 +464,14 @@ export function AdopterDetail({ adopterId }: AdopterDetailProps) {
             { label: copy.labels.englishName, value: formatFallback(adopter.nameEnglish) },
             { label: copy.labels.phone, value: formatFallback(adopter.phone) },
             { label: copy.labels.email, value: formatFallback(adopter.email) },
-            { label: copy.labels.supporterId, value: formatFallback(adopter.supporterId) },
+            {
+              label: copy.labels.supporterId,
+              value: adopter.supporterId ? (
+                <span title={adopter.supporterId}>{shortRecordReference(adopter.supporterId)}</span>
+              ) : (
+                formatFallback(null)
+              ),
+            },
             { label: copy.labels.livingArea, value: formatFallback(adopter.livingArea) },
             {
               label: copy.labels.blacklistStatus,

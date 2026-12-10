@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type {
   CoordinatorStatus,
@@ -19,6 +19,7 @@ import { Textarea } from "../../ui/textarea";
 import { bilingualStatusName, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure } from "../LoadFailure";
 import { fetchCoordinatorJson } from "./api";
+import { MatchableAnimalSelect } from "./MatchableAnimalSelect";
 import {
   buildIdentitySearchParams,
   buildManualCasePayload,
@@ -26,12 +27,25 @@ import {
   candidateContactPrefill,
   codedManualIntakeErrorMessage,
   intakeCaseStatuses,
+  intakeIdentity,
+  manualIntakeIssues,
   type ManualAdopterProfileForm,
   type ManualCaseForm,
   type ManualCaseIdentityForm,
   type ManualInitialTaskForm,
-  type ManualSupporterForm,
+  type ManualIntakeField,
 } from "./manualIntakeLogic";
+
+/** Where each blocking issue is fixed, so the first one can take focus. */
+const ISSUE_FIELD_IDS: Record<ManualIntakeField, string> = {
+  identity: "manual-intake-identity-search",
+  initialStatus: "manual-case-status",
+  animalType: "manual-animal-type",
+  applicantName: "manual-applicant-name",
+  applicantPhone: "manual-applicant-phone",
+  taskStatus: "manual-task-status",
+  taskTitle: "manual-task-title",
+};
 
 type StatusesResponse = {
   statuses: CoordinatorStatus[];
@@ -86,24 +100,6 @@ function emptyCaseForm(): ManualCaseForm {
   };
 }
 
-function emptySupporterForm(): ManualSupporterForm {
-  return {
-    name: "",
-    phone: "",
-    email: "",
-    language: "zh-HK",
-  };
-}
-
-function emptyAdopterProfileForm(): ManualAdopterProfileForm {
-  return {
-    nameEnglish: "",
-    nameChinese: "",
-    address: "",
-    householdSize: "",
-  };
-}
-
 function emptyInitialTaskForm(): ManualInitialTaskForm {
   return {
     enabled: false,
@@ -139,13 +135,38 @@ function FormSection({
   );
 }
 
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function Field({
+  id,
+  label,
+  error,
+  required,
+  children,
+}: {
+  id: string;
+  label: string;
+  /** Shown under the control; the control points at it with aria-describedby. */
+  error?: string | null;
+  /** Marks the label, so staff see what blocks the case before they try. */
+  required?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs font-medium text-[var(--color-panel)]">
         {label}
+        {required && (
+          <span aria-hidden="true" className="text-[var(--color-error)]">
+            {" "}
+            *
+          </span>
+        )}
       </Label>
       {children}
+      {error && (
+        <p id={`${id}-error`} className="text-xs text-[var(--color-error)]">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -205,6 +226,7 @@ function StatusSelect({
   onChange,
   placeholder,
   disabled,
+  invalid,
 }: {
   id: string;
   statuses: CoordinatorStatus[];
@@ -212,12 +234,18 @@ function StatusSelect({
   onChange: (value: string) => void;
   placeholder: string;
   disabled?: boolean;
+  invalid?: boolean;
 }) {
   const { language } = useAdminPageCopy();
 
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled || statuses.length === 0}>
-      <SelectTrigger id={id} className="h-9">
+      <SelectTrigger
+        id={id}
+        className="h-9"
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -257,12 +285,15 @@ export function ManualCaseIntake() {
   );
   const [existingSupporterId, setExistingSupporterId] = useState("");
   const [existingAdopterProfileId, setExistingAdopterProfileId] = useState("");
-  const [supporterForm, setSupporterForm] = useState<ManualSupporterForm>(emptySupporterForm);
-  const [adopterProfileForm, setAdopterProfileForm] =
-    useState<ManualAdopterProfileForm>(emptyAdopterProfileForm);
+  const [recordLanguage, setRecordLanguage] = useState<"zh-HK" | "en">("zh-HK");
+  const [adopterNames, setAdopterNames] = useState<
+    Pick<ManualAdopterProfileForm, "nameEnglish" | "nameChinese">
+  >({ nameEnglish: "", nameChinese: "" });
   const [caseForm, setCaseForm] = useState<ManualCaseForm>(emptyCaseForm);
   const [initialTask, setInitialTask] = useState<ManualInitialTaskForm>(emptyInitialTaskForm);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  // Field notes appear once a create was tried, then follow the fields as staff fix them.
+  const [attempted, setAttempted] = useState(false);
+  const failureRef = useRef<HTMLDivElement>(null);
 
   const searchText = identitySearch.trim();
   const identitySearchParams = useMemo(
@@ -333,20 +364,6 @@ export function ManualCaseIntake() {
     setInitialTask((current) => ({ ...current, statusId: followupStatuses[0].id }));
   }, [followupStatuses, initialTask.enabled, initialTask.statusId]);
 
-  function updateSupporterField<K extends keyof ManualSupporterForm>(
-    key: K,
-    value: ManualSupporterForm[K],
-  ) {
-    setSupporterForm((current) => ({ ...current, [key]: value }));
-  }
-
-  function updateAdopterProfileField<K extends keyof ManualAdopterProfileForm>(
-    key: K,
-    value: ManualAdopterProfileForm[K],
-  ) {
-    setAdopterProfileForm((current) => ({ ...current, [key]: value }));
-  }
-
   function updateCaseField<K extends keyof ManualCaseForm>(key: K, value: ManualCaseForm[K]) {
     setCaseForm((current) => ({ ...current, [key]: value }));
   }
@@ -360,7 +377,6 @@ export function ManualCaseIntake() {
 
   function selectCandidate(candidate: ManualCaseIdentityCandidate) {
     setSelectedCandidate(candidate);
-    setSubmitError(null);
     const contact = candidateContactPrefill(candidate);
     setCaseForm((current) => ({
       ...current,
@@ -388,80 +404,63 @@ export function ManualCaseIntake() {
     setSelectedCandidate(null);
     setExistingSupporterId("");
     setExistingAdopterProfileId("");
-    setSubmitError(null);
-    setSupporterForm((current) => ({
+    // The search text is usually the person's name: start the applicant block from it.
+    setCaseForm((current) => ({
       ...current,
-      name: current.name || searchText,
+      applicantName: current.applicantName || searchText,
     }));
   }
 
-  function buildIdentity(): ManualCaseIdentityForm | null {
-    if (identityMode === "existing_adopter") {
-      return existingAdopterProfileId
-        ? { kind: "existing_adopter", adopterProfileId: existingAdopterProfileId }
-        : null;
-    }
-
-    if (identityMode === "existing_supporter") {
-      return existingSupporterId
-        ? {
-            kind: "existing_supporter",
-            supporterId: existingSupporterId,
-            adopterProfile: adopterProfileForm,
-          }
-        : null;
-    }
-
-    return {
-      kind: "new_supporter",
-      supporter: supporterForm,
-      adopterProfile: adopterProfileForm,
-    };
-  }
-
-  function validateIdentity(identity: ManualCaseIdentityForm | null) {
-    if (!identity) return copy.validations.identity;
-    if (identity.kind === "new_supporter") {
-      if (!supporterForm.name.trim()) return copy.validations.supporterName;
-      if (!supporterForm.phone.trim()) return copy.validations.supporterPhone;
-    }
-    return null;
-  }
-
-  function validateForm(identity: ManualCaseIdentityForm | null) {
-    const identityError = validateIdentity(identity);
-    if (identityError) return identityError;
-    if (!caseForm.initialStatusId) return copy.validations.initialStatus;
-    if (!caseForm.animalType.trim()) return copy.validations.animalType;
-    if (!caseForm.applicantName.trim()) return copy.validations.applicantName;
-    if (!caseForm.applicantPhone.trim()) return copy.validations.applicantPhone;
-    if (initialTask.enabled && !initialTask.statusId) return copy.validations.taskStatus;
-    if (initialTask.enabled && !initialTask.title.trim()) return copy.validations.taskTitle;
-    return null;
-  }
+  const identity = intakeIdentity(
+    {
+      mode: identityMode,
+      existingSupporterId,
+      existingAdopterProfileId,
+      language: recordLanguage,
+      adopterNames,
+    },
+    caseForm,
+  );
+  const liveIssues = manualIntakeIssues(identity, caseForm, initialTask);
+  const issues = attempted ? liveIssues : [];
+  const issueText = (field: ManualIntakeField) =>
+    issues.includes(field) ? copy.validations[field] : null;
+  const invalidProps = (field: ManualIntakeField) =>
+    issues.includes(field)
+      ? { "aria-invalid": true, "aria-describedby": `${ISSUE_FIELD_IDS[field]}-error` }
+      : {};
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const identity = buildIdentity();
-    const validationError = validateForm(identity);
-    setSubmitError(validationError);
+    setAttempted(true);
     createCaseMutation.reset();
-    if (validationError || !identity) return;
+    const first = liveIssues[0];
+    if (first || !identity) {
+      // The submit buttons sit at the top and bottom of a long form: take staff to the field.
+      const element = first ? document.getElementById(ISSUE_FIELD_IDS[first]) : null;
+      element?.scrollIntoView({ block: "center" });
+      element?.focus({ preventScroll: true });
+      return;
+    }
     createCaseMutation.mutate(identity);
   }
 
   const identityReview =
     identityMode === "new_supporter"
-      ? supporterForm.name.trim() || copy.newSupporter
+      ? caseForm.applicantName.trim() || copy.newSupporter
       : selectedCandidate?.displayName || copy.existingIdentity;
-  const submitFailure =
-    submitError ??
+  const serverFailure =
     codedManualIntakeErrorMessage(createCaseMutation.error, copy.serverErrors) ??
     adminErrorMessage(createCaseMutation.error, language);
   const isSubmitting = createCaseMutation.isPending;
 
+  useEffect(() => {
+    if (serverFailure) failureRef.current?.scrollIntoView({ block: "center" });
+  }, [serverFailure]);
+
   return (
-    <form className="space-y-5 p-6" onSubmit={handleSubmit}>
+    // noValidate: one pattern for every field (a note under it), not the browser's own bubbles.
+    <form className="space-y-5 p-6" onSubmit={handleSubmit} noValidate>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
@@ -486,11 +485,13 @@ export function ManualCaseIntake() {
           title={`${copy.loadFollowupStatusesError}: ${adminErrorMessage(followupStatusesQuery.error, language) ?? ""}`}
         />
       )}
-      {submitFailure && <InlineAlert>{submitFailure}</InlineAlert>}
-
       <FormSection title={copy.identity} subtitle={copy.identitySubtitle}>
         <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto]">
-          <Field id="manual-intake-identity-search" label={copy.identitySearch}>
+          <Field
+            id="manual-intake-identity-search"
+            label={copy.identitySearch}
+            error={issueText("identity")}
+          >
             <Input
               id="manual-intake-identity-search"
               value={identitySearch}
@@ -500,6 +501,7 @@ export function ManualCaseIntake() {
               }}
               className="h-9"
               placeholder={copy.identityPlaceholder}
+              {...invalidProps("identity")}
             />
           </Field>
           <div className="flex items-end">
@@ -611,94 +613,59 @@ export function ManualCaseIntake() {
             </div>
           </div>
 
-          {identityMode === "new_supporter" && (
-            <div className="grid gap-3 lg:col-span-2 md:grid-cols-2">
-              <Field id="manual-supporter-name" label={copy.fields.supporterName}>
+          {/* The person's name, phone, email, address and household size are entered once,
+              in the case details below; a new record and the adopter profile are built from them. */}
+          {identityMode !== "existing_adopter" && (
+            <div className="grid gap-3 lg:col-span-2 md:grid-cols-3">
+              <Field id="manual-adopter-name-zh" label={copy.fields.adopterChineseName}>
                 <Input
-                  id="manual-supporter-name"
-                  value={supporterForm.name}
-                  onChange={(event) => updateSupporterField("name", event.target.value)}
-                  className="h-9"
-                />
-              </Field>
-              <Field id="manual-supporter-phone" label={copy.fields.supporterPhone}>
-                <Input
-                  id="manual-supporter-phone"
-                  value={supporterForm.phone}
-                  onChange={(event) => updateSupporterField("phone", event.target.value)}
-                  className="h-9"
-                />
-              </Field>
-              <Field id="manual-supporter-email" label={copy.fields.supporterEmail}>
-                <Input
-                  id="manual-supporter-email"
-                  value={supporterForm.email ?? ""}
-                  onChange={(event) => updateSupporterField("email", event.target.value)}
-                  className="h-9"
-                  type="email"
-                />
-              </Field>
-              <Field id="manual-supporter-language" label={copy.fields.language}>
-                <Select
-                  value={supporterForm.language ?? "zh-HK"}
-                  onValueChange={(value) =>
-                    updateSupporterField("language", value as ManualSupporterForm["language"])
+                  id="manual-adopter-name-zh"
+                  value={adopterNames.nameChinese ?? ""}
+                  onChange={(event) =>
+                    setAdopterNames((current) => ({ ...current, nameChinese: event.target.value }))
                   }
-                >
-                  <SelectTrigger id="manual-supporter-language" className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="zh-HK">{copy.fields.chinese}</SelectItem>
-                    <SelectItem value="en">{copy.fields.english}</SelectItem>
-                  </SelectContent>
-                </Select>
+                  className="h-9"
+                />
               </Field>
+              <Field id="manual-adopter-name-en" label={copy.fields.adopterEnglishName}>
+                <Input
+                  id="manual-adopter-name-en"
+                  value={adopterNames.nameEnglish ?? ""}
+                  onChange={(event) =>
+                    setAdopterNames((current) => ({ ...current, nameEnglish: event.target.value }))
+                  }
+                  className="h-9"
+                />
+              </Field>
+              {identityMode === "new_supporter" && (
+                <Field id="manual-record-language" label={copy.fields.language}>
+                  <Select
+                    value={recordLanguage}
+                    onValueChange={(value) => setRecordLanguage(value as "zh-HK" | "en")}
+                  >
+                    <SelectTrigger id="manual-record-language" className="h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="zh-HK">{copy.fields.chinese}</SelectItem>
+                      <SelectItem value="en">{copy.fields.english}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
             </div>
           )}
         </div>
-
-        {identityMode !== "existing_adopter" && (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <Field id="manual-adopter-name-en" label={copy.fields.adopterEnglishName}>
-              <Input
-                id="manual-adopter-name-en"
-                value={adopterProfileForm.nameEnglish ?? ""}
-                onChange={(event) => updateAdopterProfileField("nameEnglish", event.target.value)}
-                className="h-9"
-              />
-            </Field>
-            <Field id="manual-adopter-name-zh" label={copy.fields.adopterChineseName}>
-              <Input
-                id="manual-adopter-name-zh"
-                value={adopterProfileForm.nameChinese ?? ""}
-                onChange={(event) => updateAdopterProfileField("nameChinese", event.target.value)}
-                className="h-9"
-              />
-            </Field>
-            <Field id="manual-adopter-address" label={copy.fields.adopterAddress}>
-              <Input
-                id="manual-adopter-address"
-                value={adopterProfileForm.address ?? ""}
-                onChange={(event) => updateAdopterProfileField("address", event.target.value)}
-                className="h-9"
-              />
-            </Field>
-            <Field id="manual-adopter-household-size" label={copy.fields.householdSize}>
-              <Input
-                id="manual-adopter-household-size"
-                value={adopterProfileForm.householdSize ?? ""}
-                onChange={(event) => updateAdopterProfileField("householdSize", event.target.value)}
-                className="h-9"
-              />
-            </Field>
-          </div>
-        )}
       </FormSection>
 
       <FormSection title={copy.fields.caseDetails} subtitle={copy.fields.caseDetailsSubtitle}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <Field id="manual-case-status" label={copy.fields.initialStatus}>
+          <Field
+            id="manual-case-status"
+            label={copy.fields.initialStatus}
+            error={issueText("initialStatus")}
+            required
+          >
             <StatusSelect
               id="manual-case-status"
               statuses={caseStatuses}
@@ -707,14 +674,42 @@ export function ManualCaseIntake() {
               placeholder={
                 caseStatusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus
               }
+              invalid={issues.includes("initialStatus")}
             />
           </Field>
-          <Field id="manual-animal-type" label={copy.fields.animalType}>
+          <Field id="manual-requested-animal" label={copy.fields.requestedAnimal}>
+            <MatchableAnimalSelect
+              id="manual-requested-animal"
+              value={caseForm.requestedAnimalId ?? ""}
+              noneLabel={copy.fields.noAnimal}
+              onChange={(animalId, animal) =>
+                setCaseForm((current) => ({
+                  ...current,
+                  requestedAnimalId: animalId,
+                  // The animal settles the type, so staff need not pick it twice.
+                  animalType:
+                    animal && (ANIMAL_TYPE_OPTIONS as readonly string[]).includes(animal.type)
+                      ? animal.type
+                      : current.animalType,
+                }))
+              }
+            />
+          </Field>
+          <Field
+            id="manual-animal-type"
+            label={copy.fields.animalType}
+            error={issueText("animalType")}
+            required
+          >
             <Select
               value={caseForm.animalType}
               onValueChange={(value) => updateCaseField("animalType", value)}
             >
-              <SelectTrigger id="manual-animal-type" className="h-9">
+              <SelectTrigger
+                id="manual-animal-type"
+                className="h-9"
+                {...invalidProps("animalType")}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -726,20 +721,34 @@ export function ManualCaseIntake() {
               </SelectContent>
             </Select>
           </Field>
-          <Field id="manual-applicant-name" label={copy.fields.applicantName}>
+          <Field
+            id="manual-applicant-name"
+            label={copy.fields.applicantName}
+            error={issueText("applicantName")}
+            required
+          >
             <Input
               id="manual-applicant-name"
               value={caseForm.applicantName}
               onChange={(event) => updateCaseField("applicantName", event.target.value)}
               className="h-9"
+              required
+              {...invalidProps("applicantName")}
             />
           </Field>
-          <Field id="manual-applicant-phone" label={copy.fields.applicantPhone}>
+          <Field
+            id="manual-applicant-phone"
+            label={copy.fields.applicantPhone}
+            error={issueText("applicantPhone")}
+            required
+          >
             <Input
               id="manual-applicant-phone"
               value={caseForm.applicantPhone}
               onChange={(event) => updateCaseField("applicantPhone", event.target.value)}
               className="h-9"
+              required
+              {...invalidProps("applicantPhone")}
             />
           </Field>
           <Field id="manual-applicant-email" label={copy.fields.applicantEmail}>
@@ -749,15 +758,6 @@ export function ManualCaseIntake() {
               onChange={(event) => updateCaseField("applicantEmail", event.target.value)}
               className="h-9"
               type="email"
-            />
-          </Field>
-          <Field id="manual-requested-animal-id" label={copy.fields.requestedAnimalId}>
-            <Input
-              id="manual-requested-animal-id"
-              value={caseForm.requestedAnimalId ?? ""}
-              onChange={(event) => updateCaseField("requestedAnimalId", event.target.value)}
-              className="h-9"
-              placeholder={copy.fields.optionalUuid}
             />
           </Field>
           <Field id="manual-housing-type" label={copy.fields.housingType}>
@@ -827,7 +827,12 @@ export function ManualCaseIntake() {
 
         {initialTask.enabled && (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <Field id="manual-task-status" label={copy.taskStatus}>
+            <Field
+              id="manual-task-status"
+              label={copy.taskStatus}
+              error={issueText("taskStatus")}
+              required
+            >
               <StatusSelect
                 id="manual-task-status"
                 statuses={followupStatuses}
@@ -837,14 +842,21 @@ export function ManualCaseIntake() {
                   followupStatusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus
                 }
                 disabled={followupStatusesQuery.isLoading}
+                invalid={issues.includes("taskStatus")}
               />
             </Field>
-            <Field id="manual-task-title" label={copy.taskTitle}>
+            <Field
+              id="manual-task-title"
+              label={copy.taskTitle}
+              error={issueText("taskTitle")}
+              required
+            >
               <Input
                 id="manual-task-title"
                 value={initialTask.title}
                 onChange={(event) => updateTaskField("title", event.target.value)}
                 className="h-9"
+                {...invalidProps("taskTitle")}
               />
             </Field>
             <Field id="manual-task-priority" label={copy.priority}>
@@ -956,12 +968,19 @@ export function ManualCaseIntake() {
             }
           />
         </div>
+        {/* Beside the create button, where staff are looking when the attempt fails. */}
+        <div ref={failureRef}>
+          {issues.length > 0 && (
+            <InlineAlert>{copy.validations.summary(issues.length)}</InlineAlert>
+          )}
+          {issues.length === 0 && serverFailure && <InlineAlert>{serverFailure}</InlineAlert>}
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             variant="outline"
             onClick={() => {
-              setSubmitError(null);
+              setAttempted(false);
               createCaseMutation.reset();
             }}
           >

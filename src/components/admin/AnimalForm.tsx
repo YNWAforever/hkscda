@@ -1,4 +1,4 @@
-import { animalReference } from "../../lib/animals/adminSearch";
+import { animalDisplayReference } from "../../lib/animals/adminSearch";
 import { animalListCopy } from "./animalListCopy";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
@@ -55,12 +55,12 @@ import { useAdminCopy } from "./i18n/copy";
 import { useLeaveConfirm } from "./useLeaveConfirm";
 import { localizedText } from "./i18n/localizedText";
 
-function buildAnimalSchema(messages: { name: string; age: string }) {
+function buildAnimalSchema(messages: { name: string; type: string; gender: string }) {
   return z.object({
     name: z.string().trim().min(1, messages.name),
     name_en: z.string().optional(),
-    type: z.enum(["cat", "dog", "sponsor"]),
-    gender: z.enum(["male", "female"]),
+    type: z.enum(["cat", "dog", "sponsor"], { error: messages.type }),
+    gender: z.enum(["male", "female"], { error: messages.gender }),
     // The age is optional here because it can come from the public profile's date of birth.
     // Whether one of the two sources is present is checked on save, where both values are
     // visible: the birthday is stored in the public-profile state, not in this schema.
@@ -263,7 +263,15 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     setProfileIssues((current) => current.filter((issue) => issue.field !== key));
     setProfileFields((current) => ({ ...current, [key]: value }) as PublicProfileFields);
   };
-  const animalSchema = useMemo(() => buildAnimalSchema(copy.form.errors), [copy.form.errors]);
+  const animalSchema = useMemo(
+    () =>
+      buildAnimalSchema({
+        name: copy.form.errors.name,
+        type: formCopy.editor.typeRequired,
+        gender: formCopy.editor.genderRequired,
+      }),
+    [copy.form.errors.name, formCopy.editor.typeRequired, formCopy.editor.genderRequired],
+  );
 
   const {
     register,
@@ -271,6 +279,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     watch,
     handleSubmit,
     reset,
+    setError: setFieldError,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(animalSchema),
@@ -415,6 +424,13 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     return trimmed ? trimmed : null;
   }
 
+  // A save that fails the schema never reaches onSubmit, where the age rule lives, so the age
+  // note only appeared on the next attempt. Report it with the other field notes instead.
+  function reportMissingAge() {
+    if (!derivedPublicAge(profileFields.birthday) && !watch("age")?.trim()) {
+      setFieldError("age", { message: profileCopy.age.required });
+    }
+  }
   async function onSubmit(values: FormValues) {
     if (saving || publishing || reconciliation || (draftRevision > 0 && !dirty)) return;
     invalidatePreview();
@@ -468,7 +484,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
       if (!values.age?.trim()) values.age = derivedAge.zh;
       if (!values.age_en?.trim()) values.age_en = derivedAge.en;
     } else if (!values.age?.trim()) {
-      setError(profileCopy.age.required);
+      setFieldError("age", { message: profileCopy.age.required });
       document.getElementById("animal-age")?.focus();
       setSaving(false);
       return;
@@ -942,15 +958,33 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         onConfirm={unpublish}
       />
       <div className="max-w-3xl space-y-4">
-        {existing && (
-          <p className="break-all text-sm">
-            {animalListCopy[language].reference} · {animalReference(existing)}
-          </p>
-        )}
+        {/* Where staff look after saving or publishing: the state of the record, at the top. */}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {existing && (
+            <span title={existing.id}>
+              {animalListCopy[language].reference} · {animalDisplayReference(existing)}
+            </span>
+          )}
+          <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-panel)]">
+            {formCopy.publication[liveState]}
+          </span>
+          {(existing || dirty) && (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                dirty
+                  ? "border-[var(--color-warning)] text-[var(--color-warning)]"
+                  : "border-[var(--color-success)] text-[var(--color-success)]"
+              }`}
+            >
+              {dirty ? formCopy.editor.unsaved : formCopy.editor.saved}
+            </span>
+          )}
+        </div>
         <form
           id="animal-editor"
           onChange={markDirty}
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, reportMissingAge)}
+          noValidate
           className="max-w-3xl space-y-5"
         >
           <fieldset
@@ -967,6 +1001,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                   <input
                     {...register("name")}
                     aria-label={copy.form.chineseName}
+                    aria-invalid={Boolean(errors.name) || undefined}
                     placeholder={copy.form.namePlaceholder}
                     className={field}
                   />
@@ -984,7 +1019,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                   </label>
                   <select
                     id="animal-type"
-                    required
+                    aria-invalid={Boolean(errors.type) || undefined}
+                    aria-describedby={errors.type ? "animal-type-error" : undefined}
                     defaultValue={existing?.type ?? (section === "sponsor" ? "" : (section ?? ""))}
                     {...register("type")}
                     className={selectField}
@@ -1003,6 +1039,15 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                       </option>
                     ))}
                   </select>
+                  {errors.type && (
+                    <p
+                      id="animal-type-error"
+                      role="alert"
+                      className="text-[var(--color-error)] text-xs mt-1"
+                    >
+                      {errors.type.message}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="animal-gender" className="block text-sm font-medium mb-1">
@@ -1010,7 +1055,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                   </label>
                   <select
                     id="animal-gender"
-                    required
+                    aria-invalid={Boolean(errors.gender) || undefined}
+                    aria-describedby={errors.gender ? "animal-gender-error" : undefined}
                     defaultValue={existing?.gender ?? ""}
                     {...register("gender")}
                     className={selectField}
@@ -1029,6 +1075,15 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                       </option>
                     ))}
                   </select>
+                  {errors.gender && (
+                    <p
+                      id="animal-gender-error"
+                      role="alert"
+                      className="text-[var(--color-error)] text-xs mt-1"
+                    >
+                      {errors.gender.message}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="animal-status" className="block text-sm font-medium mb-1">
@@ -1578,20 +1633,6 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
             ))}
           </section>
         )}
-        {message?.tone === "error" && (
-          <p role="alert" className="text-[var(--color-error)] text-sm">
-            {message.text}
-          </p>
-        )}
-        {message?.tone === "warning" && (
-          <p role="alert" className="text-[var(--color-warning)] text-sm">
-            {message.text}
-          </p>
-        )}
-        {/* Always mounted, so a polite announcement fires when the text arrives. */}
-        <p role="status" className="text-[var(--color-success)] text-sm">
-          {saving ? uploadStatus : message?.tone === "status" ? message.text : ""}
-        </p>
 
         {reconciliation && (
           <section aria-label={formCopy.editor.conflict} className="space-y-3 rounded border p-4">
@@ -1665,6 +1706,21 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         {preview && <SavedVersionPreview body={preview.body} revision={preview.revision} />}
 
         <div className="sticky bottom-0 z-10 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          {/* Save and publish results show here, beside the button that was pressed, instead of
+              below the fold. Always mounted, so a polite announcement fires when the text arrives. */}
+          {message?.tone === "error" && (
+            <p role="alert" className="w-full text-sm font-medium text-[var(--color-error)]">
+              {message.text}
+            </p>
+          )}
+          {message?.tone === "warning" && (
+            <p role="alert" className="w-full text-sm font-medium text-[var(--color-warning)]">
+              {message.text}
+            </p>
+          )}
+          <p role="status" className="w-full text-sm font-medium text-[var(--color-success)]">
+            {saving ? uploadStatus : message?.tone === "status" ? message.text : ""}
+          </p>
           <p id="animal-save-hint" className="w-full text-sm text-[var(--color-text-muted)]">
             {formCopy.editor.saveHint}
           </p>

@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { filterAdminAnimals, isArchivedAnimal, matchesAnimalSearch } from "./adminSearch";
+import { shortRecordReference } from "../admin/recordReference";
+import {
+  animalDisplayReference,
+  filterAdminAnimals,
+  isArchivedAnimal,
+  matchesAnimalSearch,
+} from "./adminSearch";
 import { isAdminSectionMember } from "./adminCatalogue";
 import type { Animal, AnimalPublicProfile } from "../../types/animal";
 
@@ -196,5 +202,26 @@ describe("publication, care state and archival are three independent axes", () =
     // existing row to published, so absent must mean published, not hidden.
     const legacy = animal({ publication_state: undefined });
     expect(legacy.publication_state ?? "published").toBe("published");
+  });
+});
+
+describe("staff read a short reference, not a raw id (P2-10)", () => {
+  const id = "9e3d35c5-373b-4b3b-9ce6-d6a6ad3ee30e";
+
+  test("the short form is the first eight characters of the id, upper-cased", () => {
+    expect(shortRecordReference(id)).toBe("#9E3D35C5");
+  });
+
+  test("an animal's own number wins; without one the short form stands in", () => {
+    expect(animalDisplayReference(animal({ id, code: "C3761" }))).toBe("C3761");
+    expect(animalDisplayReference(animal({ id, code: null, public_profile: null }))).toBe(
+      "#9E3D35C5",
+    );
+  });
+
+  test("searching for the short form, or the full id, finds the record", () => {
+    const record = animal({ id, code: null, public_profile: null });
+    expect(matchesAnimalSearch(record, "#9e3d35c5")).toBe(true);
+    expect(matchesAnimalSearch(record, id)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { fetchAdminJson } from "../../lib/admin/session";
 import { publicAgePresentation } from "../../lib/animals/publicAge";
-import { animalReference, isArchivedAnimal } from "../../lib/animals/adminSearch";
+import { animalDisplayReference, isArchivedAnimal } from "../../lib/animals/adminSearch";
 import {
   getAnimalListPage,
   updateAnimalListFilters,
@@ -235,7 +235,7 @@ export function AnimalsTable({
             </span>
           )}
           <span className="block break-all text-xs font-normal text-[var(--color-text-muted)]">
-            {text.reference} · {animalReference(animal)}
+            {text.reference} · {animalDisplayReference(animal)}
           </span>
         </span>
       ),
@@ -280,7 +280,7 @@ export function AnimalsTable({
         }}
         title={
           archiveTarget
-            ? `${text.archive} · ${localizedText(archiveTarget.name, archiveTarget.name_en, language)} · ${animalReference(archiveTarget)}`
+            ? `${text.archive} · ${localizedText(archiveTarget.name, archiveTarget.name_en, language)} · ${animalDisplayReference(archiveTarget)}`
             : text.archive
         }
         consequence={text.archiveHint}
@@ -396,7 +396,7 @@ export function AnimalsTable({
                     <AnimalStatus status={animal.status} />
                   </div>
                   <span className="block break-all text-xs font-normal text-[var(--color-text-muted)]">
-                    {text.reference} · {animalReference(animal)}
+                    {text.reference} · {animalDisplayReference(animal)}
                   </span>
                   <p className="text-xs text-[var(--color-text-muted)]">
                     {copy.gender[animal.gender]} ·{" "}

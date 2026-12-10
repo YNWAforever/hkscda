@@ -75,8 +75,12 @@ describe("CaseList", () => {
     currentRole = "staff";
     expect(render()).not.toContain("批量分派領養個案負責職員");
     currentRole = "admin";
-    expect(render()).toContain("批量分派領養個案負責職員");
-    expect(render()).toContain("選取全部符合條件（最多 1000 筆）");
+    // Collapsed by default, so the cases start above the fold.
+    expect(render()).toContain("批量指派");
+    expect(render()).not.toContain("批量分派領養個案負責職員");
+    const open = renderAdminInChinese(<CaseList bulkInitiallyOpen />);
+    expect(open).toContain("批量分派領養個案負責職員");
+    expect(open).toContain("選取全部符合條件（最多 1000 筆）");
     currentRole = "staff";
   });
 

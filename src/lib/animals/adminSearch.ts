@@ -1,4 +1,5 @@
 import type { Animal } from "../../types/animal";
+import { shortRecordReference } from "../admin/recordReference";
 import { parsePublicAnimalProfile } from "./publicProfile";
 
 /**
@@ -40,13 +41,25 @@ export function animalReference(animal: Pick<Animal, "id" | "code" | "public_pro
   );
 }
 
+/**
+ * The reference staff read: the animal's own number, or a short form of its id when it has
+ * none yet. The full id still matches a search, and stays available to copy where it is shown.
+ */
+export function animalDisplayReference(
+  animal: Pick<Animal, "id" | "code" | "public_profile">,
+): string {
+  const code = animalReference(animal);
+  return code === animal.id ? shortRecordReference(animal.id) : code;
+}
+
 export function matchesAnimalSearch(animal: Animal, term: string): boolean {
   const needle = normalize(term);
   if (!needle) return true;
 
   const code = animalReference(animal);
-  return [animal.name, animal.name_en ?? "", code].some((candidate) =>
-    normalize(candidate).includes(needle),
+  // The short reference is what staff now read on screen, so it finds the record too.
+  return [animal.name, animal.name_en ?? "", code, shortRecordReference(animal.id)].some(
+    (candidate) => normalize(candidate).includes(needle),
   );
 }
 

@@ -109,7 +109,11 @@ const CASE_ROUTE: ListRouteState<CaseFilters> = {
   },
 };
 
-export function CaseList() {
+/**
+ * `bulkInitiallyOpen` starts with the bulk-assign panel expanded; the page leaves it collapsed until
+ * an administrator opens it or ticks a case.
+ */
+export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: boolean } = {}) {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.caseList;
   const selection = useAdminCopy(caseSelectionCopy);
@@ -134,6 +138,8 @@ export function CaseList() {
   const [selectionError, setSelectionError] = useState("");
   const filterKey = JSON.stringify([query, statusId, animalType, openOnly, minAgeDays]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
+  const [bulkOpen, setBulkOpen] = useState(bulkInitiallyOpen);
+  const bulkVisible = bulkOpen || effectiveSelectedIds.length > 0;
   const { selectionBusy, collectSelection } = useBulkSelectionRequest(filterKey);
   useEffect(() => {
     setSelectedIds([]);
@@ -381,7 +387,8 @@ export function CaseList() {
       </div>
 
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="grid gap-3 p-4 lg:grid-cols-[minmax(260px,1fr)_220px_180px_150px]">
+        {/* Two columns until xl: at 1024px beside the sidebar the four fixed columns clipped the last one. */}
+        <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[minmax(260px,1fr)_220px_180px_auto]">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
@@ -453,7 +460,30 @@ export function CaseList() {
       </section>
 
       {isAdmin && (
-        <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={bulkVisible}
+            aria-controls="case-bulk-assign"
+            onClick={() => setBulkOpen(!bulkVisible)}
+            disabled={bulkVisible && effectiveSelectedIds.length > 0}
+          >
+            {bulkVisible ? selection.hideBulk : selection.showBulk}
+          </Button>
+          {effectiveSelectedIds.length > 0 && (
+            <span className="text-sm text-[var(--color-text-muted)]">
+              {selection.selectedCount(effectiveSelectedIds.length)}
+            </span>
+          )}
+        </div>
+      )}
+      {/* Collapsed until wanted, so the cases themselves start above the fold. Ticking a row opens it. */}
+      {isAdmin && bulkVisible && (
+        <section
+          id="case-bulk-assign"
+          className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
+        >
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -551,7 +581,7 @@ export function CaseList() {
           getRowKey={(c) => c.id}
           loading={isLoading || !listState.hydrated}
           skeletonRows={5}
-          empty={copy.empty}
+          empty={openOnly ? copy.emptyOpenOnly : copy.empty}
           error={error}
           onRetry={() => void refetch()}
           renderMobileCard={renderCaseCard}

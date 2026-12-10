@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, Image, RefreshCw, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import { shortRecordReference } from "../../../lib/admin/recordReference";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import {
   readStaffJointAdoption,
@@ -675,10 +676,31 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
             { label: copy.labels.phone, value: formatFallback(adoptionCase.applicantPhone) },
             { label: copy.labels.email, value: formatFallback(adoptionCase.applicantEmail) },
             { label: copy.labels.address, value: formatFallback(adoptionCase.applicantAddress) },
-            { label: copy.labels.supporterId, value: formatFallback(adoptionCase.supporterId) },
+            {
+              label: copy.labels.supporterId,
+              value: adoptionCase.supporterId ? (
+                <span title={adoptionCase.supporterId}>
+                  {shortRecordReference(adoptionCase.supporterId)}
+                </span>
+              ) : (
+                formatFallback(null)
+              ),
+            },
             {
               label: copy.labels.adopterProfileId,
-              value: formatFallback(adoptionCase.adopterProfileId),
+              // Every role that reads a case can open the adopter profile.
+              value: adoptionCase.adopterProfileId ? (
+                <Link
+                  to="/admin/coordinator/adopters/$id"
+                  params={{ id: adoptionCase.adopterProfileId }}
+                  title={adoptionCase.adopterProfileId}
+                  className="text-[var(--color-primary)] hover:underline"
+                >
+                  {shortRecordReference(adoptionCase.adopterProfileId)}
+                </Link>
+              ) : (
+                formatFallback(null)
+              ),
             },
           ]}
         />

@@ -342,9 +342,18 @@ describe("case list in English", () => {
     expect(markup).toContain("跟進中");
   });
 
-  test("shows administrators the bulk assignment panel in English", () => {
+  test("keeps the bulk assignment panel collapsed until an administrator opens it", () => {
     loaded("admin");
     const markup = renderAdminInEnglish(<CaseList />);
+    expect(markup).toMatch(/aria-expanded="false"[^>]*>Bulk assign</);
+    expect(markup).not.toContain("Bulk assign case owners");
+    expect(markup).not.toContain("Select this page");
+  });
+
+  test("shows administrators the bulk assignment panel in English", () => {
+    loaded("admin");
+    const markup = renderAdminInEnglish(<CaseList bulkInitiallyOpen />);
+    expect(markup).toContain("Hide bulk assign");
     expectNoChineseText(markup, { allow: allowed });
     for (const text of [
       ">Select<",
@@ -377,12 +386,13 @@ describe("case list in English", () => {
     queries["coordinator-statuses"] = { data: { statuses: [] } };
     const empty = renderAdminInEnglish(<CaseList />);
     expectNoChineseText(empty);
-    expect(empty).toContain("No cases found");
+    // "Open only" is on by default, so the empty state says it may be hiding completed cases.
+    expect(empty).toContain("Completed cases are hidden by “Open only”; untick it to see them.");
   });
 
   test("keeps the Chinese case list as it was", () => {
     loaded("admin");
-    const markup = renderAdminInChinese(<CaseList />);
+    const markup = renderAdminInChinese(<CaseList bulkInitiallyOpen />);
     for (const text of [
       "領養個案",
       "選取本頁",
