@@ -86,6 +86,10 @@ try {
     await bar.locator("select").selectOption("other");
     await bar.getByLabel("說明", { exact: true }).fill(label);
     await button("發布").click();
+    // Publishing asks for confirmation; preview() has already shown the saved version.
+    const dialog = staff.getByRole("alertdialog", { name: "發布此版本？" });
+    await dialog.getByRole("button", { name: "確認發布", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
     await staff.getByRole("status").filter({ hasText: "公開頁面已更新" }).waitFor();
   }
   async function checkPublic(value) {

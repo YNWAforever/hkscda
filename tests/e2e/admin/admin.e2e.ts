@@ -755,6 +755,10 @@ describe("animal editor workflows", () => {
               versions,
             },
           });
+        if (command.kind === "preview")
+          return route.fulfill({
+            json: { preview_id: crypto.randomUUID(), revision, body: draft },
+          });
         if (command.expected_revision !== revision)
           return route.fulfill({
             status: 409,
@@ -842,14 +846,13 @@ describe("animal editor workflows", () => {
       expect(await save.isDisabled()).toBe(true);
       await page.getByRole("button", { name: /我的修改.*My name/ }).click();
       await save.click();
-      const publish = page.getByRole("button", { name: "發布", exact: true });
       const source = page
         .locator("section")
         .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
         .locator("select");
       await source.selectOption("other");
       await page.getByLabel("說明", { exact: true }).pressSequentially("abc");
-      await publish.click();
+      await previewAndPublish();
       const link = page.getByRole("link", { name: "查看助養頁" });
       await link.waitFor();
       expect(await link.getAttribute("href")).toBe(`/sponsors/${savedIds[0]}`);
@@ -1378,6 +1381,22 @@ const publishBarSection = () =>
     .last();
 const previewArticle = () => page.getByRole("article", { name: "已儲存版本預覽" });
 
+/** Shows the saved version: publishing stays disabled until staff have previewed it. */
+async function previewSavedVersion() {
+  await page.getByRole("button", { name: "預覽", exact: true }).click();
+  await previewArticle().waitFor();
+}
+
+/** Previews the saved version, presses Publish and confirms the dialog that names its source. */
+async function previewAndPublish() {
+  await previewSavedVersion();
+  await editorPublish().click();
+  const dialog = page.getByRole("alertdialog", { name: "發布此版本？" });
+  await dialog.getByRole("button", { name: "確認發布", exact: true }).click();
+  // Radix keeps the dialog in the DOM through its close animation.
+  await dialog.waitFor({ state: "hidden" });
+}
+
 /** Signs in, opens the synthetic animal, and waits until the draft read has rendered the form. */
 async function openEditor(fixture: EditorFixture, search = "") {
   await signInAsAdminAndOpenDashboard();
@@ -1463,6 +1482,8 @@ describe("animal editor follow-up regressions", () => {
       await page.reload();
       await editorName().waitFor();
       await editorPublish().waitFor();
+      // Approved: the only thing left before publishing is the preview every version needs.
+      await previewSavedVersion();
       expect(await editorPublish().isDisabled()).toBe(false);
       expect(consoleErrors).toEqual([]);
     },
@@ -1543,7 +1564,7 @@ describe("animal editor follow-up regressions", () => {
         .filter({ has: page.getByRole("heading", { name: "發布", exact: true }) })
         .getByLabel("說明", { exact: true })
         .fill("診所覆診紀錄 A");
-      await editorPublish().click();
+      await previewAndPublish();
       await page.waitForFunction(
         () =>
           (document.querySelector("input[name=name]") as HTMLInputElement | null)?.value ===
@@ -1558,7 +1579,8 @@ describe("animal editor follow-up regressions", () => {
         .getByLabel("說明", { exact: true })
         .waitFor();
 
-      await editorPublish().click();
+      // The refused attempt discarded the preview, so the refreshed revision is previewed again.
+      await previewAndPublish();
       await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
       const publishes = fixture.commands.filter(
         (command) => command.kind === "publish_with_review",
@@ -1623,7 +1645,7 @@ describe("animal editor follow-up regressions", () => {
       await bindEditorFixture(fixture);
       await openEditor(fixture);
 
-      await editorPublish().click();
+      await previewAndPublish();
       await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
 
       // The new version is offered for restore without a page reload.
@@ -1659,7 +1681,7 @@ describe("animal editor follow-up regressions", () => {
       expect(explainsNoCatalogue(await page.locator("main").innerText())).toBe(true);
       expect(await page.getByRole("link", { name: /領養頁|助養頁/ }).count()).toBe(0);
 
-      await editorPublish().click();
+      await previewAndPublish();
       await page.getByRole("status").filter({ hasText: "已發布" }).waitFor();
       // Publication is still recorded, but the success must not claim a public page changed.
       const publishedText = await page.locator("main").innerText();
@@ -1772,8 +1794,10 @@ describe("animal editor follow-up regressions", () => {
 
       await editorName().fill("乙乙");
       await editorName().fill("甲甲");
-      await editorPublish().waitFor();
-      expect(await editorPublish().isEnabled()).toBe(true);
+      // Unsaved changes disable Preview; the saved draft can still be previewed.
+      const preview = page.getByRole("button", { name: "預覽", exact: true });
+      await preview.waitFor();
+      expect(await preview.isEnabled()).toBe(true);
       expect(await page.getByText("有未儲存的修改", { exact: false }).count()).toBe(0);
 
       // Leaving must not ask to discard edits that no longer differ from the saved draft.
