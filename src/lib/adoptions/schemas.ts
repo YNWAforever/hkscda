@@ -330,11 +330,17 @@ export const adoptionReturnSchema = z.object({
   returnedAt: z.string().datetime({ offset: true }).nullable().optional(),
 });
 
-export const finalizeAdoptionSchema = z.object({
-  matchId: z.string().uuid(),
-  outcomeStatusId: z.string().uuid(),
-  caseNumber: z.string().trim().min(1),
-  adoptionFeeCents: z.number().int().min(0).nullable().optional(),
-  approvalDate: z.string().date(),
-  pickupDate: z.string().date().nullable().optional(),
-});
+export const finalizeAdoptionSchema = z
+  .object({
+    matchId: z.string().uuid(),
+    outcomeStatusId: z.string().uuid(),
+    caseNumber: z.string().trim().min(1),
+    adoptionFeeCents: z.number().int().min(0).nullable().optional(),
+    approvalDate: z.string().date(),
+    pickupDate: z.string().date().nullable().optional(),
+  })
+  // ISO dates compare correctly as strings: an animal is never collected before approval.
+  .refine((value) => !value.pickupDate || value.pickupDate >= value.approvalDate, {
+    message: "Pickup date cannot be before the approval date",
+    path: ["pickupDate"],
+  });

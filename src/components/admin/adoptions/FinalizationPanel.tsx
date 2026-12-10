@@ -32,8 +32,10 @@ import {
   findApprovedMatches,
   findDefaultAdoptedOutcomeStatus,
   findJointApprovedMatches,
+  finalizationIssues,
+  isBeforeHomeVisit,
 } from "./caseWorkflowLogic";
-import type { FinalizationFormState } from "./caseWorkflowLogic";
+import type { FinalizationFormState, FinalizationIssue } from "./caseWorkflowLogic";
 import { finalizationCopy } from "./copy";
 import { adoptionFormatCopy } from "./formatCopy";
 
@@ -44,8 +46,17 @@ type FinalizationPanelProps = {
   successfulAdoption: SuccessfulAdoption | null;
   successfulAdoptions?: SuccessfulAdoption[];
   jointAdoption?: StaffJointAdoption | null;
+  /** The case's current status, so finalising before the home visit is called out. */
+  caseStatus?: CoordinatorStatus | null;
   onChanged?: () => Promise<void> | void;
 };
+
+/** Issues worth naming under their field; a missing value is covered by the generic hint. */
+const FIELD_ISSUES = ["approvalDateInFuture", "pickupBeforeApproval", "invalidFee"] as const;
+type FieldIssue = (typeof FIELD_ISSUES)[number];
+function isFieldIssue(issue: FinalizationIssue): issue is FieldIssue {
+  return (FIELD_ISSUES as readonly string[]).includes(issue);
+}
 
 type FinalizeResponse = {
   adoption: {
@@ -81,6 +92,7 @@ export function FinalizationPanel({
   successfulAdoption,
   successfulAdoptions,
   jointAdoption,
+  caseStatus,
   onChanged,
 }: FinalizationPanelProps) {
   const { language } = useAdminPageCopy();
@@ -113,6 +125,18 @@ export function FinalizationPanel({
       approvedMatches[0]?.id ??
       "");
   const payload = buildFinalizationPayload({ ...form, matchId: approvedMatchId });
+  const issues = finalizationIssues(form, todayInputValue());
+  const fieldIssues = new Set(issues.filter(isFieldIssue));
+  const earlyStage = isBeforeHomeVisit(caseStatus?.key)
+    ? copy.earlyStageWarning(caseStatus ? statusDisplayName(caseStatus, language) : "")
+    : null;
+  const finalizedAnimal =
+    jointAdoption?.kind === "joint"
+      ? jointAdoption.animalNames.join(" / ")
+      : (() => {
+          const match = approvedMatches.find((item) => item.id === approvedMatchId);
+          return match ? match.animalName || match.animalId : "";
+        })();
 
   useEffect(() => {
     setForm((currentForm) => {
@@ -178,7 +202,14 @@ export function FinalizationPanel({
     !missingApprovedMatch &&
     !missingAdoptedOutcome &&
     !invalidSelectedOutcome &&
+    fieldIssues.size === 0 &&
     !finalizeMutation.isPending;
+  const issueText = (issue: FieldIssue) =>
+    fieldIssues.has(issue) ? (
+      <p id={`final-issue-${issue}`} role="alert" className="text-xs text-[var(--color-error)]">
+        {copy.issues[issue]}
+      </p>
+    ) : null;
 
   return (
     <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -386,8 +417,16 @@ export function FinalizationPanel({
                 onChange={(event) =>
                   setForm((current) => ({ ...current, approvalDate: event.target.value }))
                 }
+                max={todayInputValue()}
+                aria-invalid={fieldIssues.has("approvalDateInFuture") || undefined}
+                aria-describedby={
+                  fieldIssues.has("approvalDateInFuture")
+                    ? "final-issue-approvalDateInFuture"
+                    : undefined
+                }
                 className="h-9"
               />
+              {issueText("approvalDateInFuture")}
             </div>
 
             <div className="space-y-1.5">
@@ -399,8 +438,16 @@ export function FinalizationPanel({
                 onChange={(event) =>
                   setForm((current) => ({ ...current, pickupDate: event.target.value }))
                 }
+                min={form.approvalDate || undefined}
+                aria-invalid={fieldIssues.has("pickupBeforeApproval") || undefined}
+                aria-describedby={
+                  fieldIssues.has("pickupBeforeApproval")
+                    ? "final-issue-pickupBeforeApproval"
+                    : undefined
+                }
                 className="h-9"
               />
+              {issueText("pickupBeforeApproval")}
             </div>
 
             <div className="space-y-1.5">
@@ -414,9 +461,14 @@ export function FinalizationPanel({
                   setForm((current) => ({ ...current, adoptionFeeHkd: event.target.value }))
                 }
                 inputMode="decimal"
+                aria-invalid={fieldIssues.has("invalidFee") || undefined}
+                aria-describedby={
+                  fieldIssues.has("invalidFee") ? "final-issue-invalidFee" : undefined
+                }
                 className="h-9"
                 placeholder={copy.optional}
               />
+              {issueText("invalidFee")}
             </div>
           </div>
 
@@ -426,19 +478,21 @@ export function FinalizationPanel({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              onClick={() => {
-                if (jointAdoption) setFinalizeOpen(true);
-                else finalizeMutation.mutate();
-              }}
-              disabled={!canFinalize}
+          {earlyStage ? (
+            <p
+              role="status"
+              className="rounded-md border border-[var(--color-warning)] bg-[var(--color-surface-2)] px-3 py-2 text-sm text-[var(--color-panel)]"
             >
+              {earlyStage}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={() => setFinalizeOpen(true)} disabled={!canFinalize}>
               <CheckCircle2 className="h-4 w-4" />
               {jointAdoption ? copy.jointFinalize : copy.finalize}
             </Button>
-            {!payload && (
+            {!payload && fieldIssues.size === 0 && (
               <span className="text-xs text-[var(--color-text-muted)]">{copy.fillRequired}</span>
             )}
             {selectedOutcome && (
@@ -447,19 +501,23 @@ export function FinalizationPanel({
               </span>
             )}
           </div>
-          {jointNames ? (
-            <ConfirmActionDialog
-              open={finalizeOpen}
-              onOpenChange={setFinalizeOpen}
-              title={copy.jointFinalize}
-              consequence={copy.jointConfirmation(jointNames)}
-              confirmLabel={copy.jointFinalize}
-              reason="none"
-              onConfirm={async () => {
-                await finalizeMutation.mutateAsync();
-              }}
-            />
-          ) : null}
+          <ConfirmActionDialog
+            open={finalizeOpen}
+            onOpenChange={setFinalizeOpen}
+            title={jointNames ? copy.jointFinalize : copy.confirmTitle}
+            consequence={[
+              jointNames ? copy.jointConfirmation(jointNames) : "",
+              copy.confirmConsequence(finalizedAnimal, form.caseNumber.trim()),
+              earlyStage ?? "",
+            ]
+              .filter(Boolean)
+              .join(copy.sentenceGap)}
+            confirmLabel={jointNames ? copy.jointFinalize : copy.finalize}
+            reason="none"
+            onConfirm={async () => {
+              await finalizeMutation.mutateAsync();
+            }}
+          />
         </div>
       )}
     </section>

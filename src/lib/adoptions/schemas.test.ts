@@ -9,9 +9,34 @@ import {
   coordinatorReportHistorySearchSchema,
   coordinatorTaskInputSchema,
   coordinatorTaskUpdateSchema,
+  finalizeAdoptionSchema,
   manualCaseIntakeSchema,
   statusInputSchema,
 } from "./schemas";
+
+describe("finalizeAdoptionSchema", () => {
+  const finalize = {
+    matchId: "11111111-2222-4333-8444-555555555555",
+    outcomeStatusId: "22222222-3333-4333-8444-555555555555",
+    caseNumber: "HK-2026-001",
+    adoptionFeeCents: 120000,
+    approvalDate: "2026-12-10",
+  };
+
+  test("accepts a pickup on or after the approval date, or none", () => {
+    expect(finalizeAdoptionSchema.safeParse(finalize).success).toBe(true);
+    expect(finalizeAdoptionSchema.safeParse({ ...finalize, pickupDate: null }).success).toBe(true);
+    expect(
+      finalizeAdoptionSchema.safeParse({ ...finalize, pickupDate: "2026-12-10" }).success,
+    ).toBe(true);
+  });
+
+  test("refuses a pickup before the approval date", () => {
+    const result = finalizeAdoptionSchema.safeParse({ ...finalize, pickupDate: "2026-12-01" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["pickupDate"]);
+  });
+});
 
 const statusId = "11111111-2222-4333-8444-555555555555";
 const adoptionCaseId = "22222222-3333-4333-8444-555555555555";

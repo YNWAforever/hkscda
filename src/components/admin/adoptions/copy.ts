@@ -107,6 +107,8 @@ export const matchPanelCopy = defineAdminCopy({
     },
     animalOption: (name: string, nameEn: string | null, typeLabel: string, statusLabel: string) =>
       `${name}${nameEn ? ` / ${nameEn}` : ""} (${typeLabel} · ${statusLabel})`,
+    earlyApprovalWarning: (status: string) =>
+      `此個案目前仍在「${status}」階段，尚未記錄家訪。批核配對前，請確認已完成審核及家訪。`,
   },
   en: {
     title: "Matches",
@@ -131,6 +133,8 @@ export const matchPanelCopy = defineAdminCopy({
     },
     animalOption: (name: string, nameEn: string | null, typeLabel: string, statusLabel: string) =>
       `${localizedText(name, nameEn, "en")} (${typeLabel} · ${statusLabel})`,
+    earlyApprovalWarning: (status: string) =>
+      `This case is still at “${status}” and no home visit is recorded. Make sure screening and the home visit are done before approving a match.`,
   },
 });
 
@@ -174,6 +178,17 @@ export const finalizationCopy = defineAdminCopy({
     returnAnimal: (name: string) => `記錄 ${name} 退回`,
     returnAnimalConsequence: (name: string) =>
       `只有 ${name} 會回復為可領養。另一隻動物的領養紀錄不受影響。`,
+    issues: {
+      approvalDateInFuture: "批核日期不可遲於今天。",
+      pickupBeforeApproval: "接領日期不可早於批核日期。",
+      invalidFee: "領養費只可輸入數字，最多兩個小數位，例如 1200 或 1200.50。",
+    },
+    confirmTitle: "完成此領養？",
+    confirmConsequence: (animal: string, caseNumber: string) =>
+      `會為 ${animal} 記錄成功領養（個案編號 ${caseNumber}），動物狀態會改為已領養，個案狀態不能再更改。如有需要，之後只可記錄退回。`,
+    earlyStageWarning: (status: string) =>
+      `此個案目前仍在「${status}」階段，尚未記錄家訪。請確認已完成審核及家訪。`,
+    sentenceGap: "",
   },
   en: {
     title: "Finalisation",
@@ -217,5 +232,17 @@ export const finalizationCopy = defineAdminCopy({
     returnAnimal: (name: string) => `Record ${name}’s return`,
     returnAnimalConsequence: (name: string) =>
       `Only ${name} becomes available again. The other animal’s placement stays as recorded.`,
+    issues: {
+      approvalDateInFuture: "The approval date cannot be later than today.",
+      pickupBeforeApproval: "The pickup date cannot be before the approval date.",
+      invalidFee:
+        "Enter the fee as a number with up to two decimal places, such as 1200 or 1200.50.",
+    },
+    confirmTitle: "Finalise this adoption?",
+    confirmConsequence: (animal: string, caseNumber: string) =>
+      `This records a successful adoption of ${animal} (case number ${caseNumber}). The animal becomes adopted and the case status can no longer change. Afterwards you can only record a return.`,
+    earlyStageWarning: (status: string) =>
+      `This case is still at “${status}” and no home visit is recorded. Make sure screening and the home visit are done.`,
+    sentenceGap: " ",
   },
 });

@@ -45,6 +45,7 @@ import { publicProfileErrorMessages, publicProfileFieldId } from "./animalProfil
 import { animalProfileCopy } from "./animalProfileCopy";
 import type { Animal } from "../../types/animal";
 import { AnimalGalleryEditor, type EditableGalleryItem } from "./AnimalGalleryEditor";
+import { hasPublishablePhoto } from "./animalPublishWarnings";
 import { useAdminLanguage } from "./adminI18n";
 import { animalFormCopy } from "./animalFormCopy";
 import { isPubliclyVisibleStatus } from "../../types/animal";
@@ -651,6 +652,8 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
     setPublishing(true);
     setPublishError(null);
     setPublishStale(false);
+    // "Draft saved; the public information has not changed" stops being true once this succeeds.
+    setMessage(null);
     invalidatePreview();
     try {
       const result = await fetchAdminJson<{ version_id: string; media_pending?: boolean }>(
@@ -1637,6 +1640,11 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
             onPublish={publishWithReview}
             onMarkUnpublishable={blockedReview ? undefined : markUnpublishable}
             errorText={publishError ?? undefined}
+            warnings={
+              hasPublishablePhoto({ savedImage, savedDraftImage, gallery })
+                ? []
+                : [formCopy.publish.noPhotoWarning]
+            }
           />
         )}
         {blockedReview && (

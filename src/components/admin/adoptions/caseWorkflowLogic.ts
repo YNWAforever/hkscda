@@ -93,6 +93,8 @@ export function buildFinalizationPayload(form: FinalizationFormState): Finalizat
 
   if (!matchId || !outcomeStatusId || !caseNumber || !approvalDate) return null;
   if (adoptionFeeCents === undefined) return null;
+  // The animal cannot be collected before the adoption was approved.
+  if (pickupDate && pickupDate < approvalDate) return null;
 
   return {
     matchId,
@@ -102,6 +104,40 @@ export function buildFinalizationPayload(form: FinalizationFormState): Finalizat
     approvalDate,
     pickupDate: pickupDate || null,
   };
+}
+
+export type FinalizationIssue =
+  | "caseNumberMissing"
+  | "approvalDateMissing"
+  | "approvalDateInFuture"
+  | "pickupBeforeApproval"
+  | "invalidFee";
+
+/**
+ * What stops the finalisation form from being submitted, one entry per field, so each field can
+ * say what is wrong instead of a single "fill in the required fields". `today` is the local
+ * calendar date as `YYYY-MM-DD`, passed in so the rule does not depend on the test's clock.
+ */
+export function finalizationIssues(
+  form: FinalizationFormState,
+  today: string,
+): FinalizationIssue[] {
+  const issues: FinalizationIssue[] = [];
+  const approvalDate = trimmed(form.approvalDate);
+  const pickupDate = trimmed(form.pickupDate);
+  if (!trimmed(form.caseNumber)) issues.push("caseNumberMissing");
+  if (!approvalDate) issues.push("approvalDateMissing");
+  else if (approvalDate > today) issues.push("approvalDateInFuture");
+  if (approvalDate && pickupDate && pickupDate < approvalDate) issues.push("pickupBeforeApproval");
+  if (parseHkdDollarsToCents(form.adoptionFeeHkd) === undefined) issues.push("invalidFee");
+  return issues;
+}
+
+/** Case stages that come before the home visit: approving or finalising there skips the checks. */
+const PRE_HOME_VISIT_CASE_KEYS: ReadonlySet<string> = new Set(["new", "screening", "contacted"]);
+
+export function isBeforeHomeVisit(caseStatusKey: string | null | undefined): boolean {
+  return !!caseStatusKey && PRE_HOME_VISIT_CASE_KEYS.has(caseStatusKey);
 }
 
 export function findApprovedMatches(matches: AnimalMatchSummary[]) {

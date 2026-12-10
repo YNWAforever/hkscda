@@ -807,6 +807,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         caseId={caseId}
         matches={adoptionCase.matches}
         statuses={statuses}
+        caseStatus={adoptionCase.status}
         onChanged={invalidateCase}
       />
 
@@ -824,6 +825,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         successfulAdoption={adoptionCase.successfulAdoption}
         successfulAdoptions={adoptionCase.successfulAdoptions}
         jointAdoption={jointAdoption}
+        caseStatus={adoptionCase.status}
         onChanged={invalidateCase}
       />
 

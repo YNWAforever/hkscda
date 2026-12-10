@@ -905,6 +905,48 @@ describe("finalisation panel in English", () => {
     expect(markup).not.toContain("Finalize");
   });
 
+  test("warns when the case has not reached the home visit, in both languages", () => {
+    const earlyCase = status({ key: "new", labelZh: "新申請", labelEn: "New" });
+    const english = renderAdminInEnglish(
+      <FinalizationPanel
+        caseId="c-1"
+        matches={matches as never}
+        statuses={statuses as never}
+        successfulAdoption={null}
+        caseStatus={earlyCase}
+      />,
+    );
+    expectNoChineseText(english);
+    expect(english).toContain("This case is still at “New” and no home visit is recorded.");
+    const chinese = renderAdminInChinese(
+      <FinalizationPanel
+        caseId="c-1"
+        matches={matches as never}
+        statuses={statuses as never}
+        successfulAdoption={null}
+        caseStatus={earlyCase}
+      />,
+    );
+    expect(chinese).toContain("此個案目前仍在「新申請」階段，尚未記錄家訪。");
+    const later = renderAdminInEnglish(
+      <FinalizationPanel
+        caseId="c-1"
+        matches={matches as never}
+        statuses={statuses as never}
+        successfulAdoption={null}
+        caseStatus={status({ key: "home_visit", labelEn: "Home visit" })}
+      />,
+    );
+    expect(later).not.toContain("no home visit is recorded");
+  });
+
+  test("the match panel warns before approving a match on an early case", () => {
+    expect(copyModule.matchPanelCopy.en.earlyApprovalWarning("New")).toContain(
+      "before approving a match",
+    );
+    expectNoChineseInCopy(copyModule.finalizationCopy.en);
+  });
+
   test("tells what is missing before an adoption can be finalised", () => {
     const noMatch = renderAdminInEnglish(
       <FinalizationPanel caseId="c-1" matches={[]} statuses={[]} successfulAdoption={null} />,

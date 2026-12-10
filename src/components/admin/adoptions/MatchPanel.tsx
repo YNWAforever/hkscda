@@ -18,7 +18,7 @@ import { bilingualStatusName, statusDisplayName, useAdminPageCopy } from "../adm
 import { StatusBadge } from "../StatusBadge";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchCoordinatorJson } from "./api";
-import { filterStatusesByCategory, formatFallback } from "./caseWorkflowLogic";
+import { filterStatusesByCategory, formatFallback, isBeforeHomeVisit } from "./caseWorkflowLogic";
 import { matchPanelCopy } from "./copy";
 import { codedMatchErrorMessage, getDefaultMatchStatusId } from "./matchPanelLogic";
 import { LoadFailure } from "../LoadFailure";
@@ -27,6 +27,8 @@ type MatchPanelProps = {
   caseId: string;
   matches: AnimalMatchSummary[];
   statuses: CoordinatorStatus[];
+  /** The case's current status, so approving a match before the home visit is called out. */
+  caseStatus?: CoordinatorStatus | null;
   onChanged?: () => Promise<void> | void;
 };
 
@@ -60,7 +62,7 @@ function animalOptionLabel(
   return copy.animalOption(animal.name, animal.name_en, typeLabel, statusLabel);
 }
 
-export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelProps) {
+export function MatchPanel({ caseId, matches, statuses, caseStatus, onChanged }: MatchPanelProps) {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(matchPanelCopy);
   const [animalId, setAnimalId] = useState("");
@@ -118,6 +120,9 @@ export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelP
   });
 
   const canCreate = Boolean(animalId && statusId) && !createMutation.isPending;
+  const approvingEarly =
+    matchStatuses.find((status) => status.id === statusId)?.key === "approved" &&
+    isBeforeHomeVisit(caseStatus?.key);
 
   return (
     <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -128,7 +133,8 @@ export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelP
         </div>
       </div>
 
-      <div className="grid gap-4 border-b border-[var(--color-border)] p-4 lg:grid-cols-[minmax(220px,1fr)_220px_minmax(240px,1fr)_auto]">
+      {/* xl, not lg: beside the sidebar a 1024px window cannot fit these columns, and the add button was pushed off-screen. */}
+      <div className="grid gap-4 border-b border-[var(--color-border)] p-4 xl:grid-cols-[minmax(220px,1fr)_220px_minmax(240px,1fr)_auto]">
         <div className="space-y-1.5">
           <Label htmlFor="match-animal">{copy.animal}</Label>
           <Select value={animalId} onValueChange={setAnimalId} disabled={animalsLoading}>
@@ -179,6 +185,15 @@ export function MatchPanel({ caseId, matches, statuses, onChanged }: MatchPanelP
           </Button>
         </div>
       </div>
+
+      {approvingEarly && caseStatus ? (
+        <p
+          role="status"
+          className="border-b border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-warning)]"
+        >
+          {copy.earlyApprovalWarning(statusDisplayName(caseStatus, language))}
+        </p>
+      ) : null}
 
       {animalsError && (
         <LoadFailure

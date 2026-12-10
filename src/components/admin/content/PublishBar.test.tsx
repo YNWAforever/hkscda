@@ -1,7 +1,52 @@
 import { expect, test } from "bun:test";
 import { renderAdminInChinese } from "../i18n/testing";
 
+import { hasPublishablePhoto } from "../animalPublishWarnings";
 import { PublishBar } from "./PublishBar";
+import { publishGate } from "./publishGate";
+
+const ready = {
+  disabled: false,
+  pending: false,
+  blocked: false,
+  published: false,
+  previewOffered: true,
+  previewed: true,
+};
+
+test("publishing waits for a preview of the saved version", () => {
+  expect(publishGate({ ...ready, previewed: false })).toEqual({
+    canPublish: false,
+    needsPreview: true,
+  });
+  expect(publishGate(ready)).toEqual({ canPublish: true, needsPreview: false });
+  // An editor without a preview step is not held back by one.
+  expect(publishGate({ ...ready, previewOffered: false, previewed: false }).canPublish).toBe(true);
+});
+
+test("the preview hint is not shown when something else already blocks publishing", () => {
+  for (const blocker of ["disabled", "blocked", "published"] as const) {
+    expect(publishGate({ ...ready, previewed: false, [blocker]: true })).toEqual({
+      canPublish: false,
+      needsPreview: false,
+    });
+  }
+  expect(publishGate({ ...ready, pending: true }).canPublish).toBe(false);
+});
+
+test("an unpreviewed draft says preview comes first", () => {
+  const html = markup({ previewed: false });
+  expect(html).toContain("請先按「預覽」檢查已儲存版本，才可發布。");
+});
+
+test("a version counts as having a photo only through a main photo or an approved one", () => {
+  const none = { savedImage: null, savedDraftImage: null };
+  expect(hasPublishablePhoto({ ...none, gallery: [] })).toBe(false);
+  expect(hasPublishablePhoto({ ...none, gallery: [{ review_status: "pending" }] })).toBe(false);
+  expect(hasPublishablePhoto({ ...none, gallery: [{ review_status: "approved" }] })).toBe(true);
+  expect(hasPublishablePhoto({ ...none, savedDraftImage: "draft/a.jpg", gallery: [] })).toBe(true);
+  expect(hasPublishablePhoto({ ...none, savedImage: "https://x/a.jpg", gallery: [] })).toBe(true);
+});
 
 function markup(overrides: Partial<Parameters<typeof PublishBar>[0]> = {}) {
   return renderAdminInChinese(
