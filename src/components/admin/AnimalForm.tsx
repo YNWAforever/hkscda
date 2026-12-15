@@ -969,7 +969,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
         reason="none"
         onConfirm={unpublish}
       />
-      <div className="grid max-w-6xl items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid max-w-6xl items-start gap-5 pb-32 xl:grid-cols-[minmax(0,1fr)_340px] xl:pb-0">
         <div className="min-w-0 space-y-4">
           {/* Where staff look after saving or publishing: the state of the record, at the top. */}
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -1797,7 +1797,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
               }}
             />
           )}
-          <div className="sticky bottom-0 z-10 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--color-border)] bg-[var(--color-surface)] py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:static xl:inset-auto xl:z-auto xl:px-0 xl:py-2 xl:pb-2">
             {/* Save and publish results show here, beside the button that was pressed, instead of
               below the fold. Always mounted, so a polite announcement fires when the text arrives. */}
             {message?.tone === "error" && (
