@@ -193,6 +193,68 @@ export async function withNonceStampedMarkup(
   });
 }
 
+function partialNonceTagLength(value: string): number {
+  const lastGt = value.lastIndexOf(">");
+  const lastLt = value.lastIndexOf("<");
+  if (lastLt <= lastGt) return 0;
+  const tail = value.slice(lastLt + 1);
+  const name = (tail.match(/^[A-Za-z]*/)?.[0] ?? "").toLowerCase();
+  if (tail.length === name.length) {
+    return "script".startsWith(name) || "style".startsWith(name) ? value.length - lastLt : 0;
+  }
+  return name === "script" || name === "style" ? value.length - lastLt : 0;
+}
+
+/**
+ * Incrementally stamps nonces onto streamed SSR markup without buffering the
+ * whole document. Only an incomplete `<script`/`<style` opening tag at a chunk
+ * boundary is held until its closing `>` arrives.
+ */
+export function createNonceStampingTransform(
+  nonce: string,
+): TransformStream<Uint8Array, Uint8Array> {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const validNonce = SAFE_NONCE.test(nonce);
+  let pending = "";
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (!validNonce) {
+        controller.enqueue(chunk);
+        return;
+      }
+      const text = pending + decoder.decode(chunk, { stream: true });
+      const heldLength = partialNonceTagLength(text);
+      const ready = heldLength ? text.slice(0, -heldLength) : text;
+      pending = heldLength ? text.slice(-heldLength) : "";
+      const stamped = stampHtmlNonces(ready, nonce);
+      if (stamped) controller.enqueue(encoder.encode(stamped));
+    },
+    flush(controller) {
+      if (!validNonce) return;
+      const stamped = stampHtmlNonces(pending + decoder.decode(), nonce);
+      if (stamped) controller.enqueue(encoder.encode(stamped));
+    },
+  });
+}
+
+/**
+ * Streaming counterpart of withNonceStampedMarkup. Preserves the response body
+ * stream so Suspense boundaries can flush before deferred data resolves.
+ */
+export function withNonceStampedStream(response: Response, nonce?: string): Response {
+  if (!nonce || !SAFE_NONCE.test(nonce) || !response.body) return response;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType && !contentType.toLowerCase().includes("text/html")) return response;
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(response.body.pipeThrough(createNonceStampingTransform(nonce)), {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /**
  * Add the security headers to a response without clobbering any the handler
  * already set. Mutates in place when possible (preserves SSR streaming bodies);

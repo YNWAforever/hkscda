@@ -881,6 +881,8 @@ html:lang(en) .skip-link-en {
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
 }
 .animal-profile-card-link {
   display: flex;

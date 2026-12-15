@@ -1,4 +1,5 @@
-import { Link } from "@tanstack/react-router";
+import { Await, Link, useRouter } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { AnimalGrid } from "./AnimalGrid";
 import { PublicStateShell } from "./PublicStateShell";
@@ -11,6 +12,12 @@ import type {
 } from "../../types/animal";
 
 export type AnimalListingSpecies = "cat" | "dog";
+export type AnimalListingData = {
+  animals: Animal[];
+  total: number;
+  page: number;
+};
+export type AnimalListingDeferredResult = { ok: true; data: AnimalListingData } | { ok: false };
 
 const COPY: Record<AnimalListingSpecies, { title: string; label: string; lead: string }> = {
   cat: {
@@ -54,78 +61,154 @@ function ListingHero({ species }: { species: AnimalListingSpecies }) {
   );
 }
 
-/**
- * Shared by /animals/cat and /animals/dog so the two listings cannot drift.
- * Filtering and pagination happen in the listing projection before the page
- * renders, which is what keeps the total and the page count consistent (G-01).
- */
-export function AnimalListingPage({
+function AnimalListingFrame({
   species,
-  animals,
-  total,
-  page,
-  pageSize,
-  ageFilter,
-  genderFilter,
-  q = "",
-  neutered = "all",
-  suitability = "all",
+  children,
 }: {
   species: AnimalListingSpecies;
-  animals: Animal[];
-  total: number;
-  page: number;
+  children: ReactNode;
+}) {
+  return (
+    <main>
+      <ListingHero species={species} />
+      <section className="section">
+        <div className="public-container">{children}</div>
+      </section>
+    </main>
+  );
+}
+
+function PendingResults({ species }: { species: AnimalListingSpecies }) {
+  return (
+    <>
+      <div className="animal-grid" aria-hidden="true">
+        {Array.from({ length: 8 }).map((_, index) => (
+          <div className="skeleton-card" key={index}>
+            <i className="skeleton-media" />
+            <i className="skeleton-line" />
+            <i className="skeleton-line" />
+          </div>
+        ))}
+      </div>
+      <p className="sr-only" role="status">
+        正在載入{COPY[species].title}。
+      </p>
+    </>
+  );
+}
+
+function ListingErrorPanel({
+  species,
+  onRetry,
+}: {
+  species: AnimalListingSpecies;
+  onRetry: () => void;
+}) {
+  return (
+    <PublicStateShell
+      headingLevel={2}
+      role="alert"
+      title={"暫時未能載入" + COPY[species].title}
+      description="系統未能取得目前的領養資料，請稍後再試。"
+      action={
+        <button type="button" onClick={onRetry} className="btn-primary min-h-11 px-5">
+          再試一次
+        </button>
+      }
+    />
+  );
+}
+
+function DeferredListingError({ species }: { species: AnimalListingSpecies }) {
+  const router = useRouter();
+  return <ListingErrorPanel species={species} onRetry={() => router.invalidate()} />;
+}
+
+type AnimalListingCommonProps = {
+  species: AnimalListingSpecies;
   pageSize: number;
   ageFilter: AgeFilter;
   genderFilter: GenderFilter;
   q?: string;
   neutered?: NeuteredFilter;
   suitability?: SuitabilityFilter;
-}) {
+};
+
+type AnimalListingLoadedProps = AnimalListingCommonProps & AnimalListingData;
+type AnimalListingDeferredProps = AnimalListingCommonProps & {
+  listing: Promise<AnimalListingDeferredResult>;
+};
+
+/**
+ * Shared by /animals/cat and /animals/dog so the two listings cannot drift.
+ * Filtering and pagination happen in the listing projection before the page
+ * renders, which is what keeps the total and the page count consistent (G-01).
+ */
+export function AnimalListingPage(
+  props: AnimalListingLoadedProps,
+): ReturnType<typeof AnimalListingFrame>;
+export function AnimalListingPage(
+  props: AnimalListingDeferredProps,
+): ReturnType<typeof AnimalListingFrame>;
+export function AnimalListingPage(props: AnimalListingLoadedProps | AnimalListingDeferredProps) {
+  const {
+    species,
+    pageSize,
+    ageFilter,
+    genderFilter,
+    q = "",
+    neutered = "all",
+    suitability = "all",
+  } = props;
+  if ("listing" in props) {
+    return (
+      <AnimalListingFrame species={species}>
+        <Await promise={props.listing} fallback={<PendingResults species={species} />}>
+          {(result) =>
+            result.ok ? (
+              <AnimalGrid
+                animals={result.data.animals}
+                total={result.data.total}
+                page={result.data.page}
+                ageFilter={ageFilter}
+                genderFilter={genderFilter}
+                q={q}
+                neutered={neutered}
+                suitability={suitability}
+                pageSize={pageSize}
+                animalLabel={COPY[species].label}
+              />
+            ) : (
+              <DeferredListingError species={species} />
+            )
+          }
+        </Await>
+      </AnimalListingFrame>
+    );
+  }
   return (
-    <main>
-      <ListingHero species={species} />
-      <section className="section">
-        <div className="public-container">
-          <AnimalGrid
-            animals={animals}
-            total={total}
-            page={page}
-            ageFilter={ageFilter}
-            genderFilter={genderFilter}
-            q={q}
-            neutered={neutered}
-            suitability={suitability}
-            pageSize={pageSize}
-            animalLabel={COPY[species].label}
-          />
-        </div>
-      </section>
-    </main>
+    <AnimalListingFrame species={species}>
+      <AnimalGrid
+        animals={props.animals}
+        total={props.total}
+        page={props.page}
+        ageFilter={ageFilter}
+        genderFilter={genderFilter}
+        q={q}
+        neutered={neutered}
+        suitability={suitability}
+        pageSize={pageSize}
+        animalLabel={COPY[species].label}
+      />
+    </AnimalListingFrame>
   );
 }
 
 export function AnimalListingPending({ species }: { species: AnimalListingSpecies }) {
   return (
-    <main>
-      <ListingHero species={species} />
-      <section className="section">
-        <div className="public-container">
-          <div className="animal-grid" aria-hidden="true">
-            {Array.from({ length: 8 }).map((_, index) => (
-              <div className="skeleton-card" key={index}>
-                <i className="skeleton-media" />
-                <i className="skeleton-line" />
-                <i className="skeleton-line" />
-              </div>
-            ))}
-          </div>
-          <p className="sr-only" role="status">
-            正在載入{COPY[species].title}。
-          </p>
-        </div>
-      </section>
-    </main>
+    <AnimalListingFrame species={species}>
+      <PendingResults species={species} />
+    </AnimalListingFrame>
   );
 }
 
@@ -139,17 +222,7 @@ export function AnimalListingError({
   return (
     <main>
       <ListingHero species={species} />
-      <PublicStateShell
-        headingLevel={2}
-        role="alert"
-        title={"暫時未能載入" + COPY[species].title}
-        description="系統未能取得目前的領養資料，請稍後再試。"
-        action={
-          <button type="button" onClick={onRetry} className="btn-primary min-h-11 px-5">
-            再試一次
-          </button>
-        }
-      />
+      <ListingErrorPanel species={species} onRetry={onRetry} />
     </main>
   );
 }
