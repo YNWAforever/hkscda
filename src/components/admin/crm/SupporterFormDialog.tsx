@@ -16,7 +16,8 @@ import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { useAdminPageCopy } from "../adminPageCopy";
-import { useAdminCopy } from "../i18n/copy";
+import { useAdminCopy, useSharedAdminCopy } from "../i18n/copy";
+import { sharedUiCopy } from "../sharedUiCopy";
 import { fetchAdminJson } from "./api";
 import { supporterFormCopy } from "./formCopy";
 import { supporterProfileCopy } from "./profileCopy";
@@ -60,6 +61,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.supporters;
   const formCopy = useAdminCopy(supporterFormCopy);
+  const shared = useSharedAdminCopy(sharedUiCopy);
   const languageNames = useAdminCopy(supporterProfileCopy).languages;
   const queryClient = useQueryClient();
   const supporterId = props.mode === "edit" ? props.supporter.id : null;
@@ -212,7 +214,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
           {props.mode === "edit" ? copy.editSupporter : copy.newSupporter}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel={shared.close}>
         <DialogHeader>
           <DialogTitle>
             {props.mode === "edit" ? copy.editSupporter : copy.newSupporter}

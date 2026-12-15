@@ -89,7 +89,7 @@ export function AdminQuickNav({
       fetchAdminJson<{ cards: TaskCard[] }>("/api/admin/task-overview", { signal }),
     enabled: open && admin?.status === "active",
     staleTime: 30_000,
-    gcTime: 0,
+    gcTime: 5 * 60_000,
   });
 
   const entries = useMemo<QuickEntry[]>(() => {
@@ -213,6 +213,7 @@ export function AdminQuickNav({
     >
       <div
         ref={panelRef}
+        id="admin-quick-nav-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -260,6 +261,12 @@ export function AdminQuickNav({
           </div>
         </div>
         <div className="max-h-[55vh] overflow-y-auto p-2">
+          {/* admin-load-failure-ok: optional pending-count hint; quick-jump page links still work */}
+          {tasksQuery.isError ? (
+            <p role="status" className="px-3 py-2 text-xs text-[var(--color-warning)]">
+              {quickCopy.pendingUnavailable}
+            </p>
+          ) : null}
           {visibleEntries.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
               {quickCopy.noResults}

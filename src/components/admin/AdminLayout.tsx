@@ -205,6 +205,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickNavOpen, setQuickNavOpen] = useState(false);
+  const quickNavReturnFocus = useRef<HTMLElement | null>(null);
   // The record name a child page reports once it has loaded (see `useBreadcrumbRecordName`).
   const [reportedRecordName, setReportedRecordName] = useState<string | null>(null);
   // A page that is no navigation destination (access denied) names itself for the tab title.
@@ -237,6 +238,24 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
     const next = !collapsed;
     setCollapsed(next);
     writeCollapsed(next);
+  }
+
+  function openQuickNav(trigger?: HTMLElement | null) {
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    quickNavReturnFocus.current =
+      trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+    setQuickNavOpen(true);
+  }
+
+  function handleQuickNavOpenChange(next: boolean) {
+    if (next) {
+      openQuickNav();
+      return;
+    }
+    setQuickNavOpen(false);
+    const target = quickNavReturnFocus.current;
+    quickNavReturnFocus.current = null;
+    if (target?.isConnected) requestAnimationFrame(() => target.focus());
   }
 
   async function handleLogout() {
@@ -319,9 +338,12 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
           {adminRole && (
             <button
               type="button"
-              onClick={() => setQuickNavOpen(true)}
+              onClick={(event) => openQuickNav(event.currentTarget)}
               title={collapsed ? copy.layout.quickNav.trigger : undefined}
               aria-label={copy.layout.quickNav.trigger}
+              aria-haspopup="dialog"
+              aria-expanded={quickNavOpen}
+              aria-controls={quickNavOpen ? "admin-quick-nav-dialog" : undefined}
               className={cn(
                 "mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border border-[var(--color-panel-2)] px-3 text-sm text-[var(--color-text-inverse)] transition-colors hover:bg-[var(--color-panel-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-inverse)]",
                 collapsed ? "md:justify-center md:px-0" : "justify-between",
@@ -388,8 +410,11 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
           {adminRole && (
             <button
               type="button"
-              onClick={() => setQuickNavOpen(true)}
+              onClick={(event) => openQuickNav(event.currentTarget)}
               aria-label={copy.layout.quickNav.trigger}
+              aria-haspopup="dialog"
+              aria-expanded={quickNavOpen}
+              aria-controls={quickNavOpen ? "admin-quick-nav-dialog" : undefined}
               className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-md text-[var(--color-text)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
             >
               <Search className="h-5 w-5" aria-hidden />
@@ -423,7 +448,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
       </div>
       <AdminQuickNav
         open={quickNavOpen}
-        onOpenChange={setQuickNavOpen}
+        onOpenChange={handleQuickNavOpenChange}
         groups={groups}
         admin={quickAdmin}
       />

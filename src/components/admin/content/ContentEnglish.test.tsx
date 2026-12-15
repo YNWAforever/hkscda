@@ -566,12 +566,9 @@ mock.module("@tanstack/react-query", () => ({
             data: {
               content: summaries,
               pagination: { page: 2, pageSize: 25, total: 60, pageCount: 3 },
+              summary: { published: 40, drafts: 20, rescueStories: 30 },
             },
           };
-    if (key === "admin-content-summary")
-      return state.listFails
-        ? { ...failed, error: state.listError ?? failed.error }
-        : { ...base, data: { published: 40, drafts: 20, rescueStories: 30 } };
     if (key === "admin-content-detail") {
       if (state.editor === "loading") return { ...base, data: undefined, isLoading: true };
       if (state.editor === "missing") return { ...base, data: undefined };
@@ -736,7 +733,7 @@ describe("content list in English", () => {
       "20 Jun 2026 (Sat)",
       ">Not published</td>",
       ">Not applicable</td>",
-      ">Edit</a>",
+      "Edit</span>",
       "Rescue story",
       "Charity market",
       ">Draft</",

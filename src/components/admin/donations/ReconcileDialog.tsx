@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../ui/dialo
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { useAdminLanguage } from "../adminI18n";
-import { useAdminCopy } from "../i18n/copy";
+import { useAdminCopy, useSharedAdminCopy } from "../i18n/copy";
+import { sharedUiCopy } from "../sharedUiCopy";
 import { reconcileDialogCopy } from "./copy";
 import { paymentActionNeedsRefresh } from "./paymentsReconcileLogic";
 
@@ -31,6 +32,7 @@ export function ReconcileDialog({
   restoreFocus,
 }: ReconcileDialogProps) {
   const copy = useAdminCopy(reconcileDialogCopy);
+  const shared = useSharedAdminCopy(sharedUiCopy);
   const { language } = useAdminLanguage();
   const [bankReference, setBankReference] = useState("");
   const [deliveryJobId, setDeliveryJobId] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export function ReconcileDialog({
       }}
     >
       <DialogContent
+        closeLabel={shared.close}
         onEscapeKeyDown={(event) => {
           if (requestInFlight.current) event.preventDefault();
         }}

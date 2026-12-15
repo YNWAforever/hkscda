@@ -392,6 +392,21 @@ export function createContentService({
       return repo.listAdminContent(adminContentSearchSchema.parse(raw));
     },
 
+    async listAdminContentSummary(raw: unknown) {
+      const base = adminContentSearchSchema.parse(raw);
+      const summaryInput = { ...base, page: 1, pageSize: 1 };
+      const [published, drafts, rescueStories] = await Promise.all([
+        repo.listAdminContent({ ...summaryInput, status: "published" }),
+        repo.listAdminContent({ ...summaryInput, status: "draft" }),
+        repo.listAdminContent({ ...summaryInput, type: "rescue_story" }),
+      ]);
+      return {
+        published: published.total,
+        drafts: drafts.total,
+        rescueStories: rescueStories.total,
+      };
+    },
+
     async getAdminUpdateBody(contentId: string, updateId: string) {
       if (!repo.getAdminUpdateBody) throw new Error("Content history unavailable");
       return repo.getAdminUpdateBody(contentId, updateId);

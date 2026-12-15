@@ -74,10 +74,13 @@ mock.module("@tanstack/react-query", () => ({
     const key = String(queryKey[0]);
     if (key === "admin-me") return { ...base, data: { admin: { role: "admin" } } };
     if (key === "editorial-review") return { ...base, data: { items: [], total: 0 } };
-    if (key === "admin-content-summary") {
-      return { ...base, data: { published: 40, drafts: 20, rescueStories: 30 } };
-    }
-    return { ...base, data: listResponse };
+    return {
+      ...base,
+      data: {
+        ...listResponse,
+        summary: { published: 40, drafts: 20, rescueStories: 30 },
+      },
+    };
   },
 }));
 

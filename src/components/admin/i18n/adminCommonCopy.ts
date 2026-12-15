@@ -56,6 +56,7 @@ export interface AdminCopy {
       close: string;
       pendingHeading: string;
       pendingCount: (count: number) => string;
+      pendingUnavailable: string;
       taskMeta: string;
       shortcut: string;
     };
@@ -285,6 +286,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         close: "關閉快速前往",
         pendingHeading: "有待辦的工作",
         pendingCount: (count: number) => `${count} 項待辦`,
+        pendingUnavailable: "暫時未能讀取待辦數量，頁面導覽仍可使用。",
         taskMeta: "所有工作區",
         shortcut: "Ctrl / ⌘ K",
       },
@@ -481,6 +483,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         pendingHeading: "Work waiting",
         pendingCount: (count: number) =>
           count === 1 ? "1 item waiting" : `${count} items waiting`,
+        pendingUnavailable: "Task counts are temporarily unavailable; page navigation still works.",
         taskMeta: "All workspaces",
         shortcut: "Ctrl / ⌘ K",
       },

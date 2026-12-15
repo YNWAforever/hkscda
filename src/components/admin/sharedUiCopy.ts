@@ -3,6 +3,7 @@ import { defineAdminCopy } from "./i18n/copy";
 /** Copy for the shared admin building blocks: the load failure state, the table and the pager. */
 export const sharedUiCopy = defineAdminCopy({
   zh: {
+    close: "關閉",
     loadFailure: {
       title: "無法載入",
       guidance: "請重試。若問題持續，請提供錯誤編號",
@@ -36,6 +37,7 @@ export const sharedUiCopy = defineAdminCopy({
     },
   },
   en: {
+    close: "Close",
     loadFailure: {
       title: "Could not load",
       guidance: "Try again. If the problem continues, quote this error reference:",

@@ -22,8 +22,9 @@ import { Label } from "../../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { Switch } from "../../ui/switch";
 import { Textarea } from "../../ui/textarea";
-import { useAdminCopy } from "../i18n/copy";
+import { useAdminCopy, useSharedAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
+import { sharedUiCopy } from "../sharedUiCopy";
 import { animalPipelineCopy } from "./animalPipelineCopy";
 import { TaskPanel } from "./TaskPanel";
 
@@ -101,10 +102,14 @@ export function AnimalProfileDialog({
 }: AnimalProfileDialogProps) {
   const copy = useAdminCopy(animalPipelineCopy);
   const dialog = copy.dialog;
+  const shared = useSharedAdminCopy(sharedUiCopy);
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onRequestClose()}>
-      <DialogContent className="max-h-[86vh] max-w-4xl overflow-y-auto border-[var(--color-border)] bg-[var(--color-surface)]">
+      <DialogContent
+        closeLabel={shared.close}
+        className="max-h-[86vh] max-w-4xl overflow-y-auto border-[var(--color-border)] bg-[var(--color-surface)]"
+      >
         <DialogHeader>
           <DialogTitle className="text-[var(--color-panel)]">
             {dialog.title(animalName)}

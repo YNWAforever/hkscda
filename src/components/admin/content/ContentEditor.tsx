@@ -728,14 +728,18 @@ export function ContentEditor({
             {copy.archive}
           </button>
         </div>
+        <div className="w-full text-sm">
+          {dirtyPanelNames(editor.dirty).length > 0 ? (
+            <DirtyPanelBanner dirty={editor.dirty} />
+          ) : (
+            <p role="status" className="text-[var(--color-text-muted)]">
+              {hasDirty ? copy.unsaved : copy.saved(content.version)}
+            </p>
+          )}
+        </div>
       </div>
 
       {reloadFailed ? <p role="alert">{copy.reloadFailed}</p> : null}
-      {dirtyPanelNames(editor.dirty).length > 0 ? (
-        <DirtyPanelBanner dirty={editor.dirty} />
-      ) : (
-        <p role="status">{hasDirty ? copy.unsaved : copy.saved(content.version)}</p>
-      )}
       {conflict ? (
         <div role="alert" className="rounded border border-[var(--color-warning)] p-3">
           <p>{copy.conflict.message}</p>

@@ -26,9 +26,7 @@ import { TablePager } from "../TablePager";
 import { StatusPill, type StatusTone } from "../StatusBadge";
 import {
   buildContentSearchParams,
-  buildContentSummarySearches,
   contentStatusTone,
-  contentSummaryTotals,
   formatContentTypeLabel,
   type ContentSummaryTotals,
 } from "./contentAdminLogic";
@@ -48,6 +46,7 @@ export type ContentListResponse = {
 type AdminContentListApiResponse = {
   items: ContentSummary[];
   total: number;
+  summary?: ContentSummaryTotals;
 };
 
 type ContentManagementProps = {
@@ -266,67 +265,14 @@ function ContentManagementRuntime() {
     queryKey: ["admin-content", search],
     queryFn: async ({ signal }) => {
       const response = await fetchAdminJson<AdminContentListApiResponse>(
-        "/api/admin/content?" + search,
+        `/api/admin/content?${search}${search ? "&" : ""}includeSummary=1`,
         { signal },
       );
-      return normalizeListResponse(response, search);
+      return { ...normalizeListResponse(response, search), summary: response.summary };
     },
     enabled: listState.hydrated,
     placeholderData: keepPreviousData,
-  });
-
-  // CMS-04: each card is a filtered list request that reads `total`, not a count of this page's
-  // rows. The searches are pinned to page 1 and exclude `page`, so paging cannot change them.
-  const summarySearches = useMemo(
-    () =>
-      buildContentSummarySearches({
-        q: query,
-        type,
-        status,
-        rescueRegion,
-        publishedFrom,
-        publishedTo,
-        mapVisibility,
-        hasUpdate,
-        draftState,
-      }),
-    [
-      query,
-      type,
-      status,
-      rescueRegion,
-      publishedFrom,
-      publishedTo,
-      mapVisibility,
-      hasUpdate,
-      draftState,
-    ],
-  );
-  const summaryQuery = useQuery({
-    queryKey: [
-      "admin-content-summary",
-      summarySearches.published,
-      summarySearches.drafts,
-      summarySearches.rescueStories,
-    ],
-    queryFn: async ({ signal }) => {
-      const [published, drafts, rescueStories] = await Promise.all([
-        fetchAdminJson<AdminContentListApiResponse>(
-          "/api/admin/content?" + summarySearches.published,
-          { signal },
-        ),
-        fetchAdminJson<AdminContentListApiResponse>(
-          "/api/admin/content?" + summarySearches.drafts,
-          { signal },
-        ),
-        fetchAdminJson<AdminContentListApiResponse>(
-          "/api/admin/content?" + summarySearches.rescueStories,
-          { signal },
-        ),
-      ]);
-      return contentSummaryTotals({ published, drafts, rescueStories });
-    },
-    enabled: listState.hydrated,
+    staleTime: 30_000,
   });
 
   return (
@@ -354,14 +300,14 @@ function ContentManagementRuntime() {
       }}
       data={contentQuery.data}
       loading={contentQuery.isLoading || !listState.hydrated}
-      summary={summaryQuery.data}
+      summary={contentQuery.data?.summary}
       // A filter change keeps the previous page's rows on screen, but a total from the
       // previous filters (or the previous page's row count) must not be shown as this list's
-      // total. While either query is settling for the new filters the cards show loading.
+      // total. While the list query is settling for the new filters the cards show loading.
       summaryLoading={
-        summaryQuery.isLoading || contentQuery.isPlaceholderData || !listState.hydrated
+        contentQuery.isLoading || contentQuery.isPlaceholderData || !listState.hydrated
       }
-      summaryFailed={Boolean(summaryQuery.error)}
+      summaryFailed={Boolean(contentQuery.error)}
       query={listState.draftQuery}
       queryInput={listState.queryInput}
       type={type}
@@ -492,13 +438,20 @@ function ContentManagementView({
           to="/admin/content/$id"
           params={{ id: item.id }}
           search={returnSearch}
-          className="inline-block break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
+          className="inline-flex min-h-11 items-center gap-2 break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
         >
-          {item.title}
+          <span className="break-words">{item.title}</span>
+          <span
+            aria-hidden="true"
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[11px] font-semibold"
+          >
+            <Edit3 className="h-3 w-3" />
+            {copy.table.edit}
+          </span>
         </Link>
       );
     },
-    [returnSearch],
+    [copy.table.edit, returnSearch],
   );
   const columns = useMemo<DataTableColumn<ContentSummary>[]>(
     () => [
@@ -537,23 +490,8 @@ function ContentManagementView({
         header: copy.table.rescueRegion,
         cell: (item) => item.storyProfile?.rescueRegion ?? copy.table.notApplicable,
       },
-      {
-        id: "actions",
-        header: copy.table.actions,
-        cell: (item) => (
-          <Link
-            to="/admin/content/$id"
-            params={{ id: item.id }}
-            search={returnSearch}
-            className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-2 py-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
-          >
-            <Edit3 className="h-3 w-3" />
-            {copy.table.edit}
-          </Link>
-        ),
-      },
     ],
-    [copy, common, language, returnSearch, editTitle],
+    [copy, common, language, editTitle],
   );
 
   return (

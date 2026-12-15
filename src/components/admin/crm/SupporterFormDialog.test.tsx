@@ -53,6 +53,7 @@ const realCopy = await import("../i18n/copy");
 mock.module("../i18n/copy", () => ({
   ...realCopy,
   useAdminCopy: <T,>(copy: { zh: T; en: T }) => copy[language],
+  useSharedAdminCopy: <T,>(copy: { zh: T; en: T }) => copy[language],
 }));
 
 const realQuery = await import("@tanstack/react-query");
