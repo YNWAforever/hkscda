@@ -1257,6 +1257,50 @@ describe("createContentService listAdminContent", () => {
       draftState: "draft",
     });
   });
+
+  test("computes summary totals with one-row reads pinned to page one", async () => {
+    const calls: unknown[] = [];
+    const { repo } = createRepo({
+      listAdminContent: async (input) => {
+        calls.push(input);
+        const total = input.status === "published" ? 7 : input.type === "rescue_story" ? 5 : 3;
+        return { items: [], total };
+      },
+    });
+    const service = createContentService({ repo, publicBaseUrl: "https://example.test" });
+
+    const totals = await service.listAdminContentSummary({
+      q: "cat",
+      type: "event",
+      status: "draft",
+      page: 4,
+      pageSize: 50,
+    });
+
+    expect(totals).toEqual({ published: 7, drafts: 3, rescueStories: 5 });
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toMatchObject({
+      q: "cat",
+      type: "event",
+      status: "published",
+      page: 1,
+      pageSize: 1,
+    });
+    expect(calls[1]).toMatchObject({
+      q: "cat",
+      type: "event",
+      status: "draft",
+      page: 1,
+      pageSize: 1,
+    });
+    expect(calls[2]).toMatchObject({
+      q: "cat",
+      type: "rescue_story",
+      status: "draft",
+      page: 1,
+      pageSize: 1,
+    });
+  });
 });
 
 describe("createContentService searchLinks", () => {

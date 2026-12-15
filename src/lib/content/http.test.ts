@@ -104,6 +104,10 @@ function createService(overrides: Record<string, unknown> = {}) {
       calls.push("listAdminContent");
       return { items: [], total: 0 };
     },
+    async listAdminContentSummary() {
+      calls.push("listAdminContentSummary");
+      return { published: 1, drafts: 2, rescueStories: 3 };
+    },
     async createContent() {
       calls.push("createContent");
       return { id: "content-1" };
@@ -255,6 +259,41 @@ describe("createContentHandlers", () => {
     });
 
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("returns one summary response without reading the list path", async () => {
+    const service = createService();
+    const handlers = createContentHandlers({
+      requireContentAdmin: async () => admin,
+      service,
+    });
+    const response = await handlers.listAdminContent({
+      request: new Request("https://example.test/api/admin/content?status=draft&summary=1"),
+    });
+
+    expect(await response.json()).toEqual({
+      published: 1,
+      drafts: 2,
+      rescueStories: 3,
+    });
+    expect(service.calls).toEqual(["listAdminContentSummary"]);
+  });
+  test("returns the list and its filtered summary in one request", async () => {
+    const service = createService();
+    const handlers = createContentHandlers({
+      requireContentAdmin: async () => admin,
+      service,
+    });
+    const response = await handlers.listAdminContent({
+      request: new Request("https://example.test/api/admin/content?status=draft&includeSummary=1"),
+    });
+
+    expect(await response.json()).toEqual({
+      items: [],
+      total: 0,
+      summary: { published: 1, drafts: 2, rescueStories: 3 },
+    });
+    expect(service.calls).toEqual(["listAdminContent", "listAdminContentSummary"]);
   });
   test("rejects admin requests before service work when auth is missing", async () => {
     const service = createService();

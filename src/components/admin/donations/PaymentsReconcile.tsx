@@ -54,6 +54,11 @@ import { ReconcileDialog } from "./ReconcileDialog";
 import { sendReceiptVoid } from "./receiptVoid";
 import { openPendingReceiptWindow, showReceipt } from "./receiptWindow";
 import {
+  PAYMENT_FILTER_DEFAULTS,
+  PAYMENTS_ROUTE,
+  type PaymentUiFilters,
+} from "./paymentsRouteState";
+import {
   buildPaymentExportSearchParams,
   buildPaymentSearchParams,
   canIssueReceipt,
@@ -90,7 +95,6 @@ const STATUS_VALUES: PaymentFilters["status"][] = [
 
 const PROVIDER_VALUES: PaymentFilters["provider"][] = ["all", ...paymentProviders];
 const SORT_VALUES: PaymentSort[] = [...paymentSorts];
-type PaymentUiFilters = Omit<PaymentFilters, "search"> & { pageSize: number };
 
 export function PaymentsReconcile() {
   const liveActor = useLiveAdminActor();
@@ -106,15 +110,9 @@ export function PaymentsReconcile() {
   const format = useAdminCopy(donationFormatCopy);
   const { filters, query, queryInput, page, setPage, changeFilter, isDebouncing } =
     useListQueryState<PaymentUiFilters>({
-      initialFilters: {
-        status: "all",
-        provider: "all",
-        createdFrom: "",
-        createdTo: "",
-        sort: "created_at",
-        direction: "desc",
-        pageSize: PAYMENT_RECONCILE_PAGE_SIZE,
-      },
+      key: PAYMENTS_ROUTE.key,
+      initialFilters: PAYMENT_FILTER_DEFAULTS,
+      routeState: PAYMENTS_ROUTE,
       debounceMs: 250,
     });
   const pageSize = filters.pageSize;
@@ -124,6 +122,20 @@ export function PaymentsReconcile() {
   const [voidTarget, setVoidTarget] = useState<{ id: string; receiptNo: string } | null>(null);
   // The caught error, written for the current language when it is shown.
   const [exportFailure, setExportFailure] = useState<{ cause: unknown } | null>(null);
+
+  useEffect(() => {
+    function closeOpenMenus(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      document
+        .querySelectorAll<HTMLDetailsElement>("details[data-payment-actions][open]")
+        .forEach((details) => {
+          if (!details.contains(target)) details.open = false;
+        });
+    }
+    document.addEventListener("pointerdown", closeOpenMenus);
+    return () => document.removeEventListener("pointerdown", closeOpenMenus);
+  }, []);
 
   const paymentSearch = useMemo(
     () =>
@@ -372,7 +384,17 @@ export function PaymentsReconcile() {
           primary.key === "issue" || primary.key === "download" ? "outline" : "default",
         )}
         {overflow.length > 0 && (
-          <details className="shrink-0">
+          <details
+            data-payment-actions
+            className="shrink-0"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !event.currentTarget.open) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }}
+          >
             <summary
               aria-label={copy.moreActionsFor(payment.donation.supporter.name)}
               className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md border border-[var(--color-border)] px-2 text-xs font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] [&::-webkit-details-marker]:hidden"

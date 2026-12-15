@@ -86,6 +86,9 @@ describe("AdminLayout", () => {
     expect(markup).toContain('aria-label="待辦總覽"');
     expect(markup).toContain('aria-label="後台主要導覽"');
     expect(markup).toContain('aria-label="導覽路徑"');
+    expect(markup).toContain('aria-label="快速前往"');
+    expect(markup).toContain('aria-haspopup="dialog"');
+    expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain("處理申請個案、領養配對與工作跟進。");
     expect(markup).toContain("手動建案");
   });
@@ -260,6 +263,7 @@ describe("AdminQuickNav", () => {
       />,
     );
     expectNoChineseText(markup);
+    expect(markup).toContain('id="admin-quick-nav-dialog"');
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain("Quick jump");
     expect(markup).toContain('placeholder="Search admin pages…"');

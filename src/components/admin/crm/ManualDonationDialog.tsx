@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "../../ui/switch";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { useAdminPageCopy } from "../adminPageCopy";
-import { useAdminCopy } from "../i18n/copy";
+import { useAdminCopy, useSharedAdminCopy } from "../i18n/copy";
+import { sharedUiCopy } from "../sharedUiCopy";
 import { fetchAdminJson } from "./api";
 import { crmLabelCopy } from "./copy";
 import { manualDonationCopy } from "./formCopy";
@@ -33,6 +34,7 @@ function amountToCents(amountHkd: string) {
 export function ManualDonationDialog({ supporterId }: ManualDonationDialogProps) {
   const { language } = useAdminPageCopy();
   const copy = useAdminCopy(manualDonationCopy);
+  const shared = useSharedAdminCopy(sharedUiCopy);
   const labels = useAdminCopy(crmLabelCopy);
   const queryClient = useQueryClient();
   const requestId = useRef(crypto.randomUUID());
@@ -126,7 +128,7 @@ export function ManualDonationDialog({ supporterId }: ManualDonationDialogProps)
           {copy.title}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel={shared.close}>
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
         </DialogHeader>

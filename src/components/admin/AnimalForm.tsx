@@ -661,6 +661,14 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
       if (request === previewRequest.current) setError(formCopy.publish.previewFailed);
     }
   }
+
+  function goToPublishPanel() {
+    const panel = document.getElementById("animal-publish-panel");
+    if (!panel) return;
+    panel.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    panel.focus?.({ preventScroll: true });
+  }
+
   function reloadPublication(stale = true) {
     invalidatePreview();
     setPublishStale(stale);
@@ -1752,34 +1760,36 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
           className="space-y-4 xl:sticky xl:top-4 xl:self-start"
         >
           {draftRevision > 0 && (
-            <PublishBar
-              request={evidence}
-              onRequestChange={setEvidence}
-              blocked={!!blockedReview}
-              noticeText={
-                blockedReview
-                  ? formCopy.editor[
-                      blockedReview.classification === "demo" ? "demo" : "needsReview"
-                    ]
-                  : undefined
-              }
-              disabled={dirty || saving || copyingVersion || !!reconciliation}
-              pending={publishing}
-              stale={publishStale}
-              mediaPending={publishMediaPending}
-              published={published && !dirty}
-              publishedLinks={publicLinks}
-              previewed={preview !== null}
-              onPreview={previewDraft}
-              onPublish={publishWithReview}
-              onMarkUnpublishable={blockedReview ? undefined : markUnpublishable}
-              errorText={publishError ?? undefined}
-              warnings={
-                hasPublishablePhoto({ savedImage, savedDraftImage, gallery })
-                  ? []
-                  : [formCopy.publish.noPhotoWarning]
-              }
-            />
+            <div id="animal-publish-panel" tabIndex={-1} className="outline-none">
+              <PublishBar
+                request={evidence}
+                onRequestChange={setEvidence}
+                blocked={!!blockedReview}
+                noticeText={
+                  blockedReview
+                    ? formCopy.editor[
+                        blockedReview.classification === "demo" ? "demo" : "needsReview"
+                      ]
+                    : undefined
+                }
+                disabled={dirty || saving || copyingVersion || !!reconciliation}
+                pending={publishing}
+                stale={publishStale}
+                mediaPending={publishMediaPending}
+                published={published && !dirty}
+                publishedLinks={publicLinks}
+                previewed={preview !== null}
+                onPreview={previewDraft}
+                onPublish={publishWithReview}
+                onMarkUnpublishable={blockedReview ? undefined : markUnpublishable}
+                errorText={publishError ?? undefined}
+                warnings={
+                  hasPublishablePhoto({ savedImage, savedDraftImage, gallery })
+                    ? []
+                    : [formCopy.publish.noPhotoWarning]
+                }
+              />
+            </div>
           )}
           {blockedReview && (
             <ContentReviewPanel
@@ -1816,6 +1826,21 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
             <p id="animal-save-hint" className="w-full text-sm text-[var(--color-text-muted)]">
               {formCopy.editor.saveHint}
             </p>
+            {draftRevision > 0 && (
+              <button
+                type="button"
+                disabled={dirty || saving || publishing || copyingVersion || !!reconciliation}
+                onClick={() => {
+                  if (preview && preview.revision === draftRevision) goToPublishPanel();
+                  else void previewDraft();
+                }}
+                className="xl:hidden px-4 py-2.5 border border-[var(--color-border)] rounded-lg text-sm font-medium hover:bg-[var(--color-surface-offset)] transition-colors disabled:opacity-60"
+              >
+                {preview && preview.revision === draftRevision
+                  ? formCopy.publish.goToPublish
+                  : formCopy.publish.preview}
+              </button>
+            )}
             <button
               aria-describedby="animal-save-hint"
               type="submit"

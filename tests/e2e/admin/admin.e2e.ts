@@ -312,7 +312,15 @@ describe("receipt recovery", () => {
       await page.route("**/api/admin/receipts/receipt-1/download", (route) =>
         route.fulfill({ status: 503, json: { error: "unavailable" } }),
       );
-      await page.locator('summary[aria-label*="更多操作"]').first().click();
+      const overflow = page.locator("details[data-payment-actions]").first();
+      await overflow.locator("summary").click();
+      expect(await overflow.getAttribute("open")).not.toBeNull();
+      await page.keyboard.press("Escape");
+      expect(await overflow.getAttribute("open")).toBeNull();
+      await overflow.locator("summary").click();
+      await page.getByRole("heading", { name: "收款紀錄" }).click();
+      expect(await overflow.getAttribute("open")).toBeNull();
+      await overflow.locator("summary").click();
       await page.getByRole("button", { name: "下載收據" }).click();
       await page
         .getByRole("alert")
@@ -648,7 +656,7 @@ describe("errors and loading", () => {
         });
       });
       await page.goto(`${APP}/admin?section=payments`);
-      await page.getByRole("button", { name: "Next payments page" }).click();
+      await page.getByRole("button", { name: "下一頁收款紀錄" }).click();
       const tableRetry = page
         .getByRole("table")
         .filter({
@@ -659,6 +667,7 @@ describe("errors and loading", () => {
       failPageTwo = false;
       await tableRetry.click();
       await page.getByText("2 / 3", { exact: true }).waitFor();
+      expect(new URL(page.url()).searchParams.get("ppage")).toBe("2");
       reads.length = 0;
       const search = page.getByRole("textbox", { name: "搜尋姓名 / 電郵 / 參考" });
       await search.dispatchEvent("compositionstart");
@@ -669,6 +678,8 @@ describe("errors and loading", () => {
       await search.fill("香港");
       await search.dispatchEvent("compositionend");
       await page.getByText("1 / 3", { exact: true }).waitFor();
+      expect(new URL(page.url()).searchParams.has("ppage")).toBe(false);
+      expect(new URL(page.url()).searchParams.has("q")).toBe(false);
       expect(reads).toEqual(["1/香港"]);
     },
     TEST_TIMEOUT,
@@ -1135,7 +1146,13 @@ describe("content bulk editing", () => {
         effectiveUntil: null,
       }));
       await page.route("**/api/admin/content?*", (route) =>
-        route.fulfill({ json: { items: rows, total: 2 } }),
+        route.fulfill({
+          json: {
+            items: rows,
+            total: 2,
+            summary: { published: 1, drafts: 2, rescueStories: 0 },
+          },
+        }),
       );
       const writes: Array<{ id: string; body: Record<string, unknown> }> = [];
       await page.route("**/api/admin/content/*/publication-metadata", async (route) => {

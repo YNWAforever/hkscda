@@ -112,7 +112,7 @@ export function TaskOverview() {
       fetchAdminJson<{ cards: TaskCard[] }>("/api/admin/task-overview", { signal }),
     enabled,
     staleTime: 30_000,
-    gcTime: 0,
+    gcTime: 5 * 60_000,
   });
   if (identity.isPending) return <p role="status">{copy.checkingIdentity}</p>;
   if (!enabled) return <p role="alert">{copy.identityUnconfirmed}</p>;

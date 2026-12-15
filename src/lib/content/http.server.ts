@@ -248,7 +248,22 @@ export function createContentHandlers({ requireContentAdmin, service }: CreateCo
     listAdminContent({ request }: HandlerContext) {
       return withContentErrors(async () => {
         await requireContentAdmin(request);
-        return jsonResponse(await service.listAdminContent(searchParams(request)));
+        const params = searchParams(request);
+        const summaryOnly = params.summary === "1";
+        const includeSummary = params.includeSummary === "1";
+        delete params.summary;
+        delete params.includeSummary;
+        if (summaryOnly) {
+          return jsonResponse(await service.listAdminContentSummary(params));
+        }
+        if (includeSummary) {
+          const [list, summary] = await Promise.all([
+            service.listAdminContent(params),
+            service.listAdminContentSummary(params),
+          ]);
+          return jsonResponse({ ...list, summary });
+        }
+        return jsonResponse(await service.listAdminContent(params));
       });
     },
 
