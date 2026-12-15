@@ -199,7 +199,9 @@ export function VolunteerOverview() {
                   className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]"
                   aria-hidden
                 />
-                {copy.jobHealth.title} · {copy.jobHealth.healthy}
+                <span>{copy.jobHealth.title}</span>
+                <span aria-hidden>·</span>
+                <span>{copy.jobHealth.healthy}</span>
               </p>
               {stats.data.runtimeHealth.lastSuccessAt && (
                 <p className="text-xs text-[var(--color-text-muted)]">
