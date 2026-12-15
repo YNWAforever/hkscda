@@ -168,7 +168,11 @@ export function createSupabaseContentMediaPorts(client: SupabaseClient): Content
           : "image/jpeg";
       const { error } = await client.storage
         .from(asset.publicBucket)
-        .upload(asset.publicPath, bytes, { contentType, upsert: false });
+        .upload(asset.publicPath, bytes, {
+          contentType,
+          cacheControl: "31536000",
+          upsert: false,
+        });
       if (error) {
         const existing = await download(asset.publicBucket, asset.publicPath);
         if ((await contentMediaDigest(existing)) !== asset.sha256) throw error;

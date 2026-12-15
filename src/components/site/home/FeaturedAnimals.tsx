@@ -41,7 +41,7 @@ export function FeaturedAnimals({
                 data-reveal
                 style={revealOrder(index)}
               >
-                <AnimalCard animal={animal} priority={index === 0} />
+                <AnimalCard animal={animal} />
               </div>
             ))}
           </div>

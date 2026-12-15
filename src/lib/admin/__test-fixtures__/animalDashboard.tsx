@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { AdminLanguageProvider } from "../../../components/admin/adminI18n";
 import { AdminDashboardContent } from "../../../routes/admin/-dashboardContent";
-import { adminListSearchSchema } from "../../animals/adminListState";
+import { adminListSearchSchema, parseAdminListSearch } from "../../animals/adminListState";
+import { parseSearchValidator } from "../../parseSearchValidator";
 import { seedAdminSessionForTests } from "../sessionMemory";
 
 // The admin session BFF keeps the access token in memory; seed the account the old
@@ -48,7 +49,7 @@ window.addEventListener("fixture:hold-navigation", () => {
   });
 });
 const root = createRootRoute({
-  validateSearch: adminListSearchSchema,
+  validateSearch: parseSearchValidator(parseAdminListSearch),
   beforeLoad: async ({ search }) => {
     if (navigationGate) {
       document.documentElement.dataset.pendingSearch = JSON.stringify(search);

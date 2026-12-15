@@ -36,7 +36,9 @@
   --color-success: var(--hkscda-success);
 
   /* Typography */
-  --font-body: "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-body:
+    "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK HK", "Noto Sans TC", "Noto Sans HK",
+    system-ui, sans-serif;
   --font-display: var(--font-body);
   --line-height-body: 1.72;
 
@@ -51,4 +53,3 @@
   --motion-reveal-fast: 350ms;
   --motion-reveal-slow: 500ms;
 }
-

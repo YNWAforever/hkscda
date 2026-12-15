@@ -1,30 +1,68 @@
-import { z } from "zod";
 import type { Animal } from "../../types/animal";
 import { filterAdminAnimals } from "./adminSearch";
 import type { AdminAnimalSection } from "./adminCatalogue";
 
 export const animalListDefaults = { q: "", archived: false, status: "all" as const, page: 1 };
 export const animalListStatuses = ["all", "available", "adopted", "fostered"] as const;
-export const adminListSearchSchema = z.object({
-  section: z.enum(["cat", "dog", "sponsor", "applications", "payments"]).catch("cat"),
-  q: z.string().max(200).catch(""),
-  missingPhoto: z.preprocess((value) => value === true || value === "true", z.boolean()).optional(),
-  archived: z.preprocess((value) => value === true || value === "true", z.boolean()),
-  status: z.enum(animalListStatuses).catch("all"),
-  page: z.preprocess(
-    (value) => (typeof value === "string" ? Number(value) : value),
-    z.number().int().positive().max(Number.MAX_SAFE_INTEGER).catch(1),
-  ),
-});
-export type AdminListSearch = z.output<typeof adminListSearchSchema>;
+const adminSections = ["cat", "dog", "sponsor", "applications", "payments"] as const;
+
+export type AdminListSearch = {
+  section: (typeof adminSections)[number];
+  q: string;
+  missingPhoto?: boolean;
+  archived: boolean;
+  status: (typeof animalListStatuses)[number];
+  page: number;
+};
+
 export type AnimalListState = Omit<AdminListSearch, "section">;
 export type AnimalEditorSearch = Partial<AnimalListState> & { section?: AdminAnimalSection };
+
+function record(input: unknown): Record<string, unknown> {
+  return input && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+}
+
+function booleanValue(value: unknown) {
+  return value === true || value === "true";
+}
+
+export function parseAdminListSearch(input: unknown): AdminListSearch {
+  const value = record(input);
+  const parsedPage = typeof value.page === "string" ? Number(value.page) : value.page;
+  const page =
+    typeof parsedPage === "number" &&
+    Number.isSafeInteger(parsedPage) &&
+    parsedPage > 0 &&
+    parsedPage <= Number.MAX_SAFE_INTEGER
+      ? parsedPage
+      : 1;
+  const result: AdminListSearch = {
+    section: adminSections.includes(value.section as never)
+      ? (value.section as AdminListSearch["section"])
+      : "cat",
+    q: typeof value.q === "string" ? value.q.slice(0, 200) : "",
+    archived: booleanValue(value.archived),
+    status: animalListStatuses.includes(value.status as never)
+      ? (value.status as AdminListSearch["status"])
+      : "all",
+    page,
+  };
+  if (value.missingPhoto === true || value.missingPhoto === "true") result.missingPhoto = true;
+  else if (value.missingPhoto === false || value.missingPhoto === "false")
+    result.missingPhoto = false;
+  return result;
+}
+
+/** Compatibility object for tests and repositories that only need a parse method. */
+export const adminListSearchSchema = { parse: parseAdminListSearch };
 
 /** Keep the originating list in the URL so refresh and opening a new tab both preserve it. */
 export function animalEditorSearch(search: Record<string, unknown>): AnimalEditorSearch {
   const { section } = search;
   if (section !== "cat" && section !== "dog" && section !== "sponsor") return {};
-  const filters = adminListSearchSchema.parse(search);
+  const filters = parseAdminListSearch(search);
   return {
     section,
     ...(filters.q && { q: filters.q }),

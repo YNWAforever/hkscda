@@ -11,9 +11,15 @@ describe("CSP nonce propagation wiring", () => {
     expect(server).toContain("const nonce = createCspNonce();");
     expect(server).toContain("runWithCspNonce(nonce,");
     expect(server).toContain("withNonceStampedMarkup");
-    // Both the normal response and the 500 fallback carry the same request nonce.
-    expect(server.match(/applySecurityHeaders\(/g)?.length).toBe(2);
-    expect(server.match(/applySecurityHeaders\([\s\S]*?nonce[),]/g)?.length).toBe(2);
+    // Non-HTML responses keep the nonce-free baseline policy; HTML and the 500
+    // fallback carry that request's nonce.
+    expect(server).toContain(
+      "if (!isHtmlResponse(normalized)) return applySecurityHeaders(normalized);",
+    );
+    expect(server).toContain(
+      "applySecurityHeaders(await withNonceStampedMarkup(normalized, nonce), nonce)",
+    );
+    expect(server.match(/applyPrivateDocumentCacheHeaders\(/g)?.length).toBe(2);
   });
 
   test("getRouter reads the request nonce when scripts are stamped, not when the router is first created", () => {

@@ -1,9 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import {
-  createPublicDocumentRepository,
-  loadPublishedDocumentSlots,
-} from "../documents/public.server";
+import { loadPublishedDocumentSlots } from "../documents/public.server";
+import { createSupabaseDocumentRepository } from "../documents/repository.server";
 import type { DocumentSlot } from "../documents/types";
 import { createSupabaseServiceClient } from "../donations/supabase.server";
 import { adoptionInstructionContentSchema } from "../adoptionInstructions/schemas";
@@ -130,7 +128,7 @@ export function createPublicAdoptionPageReader({
 }
 
 export function createPublicAdoptionPageReaderFromClient(client: SupabaseClient) {
-  const documentRepository = createPublicDocumentRepository(client);
+  const documentRepository = createSupabaseDocumentRepository(client);
   const adoptionInstructionRepository = createSupabaseAdoptionInstructionRepository(client);
   return createPublicAdoptionPageReader({
     adoptionRepository: createSupabaseAdoptionInformationRepository(client),

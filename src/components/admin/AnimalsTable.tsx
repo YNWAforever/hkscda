@@ -14,6 +14,10 @@ import {
 } from "../../lib/animals/adminListState";
 import { needsSpeciesVerification } from "../../lib/animals/adminCatalogue";
 import { useAnimalSearch } from "../../lib/animals/useAnimalSearch";
+import {
+  publicImageThumbnailUrl,
+  publicImageTransformsEnabled,
+} from "../../lib/animals/publicImageSources";
 import type { Animal, AnimalPublicationState } from "../../types/animal";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { LoadFailure } from "./LoadFailure";
@@ -66,13 +70,19 @@ function AnimalPublication({ state }: { state: AnimalPublicationState }) {
 
 function AnimalAvatar({ animal }: { animal: Animal }) {
   if (animal.image_url) {
+    const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
     return (
       <img
         loading="lazy"
         decoding="async"
         width={40}
         height={40}
-        src={animal.image_url}
+        src={publicImageThumbnailUrl(
+          animal.image_url,
+          env?.VITE_SUPABASE_URL,
+          80,
+          publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS),
+        )}
         alt=""
         className="h-10 w-10 rounded object-cover"
       />

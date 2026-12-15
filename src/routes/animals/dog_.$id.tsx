@@ -6,13 +6,13 @@ import { PublicStateShell } from "../../components/site/PublicStateShell";
 import { Skeleton } from "../../components/ui/skeleton";
 import { getPublicAnimal } from "../../lib/animals/publicAnimal.functions";
 import { loadPublicDetailOrNotFound } from "../../lib/animals/publicDetailLoader";
-import { animalDetailSearchSchema } from "../../lib/publicAdoption/animalListingSearch";
-import { searchValidator } from "../../lib/searchValidator";
+import { parseAnimalDetailSearch } from "../../lib/publicAdoption/animalListingSearch";
+import { parseSearchValidator } from "../../lib/parseSearchValidator";
 
 const ORIGIN = PUBLIC_SITE_ORIGIN;
 
 export const Route = createFileRoute("/animals/dog_/$id")({
-  validateSearch: searchValidator(animalDetailSearchSchema),
+  validateSearch: parseSearchValidator(parseAnimalDetailSearch),
   loader: ({ params }) =>
     loadPublicDetailOrNotFound(() =>
       getPublicAnimal({ data: { id: params.id, type: "dog", includeProfileLinks: true } }),

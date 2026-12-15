@@ -16,7 +16,6 @@ import type {
   PolicySession,
   VolunteerMe,
 } from "../../../lib/volunteers/policy/booking";
-import { getSupabaseClient } from "../../../lib/supabase";
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
 
 const endpoint = "/api/volunteer/policy";
@@ -174,26 +173,36 @@ export function PolicySignup({
     };
   }, [sessions]);
   useEffect(() => {
-    try {
-      const client = getSupabaseClient();
-      void client.auth
-        .getSession()
-        .then(({ data }) => {
-          setToken(data.session?.access_token ?? "");
-          setAuthLoading(false);
-        })
-        .catch(() => {
-          setAuthLoading(false);
-          setError("登入服務暫時未能使用，請重新載入。");
-        });
-      const { data } = client.auth.onAuthStateChange((_event, value) =>
-        setToken(value?.access_token ?? ""),
-      );
-      return () => data.subscription.unsubscribe();
-    } catch {
-      setAuthLoading(false);
-      setError("登入服務暫時未能使用。");
-    }
+    let cancelled = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    void import("../../../lib/supabase")
+      .then(({ getSupabaseClient }) => {
+        if (cancelled) return;
+        const client = getSupabaseClient();
+        void client.auth
+          .getSession()
+          .then(({ data }) => {
+            setToken(data.session?.access_token ?? "");
+            setAuthLoading(false);
+          })
+          .catch(() => {
+            setAuthLoading(false);
+            setError("登入服務暫時未能使用，請重新載入。");
+          });
+        const { data } = client.auth.onAuthStateChange((_event, value) =>
+          setToken(value?.access_token ?? ""),
+        );
+        subscription = data.subscription;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAuthLoading(false);
+        setError("登入服務暫時未能使用。");
+      });
+    return () => {
+      cancelled = true;
+      subscription?.unsubscribe();
+    };
   }, []);
   useEffect(() => {
     let current = true;
@@ -370,6 +379,7 @@ export function PolicySignup({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
+                  const { getSupabaseClient } = await import("../../../lib/supabase");
                   const { error } = await getSupabaseClient().auth.signOut();
                   if (error) throw error;
                   setMe(null);

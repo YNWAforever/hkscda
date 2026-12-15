@@ -41,9 +41,11 @@
   "typography": {
     "font-family": {
       "$value": [
-        "Noto Sans HK",
         "PingFang HK",
         "Microsoft JhengHei",
+        "Noto Sans CJK HK",
+        "Noto Sans TC",
+        "Noto Sans HK",
         "system-ui",
         "sans-serif"
       ],
@@ -67,4 +69,3 @@
     "reveal-slow": { "$value": "500ms", "$type": "duration" }
   }
 }
-

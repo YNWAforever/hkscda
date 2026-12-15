@@ -32,7 +32,7 @@ describe("animal listings are server rendered", () => {
     test(`/animals/${species} keeps its search contract`, () => {
       const source = route(species);
 
-      expect(source).toContain("validateSearch: searchValidator(animalListingSearchSchema)");
+      expect(source).toContain("validateSearch: parseSearchValidator(parseAnimalListingSearch)");
       expect(source).toContain(
         "const { filter, gender, q, neutered, suitability } = Route.useSearch()",
       );

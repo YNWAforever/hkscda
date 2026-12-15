@@ -43,7 +43,7 @@ describe("the root route's public shell bundle boundary", () => {
     expect(globalStyles).not.toContain('@import "./styles/fonts.css"');
     expect(globalStyles).not.toContain('@import "./styles/public.css"');
     expect(root).toContain('import publicCss from "../styles/public.css?url"');
-    expect(root).toContain('import publicFontsCss from "../styles/fonts.css?url"');
+    expect(root).not.toContain("styles/fonts.css");
     expect(root).toContain(
       "shouldIncludePublicStyles(resolveHeadPathname(matches, match.pathname))",
     );

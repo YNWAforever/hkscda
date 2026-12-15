@@ -1,4 +1,4 @@
-import { hkDate } from "../../../lib/volunteers/bulk/service";
+import { hkDate } from "../../../lib/volunteers/bulk/activityFilterParse";
 import { readActivityRouteState, writeActivityRouteState } from "./activityRouteState";
 export type ActivityReturnState = {
   from: "activities" | "calendar";

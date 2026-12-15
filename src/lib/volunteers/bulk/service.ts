@@ -1,25 +1,32 @@
 import { z } from "zod";
 import type { AdminLanguage } from "../../admin/language";
 import { attendanceCommandSchema, normalizeAttendancePreviewCommand } from "./attendance";
-export const hkDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine(
-    (v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v,
-    "日期無效",
-  );
+import {
+  activityFilterLabelLimit,
+  activityReadiness,
+  activityScenarios,
+  activitySortOrders,
+  activityStatuses,
+  addHkDays,
+  hkDatePattern,
+  isHkCalendarDate,
+} from "./activityFilterParse";
+
+export { addHkDays, hkDate } from "./activityFilterParse";
+
+export const hkDateSchema = z.string().regex(hkDatePattern).refine(isHkCalendarDate, "日期無效");
 export const activityFilterSchema = z
   .object({
     from: hkDateSchema.optional(),
     until: hkDateSchema.optional(),
     q: z.string().trim().max(150).optional(),
-    shelter: z.string().max(80).optional(),
-    template: z.string().max(80).optional(),
-    status: z.enum(["", "draft", "published", "cancelled", "closed"]).optional(),
-    scenario: z.enum(["", "confirmed_group", "no_confirmed_group", "none"]).optional(),
-    readiness: z.enum(["", "ready", "missing"]).optional(),
+    shelter: z.string().max(activityFilterLabelLimit).optional(),
+    template: z.string().max(activityFilterLabelLimit).optional(),
+    status: z.enum(activityStatuses).optional(),
+    scenario: z.enum(activityScenarios).optional(),
+    readiness: z.enum(activityReadiness).optional(),
     shortage: z.boolean().optional(),
-    sort: z.enum(["asc", "desc"]).default("asc"),
+    sort: z.enum(activitySortOrders).default("asc"),
   })
   .strict()
   .refine((v) => !v.from || !v.until || v.from <= v.until, "結束日期須在開始日期之後");
@@ -131,19 +138,6 @@ export function createBulkService(
       return execute(actor, command);
     },
   };
-}
-export function hkDate(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Hong_Kong",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-export function addHkDays(date: string, days: number) {
-  const value = new Date(date + "T12:00:00+08:00");
-  value.setUTCDate(value.getUTCDate() + days);
-  return hkDate(value);
 }
 /** Why `generationDates` refused its dates. */
 export type BulkInputErrorCode = "invalid_date" | "range_too_long";

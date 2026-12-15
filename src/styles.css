@@ -5,8 +5,12 @@
 @theme {
   --brand-blue-official: #05648e;
   --brand-magenta-official: #a61c56;
-  --font-display: "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-body: "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display:
+    "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK HK", "Noto Sans TC", "Noto Sans HK",
+    system-ui, sans-serif;
+  --font-body:
+    "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK HK", "Noto Sans TC", "Noto Sans HK",
+    system-ui, sans-serif;
 
   /* Stable aliases remain available while public components migrate. */
   --color-bg: #f7faf9;

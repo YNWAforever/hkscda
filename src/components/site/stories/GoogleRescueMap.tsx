@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import { publicStorySearchSchema } from "../../../lib/content/publicStorySearch";
+import { parsePublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStoryMapPoint } from "../../../lib/content/types";
 import { loadGoogleMaps, type GoogleMapsListener } from "./googleMapsLoader";
 
@@ -45,7 +45,7 @@ export function GoogleRescueMap({ apiKey, points }: GoogleRescueMapProps) {
             link.href = router.buildLocation({
               to: "/stories/$slug",
               params: { slug: point.slug },
-              search: publicStorySearchSchema.parse(router.state.location.search),
+              search: parsePublicStorySearch(router.state.location.search),
             }).href;
             link.textContent = point.publicMapLabel;
             link.style.display = "block";

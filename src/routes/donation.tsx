@@ -1,10 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { donateSearchSchema } from "../lib/donations/donateSearch";
-import { searchValidator } from "../lib/searchValidator";
+import { parseDonateSearch } from "../lib/donations/donateSearch";
 
 export const Route = createFileRoute("/donation")({
-  validateSearch: searchValidator(donateSearchSchema),
+  validateSearch: parseDonateSearch,
   beforeLoad: ({ search }) => {
     throw redirect({ to: "/donate", search, statusCode: 307 });
   },

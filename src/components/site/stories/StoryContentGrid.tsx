@@ -5,6 +5,11 @@ import { isPubliclyEligibleContent } from "../../../lib/content/publicationEligi
 import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import type { ContentType } from "../../../lib/content/types";
+import {
+  CONTENT_WIDE_IMAGE_VARIANTS,
+  publicImageSources,
+  publicImageTransformsEnabled,
+} from "../../../lib/animals/publicImageSources";
 import { EVENTS_SECTION_ID } from "./storyPublicLogic";
 
 type StoryContentGridProps = {
@@ -23,6 +28,8 @@ const typeMeta: Record<
 
 export function StoryContentGrid({ items, search }: StoryContentGridProps) {
   const now = new Date();
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
   const contentItems = items.filter((item) => item.type !== "rescue_story");
   const promotionItems = contentItems.filter((item) =>
     isPubliclyEligibleContent(item, now, "promotion"),
@@ -63,6 +70,15 @@ export function StoryContentGrid({ items, search }: StoryContentGridProps) {
             {promotionItems.map((item) => {
               const meta = typeMeta[item.type as Exclude<ContentType, "rescue_story">];
               const Icon = meta.Icon;
+              const coverSources = item.coverImageUrl
+                ? publicImageSources(
+                    item.coverImageUrl,
+                    env?.VITE_SUPABASE_URL,
+                    CONTENT_WIDE_IMAGE_VARIANTS,
+                    "(max-width: 767px) 100vw, 33vw",
+                    { enabled: transformsEnabled },
+                  )
+                : null;
               return (
                 <article
                   key={item.id}
@@ -71,7 +87,13 @@ export function StoryContentGrid({ items, search }: StoryContentGridProps) {
                   {item.coverImageUrl ? (
                     <img
                       src={item.coverImageUrl}
+                      srcSet={coverSources?.srcSet}
+                      sizes={coverSources?.sizes}
                       alt={item.title}
+                      width={960}
+                      height={540}
+                      loading="lazy"
+                      decoding="async"
                       className="aspect-[16/9] w-full object-cover"
                     />
                   ) : (

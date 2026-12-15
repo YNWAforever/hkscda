@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/publicOrigin";
 
 import { loadPublicStoriesPage } from "../lib/content/publicStoriesPage.server";
-import { supabase } from "../lib/supabase";
 import { PUBLIC_VISIBLE_ANIMAL_STATUSES } from "../types/animal";
 
 const PRODUCTION_ORIGIN = PUBLIC_SITE_ORIGIN;
@@ -42,6 +41,7 @@ function escapeXml(value: string) {
 }
 
 export async function publicDetailPaths() {
+  const { supabase } = await import("../lib/supabase");
   const [animalsResult, storiesResult] = await Promise.allSettled([
     supabase
       .from("animals")
