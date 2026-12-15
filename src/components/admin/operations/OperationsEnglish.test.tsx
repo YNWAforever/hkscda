@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import type { ReactNode } from "react";
 
 import {
   selectTaskDefinitions,
@@ -13,6 +14,12 @@ import {
 } from "../i18n/testing";
 
 const realQuery = await import("@tanstack/react-query");
+const realRouter = await import("@tanstack/react-router");
+
+mock.module("@tanstack/react-router", () => ({
+  ...realRouter,
+  Link: ({ children, to }: { children?: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
 
 type QueryState = Record<string, unknown>;
 let identity: QueryState = {};

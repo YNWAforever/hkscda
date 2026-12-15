@@ -24,9 +24,14 @@ export function isPaymentSearchTooBroad(error: unknown): boolean {
 
 export const paymentStatuses = ["pending", "succeeded", "failed", "refunded"] as const;
 export const paymentProviders = ["stripe", "paypal", "cod", "fps", "payme", "manual"] as const;
+export const paymentSorts = ["created_at", "received_at", "amount_cents"] as const;
+export const paymentSortDirections = ["asc", "desc"] as const;
+export const paymentPageSizes = [10, 25, 50, 100] as const;
 
 export type PaymentStatus = (typeof paymentStatuses)[number];
 export type PaymentProvider = (typeof paymentProviders)[number];
+export type PaymentSort = (typeof paymentSorts)[number];
+export type PaymentSortDirection = (typeof paymentSortDirections)[number];
 
 export type AdminPaymentRow = {
   id: string;
@@ -67,6 +72,11 @@ export type PaymentFilters = {
   status: PaymentStatus | "all";
   provider: PaymentProvider | "all";
   search: string;
+  /** YYYY-MM-DD in Hong Kong time, filtering when the payment record was created. */
+  createdFrom?: string;
+  createdTo?: string;
+  sort?: PaymentSort;
+  direction?: PaymentSortDirection;
 };
 
 export type AdminPaymentSearch = PaymentFilters & {
@@ -107,10 +117,46 @@ const optionalTrimmed = z
     return trimmed ? trimmed : undefined;
   });
 
+function isValidDateOnly(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.toISOString().slice(0, 10) === value;
+}
+
+function optionalDateOnly(value: string | undefined) {
+  const trimmed = value?.trim();
+  return trimmed && isValidDateOnly(trimmed) ? trimmed : undefined;
+}
+
+/** The half-open UTC bounds for a Hong Kong calendar-day range on payment.created_at. */
+export function paymentCreatedRangeBounds(
+  createdFrom?: string | null,
+  createdTo?: string | null,
+): { from: string | null; before: string | null } {
+  const fromDate = createdFrom && isValidDateOnly(createdFrom) ? createdFrom : null;
+  const toDate = createdTo && isValidDateOnly(createdTo) ? createdTo : null;
+  if (!fromDate && !toDate) return { from: null, before: null };
+  let before: string | null = null;
+  if (toDate) {
+    const [year, month, day] = toDate.split("-").map(Number);
+    const next = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    before = `${next}T00:00:00+08:00`;
+  }
+  return {
+    from: fromDate ? `${fromDate}T00:00:00+08:00` : null,
+    before,
+  };
+}
+
 export const adminPaymentSearchSchema = z.object({
   q: optionalTrimmed,
   status: z.enum(["all", ...paymentStatuses]).catch("all"),
   provider: z.enum(["all", ...paymentProviders]).catch("all"),
+  createdFrom: optionalTrimmed.transform(optionalDateOnly).catch(undefined),
+  createdTo: optionalTrimmed.transform(optionalDateOnly).catch(undefined),
+  sort: z.enum(paymentSorts).catch("created_at"),
+  direction: z.enum(paymentSortDirections).catch("desc"),
   page: z.coerce.number().int().min(1).catch(1),
   pageSize: z.coerce.number().int().min(1).max(100).catch(PAYMENT_RECONCILE_PAGE_SIZE),
 });
@@ -136,6 +182,12 @@ export function buildPaymentSearchParams(
   setTrimmed(params, "q", input.search);
   if (input.status && input.status !== "all") params.set("status", input.status);
   if (input.provider && input.provider !== "all") params.set("provider", input.provider);
+  setTrimmed(params, "createdFrom", optionalDateOnly(input.createdFrom));
+  setTrimmed(params, "createdTo", optionalDateOnly(input.createdTo));
+  const sort = input.sort ?? "created_at";
+  const direction = input.direction ?? "desc";
+  if (sort !== "created_at") params.set("sort", sort);
+  if (direction !== "desc") params.set("direction", direction);
   params.set("page", String(positiveInteger(input.page, 1)));
   params.set("pageSize", String(positiveInteger(input.pageSize, PAYMENT_RECONCILE_PAGE_SIZE)));
   return params;
@@ -146,6 +198,12 @@ export function buildPaymentExportSearchParams(input: Partial<PaymentFilters>) {
   setTrimmed(params, "q", input.search);
   if (input.status && input.status !== "all") params.set("status", input.status);
   if (input.provider && input.provider !== "all") params.set("provider", input.provider);
+  setTrimmed(params, "createdFrom", optionalDateOnly(input.createdFrom));
+  setTrimmed(params, "createdTo", optionalDateOnly(input.createdTo));
+  const sort = input.sort ?? "created_at";
+  const direction = input.direction ?? "desc";
+  if (sort !== "created_at") params.set("sort", sort);
+  if (direction !== "desc") params.set("direction", direction);
   return params;
 }
 

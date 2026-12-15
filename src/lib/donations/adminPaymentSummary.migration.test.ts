@@ -16,6 +16,10 @@ const SQL = readFileSync(
   "supabase/migrations/20261125150000_admin_payment_summary_rpc.sql",
   "utf8",
 );
+const RANGE_SQL = readFileSync(
+  "supabase/migrations/20261215120000_admin_payment_summary_created_range.sql",
+  "utf8",
+);
 const body = normaliseSql(extractFunctionBody(SQL, NAME));
 const sql = normaliseSql(SQL);
 
@@ -89,10 +93,26 @@ describe("admin_payment_summary", () => {
         kind: "function",
         schema: "public",
         name: "admin_payment_summary",
-        arguments: "p_actor uuid, p_status text, p_provider text, p_payment_ids uuid[]",
+        arguments:
+          "p_actor uuid, p_status text, p_provider text, p_payment_ids uuid[], p_created_from timestamptz, p_created_before timestamptz",
         returns: "jsonb",
         executeRoles: ["service_role"],
       }),
+    );
+  });
+
+  test("extends the summary with the list's created-at date range", () => {
+    const rangeBody = normaliseSql(extractFunctionBody(RANGE_SQL, "public.admin_payment_summary"));
+    expect(normaliseSql(RANGE_SQL)).toContain(
+      "p_created_from timestamptz default null, p_created_before timestamptz default null",
+    );
+    expect(rangeBody).toContain("(p_created_from is null or p.created_at >= p_created_from)");
+    expect(rangeBody).toContain("(p_created_before is null or p.created_at < p_created_before)");
+    expect(normaliseSql(RANGE_SQL)).toContain(
+      "revoke all on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) from public, anon, authenticated, service_role;",
+    );
+    expect(normaliseSql(RANGE_SQL)).toContain(
+      "grant execute on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) to service_role;",
     );
   });
 });

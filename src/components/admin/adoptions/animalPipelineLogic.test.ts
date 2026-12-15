@@ -274,7 +274,7 @@ describe("readPipelineLookup", () => {
       readPipelineLookup("positions", async () => {
         throw new Error("Could not process coordinator request");
       }),
-    ).rejects.toThrow("Positions could not load: Could not process coordinator request");
+    ).rejects.toThrow("位置未能載入：Could not process coordinator request");
   });
 
   test("prefixes a failed arrival sources read with its lookup name", async () => {
@@ -282,7 +282,7 @@ describe("readPipelineLookup", () => {
       readPipelineLookup("arrivalSources", async () => {
         throw new Error("Could not process coordinator request");
       }),
-    ).rejects.toThrow("Arrival sources could not load: Could not process coordinator request");
+    ).rejects.toThrow("接收來源未能載入：Could not process coordinator request");
   });
 
   test("keeps the two lookups distinguishable when they fail with the same cause", async () => {
@@ -297,15 +297,12 @@ describe("readPipelineLookup", () => {
       ),
     );
 
-    expect(messages).toEqual([
-      "Positions could not load: Forbidden",
-      "Arrival sources could not load: Forbidden",
-    ]);
+    expect(messages).toEqual(["位置未能載入：Forbidden", "接收來源未能載入：Forbidden"]);
   });
 
   test("falls back to String(error) for a non-Error rejection", async () => {
     await expect(readPipelineLookup("positions", () => Promise.reject("offline"))).rejects.toThrow(
-      "Positions could not load: offline",
+      "位置未能載入：offline",
     );
   });
 
@@ -314,9 +311,8 @@ describe("readPipelineLookup", () => {
       Promise.reject(new AdminSessionError("not_signed_in")),
     ).catch((error: unknown) => error);
     expect(failed).toBeInstanceOf(PipelineLookupError);
-    // The message is what the screen has always shown.
-    expect((failed as Error).message).toBe("Positions could not load: 未登入");
-    expect(pipelineReadErrorText(failed, "zh")).toBe("Positions could not load: 未登入");
+    expect((failed as Error).message).toBe("位置未能載入：未登入");
+    expect(pipelineReadErrorText(failed, "zh")).toBe("位置未能載入：未登入");
     expect(pipelineReadErrorText(failed, "en")).toBe(
       "Positions could not load: Not signed in. Sign in again.",
     );

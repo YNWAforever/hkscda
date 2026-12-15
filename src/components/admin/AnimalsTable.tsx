@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Cat, Dog } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { fetchAdminJson } from "../../lib/admin/session";
@@ -89,8 +90,11 @@ function AnimalAvatar({ animal }: { animal: Animal }) {
     );
   }
   return (
-    <div className="flex h-10 w-10 items-center justify-center rounded bg-[var(--color-surface-2)] text-lg">
-      {animal.type === "dog" ? "🐶" : "🐱"}
+    <div
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-[var(--color-surface-2)] text-[var(--color-text-muted)]"
+      aria-hidden="true"
+    >
+      {animal.type === "dog" ? <Dog className="h-5 w-5" /> : <Cat className="h-5 w-5" />}
     </div>
   );
 }

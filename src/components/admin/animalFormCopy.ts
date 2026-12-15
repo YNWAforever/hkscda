@@ -9,6 +9,7 @@ export const animalFormCopy = defineAdminCopy({
   zh: {
     editor: {
       basics: "基本資料",
+      publishingPanel: "發布及儲存",
       save: "儲存草稿",
       saveHint: "草稿只供職員查看。要在網站顯示修改，請先預覽，再發布此版本。",
       unsaved: "有未儲存的修改",
@@ -112,6 +113,7 @@ export const animalFormCopy = defineAdminCopy({
       galleryPhoto: (fileName: string) => `${fileName} → 相片集`,
       hint: "先儲存草稿及預覽；只有已批准的相片在發布完成後公開。",
       cropHint: "拖動相片，或用滑桿調整合適嘅方格位置。卡片同詳情頁會用同一個裁切。",
+      cropDrag: "拖曳相片調整焦點",
       cropX: "水平位置",
       cropY: "垂直位置",
       cropReset: "重設置中",
@@ -163,6 +165,7 @@ export const animalFormCopy = defineAdminCopy({
   en: {
     editor: {
       basics: "Animal details",
+      publishingPanel: "Publishing and save",
       save: "Save draft",
       saveHint:
         "Saves your edits for staff. To show these changes on the website, preview the saved draft and publish this version.",
@@ -277,6 +280,7 @@ export const animalFormCopy = defineAdminCopy({
       hint: "Save the draft and preview it first. Only approved photos become public after publishing.",
       cropHint:
         "Drag the photo, or use the sliders, to choose the square crop. The card and detail page use the same crop.",
+      cropDrag: "Drag photo to adjust crop",
       cropX: "Horizontal position",
       cropY: "Vertical position",
       cropReset: "Reset to centre",

@@ -107,15 +107,16 @@ export function AdminLanguageToggle() {
 
   return (
     <div
+      role="group"
+      aria-label={copy.layout.languageToggle}
       className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-1 text-xs shadow-sm"
-      aria-label="Admin language"
     >
       {(["zh", "en"] as const).map((option) => (
         <button
           key={option}
           type="button"
           onClick={() => setLanguage(option)}
-          className={`min-h-9 rounded-md px-3 font-medium transition-colors ${
+          className={`min-h-11 rounded-md px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
             language === option
               ? "bg-[var(--color-panel)] text-white"
               : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-offset)] hover:text-[var(--color-text)]"

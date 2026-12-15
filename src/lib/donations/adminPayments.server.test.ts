@@ -42,9 +42,11 @@ function ilikePattern(operand: string) {
 class FakeQuery {
   private eqFilters: Array<{ column: string; value: unknown }> = [];
   private inFilters: Array<{ column: string; value: unknown[] }> = [];
+  private gteFilters: Array<{ column: string; value: unknown }> = [];
+  private ltFilters: Array<{ column: string; value: unknown }> = [];
   private overlapFilters: Array<{ column: string; value: unknown[] }> = [];
   private orFilters: Array<Array<{ column: string; pattern: RegExp }>> = [];
-  private orderings: Array<{ column: string; ascending: boolean }> = [];
+  private orderings: Array<{ column: string; ascending: boolean; nullsFirst: boolean }> = [];
   private rangeBounds: { from: number; to: number } | null = null;
   private selectedOptions: { count?: string } | null = null;
 
@@ -72,6 +74,16 @@ class FakeQuery {
     this.inFilters.push({ column, value: value as unknown[] });
     return this;
   }
+  gte(column: string, value: unknown) {
+    this.calls.push({ table: this.table, method: "gte", payload: { column, value } });
+    this.gteFilters.push({ column, value });
+    return this;
+  }
+  lt(column: string, value: unknown) {
+    this.calls.push({ table: this.table, method: "lt", payload: { column, value } });
+    this.ltFilters.push({ column, value });
+    return this;
+  }
 
   or(filters: string) {
     this.calls.push({ table: this.table, method: "or", payload: filters });
@@ -95,6 +107,7 @@ class FakeQuery {
     this.orderings.push({
       column,
       ascending: (options as { ascending?: boolean } | undefined)?.ascending ?? true,
+      nullsFirst: (options as { nullsFirst?: boolean } | undefined)?.nullsFirst ?? false,
     });
     return this;
   }
@@ -125,6 +138,19 @@ class FakeQuery {
     rows = rows.filter((row) =>
       this.inFilters.every((filter) => filter.value.includes(row[filter.column])),
     );
+    const compareOrdered = (left: unknown, right: unknown) => {
+      const leftTime = typeof left === "string" ? Date.parse(left) : Number.NaN;
+      const rightTime = typeof right === "string" ? Date.parse(right) : Number.NaN;
+      if (!Number.isNaN(leftTime) && !Number.isNaN(rightTime)) return leftTime - rightTime;
+      if (typeof left === "number" && typeof right === "number") return left - right;
+      return String(left).localeCompare(String(right));
+    };
+    rows = rows.filter((row) =>
+      this.gteFilters.every((filter) => compareOrdered(row[filter.column], filter.value) >= 0),
+    );
+    rows = rows.filter((row) =>
+      this.ltFilters.every((filter) => compareOrdered(row[filter.column], filter.value) < 0),
+    );
     rows = rows.filter((row) =>
       this.orFilters.every((group) =>
         group.some((filter) => filter.pattern.test(String(row[filter.column] ?? ""))),
@@ -140,8 +166,13 @@ class FakeQuery {
       for (const ordering of this.orderings) {
         const leftValue = left[ordering.column];
         const rightValue = right[ordering.column];
+        if (leftValue == null || rightValue == null) {
+          if (leftValue == null && rightValue == null) continue;
+          const nullResult = leftValue == null ? 1 : -1;
+          return ordering.nullsFirst ? -nullResult : nullResult;
+        }
         if (leftValue === rightValue) continue;
-        const comparison = String(leftValue).localeCompare(String(rightValue));
+        const comparison = compareOrdered(leftValue, rightValue);
         return ordering.ascending ? comparison : -comparison;
       }
       return 0;
@@ -200,11 +231,16 @@ function createClient(
       calls.push({ table: `rpc:${name}`, method: "rpc", payload: args });
       if (name !== PAYMENT_SUMMARY_RPC) throw new Error(`unexpected rpc ${name}`);
       const ids = args.p_payment_ids as string[] | null;
+      const createdFrom = args.p_created_from as string | null;
+      const createdBefore = args.p_created_before as string | null;
       const payments = (options.tableRows?.payment ?? rows).filter(
         (row) =>
           (args.p_status === "all" || row.status === args.p_status) &&
           (args.p_provider === "all" || row.provider === args.p_provider) &&
-          (ids === null || ids.includes(String(row.id))),
+          (ids === null || ids.includes(String(row.id))) &&
+          (createdFrom === null || Date.parse(String(row.created_at)) >= Date.parse(createdFrom)) &&
+          (createdBefore === null ||
+            Date.parse(String(row.created_at)) < Date.parse(createdBefore)),
       );
       return {
         data: summarizePayments(
@@ -293,7 +329,14 @@ describe("listAdminPaymentPage", () => {
       {
         table: `rpc:${PAYMENT_SUMMARY_RPC}`,
         method: "rpc",
-        payload: { p_actor: ACTOR, p_status: "all", p_provider: "fps", p_payment_ids: null },
+        payload: {
+          p_actor: ACTOR,
+          p_status: "all",
+          p_provider: "fps",
+          p_payment_ids: null,
+          p_created_from: null,
+          p_created_before: null,
+        },
       },
     ]);
     expect(
@@ -346,6 +389,8 @@ describe("listAdminPaymentPage", () => {
       p_status: "succeeded",
       p_provider: "all",
       p_payment_ids: ["a"],
+      p_created_from: null,
+      p_created_before: null,
     });
   });
 
@@ -517,6 +562,80 @@ describe("listAdminPaymentPage", () => {
     const result = await listPage(client, { page: "1", pageSize: "2" });
 
     expect(result.payments.map((payment) => payment.id)).toEqual(["c", "b"]);
+  });
+
+  test("filters the list and summary by the Hong Kong record-created date range", async () => {
+    const { client, calls } = createClient([
+      paymentRow("before", {
+        created_at: "2026-06-30T15:59:59.000Z",
+        status: "succeeded",
+      }),
+      paymentRow("inside", {
+        created_at: "2026-06-30T16:30:00.000Z",
+        status: "succeeded",
+      }),
+      paymentRow("after", {
+        created_at: "2026-07-01T16:00:00.000Z",
+        status: "succeeded",
+      }),
+    ]);
+
+    const result = await listPage(client, {
+      createdFrom: "2026-07-01",
+      createdTo: "2026-07-01",
+    });
+
+    expect(result.payments.map((payment) => payment.id)).toEqual(["inside"]);
+    expect(result.total).toBe(1);
+    expect(result.summary.confirmedAmountCents).toBe(10000);
+    expect(calls.some((call) => call.method === "gte")).toBe(true);
+    expect(calls.some((call) => call.method === "lt")).toBe(true);
+    expect(calls.find((call) => call.method === "rpc")?.payload).toMatchObject({
+      p_created_from: "2026-07-01T00:00:00+08:00",
+      p_created_before: "2026-07-02T00:00:00+08:00",
+    });
+  });
+
+  test("sorts by amount or received time on the server and keeps null receipts last", async () => {
+    const { client, calls } = createClient([
+      paymentRow("small", { amount_cents: 100, received_at: "2026-07-02T00:00:00Z" }),
+      paymentRow("large", { amount_cents: 300, received_at: null }),
+      paymentRow("middle", { amount_cents: 200, received_at: "2026-07-01T00:00:00Z" }),
+    ]);
+
+    const byAmount = await listPage(client, { sort: "amount_cents", direction: "asc" });
+    expect(byAmount.payments.map((payment) => payment.id)).toEqual(["small", "middle", "large"]);
+    const byReceived = await listPage(client, { sort: "received_at", direction: "asc" });
+    expect(byReceived.payments.map((payment) => payment.id)).toEqual(["middle", "small", "large"]);
+    expect(calls.filter((call) => call.method === "order").map((call) => call.payload)).toEqual(
+      expect.arrayContaining(["amount_cents", "received_at"]),
+    );
+  });
+
+  test("applies the same date and sort filters to the export", async () => {
+    const { client } = createClient([
+      paymentRow("old", {
+        created_at: "2026-06-30T15:59:59.000Z",
+        amount_cents: 900,
+      }),
+      paymentRow("low", {
+        created_at: "2026-07-01T01:00:00.000Z",
+        amount_cents: 100,
+      }),
+      paymentRow("high", {
+        created_at: "2026-07-01T02:00:00.000Z",
+        amount_cents: 200,
+      }),
+    ]);
+
+    const rows = await listAdminPaymentExportRows(client, {
+      createdFrom: "2026-07-01",
+      createdTo: "2026-07-01",
+      sort: "amount_cents",
+      direction: "desc",
+    });
+
+    expect(rows.map((row) => row.paymentId)).toEqual(["high", "low"]);
   });
 
   test("sanitizes grammar-sensitive q input before building .or filters", async () => {

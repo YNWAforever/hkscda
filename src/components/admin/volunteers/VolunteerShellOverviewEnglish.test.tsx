@@ -67,11 +67,11 @@ describe("the volunteer shell in English", () => {
     expectNoChineseText(person, { allow: [TOGGLE_WORD] });
     // The record has not loaded, so the trail stops at the directory instead of naming a person.
     expect(person.match(/aria-label="Breadcrumb"/g)).toHaveLength(1);
-    expect(person).toContain('<span class="break-words">Volunteer directory</span>');
+    expect(person).toContain("Volunteer directory</span>");
     const registration = renderAdminInEnglish(shell("/admin/volunteers/registrations/xyz"));
     expectNoChineseText(registration, { allow: [TOGGLE_WORD] });
     expect(registration.match(/aria-label="Breadcrumb"/g)).toHaveLength(1);
-    expect(registration).toContain('<span class="break-words">Activities and registrations</span>');
+    expect(registration).toContain("Activities and registrations</span>");
   });
 
   test("gives the shell's pages one h1 at most: the shell writes it only when the page asks", () => {

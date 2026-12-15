@@ -116,149 +116,126 @@ export function AnimalProfileDialog({
 
         {profileForm && (
           <>
-            <form className="space-y-5" onSubmit={onSubmit}>
-              <section className="grid gap-4 md:grid-cols-3">
-                <div className="grid gap-2">
-                  <Label htmlFor="internal-code">{dialog.internalCode}</Label>
-                  <Input
-                    id="internal-code"
-                    value={profileForm.internal_code ?? ""}
-                    onChange={(event) => onFieldChange("internal_code", event.target.value)}
-                    placeholder={dialog.internalCodePlaceholder}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="arrival-date">{dialog.arrivalDate}</Label>
-                  <Input
-                    id="arrival-date"
-                    type="date"
-                    className="h-11"
-                    value={profileForm.arrival_date ?? ""}
-                    onChange={(event) => onFieldChange("arrival_date", event.target.value)}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="arrival-source">{dialog.arrivalSource}</Label>
-                  <Select
-                    value={profileForm.arrival_source_id ?? "none"}
-                    disabled={sourceOptions.length === 0}
-                    onValueChange={(value) =>
-                      onFieldChange("arrival_source_id", value === "none" ? null : value)
-                    }
-                  >
-                    <SelectTrigger id="arrival-source" aria-label={dialog.arrivalSource}>
-                      <SelectValue
-                        placeholder={
-                          sourceOptions.length === 0
-                            ? dialog.noSourcesConfigured
-                            : dialog.arrivalSource
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">{dialog.noSource}</SelectItem>
-                      {sourceOptions.map((source) => (
-                        <SelectItem key={source.id} value={source.id}>
-                          {copy.sourceOption(source.name_zh, source.name_en)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {sourceOptions.length === 0 && (
-                    <p className="text-xs text-[var(--color-text-muted)]">{dialog.noSourcesHint}</p>
-                  )}
-                </div>
-              </section>
-
-              <section className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
-                <div className="grid gap-2">
-                  <Label htmlFor="current-position">{dialog.currentPosition}</Label>
-                  <Select
-                    value={profileForm.current_position_id ?? "none"}
-                    disabled={positionOptions.length === 0}
-                    onValueChange={(value) =>
-                      onFieldChange("current_position_id", value === "none" ? null : value)
-                    }
-                  >
-                    <SelectTrigger id="current-position" aria-label={dialog.currentPosition}>
-                      <SelectValue
-                        placeholder={
-                          positionOptions.length === 0
-                            ? dialog.noPositionsConfigured
-                            : dialog.currentPosition
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">{copy.filters.noPosition}</SelectItem>
-                      {positionOptions.map((position) => (
-                        <SelectItem key={position.id} value={position.id}>
-                          {dialog.positionOption(position.name, position.type)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {positionOptions.length === 0 && (
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {dialog.noPositionsHint}
-                    </p>
-                  )}
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="cage">{dialog.cage}</Label>
-                  <Input
-                    id="cage"
-                    value={profileForm.cage ?? ""}
-                    onChange={(event) => onFieldChange("cage", event.target.value)}
-                    placeholder={dialog.cagePlaceholder}
-                  />
-                </div>
-              </section>
-
-              <section className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-3 rounded-md border border-[var(--color-border)] p-3">
+            <form className="space-y-4" onSubmit={onSubmit}>
+              <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-3">
+                <legend className="px-1 text-sm font-semibold text-[var(--color-panel)]">
+                  {dialog.sections.placement}
+                </legend>
+                <div className="grid gap-4 md:grid-cols-3">
                   <div className="grid gap-2">
-                    <Label htmlFor="has-chip">{dialog.microchip}</Label>
+                    <Label htmlFor="internal-code">{dialog.internalCode}</Label>
+                    <Input
+                      id="internal-code"
+                      value={profileForm.internal_code ?? ""}
+                      onChange={(event) => onFieldChange("internal_code", event.target.value)}
+                      placeholder={dialog.internalCodePlaceholder}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="arrival-date">{dialog.arrivalDate}</Label>
+                    <Input
+                      id="arrival-date"
+                      type="date"
+                      className="h-11"
+                      value={profileForm.arrival_date ?? ""}
+                      onChange={(event) => onFieldChange("arrival_date", event.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="arrival-source">{dialog.arrivalSource}</Label>
                     <Select
-                      value={nullableBooleanToSelect(profileForm.has_chip)}
+                      value={profileForm.arrival_source_id ?? "none"}
+                      disabled={sourceOptions.length === 0}
                       onValueChange={(value) =>
-                        onFieldChange("has_chip", selectToNullableBoolean(value))
+                        onFieldChange("arrival_source_id", value === "none" ? null : value)
                       }
                     >
-                      <SelectTrigger id="has-chip" aria-label={dialog.microchipStatus}>
-                        <SelectValue />
+                      <SelectTrigger id="arrival-source" aria-label={dialog.arrivalSource}>
+                        <SelectValue
+                          placeholder={
+                            sourceOptions.length === 0
+                              ? dialog.noSourcesConfigured
+                              : dialog.arrivalSource
+                          }
+                        />
                       </SelectTrigger>
                       <SelectContent>
-                        {BOOLEAN_SELECT_VALUES.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {copy.unknownOptions[value]}
+                        <SelectItem value="none">{dialog.noSource}</SelectItem>
+                        {sourceOptions.map((source) => (
+                          <SelectItem key={source.id} value={source.id}>
+                            {copy.sourceOption(source.name_zh, source.name_en)}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    {sourceOptions.length === 0 && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {dialog.noSourcesHint}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
+                  <div className="grid gap-2">
+                    <Label htmlFor="current-position">{dialog.currentPosition}</Label>
+                    <Select
+                      value={profileForm.current_position_id ?? "none"}
+                      disabled={positionOptions.length === 0}
+                      onValueChange={(value) =>
+                        onFieldChange("current_position_id", value === "none" ? null : value)
+                      }
+                    >
+                      <SelectTrigger id="current-position" aria-label={dialog.currentPosition}>
+                        <SelectValue
+                          placeholder={
+                            positionOptions.length === 0
+                              ? dialog.noPositionsConfigured
+                              : dialog.currentPosition
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">{copy.filters.noPosition}</SelectItem>
+                        {positionOptions.map((position) => (
+                          <SelectItem key={position.id} value={position.id}>
+                            {dialog.positionOption(position.name, position.type)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {positionOptions.length === 0 && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {dialog.noPositionsHint}
+                      </p>
+                    )}
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="chip-remarks">{dialog.chipRemarks}</Label>
-                    <Textarea
-                      id="chip-remarks"
-                      value={profileForm.chip_remarks ?? ""}
-                      onChange={(event) => onFieldChange("chip_remarks", event.target.value)}
-                      rows={3}
+                    <Label htmlFor="cage">{dialog.cage}</Label>
+                    <Input
+                      id="cage"
+                      value={profileForm.cage ?? ""}
+                      onChange={(event) => onFieldChange("cage", event.target.value)}
+                      placeholder={dialog.cagePlaceholder}
                     />
                   </div>
                 </div>
+              </fieldset>
 
-                <div className="space-y-3 rounded-md border border-[var(--color-border)] p-3">
-                  <div className="grid gap-2 sm:grid-cols-2">
+              <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-3">
+                <legend className="px-1 text-sm font-semibold text-[var(--color-panel)]">
+                  {dialog.sections.health}
+                </legend>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-3 rounded-md border border-[var(--color-border)] p-3">
                     <div className="grid gap-2">
-                      <Label htmlFor="is-desexed">{dialog.neutered}</Label>
+                      <Label htmlFor="has-chip">{dialog.microchip}</Label>
                       <Select
-                        value={nullableBooleanToSelect(profileForm.is_desexed)}
+                        value={nullableBooleanToSelect(profileForm.has_chip)}
                         onValueChange={(value) =>
-                          onFieldChange("is_desexed", selectToNullableBoolean(value))
+                          onFieldChange("has_chip", selectToNullableBoolean(value))
                         }
                       >
-                        <SelectTrigger id="is-desexed" aria-label={dialog.neuteredStatus}>
+                        <SelectTrigger id="has-chip" aria-label={dialog.microchipStatus}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -271,102 +248,146 @@ export function AnimalProfileDialog({
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="desexed-at">{dialog.neuteredDate}</Label>
-                      <Input
-                        id="desexed-at"
-                        type="date"
-                        className="h-11"
-                        value={profileForm.desexed_at ?? ""}
-                        onChange={(event) => onFieldChange("desexed_at", event.target.value)}
+                      <Label htmlFor="chip-remarks">{dialog.chipRemarks}</Label>
+                      <Textarea
+                        id="chip-remarks"
+                        value={profileForm.chip_remarks ?? ""}
+                        onChange={(event) => onFieldChange("chip_remarks", event.target.value)}
+                        rows={3}
                       />
                     </div>
                   </div>
+
+                  <div className="space-y-3 rounded-md border border-[var(--color-border)] p-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-2">
+                        <Label htmlFor="is-desexed">{dialog.neutered}</Label>
+                        <Select
+                          value={nullableBooleanToSelect(profileForm.is_desexed)}
+                          onValueChange={(value) =>
+                            onFieldChange("is_desexed", selectToNullableBoolean(value))
+                          }
+                        >
+                          <SelectTrigger id="is-desexed" aria-label={dialog.neuteredStatus}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {BOOLEAN_SELECT_VALUES.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {copy.unknownOptions[value]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="desexed-at">{dialog.neuteredDate}</Label>
+                        <Input
+                          id="desexed-at"
+                          type="date"
+                          className="h-11"
+                          value={profileForm.desexed_at ?? ""}
+                          onChange={(event) => onFieldChange("desexed_at", event.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="desex-remarks">{dialog.neuteredRemarks}</Label>
+                      <Textarea
+                        id="desex-remarks"
+                        value={profileForm.desex_remarks ?? ""}
+                        onChange={(event) => onFieldChange("desex_remarks", event.target.value)}
+                        rows={3}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-3">
+                <legend className="px-1 text-sm font-semibold text-[var(--color-panel)]">
+                  {dialog.sections.readiness}
+                </legend>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="flex min-h-11 items-center justify-between gap-4 rounded-md border border-[var(--color-border)] px-3 py-2">
+                    <span>
+                      <span className="block text-sm font-medium text-[var(--color-panel)]">
+                        {dialog.adoptable}
+                      </span>
+                      <span className="text-xs text-[var(--color-text-muted)]">
+                        {dialog.adoptableHint}
+                      </span>
+                    </span>
+                    <Switch
+                      checked={profileForm.is_adoptable}
+                      onCheckedChange={(checked) => onFieldChange("is_adoptable", checked)}
+                      aria-label={dialog.adoptable}
+                    />
+                  </label>
+                  <label className="flex min-h-11 items-center justify-between gap-4 rounded-md border border-[var(--color-border)] px-3 py-2">
+                    <span>
+                      <span className="block text-sm font-medium text-[var(--color-panel)]">
+                        {dialog.supportPool}
+                      </span>
+                      <span className="text-xs text-[var(--color-text-muted)]">
+                        {dialog.supportPoolHint}
+                      </span>
+                    </span>
+                    <Switch
+                      checked={profileForm.is_inside_support_pool}
+                      onCheckedChange={(checked) =>
+                        onFieldChange("is_inside_support_pool", checked)
+                      }
+                      aria-label={dialog.supportPoolSwitch}
+                    />
+                  </label>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
                   <div className="grid gap-2">
-                    <Label htmlFor="desex-remarks">{dialog.neuteredRemarks}</Label>
-                    <Textarea
-                      id="desex-remarks"
-                      value={profileForm.desex_remarks ?? ""}
-                      onChange={(event) => onFieldChange("desex_remarks", event.target.value)}
-                      rows={3}
+                    <Label htmlFor="adopted-at">{dialog.adoptedDate}</Label>
+                    <Input
+                      id="adopted-at"
+                      type="date"
+                      className="h-11"
+                      value={profileForm.adopted_at ?? ""}
+                      onChange={(event) => onFieldChange("adopted_at", event.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="deceased-at">{dialog.deceasedDate}</Label>
+                    <Input
+                      id="deceased-at"
+                      type="date"
+                      className="h-11"
+                      value={profileForm.deceased_at ?? ""}
+                      onChange={(event) => onFieldChange("deceased_at", event.target.value)}
                     />
                   </div>
                 </div>
-              </section>
+              </fieldset>
 
-              <section className="grid gap-3 md:grid-cols-2">
-                <label className="flex min-h-11 items-center justify-between gap-4 rounded-md border border-[var(--color-border)] px-3">
-                  <span>
-                    <span className="block text-sm font-medium text-[var(--color-panel)]">
-                      {dialog.adoptable}
-                    </span>
-                    <span className="text-xs text-[var(--color-text-muted)]">
-                      {dialog.adoptableHint}
-                    </span>
-                  </span>
-                  <Switch
-                    checked={profileForm.is_adoptable}
-                    onCheckedChange={(checked) => onFieldChange("is_adoptable", checked)}
-                    aria-label={dialog.adoptable}
-                  />
-                </label>
-                <label className="flex min-h-11 items-center justify-between gap-4 rounded-md border border-[var(--color-border)] px-3">
-                  <span>
-                    <span className="block text-sm font-medium text-[var(--color-panel)]">
-                      {dialog.supportPool}
-                    </span>
-                    <span className="text-xs text-[var(--color-text-muted)]">
-                      {dialog.supportPoolHint}
-                    </span>
-                  </span>
-                  <Switch
-                    checked={profileForm.is_inside_support_pool}
-                    onCheckedChange={(checked) => onFieldChange("is_inside_support_pool", checked)}
-                    aria-label={dialog.supportPoolSwitch}
-                  />
-                </label>
-              </section>
-
-              <section className="grid gap-4 md:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label htmlFor="adopted-at">{dialog.adoptedDate}</Label>
-                  <Input
-                    id="adopted-at"
-                    type="date"
-                    className="h-11"
-                    value={profileForm.adopted_at ?? ""}
-                    onChange={(event) => onFieldChange("adopted_at", event.target.value)}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="deceased-at">{dialog.deceasedDate}</Label>
-                  <Input
-                    id="deceased-at"
-                    type="date"
-                    className="h-11"
-                    value={profileForm.deceased_at ?? ""}
-                    onChange={(event) => onFieldChange("deceased_at", event.target.value)}
-                  />
-                </div>
-              </section>
-
-              <section className="grid gap-2">
+              <fieldset className="grid gap-2 rounded-lg border border-[var(--color-border)] p-3">
+                <legend className="px-1 text-sm font-semibold text-[var(--color-panel)]">
+                  {dialog.sections.notes}
+                </legend>
                 <Label htmlFor="internal-remarks">{dialog.internalRemarks}</Label>
                 <Textarea
                   id="internal-remarks"
+                  aria-label={dialog.internalRemarks}
                   value={profileForm.internal_remarks ?? ""}
                   onChange={(event) => onFieldChange("internal_remarks", event.target.value)}
                   rows={4}
                 />
-              </section>
+              </fieldset>
 
               {saveError && <ProfileFieldError message={saveError} />}
 
-              <DialogFooter>
+              <DialogFooter className="sticky bottom-0 z-10 -mx-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-3">
                 <Button type="button" variant="outline" onClick={onRequestClose} disabled={saving}>
                   {dialog.cancel}
                 </Button>
                 <Button type="submit" disabled={saving}>
-                  <Save className="h-4 w-4" />
+                  <Save className="h-4 w-4" aria-hidden />
                   {saving ? dialog.saving : dialog.save}
                 </Button>
               </DialogFooter>

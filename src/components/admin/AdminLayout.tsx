@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ListTodo, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ListTodo, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { useRef, useState, type ReactNode, type MouseEvent } from "react";
 
 import { getFirstAllowedAdminRoute } from "../../lib/admin/access";
@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { AdminLanguageProvider, AdminLanguageToggle, useAdminLanguage } from "./adminI18n";
 import { AdminHomeRouteContext } from "./adminHomeRoute";
 import { AdminBreadcrumb } from "./AdminBreadcrumb";
+import { AdminQuickNav } from "./AdminQuickNav";
 import { breadcrumbTrail } from "./breadcrumbTrail";
 import { BreadcrumbRecordContext } from "./adminBreadcrumbRecord";
 import {
@@ -62,7 +63,10 @@ function NavList({
         aria-label={copy.layout.taskOverview}
         aria-current={pathname === "/admin/tasks" ? "page" : undefined}
         className={cn(
-          "mb-2 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-[var(--color-text-inverse)] hover:bg-[var(--color-panel-2)]",
+          "mb-2 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-[var(--color-text-inverse)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-inverse)]",
+          pathname === "/admin/tasks"
+            ? "bg-[var(--color-panel-2)]"
+            : "hover:bg-[var(--color-panel-2)]",
           collapsed && "md:justify-center md:px-0",
         )}
       >
@@ -200,6 +204,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   // admin routes render on the client only (`ssr: false`), so there is no markup to match.
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickNavOpen, setQuickNavOpen] = useState(false);
   // The record name a child page reports once it has loaded (see `useBreadcrumbRecordName`).
   const [reportedRecordName, setReportedRecordName] = useState<string | null>(null);
   // A page that is no navigation destination (access denied) names itself for the tab title.
@@ -219,6 +224,14 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const { data: identity } = useQuery(adminIdentityQueryOptions());
   const email = identity?.admin.email ?? null;
   const adminRole = identity?.admin.role ?? null;
+  const quickAdmin =
+    identity?.admin && adminRole
+      ? {
+          authUserId: identity.admin.authUserId,
+          role: adminRole,
+          status: identity.admin.status,
+        }
+      : null;
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -303,6 +316,30 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
               <AdminLanguageToggle />
             </div>
           )}
+          {adminRole && (
+            <button
+              type="button"
+              onClick={() => setQuickNavOpen(true)}
+              title={collapsed ? copy.layout.quickNav.trigger : undefined}
+              aria-label={copy.layout.quickNav.trigger}
+              className={cn(
+                "mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border border-[var(--color-panel-2)] px-3 text-sm text-[var(--color-text-inverse)] transition-colors hover:bg-[var(--color-panel-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-inverse)]",
+                collapsed ? "md:justify-center md:px-0" : "justify-between",
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Search className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                <span className={cn(collapsed && "md:sr-only")}>
+                  {copy.layout.quickNav.trigger}
+                </span>
+              </span>
+              {!collapsed && (
+                <kbd className="rounded border border-[var(--color-panel-2)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-inverse)]">
+                  {copy.layout.quickNav.shortcut}
+                </kbd>
+              )}
+            </button>
+          )}
         </div>
         <NavList groups={groups} activeGroupId={activeGroupId} collapsed={collapsed} />
         <AccountFooter email={email} collapsed={collapsed} onLogout={handleLogout} />
@@ -348,6 +385,16 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
           <span className="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">
             {copy.common.appTitle}
           </span>
+          {adminRole && (
+            <button
+              type="button"
+              onClick={() => setQuickNavOpen(true)}
+              aria-label={copy.layout.quickNav.trigger}
+              className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-md text-[var(--color-text)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              <Search className="h-5 w-5" aria-hidden />
+            </button>
+          )}
         </header>
 
         <main className="min-w-0 flex-1 bg-[var(--color-bg)]">
@@ -374,6 +421,12 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
           </BreadcrumbRecordContext.Provider>
         </main>
       </div>
+      <AdminQuickNav
+        open={quickNavOpen}
+        onOpenChange={setQuickNavOpen}
+        groups={groups}
+        admin={quickAdmin}
+      />
     </div>
   );
 }

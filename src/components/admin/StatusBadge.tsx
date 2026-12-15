@@ -27,7 +27,7 @@ function statusDotClass(color: string): string {
 }
 
 const PILL_BASE =
-  "gap-1.5 border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]";
+  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]";
 
 type StatusLike = {
   color: string;
@@ -46,7 +46,7 @@ export function StatusBadge({ status, className }: { status: StatusLike; classNa
   return (
     <Badge variant="outline" className={cn(PILL_BASE, className)}>
       <span
-        className={cn("h-2 w-2 rounded-full", statusDotClass(status.color))}
+        className={cn("h-2 w-2 shrink-0 rounded-full", statusDotClass(status.color))}
         aria-hidden="true"
       />
       <span>{statusDisplayName(status, language)}</span>
@@ -82,7 +82,10 @@ export function StatusPill({
 }) {
   return (
     <Badge variant="outline" className={cn(PILL_BASE, className)}>
-      <span className={cn("h-2 w-2 rounded-full", TONE_DOT_CLASSES[tone])} aria-hidden="true" />
+      <span
+        className={cn("h-2 w-2 shrink-0 rounded-full", TONE_DOT_CLASSES[tone])}
+        aria-hidden="true"
+      />
       <span>{children}</span>
     </Badge>
   );

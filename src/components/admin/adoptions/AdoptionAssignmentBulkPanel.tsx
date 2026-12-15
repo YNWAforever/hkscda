@@ -208,6 +208,10 @@ export function AdoptionAssignmentBulkPanel({
         />
       </label>
       {!statusEligible && <p role="status">{copy.needStage}</p>}
+      {selectionDisabled && <p role="status">{copy.selectionPaused}</p>}
+      {!selectionDisabled && statusEligible && selectedIds.length === 0 && (
+        <p className="text-sm text-[var(--color-text-muted)]">{copy.noSelection}</p>
+      )}
       <p aria-live="polite" aria-atomic="true" className="text-sm">
         {copy.selectedCount(selectedIds.length)}
       </p>

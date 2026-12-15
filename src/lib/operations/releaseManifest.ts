@@ -1804,7 +1804,8 @@ export const releaseManifest: SchemaRequirement[] = [
     name: "admin_payment_summary",
     feature: "finance-payments-summary",
     required: true,
-    arguments: "p_actor uuid, p_status text, p_provider text, p_payment_ids uuid[]",
+    arguments:
+      "p_actor uuid, p_status text, p_provider text, p_payment_ids uuid[], p_created_from timestamptz, p_created_before timestamptz",
     returns: "jsonb",
     executeRoles: ["service_role"],
   },

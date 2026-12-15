@@ -125,6 +125,20 @@ describe("DataTable in English", () => {
     expectNoChineseText(markup, { allow: ["小白"] });
     expect(markup).toContain("小白");
   });
+
+  test("exposes one labeled keyboard-focusable scroll region around the table", () => {
+    const named = renderAdminInEnglish(
+      <DataTable
+        columns={columns}
+        rows={[{ name: "Ada" }]}
+        getRowKey={(row) => row.name}
+        accessibleLabel="Payments"
+      />,
+    );
+    expect(named.match(/role="region"/g)).toHaveLength(1);
+    expect(named).toContain('role="region" aria-label="Payments" tabindex="0"');
+    expect(renderAdminInEnglish(table())).toContain('aria-label="Scrollable data table"');
+  });
 });
 
 describe("TablePager in English", () => {

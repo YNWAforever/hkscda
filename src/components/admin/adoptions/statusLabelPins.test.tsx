@@ -346,9 +346,8 @@ describe("adoption status pills keep their wording", () => {
     answers.set("arrival-sources", []);
     answers.set("coordinator-statuses", { statuses: [] });
     answers.set("coordinator-animal-tasks", []);
-    // The Chinese pipeline screen has always shown the lifecycle names in English.
     const { zh, en } = distinctPills(<AnimalPipeline />);
     expect(en).toEqual(["Available", "Fostered", "Adopted"]);
-    expect(zh).toEqual(["Available", "Fostered", "Adopted"]);
+    expect(zh).toEqual(["可領養", "暫托中", "已領養"]);
   });
 });

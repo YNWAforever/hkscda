@@ -30,6 +30,8 @@ export const managementCopy = defineAdminCopy({
     bulk: {
       edit: "批次編輯",
       close: "結束批次編輯",
+      selectionHint: "勾選要更新的項目，再選擇欄位並套用新值。",
+      lockedCount: (count: number) => `${count} 篇內容缺少版本或發布資料，不能批次編輯。`,
       nothingToEdit: "本頁沒有可批次編輯的內容。",
       select: "選取",
       selectTitle: (title: string) => `選取 ${title}`,
@@ -133,6 +135,9 @@ export const managementCopy = defineAdminCopy({
     bulk: {
       edit: "Bulk edit",
       close: "Close bulk editor",
+      selectionHint: "Tick the items to update, then choose a field and apply the new value.",
+      lockedCount: (count: number) =>
+        `${count} ${count === 1 ? "item is" : "items are"} missing version or publication metadata and cannot be bulk edited.`,
       nothingToEdit: "There is nothing on this page to bulk edit.",
       select: "Select",
       selectTitle: (title: string) => `Select ${title}`,

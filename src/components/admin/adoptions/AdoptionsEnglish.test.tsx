@@ -1355,20 +1355,19 @@ describe("animal pipeline in English", () => {
     expect(renderAdminInEnglish(<AnimalPipeline />)).toContain("pipeline down");
   });
 
-  test("keeps the Chinese admin showing what it always showed", () => {
+  test("shows the localized Chinese pipeline and labels", () => {
     loadPipeline();
     const markup = renderAdminInChinese(<AnimalPipeline />);
-    // The pipeline was built in English: only the paging and the empty state were Chinese.
     for (const text of [
-      ">Animal pipeline<",
-      "Internal lifecycle, placement, support pool, and medical readiness.",
-      "Chip Y",
-      "Snowy / cat / 6歲",
-      "Desex N",
+      ">動物流程<",
+      "內部生命週期、安置、支援池及醫療準備情況。",
+      "晶片：有",
+      "Snowy / 貓 / 6歲",
+      "絕育：否",
       "第 2 頁，共 5 頁",
       "上一頁",
       "下一頁",
-      "1 animals",
+      "1 隻動物",
     ]) {
       expect(markup, text).toContain(text);
     }
@@ -1456,7 +1455,7 @@ describe("animal pipeline in English", () => {
     expect(bare).toContain("Open coordinator work for this animal");
   });
 
-  test("keeps the Chinese admin's profile dialog as the English screen it always was", () => {
+  test("shows the Chinese profile dialog and its sections", () => {
     const markup = renderAdminInChinese(
       <AnimalProfileDialog
         open
@@ -1478,14 +1477,20 @@ describe("animal pipeline in English", () => {
       />,
     );
     for (const text of [
-      "Internal profile: 小白",
-      "Desexed date",
-      "Desex remarks",
-      "Save profile",
-      "No arrival sources are configured.",
+      "內部檔案：小白",
+      "位置及接收",
+      "健康及醫療",
+      "領養準備",
+      "備註",
+      "絕育日期",
+      "絕育備註",
+      "儲存檔案",
+      "尚未設定接收來源。",
     ]) {
       expect(markup, text).toContain(text);
     }
+    expect(markup).not.toContain("Internal profile");
+    expect(markup).not.toContain("Save profile");
   });
 
   test("the pipeline copy has no Chinese in English, and the Chinese prompts are unchanged", () => {
@@ -1566,7 +1571,7 @@ describe("a lapsed session in the adoption screens", () => {
     // a retry.
     expect(markup.match(/<button[^>]*>Retry<\/button>/g)).toHaveLength(3);
     const chinese = renderAdminInChinese(<AnimalPipeline />);
-    expect(chinese).toContain("Positions could not load: 未登入");
+    expect(chinese).toContain("位置未能載入：未登入");
     expect(chinese).toContain(">未登入</p>");
   });
 });

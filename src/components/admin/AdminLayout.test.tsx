@@ -16,6 +16,7 @@ type LinkProps = {
   children?: ReactNode;
   to: string;
   title?: string;
+  className?: string;
   "aria-label"?: string;
   "aria-current"?: "page";
 };
@@ -26,10 +27,17 @@ mock.module("@tanstack/react-router", () => ({
     children,
     to,
     title,
+    className,
     "aria-label": ariaLabel,
     "aria-current": ariaCurrent,
   }: LinkProps) => (
-    <a href={to} title={title} aria-label={ariaLabel} aria-current={ariaCurrent}>
+    <a
+      href={to}
+      title={title}
+      className={className}
+      aria-label={ariaLabel}
+      aria-current={ariaCurrent}
+    >
       {children}
     </a>
   ),
@@ -46,6 +54,8 @@ mock.module("@tanstack/react-query", () => ({
 }));
 
 const { AdminLayout } = await import("./AdminLayout");
+const { AdminQuickNav } = await import("./AdminQuickNav");
+const { getAdminNavigation } = await import("./adminNav");
 const { readCollapsed } = await import("./sidebarPreference");
 
 function layout(activeSection: Parameters<typeof AdminLayout>[0]["activeSection"] = "cat") {
@@ -63,7 +73,7 @@ describe("AdminLayout", () => {
   test("marks the admin shell as Hong Kong Chinese before a language is chosen", () => {
     const markup = renderToStaticMarkup(layout());
     expect(markup).toContain('lang="zh-HK"');
-    expect(markup).not.toContain('lang="en"');
+    expect(markup).not.toContain('<div class="flex min-h-dvh" lang="en"');
   });
 
   test("shows the shell in Chinese, as before", () => {
@@ -87,7 +97,7 @@ describe("AdminLayout", () => {
       const markup = renderAdminInEnglish(layout("applications"));
       expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
       expect(markup).toMatch(/<div class="flex min-h-dvh" lang="en"/);
-      expect(markup).not.toContain('lang="zh-HK"');
+      expect(markup).not.toContain('<div class="flex min-h-dvh" lang="zh-HK"');
       for (const text of [
         "Task overview",
         "Animal management",
@@ -162,11 +172,12 @@ describe("AdminLayout", () => {
         </AdminLayout>,
       );
       expect(named.match(/aria-label="Breadcrumb"/g)).toHaveLength(1);
-      expect(named).toContain('<a href="/admin?section=payments">Donations and sponsorship</a>');
-      expect(named).toContain('<a href="/admin/supporters">Supporters</a>');
-      expect(named).toContain(
-        '<li aria-current="page"><span aria-hidden="true"> / </span><span class="break-words">Chan Tai Man</span></li>',
-      );
+      expect(named).toContain('href="/admin?section=payments"');
+      expect(named).toContain("Donations and sponsorship</a>");
+      expect(named).toContain('href="/admin/supporters"');
+      expect(named).toContain("Supporters</a>");
+      expect(named).toContain('aria-current="page"');
+      expect(named).toContain("Chan Tai Man</span>");
     });
 
     test("ends the breadcrumb at the destination when the record has no name", () => {
@@ -178,9 +189,8 @@ describe("AdminLayout", () => {
             <p>page</p>
           </AdminLayout>,
         );
-        expect(markup, String(recordName)).toContain(
-          '<li aria-current="page"><span aria-hidden="true"> / </span><span class="break-words">Supporters</span></li>',
-        );
+        expect(markup, String(recordName)).toContain('aria-current="page"');
+        expect(markup, String(recordName)).toContain("Supporters</span>");
         expect(markup).not.toContain("undefined");
       }
     });
@@ -194,7 +204,7 @@ describe("AdminLayout", () => {
         </AdminLayout>,
       );
       expect(markup).toContain('aria-label="導覽路徑"');
-      expect(markup).toContain('<span class="break-words">陳大文</span>');
+      expect(markup).toContain("陳大文</span>");
       expect(markup).toContain(">支持者</a>");
     });
 
@@ -218,6 +228,15 @@ describe("AdminLayout", () => {
       expect(markup.match(/<main/g)).toHaveLength(1);
     });
 
+    test("gives the task overview link the same active treatment as other destinations", () => {
+      role = "admin";
+      pathname = "/admin/tasks";
+      const markup = renderAdminInEnglish(layout("tasks"));
+      expect(markup).toMatch(
+        /class="[^"]*bg-\[var\(--color-panel-2\)\][^"]*"[^>]*aria-current="page"/,
+      );
+    });
+
     test("shows a signed-out shell without Chinese", () => {
       role = null;
       pathname = "/admin";
@@ -225,6 +244,29 @@ describe("AdminLayout", () => {
       expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
       expect(markup).toContain("Sign out");
     });
+  });
+});
+
+describe("AdminQuickNav", () => {
+  test("searches only the destinations the current role can open", () => {
+    role = "treasurer";
+    const { groups } = getAdminNavigation("treasurer", "/admin", "payments");
+    const markup = renderAdminInEnglish(
+      <AdminQuickNav
+        open
+        onOpenChange={() => {}}
+        groups={groups}
+        admin={{ authUserId: "staff-1", role: "treasurer", status: "active" }}
+      />,
+    );
+    expectNoChineseText(markup);
+    expect(markup).toContain('role="dialog"');
+    expect(markup).toContain("Quick jump");
+    expect(markup).toContain('placeholder="Search admin pages…"');
+    expect(markup).toContain("Task overview");
+    expect(markup).toContain("All workspaces");
+    expect(markup).toContain("Payments");
+    expect(markup).not.toContain("Access management");
   });
 });
 
