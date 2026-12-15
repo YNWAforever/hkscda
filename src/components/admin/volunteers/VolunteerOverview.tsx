@@ -186,10 +186,37 @@ export function VolunteerOverview() {
       {stats.data?.runtimeHealth && (
         <section
           role={stats.data.runtimeHealth.state === "degraded" ? "alert" : "status"}
-          className="rounded border p-4"
+          className={
+            stats.data.runtimeHealth.state === "healthy"
+              ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm"
+              : "rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4"
+          }
         >
-          <h2 className="font-bold">{copy.jobHealth.title}</h2>
-          <p>{copy.jobHealth[stats.data.runtimeHealth.state]}</p>
+          {stats.data.runtimeHealth.state === "healthy" ? (
+            <>
+              <p className="flex items-center gap-2 font-medium text-[var(--color-panel)]">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]"
+                  aria-hidden
+                />
+                <span>{copy.jobHealth.title}</span>
+                <span aria-hidden>·</span>
+                <span>{copy.jobHealth.healthy}</span>
+              </p>
+              {stats.data.runtimeHealth.lastSuccessAt && (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {copy.jobHealth.lastSuccess(
+                    format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
+                  )}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <h2 className="font-bold">{copy.jobHealth.title}</h2>
+              <p>{copy.jobHealth[stats.data.runtimeHealth.state]}</p>
+            </>
+          )}
           {stats.data.runtimeHealth.state === "degraded" && (
             <>
               {stats.data.runtimeHealth.expiredLease ? <p>{copy.jobHealth.expiredLease}</p> : null}
@@ -202,13 +229,14 @@ export function VolunteerOverview() {
               )}
             </>
           )}
-          {stats.data.runtimeHealth.lastSuccessAt && (
-            <p>
-              {copy.jobHealth.lastSuccess(
-                format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
-              )}
-            </p>
-          )}
+          {stats.data.runtimeHealth.state !== "healthy" &&
+            stats.data.runtimeHealth.lastSuccessAt && (
+              <p>
+                {copy.jobHealth.lastSuccess(
+                  format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
+                )}
+              </p>
+            )}
           {stats.data.runtimeHealth.state !== "healthy" &&
             stats.data.runtimeHealth.lastFailureAt && (
               <p>

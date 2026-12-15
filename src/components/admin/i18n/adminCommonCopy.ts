@@ -46,6 +46,19 @@ export interface AdminCopy {
   navDescriptions: Record<AdminNavGroup, string>;
   layout: {
     taskOverview: string;
+    languageToggle: string;
+    quickNav: {
+      trigger: string;
+      title: string;
+      hint: string;
+      placeholder: string;
+      noResults: string;
+      close: string;
+      pendingHeading: string;
+      pendingCount: (count: number) => string;
+      taskMeta: string;
+      shortcut: string;
+    };
     collapseSidebar: string;
     expandSidebar: string;
     openMenu: string;
@@ -262,6 +275,19 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
     },
     layout: {
       taskOverview: "待辦總覽",
+      languageToggle: "介面語言",
+      quickNav: {
+        trigger: "快速前往",
+        title: "快速前往",
+        hint: "搜尋頁面名稱，使用上下方向鍵選擇，按 Enter 開啟。",
+        placeholder: "搜尋後台頁面…",
+        noResults: "沒有符合的頁面",
+        close: "關閉快速前往",
+        pendingHeading: "有待辦的工作",
+        pendingCount: (count: number) => `${count} 項待辦`,
+        taskMeta: "所有工作區",
+        shortcut: "Ctrl / ⌘ K",
+      },
       collapseSidebar: "收合側欄",
       expandSidebar: "展開側欄",
       openMenu: "開啟選單",
@@ -444,6 +470,20 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
     navItems: EN_NAV_ITEMS,
     layout: {
       taskOverview: "Task overview",
+      languageToggle: "Interface language",
+      quickNav: {
+        trigger: "Quick jump",
+        title: "Quick jump",
+        hint: "Search for a page, use the arrow keys to choose and press Enter to open it.",
+        placeholder: "Search admin pages…",
+        noResults: "No matching pages",
+        close: "Close quick jump",
+        pendingHeading: "Work waiting",
+        pendingCount: (count: number) =>
+          count === 1 ? "1 item waiting" : `${count} items waiting`,
+        taskMeta: "All workspaces",
+        shortcut: "Ctrl / ⌘ K",
+      },
       collapseSidebar: "Collapse sidebar",
       expandSidebar: "Expand sidebar",
       openMenu: "Open menu",

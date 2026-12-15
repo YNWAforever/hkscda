@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
+import { cn } from "../../../lib/utils";
 import {
   addCaseSelection,
   collectMatchingCaseIds,
@@ -258,10 +259,13 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
   const selectionColumn: DataTableColumn<AdoptionCaseSummary> = {
     id: "bulk-select",
     header: selection.select,
+    nowrap: true,
+    className: "w-16",
     cell: (item) => (
       <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
         <input
           type="checkbox"
+          className="h-5 w-5 accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           aria-label={selection.selectCase(item.applicantName)}
           checked={effectiveSelectedIds.includes(item.id)}
           disabled={selectionDisabled || !statusEligible}
@@ -308,6 +312,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     {
       id: "phone",
       header: copy.columns.phone,
+      nowrap: true,
       cell: (c) => (
         <span className="text-[var(--color-panel)]">{formatFallback(c.applicantPhone)}</span>
       ),
@@ -315,6 +320,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     {
       id: "created",
       header: copy.columns.created,
+      nowrap: true,
       cell: (c) => (
         <span className="text-[var(--color-text-muted)]">{format.date(c.createdAt)}</span>
       ),
@@ -322,6 +328,8 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     {
       id: "status",
       header: copy.columns.status,
+      nowrap: true,
+      className: "w-40",
       cell: (c) => <StatusBadge status={c.status} />,
     },
   ];
@@ -460,21 +468,33 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
       </section>
 
       {isAdmin && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            aria-expanded={bulkVisible}
-            aria-controls="case-bulk-assign"
-            onClick={() => setBulkOpen(!bulkVisible)}
-            disabled={bulkVisible && effectiveSelectedIds.length > 0}
-          >
-            {bulkVisible ? selection.hideBulk : selection.showBulk}
-          </Button>
-          {effectiveSelectedIds.length > 0 && (
-            <span className="text-sm text-[var(--color-text-muted)]">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={bulkVisible}
+              aria-controls="case-bulk-assign"
+              onClick={() => setBulkOpen(!bulkVisible)}
+              disabled={bulkVisible && effectiveSelectedIds.length > 0}
+            >
+              {bulkVisible ? selection.hideBulk : selection.showBulk}
+            </Button>
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums",
+                effectiveSelectedIds.length > 0
+                  ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
+                  : "bg-[var(--color-surface-2)] text-[var(--color-text-muted)]",
+              )}
+              aria-live="polite"
+              aria-atomic="true"
+            >
               {selection.selectedCount(effectiveSelectedIds.length)}
             </span>
+          </div>
+          {!statusEligible && (
+            <p className="text-xs text-[var(--color-text-muted)]">{selection.lockedRowsStage}</p>
           )}
         </div>
       )}
@@ -484,6 +504,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
           id="case-bulk-assign"
           className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
         >
+          <p className="text-sm text-[var(--color-text-muted)]">{selection.selectionHint}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -584,6 +605,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
           empty={openOnly ? copy.emptyOpenOnly : copy.empty}
           error={error}
           onRetry={() => void refetch()}
+          accessibleLabel={copy.tableTitle}
           renderMobileCard={renderCaseCard}
         />
 

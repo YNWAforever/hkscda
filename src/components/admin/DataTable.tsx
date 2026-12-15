@@ -13,6 +13,8 @@ export type DataTableColumn<T> = {
   cell: (row: T) => ReactNode;
   /** Extra classes applied to both the header cell and body cells. */
   className?: string;
+  /** Keep short labels on one line while the table scrolls horizontally when needed. */
+  nowrap?: boolean;
   align?: "left" | "right" | "center";
 };
 
@@ -70,7 +72,7 @@ const ALIGN_CLASS = {
   center: "text-center",
 } as const;
 
-const CELL_PADDING = "px-3 py-2.5";
+const CELL_PADDING = "px-2 py-2.5";
 
 // Match Tailwind's md breakpoint. Server markup keeps both CSS fallbacks until hydration.
 const desktopQuery = "(min-width: 48rem)";
@@ -119,81 +121,86 @@ export function DataTable<T>({
     unknownViewport,
   );
   const table = (!renderMobileCard || desktop !== false) && (
-    <Table
-      className={className}
-      aria-label={accessibleLabel}
-      tabIndex={accessibleLabel ? 0 : undefined}
+    <div
+      role="region"
+      aria-label={accessibleLabel ?? copy.scrollRegion}
+      tabIndex={0}
+      className="max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] [&>div]:overflow-visible"
     >
-      <TableHeader>
-        <TableRow className="border-[var(--color-border)] hover:bg-transparent">
-          {columns.map((column) => (
-            <TableHead
-              key={column.id}
-              className={cn(
-                CELL_PADDING,
-                "text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]",
-                column.align && ALIGN_CLASS[column.align],
-                column.className,
-              )}
-            >
-              {column.header}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {loading ? (
-          Array.from({ length: skeletonRows }).map((_, rowIndex) => (
-            <TableRow key={`skeleton-${rowIndex}`} className="border-[var(--color-border)]">
-              {columns.map((column) => (
-                <TableCell key={column.id} className={CELL_PADDING}>
-                  <div className="h-4 w-full max-w-[8rem] animate-pulse rounded bg-[var(--color-surface-2)]" />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))
-        ) : failed ? (
+      <Table className={cn("min-w-[40rem]", className)} aria-label={accessibleLabel}>
+        <TableHeader>
           <TableRow className="border-[var(--color-border)] hover:bg-transparent">
-            <TableCell colSpan={columns.length} className="px-3 py-4">
-              {failureCell}
-            </TableCell>
+            {columns.map((column) => (
+              <TableHead
+                key={column.id}
+                className={cn(
+                  CELL_PADDING,
+                  "text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]",
+                  column.align && ALIGN_CLASS[column.align],
+                  column.nowrap && "whitespace-nowrap",
+                  column.className,
+                )}
+              >
+                {column.header}
+              </TableHead>
+            ))}
           </TableRow>
-        ) : rows.length === 0 ? (
-          <TableRow className="border-[var(--color-border)] hover:bg-transparent">
-            <TableCell
-              colSpan={columns.length}
-              className="px-3 py-10 text-center text-sm text-[var(--color-text-muted)]"
-            >
-              {empty}
-            </TableCell>
-          </TableRow>
-        ) : (
-          rows.map((row) => (
-            <TableRow
-              key={getRowKey(row)}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={cn(
-                "border-[var(--color-border)] hover:bg-[var(--color-surface-2)]",
-                onRowClick && "cursor-pointer",
-              )}
-            >
-              {columns.map((column) => (
-                <TableCell
-                  key={column.id}
-                  className={cn(
-                    CELL_PADDING,
-                    column.align && ALIGN_CLASS[column.align],
-                    column.className,
-                  )}
-                >
-                  {column.cell(row)}
-                </TableCell>
-              ))}
+        </TableHeader>
+        <TableBody>
+          {loading ? (
+            Array.from({ length: skeletonRows }).map((_, rowIndex) => (
+              <TableRow key={`skeleton-${rowIndex}`} className="border-[var(--color-border)]">
+                {columns.map((column) => (
+                  <TableCell key={column.id} className={CELL_PADDING}>
+                    <div className="h-4 w-full max-w-[8rem] animate-pulse rounded bg-[var(--color-surface-2)]" />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          ) : failed ? (
+            <TableRow className="border-[var(--color-border)] hover:bg-transparent">
+              <TableCell colSpan={columns.length} className="px-3 py-4">
+                {failureCell}
+              </TableCell>
             </TableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+          ) : rows.length === 0 ? (
+            <TableRow className="border-[var(--color-border)] hover:bg-transparent">
+              <TableCell
+                colSpan={columns.length}
+                className="px-3 py-10 text-center text-sm text-[var(--color-text-muted)]"
+              >
+                {empty}
+              </TableCell>
+            </TableRow>
+          ) : (
+            rows.map((row) => (
+              <TableRow
+                key={getRowKey(row)}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  "border-[var(--color-border)] hover:bg-[var(--color-surface-2)]",
+                  onRowClick && "cursor-pointer",
+                )}
+              >
+                {columns.map((column) => (
+                  <TableCell
+                    key={column.id}
+                    className={cn(
+                      CELL_PADDING,
+                      column.align && ALIGN_CLASS[column.align],
+                      column.nowrap && "whitespace-nowrap",
+                      column.className,
+                    )}
+                  >
+                    {column.cell(row)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+    </div>
   );
 
   const count =
@@ -218,7 +225,7 @@ export function DataTable<T>({
 
   return (
     <>
-      {desktop !== false && <div className="hidden md:block">{table}</div>}
+      {desktop !== false && <div className="hidden min-w-0 md:block">{table}</div>}
       {desktop !== true && (
         <div className="space-y-3 md:hidden">
           {loading ? (

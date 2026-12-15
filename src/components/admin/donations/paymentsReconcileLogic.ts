@@ -22,6 +22,7 @@ import {
   canVoidReceipt,
   findIssuedReceipt,
   findVoidReceipt,
+  paymentCreatedRangeBounds,
   summarizePayments,
 } from "../../../lib/donations/adminPayments";
 
@@ -36,6 +37,7 @@ export {
   canVoidReceipt,
   findIssuedReceipt,
   findVoidReceipt,
+  paymentCreatedRangeBounds,
   summarizePayments,
 };
 

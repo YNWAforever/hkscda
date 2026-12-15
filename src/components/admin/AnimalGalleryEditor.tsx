@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ImagePlus } from "lucide-react";
 import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
 import {
   ANIMAL_GALLERY_LIMIT,
@@ -36,50 +37,56 @@ export function AnimalGalleryEditor({
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
       <legend className="px-1 text-sm font-semibold">{copy.legend}</legend>
-      <label htmlFor="animal-gallery-photos" className="block text-sm font-medium">
-        {copy.addLabel}
-      </label>
-      <p id="animal-gallery-photos-hint" className="text-xs text-[var(--color-text-muted)]">
-        {copy.pickerHint} {upload.formats}
-      </p>
-      <input
-        id="animal-gallery-photos"
-        aria-label={copy.addLabel}
-        aria-describedby="animal-gallery-photos-hint animal-gallery-hint"
-        type="file"
-        accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
-        multiple
-        className={animalPhotoInputClass}
-        onChange={(event) => {
-          const errors: string[] = [];
-          const valid = Array.from(event.target.files ?? []).filter((file) => {
-            const issue = animalPhotoFileIssue(file);
-            if (issue) errors.push(`${file.name} · ${upload[issue]}`);
-            return !issue;
-          });
-          const available = Math.max(0, ANIMAL_GALLERY_LIMIT - items.length);
-          if (valid.length > available) errors.push(upload.limit);
-          setFileErrors(errors);
-          const added = valid.slice(0, available).map((file, offset) => ({
-            id: crypto.randomUUID(),
-            url: null,
-            draft_path: null,
-            alt_zh: "",
-            alt_en: "",
-            source: "",
-            focal_x: 50,
-            focal_y: 50,
-            review_status: "pending" as const,
-            sort_order: items.length + offset,
-            file,
-          }));
-          if (added.length) onChange([...items, ...added]);
-          event.currentTarget.value = "";
-        }}
-      />
-      <p id="animal-gallery-hint" className="text-xs text-[var(--color-text-muted)]">
-        {copy.hint}
-      </p>
+      <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface-offset)] p-3">
+        <label
+          htmlFor="animal-gallery-photos"
+          className="flex items-center gap-2 text-sm font-medium text-[var(--color-panel)]"
+        >
+          <ImagePlus className="h-4 w-4 text-[var(--color-primary)]" aria-hidden />
+          {copy.addLabel}
+        </label>
+        <p id="animal-gallery-photos-hint" className="mt-1 text-xs text-[var(--color-text-muted)]">
+          {copy.pickerHint} {upload.formats}
+        </p>
+        <input
+          id="animal-gallery-photos"
+          aria-label={copy.addLabel}
+          aria-describedby="animal-gallery-photos-hint animal-gallery-hint"
+          type="file"
+          accept={ANIMAL_IMAGE_MIME_TYPES.join(",")}
+          multiple
+          className={`mt-2 ${animalPhotoInputClass}`}
+          onChange={(event) => {
+            const errors: string[] = [];
+            const valid = Array.from(event.target.files ?? []).filter((file) => {
+              const issue = animalPhotoFileIssue(file);
+              if (issue) errors.push(`${file.name} · ${upload[issue]}`);
+              return !issue;
+            });
+            const available = Math.max(0, ANIMAL_GALLERY_LIMIT - items.length);
+            if (valid.length > available) errors.push(upload.limit);
+            setFileErrors(errors);
+            const added = valid.slice(0, available).map((file, offset) => ({
+              id: crypto.randomUUID(),
+              url: null,
+              draft_path: null,
+              alt_zh: "",
+              alt_en: "",
+              source: "",
+              focal_x: 50,
+              focal_y: 50,
+              review_status: "pending" as const,
+              sort_order: items.length + offset,
+              file,
+            }));
+            if (added.length) onChange([...items, ...added]);
+            event.currentTarget.value = "";
+          }}
+        />
+        <p id="animal-gallery-hint" className="mt-2 text-xs text-[var(--color-text-muted)]">
+          {copy.hint}
+        </p>
+      </div>
       {fileErrors.length > 0 && (
         <p role="alert" className="text-sm text-[var(--color-error)]">
           {fileErrors.join(" ")}

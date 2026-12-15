@@ -34,54 +34,59 @@ other way round.
 
 ## Animals and adoption
 
-| zh-HK      | English              | Usage                                                                                                             |
-| ---------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 工作       | task                 | One unit of follow-up work. 待辦總覽 is "Task overview".                                                          |
-| 已領養     | adopted              | Animal status: has been adopted.                                                                                  |
-| 已離世     | passed away          | An animal that has died. Not "deceased".                                                                          |
-| 不採用     | not used             | A gallery photo that will not be shown.                                                                           |
-| 公開狀態   | publication status   | On the public website or not. 已公開 is "Published".                                                              |
-| 分派       | assign               | Give a case or task to a staff member.                                                                            |
-| 手動建案   | manual intake        | Creating a case by hand instead of from a form.                                                                   |
-| 刊登範圍   | listed on            | Where an animal is shown: adoption page, sponsorship area or both.                                                |
-| 可領養     | available            | Animal status: ready to be adopted.                                                                               |
-| 未完成個案 | open cases           | Cases that are not closed yet. 未完成工作 is "open tasks" and 只顯示未完成 is "Open only": here 未完成 is "open". |
-| 申請動物   | requested animal     | The animal an adoption application asks for.                                                                      |
-| 名字       | name                 | An animal's name. 姓名 is "name" for a person.                                                                    |
-| 收件箱     | inbox                | The coordinator inbox of new applications.                                                                        |
-| 助養用途   | sponsorship use      | What the sponsorship pays for. 近況 is "recent progress".                                                         |
-| 完成領養   | finalise adoption    | Record a successful adoption. The noun is "finalisation".                                                         |
-| 取消封存   | unarchive            | Bring an archived record back into the lists.                                                                     |
-| 物種       | species              | Whether an animal is a cat or a dog.                                                                              |
-| 狗狗       | dogs                 | List and navigation label. One animal is "dog".                                                                   |
-| 待補相片   | needs photo          | Filter for animals whose public photo is missing.                                                                 |
-| 相片集     | gallery              | An animal's extra photos besides the main photo.                                                                  |
-| 負責職員   | case owner           | The 負責人 of an adoption case. 批量分派 is "Bulk assign".                                                        |
-| 修復佇列   | repair queue         | Public photos waiting to be repaired before they can be shown.                                                    |
-| 個案       | case                 | An adoption case handled by a coordinator. Not "ticket" or "file".                                                |
-| 家庭人數   | household size       | The number of people in an adopter's home. Not "family size".                                                     |
-| 退回       | return               | An adopted animal coming back. 記錄退回 is "Record return"; the adoption record stays.                            |
+| zh-HK      | English              | Usage                                                                                                                      |
+| ---------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 工作       | task                 | One unit of follow-up work. 待辦總覽 is "Task overview".                                                                   |
+| 已領養     | adopted              | Animal status: has been adopted.                                                                                           |
+| 已離世     | passed away          | An animal that has died. Not "deceased".                                                                                   |
+| 不採用     | not used             | A gallery photo that will not be shown.                                                                                    |
+| 公開狀態   | publication status   | On the public website or not. 已公開 is "Published".                                                                       |
+| 分派       | assign               | Give a case or task to a staff member.                                                                                     |
+| 手動建案   | manual intake        | Creating a case by hand instead of from a form.                                                                            |
+| 刊登範圍   | listed on            | Where an animal is shown: adoption page, sponsorship area or both.                                                         |
+| 可領養     | available            | Animal status: ready to be adopted.                                                                                        |
+| 未完成個案 | open cases           | Cases that are not closed yet. 未完成工作 is "open tasks" and 只顯示未完成 is "Open only": here 未完成 is "open".          |
+| 申請動物   | requested animal     | The animal an adoption application asks for.                                                                               |
+| 名字       | name                 | An animal's name. 姓名 is "name" for a person.                                                                             |
+| 收件箱     | inbox                | The coordinator inbox of new applications.                                                                                 |
+| 助養用途   | sponsorship use      | What the sponsorship pays for. 近況 is "recent progress".                                                                  |
+| 完成領養   | finalise adoption    | Record a successful adoption. The noun is "finalisation".                                                                  |
+| 取消封存   | unarchive            | Bring an archived record back into the lists.                                                                              |
+| 物種       | species              | Whether an animal is a cat or a dog.                                                                                       |
+| 狗狗       | dogs                 | List and navigation label. One animal is "dog".                                                                            |
+| 待補相片   | needs photo          | Filter for animals whose public photo is missing.                                                                          |
+| 相片集     | gallery              | An animal's extra photos besides the main photo.                                                                           |
+| 負責職員   | case owner           | The 負責人 of an adoption case. 批量分派 is "Bulk assign".                                                                 |
+| 修復佇列   | repair queue         | Public photos waiting to be repaired before they can be shown.                                                             |
+| 個案       | case                 | An adoption case handled by a coordinator. Not "ticket" or "file".                                                         |
+| 家庭人數   | household size       | The number of people in an adopter's home. Not "family size".                                                              |
+| 退回       | return               | An adopted animal coming back. 記錄退回 is "Record return"; the adoption record stays.                                     |
 | 配對       | match                | Linking an adopter to an animal. The verb is "match". An approved match is 已批核配對 and its status 已批核, not 配對批准. |
-| 動物       | animal               | The record of a cat or dog.                                                                                       |
-| 動物流程   | animal lifecycle     | The stages an animal moves through. It is also a coordinator status category.                                     |
-| 探訪       | visit                | A visit in an adoption case. 探訪跟進 is "Visit follow-up" and 探訪偏好 is "Visit preferences".                   |
-| 接領       | pickup               | The day the adopter collects the animal.                                                                          |
-| 最終結果   | final outcome        | The result that closes a case, such as "Adopted".                                                                 |
-| 報表紀錄   | reports              | Coordinator reports and their records.                                                                            |
-| 焦點       | focal point          | The part of a photo that stays in view when it is cropped.                                                        |
-| 絕育       | neutered             | 已絕育 is "Neutered". Not "desexed".                                                                              |
-| 黑名單     | blacklist            | A flag on an adopter. 非黑名單 is "Not blacklisted" and 正常 is "Clear".                                          |
-| 照片       | photo                | The photo column or field. 相片 means the same: write "photo".                                                    |
-| 跟進       | follow-up            | As a noun or adjective. The verb is "follow up".                                                                  |
-| 領養       | adoption             | The process and its result. The verb is "adopt".                                                                  |
-| 領養申請   | adoption application | A submitted application. Once a coordinator is handling it, it is a "case".                                       |
-| 領養指南   | adoption guide       | The bilingual PDF guide and its releases.                                                                         |
-| 領養費     | adoption fee         | Shown as HK$ with two decimals.                                                                                   |
-| 領養資訊   | adoption information | The public adoption pages that staff maintain.                                                                    |
-| 暫托       | foster               | 暫托中 is "Fostered". Not "boarding".                                                                             |
-| 暫停公開   | unpublished          | Taken off the public site for now; the care record is unchanged.                                                  |
-| 編號       | reference number     | An animal's number, such as C3761. 個案編號 is "case number".                                                     |
-| 貓貓       | cats                 | List and navigation label. One animal is "cat".                                                                   |
+| 動物       | animal               | The record of a cat or dog.                                                                                                |
+| 動物流程   | animal lifecycle     | The stages an animal moves through. It is also a coordinator status category.                                              |
+| 探訪       | visit                | A visit in an adoption case. 探訪跟進 is "Visit follow-up" and 探訪偏好 is "Visit preferences".                            |
+| 接領       | pickup               | The day the adopter collects the animal.                                                                                   |
+| 最終結果   | final outcome        | The result that closes a case, such as "Adopted".                                                                          |
+| 報表紀錄   | reports              | Coordinator reports and their records.                                                                                     |
+| 焦點       | focal point          | The part of a photo that stays in view when it is cropped.                                                                 |
+| 絕育       | neutered             | 已絕育 is "Neutered". Not "desexed".                                                                                       |
+| 黑名單     | blacklist            | A flag on an adopter. 非黑名單 is "Not blacklisted" and 正常 is "Clear".                                                   |
+| 照片       | photo                | The photo column or field. 相片 means the same: write "photo".                                                             |
+| 跟進       | follow-up            | As a noun or adjective. The verb is "follow up".                                                                           |
+| 領養       | adoption             | The process and its result. The verb is "adopt".                                                                           |
+| 領養申請   | adoption application | A submitted application. Once a coordinator is handling it, it is a "case".                                                |
+| 領養指南   | adoption guide       | The bilingual PDF guide and its releases.                                                                                  |
+| 領養費     | adoption fee         | Shown as HK$ with two decimals.                                                                                            |
+| 領養資訊   | adoption information | The public adoption pages that staff maintain.                                                                             |
+| 暫托       | foster               | 暫托中 is "Fostered". Not "boarding".                                                                                      |
+| 暫停公開   | unpublished          | Taken off the public site for now; the care record is unchanged.                                                           |
+| 編號       | reference number     | An animal's number, such as C3761. 個案編號 is "case number".                                                              |
+| 貓貓       | cats                 | List and navigation label. One animal is "cat".                                                                            |
+| 內部檔案   | internal profile     | The coordinator-only placement, health and notes panel for an animal.                                                      |
+| 支援池     | support pool         | Marks animals that need internal support.                                                                                  |
+| 接收日期   | intake date          | The day an animal arrived at the shelter.                                                                                  |
+| 接收來源   | intake source        | Where an animal arrived from.                                                                                              |
+| 籠位       | cage                 | The animal's assigned cage or kennel reference.                                                                            |
 
 ## Sponsorship, donations and payments
 
@@ -105,6 +110,9 @@ other way round.
 | 身份       | role                    | What kind of supporter someone is: donor, adopter, volunteer or foster. In manual intake (手動建案), 身份 is "identity": the supporter or adopter record the case is for. |
 | 承諾       | pledge                  | A sponsor's promise to pay. 承諾審核 is "Pledge review".                                                                                                                  |
 | 金額       | amount                  | Always shown as HK$ with two decimals.                                                                                                                                    |
+| 收款詳情   | payment details         | The payment method, reference, purpose and record timestamps together in one row.                                                                                         |
+| 建立時間   | record created          | The timestamp when the payment record was created, not the date the donor paid. 收款時間 is "Received".                                                                   |
+| 收款時間   | received at             | The timestamp when a payment was confirmed as received, when one exists.                                                                                                  |
 | 候選       | candidate               | A payment that might match a row of a bank statement file.                                                                                                                |
 | 捐款       | donation                | Money given once or regularly. The verb is "donate". Never "gift".                                                                                                        |
 | 時間軸     | timeline                | A supporter's activity, newest first.                                                                                                                                     |
@@ -217,7 +225,7 @@ other way round.
 | 救援故事     | rescue story            | A content type: the story of one rescue. 故事更新 is "story update", 故事牆 is "story wall".            |
 | 通知草稿     | notification draft      | A message staff send to an adopter or supporter by hand. 略過 is "Dismiss"; the status is "Dismissed".  |
 | 替代文字     | alt text                | The text read out for an image.                                                                         |
-| 發布         | publish                 | Make a version public. Write 發布, never the variant 發佈. 已發布 is "Published".                        |
+| 發布         | publish                 | Make a version public. Write 發布, never the variant 發佈. 已發布 is "Published".                       |
 | 發布資格     | publication eligibility | The content editor settings that decide whether a piece of content may be published.                    |
 | 預覽         | preview                 | Shows the result before it is published or applied. The verb is "preview".                              |
 | 團隊與管治   | team and governance     | The team profiles and governance documents.                                                             |

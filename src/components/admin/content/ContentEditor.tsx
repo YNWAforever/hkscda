@@ -650,7 +650,7 @@ export function ContentEditor({
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       {leaveDialog}
       <ConfirmActionDialog
         open={reloadOpen}
@@ -674,7 +674,7 @@ export function ContentEditor({
           await runOperation("archive", () => archiveContent.mutateAsync()).catch(() => undefined);
         }}
       />
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-3 sm:-mx-6 sm:px-6">
         <div>
           <Link
             to="/admin/content"
@@ -699,7 +699,7 @@ export function ContentEditor({
             type="button"
             disabled={editorActionPending || contentQuery.isFetching}
             onClick={() => void requestReload()}
-            className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
           >
             <RefreshCw className="h-4 w-4" />
             {copy.refresh}
@@ -713,7 +713,7 @@ export function ContentEditor({
                   () => undefined,
                 );
             }}
-            className="inline-flex items-center gap-2 rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-bold text-[var(--color-primary-foreground)] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-bold text-[var(--color-primary-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
           >
             <Send className="h-4 w-4" />
             {copy.publish}
@@ -722,7 +722,7 @@ export function ContentEditor({
             type="button"
             disabled={editorActionPending || reviewDirty}
             onClick={() => setArchiveOpen(true)}
-            className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
           >
             <Archive className="h-4 w-4" />
             {copy.archive}

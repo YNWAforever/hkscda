@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AdminLanguageProvider, adminCopy, useAdminLanguage } from "./adminI18n";
+import {
+  AdminLanguageProvider,
+  AdminLanguageToggle,
+  adminCopy,
+  useAdminLanguage,
+} from "./adminI18n";
 import { useAdminCopy, useSharedAdminCopy } from "./i18n/copy";
 import { defineAdminCopy } from "./i18n/copyModule";
 import { useAdminLanguageOrDefault } from "./i18n/languageContext";
@@ -123,5 +128,15 @@ describe("page language", () => {
     const root = { lang: "" };
     setAdminDocumentLanguage(root, "zh")();
     expect(root.lang).toBe("");
+  });
+});
+
+describe("language toggle", () => {
+  test("is a named group with pressed buttons and generous hit areas", () => {
+    const markup = renderAdminInEnglish(<AdminLanguageToggle />);
+    expect(markup).toContain('role="group" aria-label="Interface language"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain('aria-pressed="false"');
+    expect(markup.match(/min-h-11/g)?.length).toBe(2);
   });
 });

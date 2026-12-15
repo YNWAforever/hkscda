@@ -22,6 +22,7 @@ export const sharedUiCopy = defineAdminCopy({
     },
     dataTable: {
       empty: "沒有結果",
+      scrollRegion: "可橫向捲動的資料表",
     },
     tablePager: {
       defaultLabel: "資料",
@@ -52,6 +53,7 @@ export const sharedUiCopy = defineAdminCopy({
     },
     dataTable: {
       empty: "No results",
+      scrollRegion: "Scrollable data table",
     },
     tablePager: {
       defaultLabel: "Records",

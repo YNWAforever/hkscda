@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Move } from "lucide-react";
 import { animalFocalAfterDrag, type AnimalFocalPoint } from "./animalPhotoCrop";
 import { useAdminCopy } from "./i18n/copy";
 import { animalFormCopy } from "./animalFormCopy";
@@ -113,7 +114,8 @@ export function AnimalPhotoPreview({
 
   return (
     <div
-      aria-hidden="true"
+      role="img"
+      aria-label={alt}
       data-photo-crop="main"
       className={`relative overflow-hidden rounded-lg bg-[var(--color-surface-offset)] ${className}`}
       style={{ aspectRatio: "1 / 1", cursor: "grab", touchAction: "none" }}
@@ -129,6 +131,10 @@ export function AnimalPhotoPreview({
         style={{ objectPosition: `${focalX}% ${focalY}%` }}
         className="h-full w-full select-none object-cover"
       />
+      <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded bg-[var(--color-panel)]/90 px-2 py-1 text-[11px] font-medium text-[var(--color-text-inverse)]">
+        <Move className="h-3.5 w-3.5" aria-hidden />
+        {copy.cropDrag}
+      </span>
     </div>
   );
 }

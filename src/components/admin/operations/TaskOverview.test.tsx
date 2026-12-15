@@ -1,7 +1,19 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
-import { TaskOverviewView } from "./TaskOverview";
-import { hasNoOpenTasks } from "./taskOverviewState";
+import type { ReactNode } from "react";
+
+const realRouter = await import("@tanstack/react-router");
+mock.module("@tanstack/react-router", () => ({
+  ...realRouter,
+  Link: ({ children, to, className }: { children?: ReactNode; to: string; className?: string }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
+const { TaskOverviewView } = await import("./TaskOverview");
+import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
 import { renderAdminInChinese } from "../i18n/testing";
 
 test("task overview distinguishes real zero from unavailable", () => {
@@ -88,4 +100,19 @@ test("task overview does not call an answer with no queues 'nothing to do'", () 
   // No cards means nothing was read (every role has queues), not that every queue is empty.
   expect(hasNoOpenTasks([])).toBe(false);
   expect(renderAdminInChinese(<TaskOverviewView cards={[]} />)).not.toContain("目前沒有待辦");
+});
+
+test("orders actionable queues first, unreadable queues next and empty queues last", () => {
+  const cards = [
+    queue("payment_pending", { state: "ready", count: 0, oldestAt: null }),
+    queue("delivery_attention", { state: "unavailable" }),
+    queue("content_drafts", { state: "ready", count: 4, oldestAt: "2026-10-01T00:00:00Z" }),
+    queue("media_failed", { state: "ready", count: 2, oldestAt: "2026-10-02T00:00:00Z" }),
+  ];
+  expect(orderTaskCards(cards).map((card) => card.key)).toEqual([
+    "content_drafts",
+    "media_failed",
+    "delivery_attention",
+    "payment_pending",
+  ]);
 });

@@ -312,6 +312,7 @@ describe("receipt recovery", () => {
       await page.route("**/api/admin/receipts/receipt-1/download", (route) =>
         route.fulfill({ status: 503, json: { error: "unavailable" } }),
       );
+      await page.locator('summary[aria-label*="更多操作"]').first().click();
       await page.getByRole("button", { name: "下載收據" }).click();
       await page
         .getByRole("alert")
@@ -651,7 +652,7 @@ describe("errors and loading", () => {
       const tableRetry = page
         .getByRole("table")
         .filter({
-          has: page.getByRole("columnheader", { name: "收款狀態", exact: true }),
+          has: page.getByRole("columnheader", { name: "狀態／收條", exact: true }),
         })
         .getByRole("button", { name: "重試", exact: true });
       await tableRetry.waitFor();

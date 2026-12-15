@@ -11,6 +11,7 @@ import {
   canVoidReceipt,
   findIssuedReceipt,
   paymentActionNeedsRefresh,
+  paymentCreatedRangeBounds,
   paymentPurposeText,
   paymentStatusPill,
   receiptPill,
@@ -97,9 +98,9 @@ describe("paymentStatusPill", () => {
 
 describe("paymentPurposeText", () => {
   test("shows the staff-only purpose note when present", () => {
-    expect(paymentPurposeText(payment().donation, zh)).toBe("general");
+    expect(paymentPurposeText(payment().donation, zh)).toBe("一般捐款");
     expect(paymentPurposeText({ ...payment().donation, custom_purpose: "婚宴回禮" }, zh)).toBe(
-      "general · 其他用途：婚宴回禮",
+      "一般捐款 · 其他用途：婚宴回禮",
     );
   });
 
@@ -411,6 +412,10 @@ describe("payment search params", () => {
       q: "Ada",
       status: "all",
       provider: "all",
+      createdFrom: undefined,
+      createdTo: undefined,
+      sort: "created_at",
+      direction: "desc",
       page: 1,
       pageSize: 25,
     });
@@ -467,4 +472,38 @@ describe("receipt publication", () => {
     expect(canPublishReceipt(row, [receipt()], "staff")).toBe(false);
     expect(canPublishReceipt(row, [], "treasurer")).toBe(false);
   });
+});
+
+test("date, sort and page-size filters are serialized for lists and exports", () => {
+  const filters = {
+    search: "",
+    status: "succeeded" as const,
+    provider: "all" as const,
+    createdFrom: "2026-10-01",
+    createdTo: "2026-10-31",
+    sort: "amount_cents" as const,
+    direction: "asc" as const,
+  };
+  expect(buildPaymentSearchParams({ ...filters, page: 2, pageSize: 50 }).toString()).toBe(
+    "status=succeeded&createdFrom=2026-10-01&createdTo=2026-10-31&sort=amount_cents&direction=asc&page=2&pageSize=50",
+  );
+  expect(buildPaymentExportSearchParams(filters).toString()).toBe(
+    "status=succeeded&createdFrom=2026-10-01&createdTo=2026-10-31&sort=amount_cents&direction=asc",
+  );
+});
+
+test("invalid dates are ignored while sort defaults and Hong Kong day bounds are applied", () => {
+  expect(
+    adminPaymentSearchSchema.parse({ createdFrom: "2026-02-31", createdTo: "bad" }),
+  ).toMatchObject({
+    createdFrom: undefined,
+    createdTo: undefined,
+    sort: "created_at",
+    direction: "desc",
+  });
+  expect(paymentCreatedRangeBounds("2026-10-01", "2026-10-31")).toEqual({
+    from: "2026-10-01T00:00:00+08:00",
+    before: "2026-11-01T00:00:00+08:00",
+  });
+  expect(paymentCreatedRangeBounds(undefined, undefined)).toEqual({ from: null, before: null });
 });

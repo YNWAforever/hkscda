@@ -93,7 +93,7 @@ export function PublishBar({
   return (
     <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
       <h2 className="font-bold">{copy.heading}</h2>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-3">
         <label className="block text-sm font-medium">
           {copy.sourceLabel}
           <select
@@ -114,7 +114,7 @@ export function PublishBar({
             )}
           </select>
         </label>
-        <label className="block flex-1 text-sm font-medium">
+        <label className="block text-sm font-medium">
           {copy.noteLabel}
           <input
             className="mt-1 block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"

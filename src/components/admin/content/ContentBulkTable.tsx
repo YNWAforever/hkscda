@@ -53,6 +53,7 @@ export function ContentBulkTable({
   const [result, setResult] = useState<{ saved: number; failed: string[] } | null>(null);
   const locked = busy || loading || fetching || Boolean(error);
   const eligible = rows.filter(editable);
+  const lockedRows = rows.length - eligible.length;
   // Once the list has loaded, say why the action is off instead of leaving a dead button.
   const nothingToEdit = !editing && !locked && eligible.length === 0;
   const hintId = useId();
@@ -101,21 +102,27 @@ export function ContentBulkTable({
   const selection: DataTableColumn<ContentSummary> = {
     id: "select",
     header: bulk.select,
+    nowrap: true,
+    className: "w-16",
     cell: (item) => (
-      <input
-        type="checkbox"
-        aria-label={bulk.selectTitle(item.title)}
-        checked={selected.some((row) => row.id === item.id)}
-        disabled={locked || !editable(item)}
-        onChange={(event) => {
-          setResult(null);
-          setSelected(
-            event.target.checked
-              ? [...selected, item]
-              : selected.filter((row) => row.id !== item.id),
-          );
-        }}
-      />
+      <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
+        <input
+          type="checkbox"
+          className="h-5 w-5 accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          aria-label={bulk.selectTitle(item.title)}
+          aria-describedby={!editable(item) ? `${hintId}-locked` : undefined}
+          checked={selected.some((row) => row.id === item.id)}
+          disabled={locked || !editable(item)}
+          onChange={(event) => {
+            setResult(null);
+            setSelected(
+              event.target.checked
+                ? [...selected, item]
+                : selected.filter((row) => row.id !== item.id),
+            );
+          }}
+        />
+      </label>
     ),
   };
   return (
@@ -150,6 +157,7 @@ export function ContentBulkTable({
               disabled={locked}
               className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
             >
+              <p className="text-sm text-[var(--color-text-muted)]">{bulk.selectionHint}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -169,8 +177,18 @@ export function ContentBulkTable({
                 >
                   {bulk.clear}
                 </button>
-                <span role="status">{bulk.selected(selected.length)}</span>
+                <span
+                  role="status"
+                  className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-xs font-semibold tabular-nums"
+                >
+                  {bulk.selected(selected.length)}
+                </span>
               </div>
+              {lockedRows > 0 && (
+                <p id={`${hintId}-locked`} className="text-xs text-[var(--color-text-muted)]">
+                  {bulk.lockedCount(lockedRows)}
+                </p>
+              )}
               <form
                 className="flex flex-wrap items-end gap-3"
                 onSubmit={(event) => {
@@ -235,11 +253,7 @@ export function ContentBulkTable({
         empty={empty}
         renderMobileCard={(row) => (
           <div className="flex items-start gap-3">
-            {editing && (
-              <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
-                {selection.cell(row)}
-              </label>
-            )}
+            {editing && selection.cell(row)}
             {renderMobileContent(row)}
           </div>
         )}

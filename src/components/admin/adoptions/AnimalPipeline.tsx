@@ -1,6 +1,6 @@
 import { animalDisplayReference } from "../../../lib/animals/adminSearch";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit3, RefreshCcw, Search } from "lucide-react";
+import { Edit3, RefreshCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -12,6 +12,7 @@ import type {
   CoordinatorTask,
 } from "../../../lib/adoptions/types";
 import { adminErrorMessage } from "../../../lib/admin/session";
+import { cn } from "../../../lib/utils";
 import type { Animal, AnimalStatus, AnimalType } from "../../../types/animal";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
@@ -167,6 +168,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     supportPool: "all",
     positionId: "all",
   });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState<AnimalInternalProfile | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -454,7 +456,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "animal",
       header: copy.columns.animal,
-      className: "w-[28%] px-4",
+      className: "min-w-[200px] px-4",
       cell: (row) => (
         <div className="flex min-w-0 items-center gap-3">
           {row.image_url ? (
@@ -495,7 +497,8 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "lifecycle",
       header: copy.columns.lifecycle,
-      className: "w-44",
+      className: "w-52 min-w-[12rem]",
+      nowrap: true,
       cell: (row) => {
         const isUpdatingStatus =
           lifecycleMutation.isPending && lifecycleMutation.variables?.animalId === row.id;
@@ -532,6 +535,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "flags",
       header: copy.columns.flags,
+      className: "min-w-[14rem]",
       cell: (row) => (
         <div className="flex min-h-8 flex-wrap items-center gap-1.5">
           <Badge
@@ -566,6 +570,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "position",
       header: copy.columns.position,
+      className: "min-w-[9rem]",
       cell: (row) => (
         <div className="text-sm text-[var(--color-panel)]">
           <div>{formatFallback(row.currentPosition?.name)}</div>
@@ -578,6 +583,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "arrival",
       header: copy.columns.arrival,
+      className: "min-w-[10rem]",
       cell: (row) => (
         <div className="text-sm text-[var(--color-panel)]">
           <div>{format.date(row.profile.arrival_date)}</div>
@@ -591,7 +597,8 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     {
       id: "profile",
       header: copy.columns.profile,
-      className: "w-32 text-right",
+      className: "w-28 min-w-[6.5rem] text-right",
+      nowrap: true,
       cell: (row) => (
         <div className="flex justify-end">
           <Button type="button" size="sm" variant="outline" onClick={() => openProfileDialog(row)}>
@@ -731,7 +738,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
   }
 
   return (
-    <div className="space-y-5 p-6">
+    <div className="space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
@@ -747,7 +754,29 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
       </div>
 
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="grid gap-3 p-4 xl:grid-cols-[minmax(220px,1fr)_150px_130px_180px_190px_190px]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-2 md:hidden">
+          <span className="text-sm font-medium text-[var(--color-panel)]">
+            {copy.filters.toggle}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={filtersOpen}
+            aria-controls="animal-pipeline-filters"
+            onClick={() => setFiltersOpen((current) => !current)}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            {filtersOpen ? copy.filters.hide : copy.filters.show}
+          </Button>
+        </div>
+        <div
+          id="animal-pipeline-filters"
+          className={cn(
+            "gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_150px_130px_180px_190px_190px]",
+            filtersOpen ? "grid" : "hidden md:grid",
+          )}
+        >
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
@@ -943,7 +972,11 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
               <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-4">
                 <div>
                   <h2 className="text-base font-semibold text-[var(--color-panel)]">
-                    {group.label}
+                    {groupBy === "status"
+                      ? (copy.statusOptions[group.key as AnimalStatus] ?? group.label)
+                      : group.label === "No position"
+                        ? copy.filters.noPosition
+                        : group.label}
                   </h2>
                   <p className="text-xs text-[var(--color-text-muted)]">
                     {copy.animalCount(group.rows.length)}

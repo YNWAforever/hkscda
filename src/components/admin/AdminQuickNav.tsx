@@ -1,0 +1,315 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Search, X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+
+import type { AdminRole } from "../../lib/admin/access";
+import { fetchAdminJson } from "../../lib/admin/http";
+import type { TaskCard } from "../../lib/operations/taskOverview.server";
+import { taskCardTextFor } from "../../lib/operations/taskCardText";
+import { useAdminLanguage } from "./adminI18n";
+import type { AdminNavigationGroup } from "./adminNav";
+import { cn } from "../../lib/utils";
+
+type QuickAdmin = {
+  authUserId: string;
+  role: AdminRole;
+  status: string;
+};
+
+type QuickEntry = {
+  id: string;
+  label: string;
+  meta: string;
+  to: string;
+  pendingCount?: number;
+};
+
+const QUICK_TASK_LIMIT = 8;
+
+function includesQuery(value: string, query: string) {
+  return value.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+}
+
+export function AdminQuickNav({
+  open,
+  onOpenChange,
+  groups,
+  admin,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  groups: AdminNavigationGroup[];
+  admin: QuickAdmin | null;
+}) {
+  const navigate = useNavigate();
+  const { copy, language } = useAdminLanguage();
+  const quickCopy = copy.layout.quickNav;
+  const inputId = useId();
+  const titleId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (!admin) return;
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
+        event.preventDefault();
+        onOpenChange(!open);
+        setQuery("");
+        setActiveIndex(0);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, [admin, onOpenChange, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => inputRef.current?.focus());
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  const tasksQuery = useQuery({
+    queryKey: ["admin-task-overview", admin?.authUserId, admin?.role, admin?.status],
+    queryFn: ({ signal }) =>
+      fetchAdminJson<{ cards: TaskCard[] }>("/api/admin/task-overview", { signal }),
+    enabled: open && admin?.status === "active",
+    staleTime: 30_000,
+    gcTime: 0,
+  });
+
+  const entries = useMemo<QuickEntry[]>(() => {
+    const pending =
+      tasksQuery.data?.cards
+        ?.slice()
+        .filter((card) => card.metric.state === "ready" && card.metric.count > 0)
+        .sort((left, right) =>
+          left.metric.state === "ready" && right.metric.state === "ready"
+            ? right.metric.count - left.metric.count
+            : 0,
+        )
+        .slice(0, QUICK_TASK_LIMIT)
+        .map((card) => {
+          const text = taskCardTextFor(card, language);
+          return {
+            id: `task:${card.key}`,
+            label: text.label,
+            meta: quickCopy.pendingCount(card.metric.state === "ready" ? card.metric.count : 0),
+            to: card.href,
+            pendingCount: card.metric.state === "ready" ? card.metric.count : 0,
+          };
+        }) ?? [];
+    const pages: QuickEntry[] = [
+      {
+        id: "task-overview",
+        label: copy.layout.taskOverview,
+        meta: quickCopy.taskMeta,
+        to: "/admin/tasks",
+      },
+      ...groups.flatMap((group) =>
+        group.items.map((item) => ({
+          id: item.id,
+          label: copy.navItems[item.id],
+          meta: copy.navGroups[group.id],
+          to: item.to,
+        })),
+      ),
+    ];
+    return [...pending, ...pages];
+  }, [copy, groups, language, quickCopy, tasksQuery.data?.cards]);
+
+  const trimmedQuery = query.trim();
+  const visibleEntries = useMemo(
+    () =>
+      trimmedQuery
+        ? entries.filter(
+            (entry) =>
+              includesQuery(entry.label, trimmedQuery) || includesQuery(entry.meta, trimmedQuery),
+          )
+        : entries,
+    [entries, trimmedQuery],
+  );
+
+  useEffect(() => {
+    setActiveIndex((current) =>
+      visibleEntries.length === 0 ? 0 : Math.min(current, visibleEntries.length - 1),
+    );
+  }, [visibleEntries.length]);
+
+  if (!open) return null;
+
+  function close() {
+    onOpenChange(false);
+    setQuery("");
+    setActiveIndex(0);
+  }
+
+  function openEntry(entry: QuickEntry | undefined) {
+    if (!entry) return;
+    close();
+    void navigate({ to: entry.to });
+  }
+
+  function onPanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.min(current + 1, visibleEntries.length - 1));
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.max(0, current - 1));
+      return;
+    }
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      openEntry(visibleEntries[activeIndex]);
+      return;
+    }
+    if (event.key === "Tab" && panelRef.current) {
+      const focusable = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), input:not([disabled])",
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/45 px-3 pt-[10vh] backdrop-blur-[2px]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-full max-w-xl overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
+        onKeyDown={onPanelKeyDown}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-4 pb-3 pt-4">
+          <div>
+            <h2 id={titleId} className="text-base font-semibold text-[var(--color-panel)]">
+              {quickCopy.title}
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">{quickCopy.hint}</p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label={quickCopy.close}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-surface-offset)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <div className="border-b border-[var(--color-border)] p-3">
+          <label htmlFor={inputId} className="sr-only">
+            {quickCopy.placeholder}
+          </label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+              aria-hidden
+            />
+            <input
+              ref={inputRef}
+              id={inputId}
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActiveIndex(0);
+              }}
+              placeholder={quickCopy.placeholder}
+              autoComplete="off"
+              className="min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
+            />
+          </div>
+        </div>
+        <div className="max-h-[55vh] overflow-y-auto p-2">
+          {visibleEntries.length === 0 ? (
+            <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
+              {quickCopy.noResults}
+            </p>
+          ) : (
+            <ul aria-label={quickCopy.title} className="space-y-1">
+              {visibleEntries.map((entry, index) => (
+                <li key={entry.id}>
+                  {entry.pendingCount ? (
+                    <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                      {quickCopy.pendingHeading}
+                    </p>
+                  ) : null}
+                  <a
+                    href={entry.to}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      openEntry(entry);
+                    }}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    className={cn(
+                      "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]",
+                      index === activeIndex
+                        ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
+                        : "text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)]",
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{entry.label}</span>
+                      <span className="block truncate text-xs text-[var(--color-text-muted)]">
+                        {entry.meta}
+                      </span>
+                    </span>
+                    {entry.pendingCount ? (
+                      <span className="shrink-0 rounded-full bg-[var(--color-warning-highlight)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-warning)]">
+                        {entry.pendingCount}
+                      </span>
+                    ) : (
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
+                        aria-hidden
+                      />
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

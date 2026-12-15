@@ -8,9 +8,12 @@ import {
   type AdminPaymentListResult,
   type AdminPaymentRow,
   type AdminReceiptRow,
+  type PaymentSort,
+  type PaymentSortDirection,
   type PaymentsSummary,
   PAYMENT_SEARCH_CANDIDATE_LIMIT,
   PAYMENT_SEARCH_TOO_BROAD_CODE,
+  paymentCreatedRangeBounds,
 } from "./adminPayments";
 
 const PAYMENT_SELECT =
@@ -113,8 +116,26 @@ async function readCountedRange<Row>(
   return { rows, count: Number.isFinite(total) ? total : rows.length };
 }
 
-function comparePaymentRows(left: AdminPaymentRow, right: AdminPaymentRow) {
-  return right.created_at.localeCompare(left.created_at) || right.id.localeCompare(left.id);
+function comparePaymentRows(
+  left: AdminPaymentRow,
+  right: AdminPaymentRow,
+  sort: PaymentSort = "created_at",
+  direction: PaymentSortDirection = "desc",
+) {
+  let comparison = 0;
+  if (sort === "amount_cents") {
+    comparison = left.amount_cents - right.amount_cents;
+  } else if (sort === "received_at") {
+    if (left.received_at === null && right.received_at !== null) return 1;
+    if (right.received_at === null && left.received_at !== null) return -1;
+    if (left.received_at !== right.received_at) {
+      comparison = (left.received_at ?? "").localeCompare(right.received_at ?? "");
+    }
+  } else {
+    comparison = left.created_at.localeCompare(right.created_at);
+  }
+  if (comparison === 0) comparison = left.id.localeCompare(right.id);
+  return direction === "asc" ? comparison : -comparison;
 }
 
 function escapeLike(value: string) {
@@ -135,31 +156,52 @@ function searchPatternFor(value: string) {
   return tokens.length > 0 ? `%${tokens.join("%")}%` : "%";
 }
 
+type PaymentQueryFilters = {
+  status: string;
+  provider: string;
+  createdFrom?: string | null;
+  createdTo?: string | null;
+  sort?: PaymentSort;
+  direction?: PaymentSortDirection;
+};
+
 function applyPaymentFilters<
   T extends {
     eq: (column: string, value: unknown) => T;
     in: (column: string, value: string[]) => T;
+    gte: (column: string, value: string) => T;
+    lt: (column: string, value: string) => T;
   },
->(query: T, filters: { status: string; provider: string }, paymentIds?: string[]) {
+>(query: T, filters: PaymentQueryFilters, paymentIds?: string[]) {
   let next = query;
   if (filters.status !== "all") next = next.eq("status", filters.status);
   if (filters.provider !== "all") next = next.eq("provider", filters.provider);
   if (paymentIds) next = next.in("id", paymentIds);
+  const created = paymentCreatedRangeBounds(filters.createdFrom, filters.createdTo);
+  if (created.from) next = next.gte("created_at", created.from);
+  if (created.before) next = next.lt("created_at", created.before);
   return next;
+}
+
+function applyPaymentOrder<
+  T extends {
+    order: (column: string, options?: { ascending?: boolean; nullsFirst?: boolean }) => T;
+  },
+>(query: T, filters: PaymentQueryFilters) {
+  const sort = filters.sort ?? "created_at";
+  const ascending = (filters.direction ?? "desc") === "asc";
+  return query.order(sort, { ascending, nullsFirst: false }).order("id", { ascending });
 }
 
 async function selectPaymentRows(
   client: SupabaseClient,
-  filters: { status: string; provider: string },
+  filters: PaymentQueryFilters,
   options: { from?: number; to?: number } = {},
 ) {
   return readCountedRange<AdminPaymentRow>(
     () => {
-      let query = client
-        .from("payment")
-        .select(PAYMENT_SELECT, { count: "exact" })
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false });
+      let query = client.from("payment").select(PAYMENT_SELECT, { count: "exact" });
+      query = applyPaymentOrder(query, filters);
       query = applyPaymentFilters(query, filters);
       return query;
     },
@@ -170,7 +212,7 @@ async function selectPaymentRows(
 
 async function selectAllPaymentRows(
   client: SupabaseClient,
-  filters: { status: string; provider: string },
+  filters: PaymentQueryFilters,
   paymentIds?: string[],
   maxRows?: number,
 ) {
@@ -184,11 +226,8 @@ async function selectAllPaymentRows(
     if (remaining !== undefined && remaining <= 0) break;
     const result = await readCountedRange<AdminPaymentRow>(
       () => {
-        let query = client
-          .from("payment")
-          .select(PAYMENT_SELECT, { count: "exact" })
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false });
+        let query = client.from("payment").select(PAYMENT_SELECT, { count: "exact" });
+        query = applyPaymentOrder(query, filters);
         query = applyPaymentFilters(query, filters, paymentIdChunk);
         return query;
       },
@@ -198,7 +237,9 @@ async function selectAllPaymentRows(
     rows.push(...result.rows);
   }
 
-  return dedupeRowsById(rows).sort(comparePaymentRows);
+  return dedupeRowsById(rows).sort((left, right) =>
+    comparePaymentRows(left, right, filters.sort, filters.direction),
+  );
 }
 
 function summaryFigure(value: unknown) {
@@ -212,17 +253,20 @@ function summaryFigure(value: unknown) {
 async function readPaymentSummary(
   client: SupabaseClient,
   actorUserId: string,
-  filters: { status: string; provider: string },
+  filters: PaymentQueryFilters,
   paymentIds?: string[],
 ): Promise<PaymentsSummary> {
   if (paymentIds && paymentIds.length === 0) {
     return { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 };
   }
+  const created = paymentCreatedRangeBounds(filters.createdFrom, filters.createdTo);
   const { data, error } = await client.rpc(PAYMENT_SUMMARY_RPC, {
     p_actor: actorUserId,
     p_status: filters.status,
     p_provider: filters.provider,
     p_payment_ids: paymentIds ?? null,
+    p_created_from: created.from,
+    p_created_before: created.before,
   });
   if (error) throw error;
   const summary = (data ?? {}) as Record<string, unknown>;

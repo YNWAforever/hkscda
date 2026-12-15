@@ -221,12 +221,9 @@ describe("payments reconcile in English", () => {
       'aria-label="Filter by payment method"',
       "Export CSV",
       ">Donor<",
-      ">Method<",
+      ">Payment details<",
       ">Amount<",
-      ">Purpose<",
-      ">Reference<",
-      ">Payment status<",
-      ">Receipt<",
+      ">Status and receipt<",
       ">Actions<",
       "HK$1,000.00",
       "Refunded HK$100.00 · Net received HK$400.50",
@@ -273,7 +270,7 @@ describe("payments reconcile in English", () => {
   test("puts the payment list first and the reconcile tools below it, collapsed", () => {
     loadPayments();
     const markup = renderAdminInEnglish(<PaymentsReconcile />);
-    const list = markup.indexOf(">Payment status<");
+    const list = markup.indexOf(">Status and receipt<");
     const tools = markup.indexOf(">Reconcile and import tools</h2>");
     const bank = markup.indexOf("Bank statement preview and one-by-one confirmation");
     const jobs = markup.indexOf("Failed receipt and notification jobs");
@@ -298,6 +295,41 @@ describe("payments reconcile in English", () => {
     loadPayments("staff");
     const staff = renderAdminInEnglish(<PaymentsReconcile />);
     expect(staff.includes("Export CSV"), "staff markup offers Export CSV").toBe(false);
+  });
+
+  test("shows record timestamps, server filters, summary actions, overflow actions and page controls", () => {
+    loadPayments();
+    const markup = renderAdminInEnglish(<PaymentsReconcile />);
+    expectNoChineseText(markup, { allow: FIXTURE_TEXT });
+    for (const text of [
+      'aria-label="Record created from"',
+      'aria-label="Record created to"',
+      'aria-label="Sort payments"',
+      'aria-label="Sort direction"',
+      'aria-label="Rows per page"',
+      'aria-label="Go to page number"',
+      "Record created:",
+      "Select to filter the list",
+      'aria-pressed="false"',
+      "1 Oct 2026 (Thu) 10:30",
+    ]) {
+      expect(markup, text).toContain(text);
+    }
+    // The provider filter is localized rather than printing the stored key.
+    expect(markup).toContain("FPS");
+    expect(markup).not.toContain(">fps<");
+
+    loadPayments("treasurer", {
+      receipts: [
+        {
+          ...payments.receipts[0],
+          published_at: null,
+        },
+      ],
+    });
+    const withOverflow = renderAdminInEnglish(<PaymentsReconcile />);
+    expect(withOverflow).toContain("More actions for 李小明");
+    expect(withOverflow).toContain(">More<");
   });
 
   test("shows the loading failure and the empty states in English", () => {
@@ -350,8 +382,9 @@ describe("payments reconcile in English", () => {
       "匯出 CSV",
       "收款狀態",
       "已退款 HK$100.00 · 實收 HK$400.50",
-      "general",
-      "medical · 其他用途：婚宴回禮",
+      "一般捐款",
+      "醫療 · 其他用途：婚宴回禮",
+      "助養",
       "已發 HKSCDA-2026-000001",
       "發收條",
       "作廢收條",

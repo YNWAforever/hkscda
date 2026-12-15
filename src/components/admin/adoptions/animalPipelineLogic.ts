@@ -1,6 +1,8 @@
 import type { AnimalStatus, AnimalType } from "../../../types/animal";
 import type { AdminLanguage } from "../../../lib/admin/language";
 import { adminErrorMessage } from "../../../lib/admin/session";
+import { pickAdminCopy } from "../i18n/copy";
+import { animalPipelineCopy } from "./animalPipelineCopy";
 import type {
   AnimalInternalProfile,
   AnimalPipelineRow,
@@ -29,12 +31,7 @@ export type AnimalPipelineGroup = {
   rows: AnimalPipelineRow[];
 };
 
-const PIPELINE_LOOKUP_LABELS = {
-  positions: "Positions",
-  arrivalSources: "Arrival sources",
-} as const;
-
-type PipelineLookup = keyof typeof PIPELINE_LOOKUP_LABELS;
+type PipelineLookup = "positions" | "arrivalSources";
 
 /**
  * The text of a failed lookup: the lookup's name, then its cause in `language`. A session error
@@ -46,7 +43,8 @@ export function pipelineLookupErrorText(
   language: AdminLanguage = "zh",
 ): string {
   const reason = adminErrorMessage(cause, language) ?? String(cause);
-  return `${PIPELINE_LOOKUP_LABELS[lookup]} could not load: ${reason}`;
+  const copy = pickAdminCopy(animalPipelineCopy, language).lookupErrors;
+  return copy.failed(copy[lookup], reason);
 }
 
 /**
