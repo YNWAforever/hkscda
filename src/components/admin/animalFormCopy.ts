@@ -126,8 +126,6 @@ export const animalFormCopy = defineAdminCopy({
     publish: {
       heading: "預覽及發布",
       dirty: "內容已變更，請先儲存，再重新預覽。",
-      preview: "預覽",
-      goToPublish: "前往發布",
       previewLabel: "已儲存版本預覽",
       savedVersion: (revision: number) => `已儲存版本 ${revision}`,
       profileLine: (label: string, value: string) => `${label}：${value}`,
@@ -296,8 +294,6 @@ export const animalFormCopy = defineAdminCopy({
     publish: {
       heading: "Preview and publish",
       dirty: "The content has changed. Save it, then preview again.",
-      preview: "Preview",
-      goToPublish: "Go to publish",
       previewLabel: "Saved version preview",
       savedVersion: (revision: number) => `Saved version ${revision}`,
       profileLine: (label: string, value: string) => `${label}: ${value}`,

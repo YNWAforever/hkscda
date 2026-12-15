@@ -1829,16 +1829,10 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
             {draftRevision > 0 && (
               <button
                 type="button"
-                disabled={dirty || saving || publishing || copyingVersion || !!reconciliation}
-                onClick={() => {
-                  if (preview && preview.revision === draftRevision) goToPublishPanel();
-                  else void previewDraft();
-                }}
-                className="xl:hidden px-4 py-2.5 border border-[var(--color-border)] rounded-lg text-sm font-medium hover:bg-[var(--color-surface-offset)] transition-colors disabled:opacity-60"
+                onClick={goToPublishPanel}
+                className="xl:hidden px-4 py-2.5 border border-[var(--color-border)] rounded-lg text-sm font-medium hover:bg-[var(--color-surface-offset)] transition-colors"
               >
-                {preview && preview.revision === draftRevision
-                  ? formCopy.publish.goToPublish
-                  : formCopy.publish.preview}
+                {formCopy.publish.heading}
               </button>
             )}
             <button
