@@ -1,4 +1,3 @@
-import { searchValidator } from "../lib/searchValidator";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import {
@@ -18,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { brand } from "../lib/brand/brand";
 import {
   extractDonationAttribution,
-  donateSearchSchema,
+  parseDonateSearch,
   type DonateSearch,
 } from "../lib/donations/donateSearch";
 import { loadDonationDocumentSlots } from "../lib/documents/donation.server";
@@ -50,7 +49,7 @@ import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileW
 import { WeddingDonationSection } from "../components/site/WeddingDonationSection";
 
 export const Route = createFileRoute("/donate")({
-  validateSearch: searchValidator(donateSearchSchema),
+  validateSearch: parseDonateSearch,
   loader: asContextFreeRouteLoader(async () => {
     const [slots, checkoutState] = await Promise.all([
       loadDonationDocumentSlots(),

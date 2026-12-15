@@ -1,8 +1,11 @@
 import { originalPartnerLogos } from "@/lib/site/partnerLogos/originals";
 import type { PublicPartnerLogo } from "@/lib/site/partnerLogos/types";
+import { publicImageTransformsEnabled, publicImageUrl } from "@/lib/animals/publicImageSources";
 
 export function PartnerLogos({ logos }: { logos?: PublicPartnerLogo[] } = {}) {
   const partners = logos ?? originalPartnerLogos;
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
   return (
     <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4 lg:grid-cols-7">
       {partners.map(({ id, name, url, width, height }) => (
@@ -11,7 +14,12 @@ export function PartnerLogos({ logos }: { logos?: PublicPartnerLogo[] } = {}) {
           className="flex h-28 min-w-0 items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
         >
           <img
-            src={url}
+            src={publicImageUrl(
+              url,
+              env?.VITE_SUPABASE_URL,
+              { width: 212, height: 212, resize: "contain" },
+              { enabled: transformsEnabled },
+            )}
             alt={name}
             width={width}
             height={height}

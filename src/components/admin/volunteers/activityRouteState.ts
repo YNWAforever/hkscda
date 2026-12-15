@@ -1,8 +1,8 @@
+import { type ActivityFilter } from "../../../lib/volunteers/bulk/service";
 import {
-  activityFilterSchema,
   addHkDays,
-  type ActivityFilter,
-} from "../../../lib/volunteers/bulk/service";
+  parseActivityRouteFilter,
+} from "../../../lib/volunteers/bulk/activityFilterParse";
 import { parseListPage } from "../../../lib/admin/useListQueryState";
 
 export type ActivityDateScope = "future" | "history" | "all" | "custom";
@@ -36,7 +36,7 @@ export function readActivityRouteState(
       page: parseListPage(params.get("page")),
       detailPage: parseListPage(params.get("detail_page")),
     };
-  const parsed = activityFilterSchema.safeParse({
+  const parsed = parseActivityRouteFilter({
     from:
       scope === "all" || scope === "history"
         ? undefined
@@ -56,7 +56,7 @@ export function readActivityRouteState(
     sort: params.get("sort") ?? (scope === "history" ? "desc" : "asc"),
   });
   return {
-    filters: parsed.success ? { ...parsed.data, date_scope: scope as ActivityDateScope } : defaults,
+    filters: parsed ? { ...parsed, date_scope: scope as ActivityDateScope } : defaults,
     page: parseListPage(params.get("page")),
     detailPage: parseListPage(params.get("detail_page")),
   };

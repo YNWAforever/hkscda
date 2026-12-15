@@ -1,7 +1,6 @@
 import { readWithOptionalGallery } from "./publicColumns";
 import { projectPublicAnimal } from "./publicProfile";
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Animal } from "../../types/animal";
@@ -9,11 +8,33 @@ import { PUBLIC_VISIBLE_ANIMAL_STATUSES } from "../../types/animal";
 import { isPublicAnimalId } from "./publicAnimal";
 import { jointAdoptionPartnerId } from "../publicAdoption/jointAdoption";
 
-const publicAnimalInput = z.object({
-  id: z.string(),
-  type: z.enum(["cat", "dog", "sponsor"]).optional(),
-  includeProfileLinks: z.boolean().optional(),
-});
+type PublicAnimalInput = {
+  id: string;
+  type?: "cat" | "dog" | "sponsor";
+  includeProfileLinks?: boolean;
+};
+
+function publicAnimalInput(input: unknown): PublicAnimalInput {
+  const value =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  if (typeof value.id !== "string") throw new Error("Invalid animal id");
+  if (
+    value.type !== undefined &&
+    value.type !== "cat" &&
+    value.type !== "dog" &&
+    value.type !== "sponsor"
+  )
+    throw new Error("Invalid animal type");
+  return {
+    id: value.id,
+    ...(value.type === undefined ? {} : { type: value.type as PublicAnimalInput["type"] }),
+    ...(typeof value.includeProfileLinks === "boolean"
+      ? { includeProfileLinks: value.includeProfileLinks }
+      : {}),
+  };
+}
 
 // Extracted so it's directly callable in tests -- createServerFn's wrapped
 // export throws outside a real request context (no userCtx), the same reason

@@ -5,6 +5,11 @@ import { useMemo } from "react";
 import type { PublicStorySearch } from "../../../lib/content/publicStorySearch";
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
 import { animalStoryTypes, rescuePublicStatuses } from "../../../lib/content/types";
+import {
+  CONTENT_CARD_IMAGE_VARIANTS,
+  publicImageSources,
+  publicImageTransformsEnabled,
+} from "../../../lib/animals/publicImageSources";
 import { animalTypeLabel, filterStoryCards, publicStatusLabel, storyCta } from "./storyPublicLogic";
 
 type StoryWallProps = {
@@ -113,6 +118,16 @@ export function StoryCard({
   if (!profile) return null;
   const PlaceholderIcon = profile.animalType === "dog" ? Dog : Cat;
   const cta = storyCta(story);
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const coverSources = story.coverImageUrl
+    ? publicImageSources(
+        story.coverImageUrl,
+        env?.VITE_SUPABASE_URL,
+        CONTENT_CARD_IMAGE_VARIANTS,
+        "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw",
+        { enabled: publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS) },
+      )
+    : null;
 
   return (
     <article className="rounded-md border border-[var(--color-border)] flex h-full flex-col overflow-hidden bg-[var(--color-surface)] transition hover:shadow-md">
@@ -120,7 +135,13 @@ export function StoryCard({
         {story.coverImageUrl ? (
           <img
             src={story.coverImageUrl}
+            srcSet={coverSources?.srcSet}
+            sizes={coverSources?.sizes}
             alt={story.title}
+            width={640}
+            height={480}
+            loading="lazy"
+            decoding="async"
             className="aspect-[4/3] w-full object-cover"
           />
         ) : (

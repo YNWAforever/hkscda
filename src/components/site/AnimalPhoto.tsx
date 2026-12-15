@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { Cat, Dog } from "lucide-react";
 import type { Animal } from "../../types/animal";
-import { publicAnimalImageSources } from "../../lib/animals/publicImageSources";
+import {
+  publicAnimalImageSources,
+  publicImageSources,
+  publicImageTransformsEnabled,
+} from "../../lib/animals/publicImageSources";
 
 /** The portrait and its fallback occupy the same space, including after a load failure. */
 export function AnimalPhoto({
@@ -20,12 +24,14 @@ export function AnimalPhoto({
     setFailedUrls((current) => (current.includes(url) ? current : [...current, url]));
   const hasPhoto = Boolean(animal.image_url && !failed(animal.image_url));
   const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
   const variants =
     animal.image_url && !failedVariants.includes(animal.image_url)
       ? publicAnimalImageSources(
           animal.image_url,
           env?.VITE_SUPABASE_URL,
-          env?.VITE_PUBLIC_IMAGE_TRANSFORMS === "true",
+          transformsEnabled,
+          detail ? "detail" : "card",
         )
       : null;
   const gallery = detail
@@ -57,12 +63,13 @@ export function AnimalPhoto({
           }}
           srcSet={variants?.srcSet}
           sizes={
-            detail
+            variants?.sizes ??
+            (detail
               ? "(max-width: 1023px) 100vw, 55vw"
-              : (variants?.sizes ?? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw")
+              : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw")
           }
           loading={detail || priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : undefined}
+          fetchPriority={detail || priority ? "high" : undefined}
           decoding="async"
           onError={() => {
             if (variants) setFailedVariants((current) => [...current, animal.image_url!]);
@@ -83,25 +90,42 @@ export function AnimalPhoto({
           <small>暫未有相片</small>
         </div>
       )}
-      {gallery.map((item) => (
-        <figure key={item.id}>
-          <img
-            src={item.url!}
-            alt={item.alt_zh}
-            loading="lazy"
-            decoding="async"
-            width={800}
-            height={600}
-            style={{ objectPosition: item.focal_x + "% " + item.focal_y + "%" }}
-            onError={() => markFailed(item.url!)}
-          />
-          {item.source && (
-            <figcaption className="text-xs text-[var(--color-text-muted)]">
-              相片來源：{item.source}
-            </figcaption>
-          )}
-        </figure>
-      ))}
+      {gallery.map((item) => {
+        const url = item.url!;
+        const galleryVariants = failedVariants.includes(url)
+          ? null
+          : publicImageSources(
+              url,
+              env?.VITE_SUPABASE_URL,
+              [{ width: 480 }, { width: 960 }],
+              "(max-width: 640px) 100vw, 50vw",
+              { enabled: transformsEnabled },
+            );
+        return (
+          <figure key={item.id}>
+            <img
+              src={url}
+              srcSet={galleryVariants?.srcSet}
+              sizes={galleryVariants?.sizes}
+              alt={item.alt_zh}
+              loading="lazy"
+              decoding="async"
+              width={960}
+              height={720}
+              style={{ objectPosition: item.focal_x + "% " + item.focal_y + "%" }}
+              onError={() => {
+                if (galleryVariants) setFailedVariants((current) => [...current, url]);
+                else markFailed(url);
+              }}
+            />
+            {item.source && (
+              <figcaption className="text-xs text-[var(--color-text-muted)]">
+                相片來源：{item.source}
+              </figcaption>
+            )}
+          </figure>
+        );
+      })}
     </div>
   );
 }

@@ -20,6 +20,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Tabs, TabsList, TabsTrigger } from "../../ui/tabs";
 import { useAdminLanguage } from "../adminI18n";
 import { DataTable, type DataTableColumn } from "../DataTable";
+import {
+  publicImageThumbnailUrl,
+  publicImageTransformsEnabled,
+} from "../../../lib/animals/publicImageSources";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { confirmActionCopy } from "../confirmActionCopy";
 import { LoadFailure } from "../LoadFailure";
@@ -146,6 +150,8 @@ function useDebouncedValue<T>(value: T, delayMs: number) {
 }
 
 export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }) {
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
   const { language } = useAdminLanguage();
   const copy = useAdminCopy(animalPipelineCopy);
   const shared = useAdminCopy(confirmActionCopy);
@@ -453,8 +459,17 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
         <div className="flex min-w-0 items-center gap-3">
           {row.image_url ? (
             <img
-              src={row.image_url}
+              src={publicImageThumbnailUrl(
+                row.image_url,
+                env?.VITE_SUPABASE_URL,
+                80,
+                transformsEnabled,
+              )}
               alt=""
+              loading="lazy"
+              decoding="async"
+              width={40}
+              height={40}
               className="h-10 w-10 shrink-0 rounded-md object-cover"
             />
           ) : (
@@ -596,8 +611,17 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
         <div className="flex items-start gap-3">
           {row.image_url ? (
             <img
-              src={row.image_url}
+              src={publicImageThumbnailUrl(
+                row.image_url,
+                env?.VITE_SUPABASE_URL,
+                96,
+                transformsEnabled,
+              )}
               alt=""
+              loading="lazy"
+              decoding="async"
+              width={48}
+              height={48}
               className="h-12 w-12 shrink-0 rounded-md object-cover"
             />
           ) : (

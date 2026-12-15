@@ -6,6 +6,13 @@ import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.
 import type { ContentDetail } from "../../../lib/content/types";
 import type { SocialVideo } from "../../../lib/content/socialVideo";
 import type { StoryAnimalLink } from "../../../lib/content/storyConnections";
+import {
+  CONTENT_CARD_IMAGE_VARIANTS,
+  CONTENT_GALLERY_IMAGE_VARIANTS,
+  publicImageSources,
+  publicImageTransformsEnabled,
+  publicImageUrl,
+} from "../../../lib/animals/publicImageSources";
 import { PublicPageFrame } from "../PublicPageFrame";
 import { publicContentState } from "../../../lib/content/publicationEligibility";
 import { StoryCard } from "./StoryWall";
@@ -38,6 +45,25 @@ type StoryDetailProps = {
 export function StoryDetail({ content, related, search }: StoryDetailProps) {
   const isReport = content.type === "report";
   const eventLabel = eventTypeLabel(content.type);
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
+  const coverSources = content.coverImageUrl
+    ? publicImageSources(
+        content.coverImageUrl,
+        env?.VITE_SUPABASE_URL,
+        CONTENT_CARD_IMAGE_VARIANTS,
+        "(max-width: 652px) calc(100vw - 32px), (max-width: 900px) 620px, 486px",
+        { enabled: transformsEnabled },
+      )
+    : null;
+  const videoPoster = content.coverImageUrl
+    ? publicImageUrl(
+        content.coverImageUrl,
+        env?.VITE_SUPABASE_URL,
+        { width: 960, height: 540 },
+        { enabled: transformsEnabled },
+      )
+    : undefined;
   const endedEvent = !!eventLabel && publicContentState(content, new Date()) === "ended";
   const profile = content.type === "rescue_story" ? content.storyProfile : null;
   const publicUpdates = content.updates.filter((update) => update.visibility === "public");
@@ -71,6 +97,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
       description={content.subtitle ? `${content.subtitle} — ${content.summary}` : content.summary}
       actions={eventAction ? [eventAction] : undefined}
       image={content.coverImageUrl ?? undefined}
+      imageSrcSet={coverSources?.srcSet}
       imageAlt={content.media.find((media) => media.isCover)?.altText || content.title}
       imageCaption={
         eventLabel ? `HKSCDA ${eventLabel}圖片` : isReport ? "HKSCDA 報告圖片" : undefined
@@ -109,7 +136,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
             <StoryVideos
               videos={content.videos ?? []}
               storyTitle={content.title}
-              poster={content.coverImageUrl}
+              poster={videoPoster ?? null}
             />
 
             {gallery.length > 0 ? (
@@ -118,23 +145,38 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
                   {eventLabel ? `${eventLabel}相片` : "相片記錄"}
                 </h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {gallery.map((media) => (
-                    <figure
-                      key={media.id}
-                      className="overflow-hidden rounded-md bg-[var(--color-surface-offset)]"
-                    >
-                      <img
-                        src={media.url}
-                        alt={media.altText}
-                        className="aspect-[4/3] w-full object-cover"
-                      />
-                      {media.caption ? (
-                        <figcaption className="px-4 py-3 text-sm text-[var(--color-text-muted)]">
-                          {media.caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
-                  ))}
+                  {gallery.map((media) => {
+                    const gallerySources = publicImageSources(
+                      media.url,
+                      env?.VITE_SUPABASE_URL,
+                      CONTENT_GALLERY_IMAGE_VARIANTS,
+                      "(max-width: 640px) 100vw, 50vw",
+                      { enabled: transformsEnabled },
+                    );
+                    return (
+                      <figure
+                        key={media.id}
+                        className="overflow-hidden rounded-md bg-[var(--color-surface-offset)]"
+                      >
+                        <img
+                          src={media.url}
+                          srcSet={gallerySources?.srcSet}
+                          sizes={gallerySources?.sizes}
+                          alt={media.altText}
+                          width={960}
+                          height={720}
+                          loading="lazy"
+                          decoding="async"
+                          className="aspect-[4/3] w-full object-cover"
+                        />
+                        {media.caption ? (
+                          <figcaption className="px-4 py-3 text-sm text-[var(--color-text-muted)]">
+                            {media.caption}
+                          </figcaption>
+                        ) : null}
+                      </figure>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}

@@ -1,5 +1,4 @@
 import { useEffect, useId, useReducer, useRef, useState } from "react";
-import { getSupabaseClient } from "../../../lib/supabase";
 import { TurnstileWidget, turnstileEnabled } from "../TurnstileWidget";
 import {
   emailSignInReducer,
@@ -56,6 +55,7 @@ export function VerifiedEmailSignIn({
     inFlight.current = true;
     dispatch({ type: "start" });
     try {
+      const { getSupabaseClient } = await import("../../../lib/supabase");
       const response = await getSupabaseClient().auth.signInWithOtp({
         email: validatedEmail,
         options: {
@@ -90,6 +90,7 @@ export function VerifiedEmailSignIn({
     inFlight.current = true;
     dispatch({ type: "start" });
     try {
+      const { getSupabaseClient } = await import("../../../lib/supabase");
       const response = await getSupabaseClient().auth.verifyOtp({
         email: state.email,
         token: code.trim(),
@@ -230,12 +231,21 @@ export function VerifiedEmailSignIn({
 export function useVerifiedSession() {
   const [token, setToken] = useState("");
   useEffect(() => {
-    const client = getSupabaseClient();
-    void client.auth.getSession().then(({ data }) => setToken(data.session?.access_token ?? ""));
-    const { data } = client.auth.onAuthStateChange((_event, session) =>
-      setToken(session?.access_token ?? ""),
-    );
-    return () => data.subscription.unsubscribe();
+    let cancelled = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    void import("../../../lib/supabase").then(({ getSupabaseClient }) => {
+      if (cancelled) return;
+      const client = getSupabaseClient();
+      void client.auth.getSession().then(({ data }) => setToken(data.session?.access_token ?? ""));
+      const { data } = client.auth.onAuthStateChange((_event, session) =>
+        setToken(session?.access_token ?? ""),
+      );
+      subscription = data.subscription;
+    });
+    return () => {
+      cancelled = true;
+      subscription?.unsubscribe();
+    };
   }, []);
   return token;
 }

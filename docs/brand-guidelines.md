@@ -40,8 +40,8 @@ include text or an icon; colour is never the only signal.
 
 ## Typography
 
-- Primary: **Noto Sans HK**.
-- Fallbacks: PingFang HK, Microsoft JhengHei, system-ui, sans-serif.
+- Primary: **PingFang HK** and **Microsoft JhengHei** where the platform provides them.
+- Fallbacks: Noto Sans CJK HK, Noto Sans TC, Noto Sans HK, system-ui, sans-serif.
 - Do not use Baloo 2 or decorative display faces.
 - Navigation: 15–16px.
 - Body: 16–18px, with a Traditional Chinese line height around 1.65–1.75.
@@ -100,7 +100,7 @@ meaning conveyed by colour alone.
 
 ## Review checklist
 
-Before merge, confirm the official blue/magenta identity, Noto Sans HK stack, 1200px
+Before merge, confirm the official blue/magenta identity, system-first CJK font stack, 1200px
 grid, 8px spacing rhythm, approved radii, authentic imagery, Traditional Chinese copy,
 visible focus, reduced motion, responsive reflow, and the absence of Poofyco/Baloo
 tokens. Run `bun run verify:brand` with the application preview.

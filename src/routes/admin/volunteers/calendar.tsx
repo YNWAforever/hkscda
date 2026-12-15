@@ -1,12 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { VolunteerAdminShell } from "../../../components/admin/VolunteerAdminShell";
-import { VolunteerCalendar } from "../../../components/admin/volunteers/VolunteerCalendar";
+import { AdminRouteFallback } from "../../../components/admin/AdminRouteFallback";
+
+const VolunteerCalendar = lazy(() =>
+  import("../../../components/admin/volunteers/VolunteerCalendar").then((module) => ({
+    default: module.VolunteerCalendar,
+  })),
+);
 export const Route = createFileRoute("/admin/volunteers/calendar")({
   ssr: false,
   // The /admin/volunteers parent checks this same area on every navigation.
   component: () => (
     <VolunteerAdminShell>
-      <VolunteerCalendar />
+      <Suspense fallback={<AdminRouteFallback />}>
+        <VolunteerCalendar />
+      </Suspense>
     </VolunteerAdminShell>
   ),
 });

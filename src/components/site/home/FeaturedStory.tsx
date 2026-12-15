@@ -2,6 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
 import type { PublicStorySummary } from "../../../lib/content/publicStoriesPage.types";
+import {
+  CONTENT_CARD_IMAGE_VARIANTS,
+  publicImageSources,
+  publicImageTransformsEnabled,
+} from "../../../lib/animals/publicImageSources";
 import fallbackImg from "@/assets/dog-recovering.jpg";
 import { revealOrder } from "../revealOnScroll";
 
@@ -27,6 +32,16 @@ function formatDate(value: string | null) {
 export function FeaturedStory({ story }: { story: PublicStorySummary | null }) {
   const region = story?.storyProfile?.rescueRegion ?? null;
   const published = formatDate(story?.publishedAt ?? null);
+  const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
+  const coverSources = story?.coverImageUrl
+    ? publicImageSources(
+        story.coverImageUrl,
+        env?.VITE_SUPABASE_URL,
+        CONTENT_CARD_IMAGE_VARIANTS,
+        "(max-width: 900px) 100vw, 45vw",
+        { enabled: publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS) },
+      )
+    : null;
 
   return (
     <section className="section story-section section-warm" aria-labelledby="story-title">
@@ -34,7 +49,11 @@ export function FeaturedStory({ story }: { story: PublicStorySummary | null }) {
         <figure className="story-photo" data-reveal>
           <img
             src={story?.coverImageUrl || fallbackImg}
+            srcSet={coverSources?.srcSet}
+            sizes={coverSources?.sizes}
             alt={story ? story.title : "接受照護、等待康復的獲救狗隻"}
+            width={960}
+            height={720}
             loading="lazy"
             decoding="async"
           />

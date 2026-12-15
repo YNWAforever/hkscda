@@ -2,6 +2,7 @@ import { consumeLastCapturedError, withRequestErrorCapture } from "./lib/error-c
 import { renderErrorPage } from "./lib/error-page";
 import { createCspNonce, runWithCspNonce } from "./lib/csp-nonce.server";
 import { applySecurityHeaders, withNonceStampedMarkup } from "./lib/security-headers";
+import { applyPrivateDocumentCacheHeaders } from "./lib/documentCacheControl";
 import { assertUpstashConfigFromEnv } from "./lib/security/rate-limit.server";
 import { assertTurnstileConfigFromEnv } from "./lib/security/turnstile.server";
 
@@ -48,6 +49,19 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
+function isHtmlResponse(response: Response): boolean {
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  return !contentType || contentType.includes("text/html");
+}
+
+async function finalizeSsrResponse(response: Response, nonce: string): Promise<Response> {
+  const normalized = await normalizeCatastrophicSsrResponse(response);
+  if (!isHtmlResponse(normalized)) return applySecurityHeaders(normalized);
+  return applyPrivateDocumentCacheHeaders(
+    applySecurityHeaders(await withNonceStampedMarkup(normalized, nonce), nonce),
+  );
+}
+
 export default {
   fetch(request: Request, env: unknown, ctx: unknown) {
     // One nonce per request: the CSP header below and every inline script in the SSR markup carry
@@ -58,21 +72,20 @@ export default {
         try {
           const handler = await getServerEntry();
           const response = await handler.fetch(request, env, ctx);
-          return applySecurityHeaders(
-            await withNonceStampedMarkup(await normalizeCatastrophicSsrResponse(response), nonce),
-            nonce,
-          );
+          return await finalizeSsrResponse(response, nonce);
         } catch (error) {
           console.error(error);
-          return applySecurityHeaders(
-            await withNonceStampedMarkup(
-              new Response(renderErrorPage(), {
-                status: 500,
-                headers: { "content-type": "text/html; charset=utf-8" },
-              }),
+          return applyPrivateDocumentCacheHeaders(
+            applySecurityHeaders(
+              await withNonceStampedMarkup(
+                new Response(renderErrorPage(), {
+                  status: 500,
+                  headers: { "content-type": "text/html; charset=utf-8" },
+                }),
+                nonce,
+              ),
               nonce,
             ),
-            nonce,
           );
         }
       }),

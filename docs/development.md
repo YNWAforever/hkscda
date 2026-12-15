@@ -44,7 +44,7 @@ export SUPABASE_SERVICE_ROLE_KEY=ci-placeholder-service-role-key
 export APP_URL=http://127.0.0.1:5173
 export VITE_PUBLIC_SITE_ORIGIN=http://127.0.0.1:5173
 export VITE_PUBLIC_DONATION_CHECKOUT_ENABLED=false
-export VITE_PUBLIC_IMAGE_TRANSFORMS=false
+export VITE_PUBLIC_IMAGE_TRANSFORMS=true
 export SUPPORTER_RECOVERY_ENABLED=false
 curl --fail --silent 'http://127.0.0.1:54329/rest/v1/animals?select=id&limit=1'
 bun --no-env-file run dev --host 127.0.0.1 --port 5173

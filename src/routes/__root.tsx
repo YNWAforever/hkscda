@@ -14,7 +14,6 @@ import { RouteError } from "../components/site/RouteError";
 
 import appCss from "../styles.css?url";
 import publicCss from "../styles/public.css?url";
-import publicFontsCss from "../styles/fonts.css?url";
 import { organizationSchema, websiteSchema } from "../lib/schema";
 import { brand } from "../lib/brand/brand";
 import { initGA4, redactSensitivePagePath } from "../lib/analytics";
@@ -101,10 +100,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       links: [
         { rel: "stylesheet", href: appCss },
         ...(shouldIncludePublicStyles(resolveHeadPathname(matches, match.pathname))
-          ? [
-              { rel: "stylesheet", href: publicFontsCss },
-              { rel: "stylesheet", href: publicCss },
-            ]
+          ? [{ rel: "stylesheet", href: publicCss }]
           : []),
         // Icons use the 192px copy: browsers fetch them on every page, and the
         // 960px primary is ten times the bytes for a tab or home-screen mark.

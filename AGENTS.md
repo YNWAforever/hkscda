@@ -132,7 +132,8 @@ The public experience uses HKSCDA's current official identity. The values in
 - Primary blue `#05648E`; deep interaction blue `#034A69`; soft blue `#E4F2F7`
 - Accent magenta `#A61C56`; deep interaction magenta `#821442`; soft magenta `#F9E7EF`
 - Warm paper `#FFFDF9`, warm section `#F6F1E9`, ink `#162C36`, muted ink `#5B6E76`
-- Typeface: Noto Sans HK with PingFang HK, Microsoft JhengHei, and system fallbacks
+- Typeface: PingFang HK / Microsoft JhengHei first, with Noto Sans HK as a fallback where no
+  system CJK face is available
 - Content width about 1200px on a 12-column desktop grid; spacing follows an 8px scale
 - Approved radii are 8px, 16px, and pill; body copy is 16–18px with comfortable zh-HK leading
 - Public components use one hero family and one consistent card anatomy, adapted by domain

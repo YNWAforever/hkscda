@@ -17,7 +17,11 @@ export async function copyAnimalPublicationMediaBytes(
 
   const uploaded = await client.storage
     .from(PUBLIC_BUCKET)
-    .upload(copy.publicPath, downloaded.data, { upsert: false });
+    .upload(copy.publicPath, downloaded.data, {
+      contentType: downloaded.data.type || undefined,
+      cacheControl: "31536000",
+      upsert: false,
+    });
   if (uploaded.error && uploaded.error.message !== "The resource already exists")
     throw uploaded.error;
 }

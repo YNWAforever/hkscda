@@ -1,18 +1,23 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
-import { searchValidator } from "../../../lib/searchValidator";
 
 import { AdminLayout } from "../../../components/admin/AdminLayout";
 import { AnimalPipeline } from "../../../components/admin/adoptions/AnimalPipeline";
 import { requireAdminPageAccess } from "../../../lib/admin/pageAccess";
 
-const searchSchema = z.object({
-  // A malformed id is dropped here rather than sent to the pipeline API (which answers 400).
-  animalId: z.string().uuid().optional().catch(undefined),
-});
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function parseCoordinatorAnimalsSearch(input: unknown) {
+  const value =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  return typeof value.animalId === "string" && uuidPattern.test(value.animalId)
+    ? { animalId: value.animalId }
+    : {};
+}
 
 export const Route = createFileRoute("/admin/coordinator/animals")({
-  validateSearch: searchValidator(searchSchema),
+  validateSearch: parseCoordinatorAnimalsSearch,
   ssr: false,
   beforeLoad: async ({ context }) => {
     await requireAdminPageAccess("animals", context.queryClient);

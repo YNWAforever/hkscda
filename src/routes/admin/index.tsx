@@ -1,6 +1,6 @@
-import { searchValidator } from "../../lib/searchValidator";
 import { createFileRoute } from "@tanstack/react-router";
-import { adminListSearchSchema } from "../../lib/animals/adminListState";
+import { parseAdminListSearch } from "../../lib/animals/adminListState";
+import { parseSearchValidator } from "../../lib/parseSearchValidator";
 
 import { AdminLayout } from "../../components/admin/AdminLayout";
 import { getAdminAreaForLocation } from "../../lib/admin/access";
@@ -9,7 +9,7 @@ import { PaymentsPanel } from "./-paymentsPanel";
 import { AdminDashboardContent } from "./-dashboardContent";
 
 export const Route = createFileRoute("/admin/")({
-  validateSearch: searchValidator(adminListSearchSchema),
+  validateSearch: parseSearchValidator(parseAdminListSearch),
   ssr: false,
   beforeLoad: async ({ context, search }) => {
     await requireAdminPageAccess(

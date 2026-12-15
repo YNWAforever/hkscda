@@ -65,3 +65,5 @@ backups/
 
 # Raw local six-phase browser captures; compact evidence is tracked separately.
 /artifacts/six-phase-*/
+
+.vercel

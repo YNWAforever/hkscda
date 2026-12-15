@@ -1,16 +1,27 @@
-import { z } from "zod";
-
 import type { Animal } from "../../types/animal";
 import { isPublicAnimalId } from "../animals/publicAnimal";
 import type { AddShortlistInput, ShortlistItem } from "./shortlist";
 import { jointAdoptionAnimalIds, jointAdoptionPartnerId } from "./jointAdoption";
 
-export const adoptionEntrySearchSchema = z.object({
-  animalId: z.string().trim().max(80).optional().catch(""),
-  type: z.enum(["cat", "dog"]).optional().catch(undefined),
-});
+export type AdoptionEntrySearch = {
+  animalId?: string;
+  type?: "cat" | "dog";
+};
 
-type AdoptionEntrySearch = z.output<typeof adoptionEntrySearchSchema>;
+export function parseAdoptionEntrySearch(input: unknown): AdoptionEntrySearch {
+  const value =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  const animalId =
+    typeof value.animalId === "string" ? value.animalId.trim().slice(0, 80) : undefined;
+  return {
+    ...(animalId ? { animalId } : {}),
+    ...(value.type === "cat" || value.type === "dog" ? { type: value.type } : {}),
+  };
+}
+
+export const adoptionEntrySearchSchema = { parse: parseAdoptionEntrySearch };
 export type LinkedAdoptionCandidate = AddShortlistInput & {
   animalType: "cat" | "dog";
   intent: "adoption";

@@ -9,8 +9,7 @@ import { StoryContentGrid } from "../components/site/stories/StoryContentGrid";
 import { StoryWall } from "../components/site/stories/StoryWall";
 import { getPublicStoriesPage } from "../lib/content/publicStoriesPage.functions";
 import type { PublicStoriesPageData } from "../lib/content/publicStoriesPage.server";
-import { publicStorySearchSchema, type PublicStorySearch } from "../lib/content/publicStorySearch";
-import { searchValidator } from "../lib/searchValidator";
+import { parsePublicStorySearch, type PublicStorySearch } from "../lib/content/publicStorySearch";
 
 type StoriesLoader = () => Promise<PublicStoriesPageData>;
 
@@ -21,7 +20,7 @@ export function createStoriesLoader(load: StoriesLoader) {
 const loadStories = createStoriesLoader(() => getPublicStoriesPage());
 
 export const Route = createFileRoute("/stories")({
-  validateSearch: searchValidator(publicStorySearchSchema),
+  validateSearch: parsePublicStorySearch,
   loader: resilientPublicLoader(loadStories),
   errorComponent: StoriesLoadError,
   head: (ctx: HeadMatchContext) =>

@@ -1,11 +1,10 @@
 import "../components/site/volunteer/volunteer-centre.css";
-import { PolicySignup } from "../components/site/volunteer/PolicySignup";
 import {
   VOLUNTEER_SESSIONS_ID,
   type VolunteerCentreTab,
 } from "../components/site/volunteer/centreModel";
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ownPageHead, pageHead, type HeadMatchContext } from "@/lib/pageHead";
 import {
   CalendarDays,
@@ -20,6 +19,11 @@ import {
 } from "lucide-react";
 
 import { PublicFormFrame } from "../components/site/PublicFormFrame";
+const PolicySignup = lazy(() =>
+  import("../components/site/volunteer/PolicySignup").then((module) => ({
+    default: module.PolicySignup,
+  })),
+);
 const volunteerRoles = [
   {
     Icon: House,
@@ -133,7 +137,9 @@ function VolunteerDirectoryPage() {
         </div>
       </section>
       <div className="public-container">
-        <PolicySignup tab={tab} setTab={setTab} />
+        <Suspense fallback={<p role="status">正在載入義工中心…</p>}>
+          <PolicySignup tab={tab} setTab={setTab} />
+        </Suspense>
       </div>
       <details className="public-container volunteer-roles">
         <summary>

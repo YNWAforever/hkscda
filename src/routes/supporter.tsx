@@ -1,23 +1,23 @@
 import { TaskPageHeader } from "../components/site/TaskPageHeader";
 import { keepTail } from "../components/site/keepTail";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { pageHead } from "@/lib/pageHead";
 
-import {
-  getSupabaseClient,
-  installRecoverySession,
-  captureRecoverySessionAttempt,
-} from "../lib/supabase";
 import {
   RecoverySessionUnavailableError,
   sameBrowserSession,
 } from "../lib/supporters/recoverySession";
 import { TurnstileWidget, turnstileEnabled } from "../components/site/TurnstileWidget";
-import { SupporterPortal } from "../components/site/supporter/SupporterPortal";
 import { recoveryCopy, type SupporterLanguage } from "../components/site/supporter/copy";
 import { DonationLanguageSwitch } from "../components/site/DonationLanguageSwitch";
 import { useDocumentLanguage } from "../components/site/useDocumentLanguage";
+
+const SupporterPortal = lazy(() =>
+  import("../components/site/supporter/SupporterPortal").then((module) => ({
+    default: module.SupporterPortal,
+  })),
+);
 
 type RecoveryError = keyof (typeof recoveryCopy)["en"]["errors"];
 
@@ -72,30 +72,41 @@ export function SupporterPage({
   useEffect(() => {
     mounted.current = true;
     const initialGeneration = ++authGeneration.current;
-    const client = getSupabaseClient();
-    void client.auth.getSession().then(({ data }) => {
-      if (!mounted.current || initialGeneration !== authGeneration.current) return;
-      currentAccessToken.current = data.session?.access_token ?? "";
-      setAccessToken(currentAccessToken.current);
-      if (data.session) setStage("verified");
-    });
-    const { data } = client.auth.onAuthStateChange((_event, session) => {
-      if (!mounted.current) return;
-      authGeneration.current++;
-      const token = session?.access_token ?? "";
-      if (!sameBrowserSession(currentAccessToken.current, token)) setError("");
-      currentAccessToken.current = token;
-      setAccessToken(token);
-      setStage(session ? "verified" : "request");
-      if (!session) {
-        setCode("");
-        setVerifiedEmail("");
-        setChallengeId("");
-      }
-    });
+    let cancelled = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    void import("../lib/supabase")
+      .then(({ getSupabaseClient }) => {
+        if (cancelled) return;
+        const client = getSupabaseClient();
+        void client.auth.getSession().then(({ data }) => {
+          if (!mounted.current || initialGeneration !== authGeneration.current) return;
+          currentAccessToken.current = data.session?.access_token ?? "";
+          setAccessToken(currentAccessToken.current);
+          if (data.session) setStage("verified");
+        });
+        const { data } = client.auth.onAuthStateChange((_event, session) => {
+          if (!mounted.current) return;
+          authGeneration.current++;
+          const token = session?.access_token ?? "";
+          if (!sameBrowserSession(currentAccessToken.current, token)) setError("");
+          currentAccessToken.current = token;
+          setAccessToken(token);
+          setStage(session ? "verified" : "request");
+          if (!session) {
+            setCode("");
+            setVerifiedEmail("");
+            setChallengeId("");
+          }
+        });
+        subscription = data.subscription;
+      })
+      .catch(() => {
+        if (mounted.current) setError("unavailable");
+      });
     return () => {
       mounted.current = false;
-      data.subscription.unsubscribe();
+      cancelled = true;
+      subscription?.unsubscribe();
     };
   }, []);
 
@@ -131,6 +142,8 @@ export function SupporterPage({
         setStage("code");
         setCode("");
       } else {
+        const { captureRecoverySessionAttempt, installRecoverySession } =
+          await import("../lib/supabase");
         const sessionSnapshot = await captureRecoverySessionAttempt(currentAttempt);
         const response = await fetch("/api/supporter/recovery/verify", {
           method: "POST",
@@ -197,7 +210,15 @@ export function SupporterPage({
       )}
       {stage === "verified" ? (
         accessToken ? (
-          <SupporterPortal accessToken={accessToken} language={language} />
+          <Suspense
+            fallback={
+              <p role="status" className="mt-8">
+                {copy.sessionChecking}
+              </p>
+            }
+          >
+            <SupporterPortal accessToken={accessToken} language={language} />
+          </Suspense>
         ) : (
           <p role="status" className="mt-8">
             {copy.sessionChecking}

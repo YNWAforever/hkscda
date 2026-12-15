@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
-import { animalListingSearchSchema } from "../../lib/publicAdoption/animalListingSearch";
-import { searchValidator } from "../../lib/searchValidator";
+import { parseAnimalListingSearch } from "../../lib/publicAdoption/animalListingSearch";
+import { parseSearchValidator } from "../../lib/parseSearchValidator";
 
 import {
   AnimalListingError,
@@ -13,7 +13,7 @@ import { getPublicAnimalListing } from "../../lib/animals/publicListing.function
 const PAGE_SIZE = 15;
 
 export const Route = createFileRoute("/animals/dog")({
-  validateSearch: searchValidator(animalListingSearchSchema),
+  validateSearch: parseSearchValidator(parseAnimalListingSearch),
   // Server-rendered: the listing arrives with the first response instead of
   // after a browser round trip, and the projection filters before it paginates
   // so the total and the page count always agree (defect G-01).

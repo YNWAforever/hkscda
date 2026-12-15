@@ -5,14 +5,14 @@ import { PublicFormFrame } from "../../components/site/PublicFormFrame";
 import { ApplicationWizard } from "../../components/site/adoption/ApplicationWizard";
 import { getPublicAnimal } from "../../lib/animals/publicAnimal.functions";
 import {
-  adoptionEntrySearchSchema,
   loadAdoptionEntry,
   type AdoptionEntry,
+  parseAdoptionEntrySearch,
 } from "../../lib/publicAdoption/applicationEntry";
-import { searchValidator } from "../../lib/searchValidator";
+import { parseSearchValidator } from "../../lib/parseSearchValidator";
 
 export const Route = createFileRoute("/adoption/apply")({
-  validateSearch: searchValidator(adoptionEntrySearchSchema),
+  validateSearch: parseSearchValidator(parseAdoptionEntrySearch),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) =>
     loadAdoptionEntry(deps, (input) => getPublicAnimal({ data: input }), {

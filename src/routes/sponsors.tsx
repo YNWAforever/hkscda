@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
-import { z } from "zod";
-import { searchValidator } from "../lib/searchValidator";
+import { parseSearchValidator } from "../lib/parseSearchValidator";
 
 import { AnimalGrid } from "../components/site/AnimalGrid";
 import { PublicPageFrame } from "../components/site/PublicPageFrame";
@@ -16,13 +15,25 @@ import { getPublicSponsorshipTerms } from "../lib/sponsorship/terms.functions";
 
 const PAGE_SIZE = 16;
 
-const searchSchema = z.object({
-  page: z.number().int().positive().catch(1),
-  filter: z.enum(["all", "bb", "adult", "senior"]).catch("all"),
-});
+const sponsorFilters = ["all", "bb", "adult", "senior"] as const;
+type SponsorsSearch = { page: number; filter: (typeof sponsorFilters)[number] };
+
+function parseSponsorsSearch(input: unknown): SponsorsSearch {
+  const value =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  const page = typeof value.page === "string" ? Number(value.page) : value.page;
+  return {
+    page: typeof page === "number" && Number.isInteger(page) && page > 0 ? page : 1,
+    filter: sponsorFilters.includes(value.filter as never)
+      ? (value.filter as SponsorsSearch["filter"])
+      : "all",
+  };
+}
 
 export const Route = createFileRoute("/sponsors")({
-  validateSearch: searchValidator(searchSchema),
+  validateSearch: parseSearchValidator(parseSponsorsSearch),
   // Server-rendered through the shared projection. The previous browser query
   // paginated with range() and no order(), so the same animal could appear on two
   // pages or on none - the G-01 defect, present here as well as on the species

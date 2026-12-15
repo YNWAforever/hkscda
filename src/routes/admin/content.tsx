@@ -1,11 +1,16 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
 import { AdminLayout } from "../../components/admin/AdminLayout";
-import {
-  ContentManagement,
-  parseContentListSearch,
-} from "../../components/admin/content/ContentManagement";
+import { AdminRouteFallback } from "../../components/admin/AdminRouteFallback";
+import { parseContentListSearch } from "../../components/admin/content/contentListSearch";
 import { requireAdminPageAccess } from "../../lib/admin/pageAccess";
+
+const ContentManagement = lazy(() =>
+  import("../../components/admin/content/ContentManagement").then((module) => ({
+    default: module.ContentManagement,
+  })),
+);
 
 export const Route = createFileRoute("/admin/content")({
   ssr: false,
@@ -28,5 +33,9 @@ function AdminContentPage() {
 }
 
 function AdminContentPlaceholder() {
-  return <ContentManagement />;
+  return (
+    <Suspense fallback={<AdminRouteFallback />}>
+      <ContentManagement />
+    </Suspense>
+  );
 }

@@ -1,0 +1,143 @@
+import { parseListPage, type ListRouteState } from "../../../lib/admin/useListQueryState";
+import type {
+  ContentStatus,
+  ContentType,
+  NotificationDraftStatus,
+} from "../../../lib/content/types";
+
+export const contentTypeOptions: Array<ContentType | "all"> = [
+  "all",
+  "rescue_story",
+  "event",
+  "charity_market",
+  "report",
+];
+
+export const contentStatusOptions: Array<ContentStatus | "all"> = [
+  "all",
+  "draft",
+  "published",
+  "archived",
+];
+
+export type ContentFilters = {
+  type: ContentType | "all";
+  status: ContentStatus | "all";
+  rescueRegion: string;
+  publishedFrom: string;
+  publishedTo: string;
+  mapVisibility: "all" | "on" | "off";
+  hasUpdate: "all" | "yes" | "no";
+  draftState: "all" | NotificationDraftStatus;
+};
+
+export const DEFAULT_FILTERS: ContentFilters = {
+  type: "all",
+  status: "all",
+  rescueRegion: "",
+  publishedFrom: "",
+  publishedTo: "",
+  mapVisibility: "all",
+  hasUpdate: "all",
+  draftState: "all",
+};
+
+export const CONTENT_ROUTE: ListRouteState<ContentFilters> = {
+  key: "admin-content",
+  read(params, defaults) {
+    const type = params.get("type");
+    const status = params.get("status");
+    const map = params.get("map");
+    const update = params.get("hasUpdate");
+    const draft = params.get("draftState");
+    const date = (value: string | null) =>
+      value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+    return {
+      filters: {
+        ...defaults,
+        type: contentTypeOptions.includes(type as ContentType) ? (type as ContentType) : "all",
+        status: contentStatusOptions.includes(status as ContentStatus)
+          ? (status as ContentStatus)
+          : "all",
+        publishedFrom: date(params.get("publishedFrom")),
+        publishedTo: date(params.get("publishedTo")),
+        mapVisibility: map === "on" || map === "off" ? map : "all",
+        hasUpdate: update === "yes" || update === "no" ? update : "all",
+        draftState:
+          draft === "draft" ||
+          draft === "copied" ||
+          draft === "sent_manually" ||
+          draft === "dismissed"
+            ? draft
+            : "all",
+      },
+      page: parseListPage(params.get("page")),
+    };
+  },
+  write(params, filters, page) {
+    for (const [key, value] of [
+      ["type", filters.type],
+      ["status", filters.status],
+      ["publishedFrom", filters.publishedFrom],
+      ["publishedTo", filters.publishedTo],
+      ["map", filters.mapVisibility],
+      ["hasUpdate", filters.hasUpdate],
+      ["draftState", filters.draftState],
+    ] as const) {
+      if (!value || value === "all") params.delete(key);
+      else params.set(key, value);
+    }
+    if (page === 1) params.delete("page");
+    else params.set("page", String(page));
+    params.delete("rescueRegion");
+  },
+};
+
+export type ContentListSearch = Partial<
+  Record<
+    | "type"
+    | "status"
+    | "publishedFrom"
+    | "publishedTo"
+    | "map"
+    | "hasUpdate"
+    | "draftState"
+    | "quality",
+    string
+  >
+> & { page?: number; qualityPage?: number };
+
+export function contentListSearch(
+  filters: ContentFilters,
+  page: number,
+  quality?: string | null,
+  qualityPage = 1,
+): ContentListSearch {
+  const params = new URLSearchParams();
+  CONTENT_ROUTE.write(params, filters, 1);
+  const search: ContentListSearch = Object.fromEntries(params);
+  if (page > 1) search.page = page;
+  if (quality === "demo" || quality === "expired" || quality === "missing_source") {
+    search.quality = quality;
+    if (qualityPage > 1) search.qualityPage = qualityPage;
+  }
+  return search;
+}
+
+export function parseContentListSearch(search: Record<string, unknown>): ContentListSearch {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (
+      typeof value === "string" ||
+      ((key === "page" || key === "qualityPage") && typeof value === "number")
+    )
+      params.set(key, String(value));
+  }
+  const { filters, page } = CONTENT_ROUTE.read(params, DEFAULT_FILTERS);
+  return contentListSearch(
+    filters,
+    page,
+    params.get("quality"),
+    parseListPage(params.get("qualityPage")),
+  );
+}
