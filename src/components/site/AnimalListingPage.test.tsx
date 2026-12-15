@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 mock.module("@tanstack/react-router", () => ({
+  Await: () => null,
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
     <a href={to} {...props}>
       {children}
     </a>
   ),
   useNavigate: () => () => undefined,
+  useRouter: () => ({ invalidate: () => Promise.resolve() }),
 }));
 
 test("listing error preserves one page heading and the selected species navigation", async () => {

@@ -399,12 +399,11 @@ export function AnimalGrid({
               : "animal-profile-grid"
           }
         >
-          {animals.map((animal, index) => (
+          {animals.map((animal) => (
             <AnimalCard
               intent={intent}
               key={animal.id}
               animal={animal}
-              priority={index === 0}
               listingSearch={
                 profileFiltersEnabled
                   ? { page, filter: ageFilter, gender: activeGender, q, neutered, suitability }

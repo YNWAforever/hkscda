@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, defer, useRouter } from "@tanstack/react-router";
 import { pageHead } from "@/lib/pageHead";
 import { parseAnimalListingSearch } from "../../lib/publicAdoption/animalListingSearch";
 import { parseSearchValidator } from "../../lib/parseSearchValidator";
@@ -18,19 +18,25 @@ export const Route = createFileRoute("/animals/dog")({
   // after a browser round trip, and the projection filters before it paginates
   // so the total and the page count always agree (defect G-01).
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) =>
-    getPublicAnimalListing({
-      data: {
-        type: "dog",
-        page: deps.page,
-        pageSize: PAGE_SIZE,
-        ageFilter: deps.filter,
-        genderFilter: deps.gender,
-        q: deps.q,
-        neutered: deps.neutered,
-        suitability: deps.suitability,
-      },
-    }),
+  loader: ({ deps }) => ({
+    listing: defer(
+      getPublicAnimalListing({
+        data: {
+          type: "dog",
+          page: deps.page,
+          pageSize: PAGE_SIZE,
+          ageFilter: deps.filter,
+          genderFilter: deps.gender,
+          q: deps.q,
+          neutered: deps.neutered,
+          suitability: deps.suitability,
+        },
+      }).then(
+        (data) => ({ ok: true as const, data }),
+        () => ({ ok: false as const }),
+      ),
+    ),
+  }),
   head: () =>
     pageHead({
       title: "待領養狗狗",
@@ -44,15 +50,13 @@ export const Route = createFileRoute("/animals/dog")({
 });
 
 function ListingPage() {
-  const listing = Route.useLoaderData();
+  const { listing } = Route.useLoaderData();
   const { filter, gender, q, neutered, suitability } = Route.useSearch();
 
   return (
     <AnimalListingPage
       species="dog"
-      animals={listing.animals}
-      total={listing.total}
-      page={listing.page}
+      listing={listing}
       pageSize={PAGE_SIZE}
       ageFilter={filter}
       genderFilter={gender}

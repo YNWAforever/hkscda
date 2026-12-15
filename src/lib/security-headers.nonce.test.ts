@@ -9,6 +9,7 @@ import {
   stampHtmlNonces,
   TRUSTED_TYPES_REPORT_ONLY,
   withNonceStampedMarkup,
+  withNonceStampedStream,
 } from "./security-headers";
 
 const directive = (policy: string, name: string) =>
@@ -111,6 +112,36 @@ describe("nonce-based script-src", () => {
     const untouched = await withNonceStampedMarkup(json, "Zmlyc3Qtbm9uY2U=");
     expect(untouched).toBe(json);
     expect(await untouched.json()).toEqual({ ok: true });
+  });
+
+  test("streams stamped markup across chunk boundaries without buffering complete tags", async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      "<div>ready</div><scr",
+      'ipt type="module">window.x=1</script><sty',
+      "le>body{color:red}</style>",
+      '<script nonce="already">ok</script>',
+    ];
+    const source = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+    const response = withNonceStampedStream(
+      new Response(source, { headers: { "content-type": "text/html; charset=utf-8" } }),
+      "Zmlyc3Qtbm9uY2U=",
+    );
+    expect(await response.text()).toBe(
+      '<div>ready</div><script nonce="Zmlyc3Qtbm9uY2U=" type="module">window.x=1</script><style nonce="Zmlyc3Qtbm9uY2U=">body{color:red}</style><script nonce="already">ok</script>',
+    );
+  });
+
+  test("withNonceStampedStream leaves JSON responses untouched", async () => {
+    const original = new Response('{"ok":true}', {
+      headers: { "content-type": "application/json" },
+    });
+    expect(withNonceStampedStream(original, "Zmlyc3Qtbm9uY2U=")).toBe(original);
   });
 });
 

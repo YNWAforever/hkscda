@@ -1,7 +1,11 @@
 import { consumeLastCapturedError, withRequestErrorCapture } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { createCspNonce, runWithCspNonce } from "./lib/csp-nonce.server";
-import { applySecurityHeaders, withNonceStampedMarkup } from "./lib/security-headers";
+import {
+  applySecurityHeaders,
+  withNonceStampedMarkup,
+  withNonceStampedStream,
+} from "./lib/security-headers";
 import { applyPrivateDocumentCacheHeaders } from "./lib/documentCacheControl";
 import { assertUpstashConfigFromEnv } from "./lib/security/rate-limit.server";
 import { assertTurnstileConfigFromEnv } from "./lib/security/turnstile.server";
@@ -58,7 +62,7 @@ async function finalizeSsrResponse(response: Response, nonce: string): Promise<R
   const normalized = await normalizeCatastrophicSsrResponse(response);
   if (!isHtmlResponse(normalized)) return applySecurityHeaders(normalized);
   return applyPrivateDocumentCacheHeaders(
-    applySecurityHeaders(await withNonceStampedMarkup(normalized, nonce), nonce),
+    applySecurityHeaders(withNonceStampedStream(normalized, nonce), nonce),
   );
 }
 

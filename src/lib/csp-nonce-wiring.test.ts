@@ -11,13 +11,14 @@ describe("CSP nonce propagation wiring", () => {
     expect(server).toContain("const nonce = createCspNonce();");
     expect(server).toContain("runWithCspNonce(nonce,");
     expect(server).toContain("withNonceStampedMarkup");
+    expect(server).toContain("withNonceStampedStream");
     // Non-HTML responses keep the nonce-free baseline policy; HTML and the 500
     // fallback carry that request's nonce.
     expect(server).toContain(
       "if (!isHtmlResponse(normalized)) return applySecurityHeaders(normalized);",
     );
     expect(server).toContain(
-      "applySecurityHeaders(await withNonceStampedMarkup(normalized, nonce), nonce)",
+      "applySecurityHeaders(withNonceStampedStream(normalized, nonce), nonce)",
     );
     expect(server.match(/applyPrivateDocumentCacheHeaders\(/g)?.length).toBe(2);
   });
