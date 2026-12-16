@@ -31,6 +31,7 @@ import { LoadFailure } from "../LoadFailure";
 import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
 import { fetchCoordinatorJson } from "./api";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { coordinatorReferenceDataQuery } from "./coordinatorReferenceDataQuery";
 import {
   buildAnimalPipelineExportSearchParams,
@@ -205,6 +206,14 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     ? referenceQuery.data.statuses.data
     : EMPTY_STATUSES;
   const selectedAnimalTasks = selectedAnimalTasksQuery.data ?? EMPTY_TASKS;
+
+  useEffect(() => {
+    const bundledStatuses = referenceQuery.data?.statuses;
+    if (!bundledStatuses?.ok) return;
+    queryClient.setQueryData(coordinatorStatusesQuery.queryKey, {
+      statuses: bundledStatuses.data,
+    });
+  }, [queryClient, referenceQuery.data?.statuses]);
 
   const rows = pipelineQuery.data?.animals ?? EMPTY_PIPELINE_ROWS;
   const total = pipelineQuery.data?.total ?? 0;
