@@ -30,16 +30,17 @@ import { confirmActionCopy } from "../confirmActionCopy";
 import { LoadFailure } from "../LoadFailure";
 import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
-import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
+import { coordinatorReferenceDataQuery } from "./coordinatorReferenceDataQuery";
 import {
   buildAnimalPipelineExportSearchParams,
   buildAnimalPipelineSearchParams,
   buildAnimalTaskSearchParams,
+  coordinatorReferenceLookupError,
   groupAnimalPipelineRows,
   hasUnsavedProfileChanges,
   pipelineReadErrorText,
-  readPipelineLookup,
   resolveAnimalPipelinePagination,
   type AnimalInternalProfile,
   type AnimalPipelineFilters,
@@ -64,20 +65,10 @@ type TasksResponse = {
   total: number;
 };
 
-type PositionsResponse = {
-  positions: AnimalPositionRecord[];
-};
-
-type ArrivalSourcesResponse = {
-  arrivalSources: ArrivalSourceRecord[];
-};
-
 const PIPELINE_QUERY_KEY = ["coordinator-animal-pipeline"] as const;
 const PIPELINE_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 const PIPELINE_REFERENCE_STALE_TIME_MS = 5 * 60 * 1000;
 const PIPELINE_SEARCH_DEBOUNCE_MS = 300;
-const POSITIONS_QUERY_KEY = ["animal-positions"] as const;
-const ARRIVAL_SOURCES_QUERY_KEY = ["arrival-sources"] as const;
 const animalTasksQueryKey = (animalId: string | null) => ["coordinator-animal-tasks", animalId];
 
 const EMPTY_POSITIONS: AnimalPositionRecord[] = [];
@@ -111,24 +102,6 @@ async function readAnimalPipeline(searchParams: URLSearchParams) {
   return fetchCoordinatorJson<AnimalPipelineListResult>(
     `/api/admin/adoptions/animals/pipeline?${searchParams.toString()}`,
   );
-}
-
-function readPositions() {
-  return readPipelineLookup("positions", async () => {
-    const response = await fetchCoordinatorJson<PositionsResponse>(
-      "/api/admin/adoptions/positions",
-    );
-    return response.positions;
-  });
-}
-
-function readArrivalSources() {
-  return readPipelineLookup("arrivalSources", async () => {
-    const response = await fetchCoordinatorJson<ArrivalSourcesResponse>(
-      "/api/admin/adoptions/arrival-sources",
-    );
-    return response.arrivalSources;
-  });
 }
 
 async function readAnimalTasks(animalId: string) {
@@ -216,27 +189,31 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     enabled: Boolean(initialAnimalParams),
     staleTime: PIPELINE_REFERENCE_STALE_TIME_MS,
   });
-  const positionsQuery = useQuery<AnimalPositionRecord[], Error>({
-    queryKey: POSITIONS_QUERY_KEY,
-    queryFn: readPositions,
-    staleTime: PIPELINE_REFERENCE_STALE_TIME_MS,
-  });
-  const sourcesQuery = useQuery<ArrivalSourceRecord[], Error>({
-    queryKey: ARRIVAL_SOURCES_QUERY_KEY,
-    queryFn: readArrivalSources,
-    staleTime: PIPELINE_REFERENCE_STALE_TIME_MS,
-  });
-  const statusesQuery = useQuery(coordinatorStatusesQuery);
+  const referenceQuery = useQuery(coordinatorReferenceDataQuery);
   const selectedAnimalTasksQuery = useQuery<CoordinatorTask[], Error>({
     queryKey: animalTasksQueryKey(selectedAnimalId),
     queryFn: () => readAnimalTasks(selectedAnimalId ?? ""),
     enabled: Boolean(selectedAnimalId),
   });
 
-  const positions = positionsQuery.data ?? EMPTY_POSITIONS;
-  const arrivalSources = sourcesQuery.data ?? EMPTY_ARRIVAL_SOURCES;
-  const statuses = statusesQuery.data?.statuses ?? EMPTY_STATUSES;
+  const positions = referenceQuery.data?.positions.ok
+    ? referenceQuery.data.positions.data
+    : EMPTY_POSITIONS;
+  const arrivalSources = referenceQuery.data?.arrivalSources.ok
+    ? referenceQuery.data.arrivalSources.data
+    : EMPTY_ARRIVAL_SOURCES;
+  const statuses = referenceQuery.data?.statuses.ok
+    ? referenceQuery.data.statuses.data
+    : EMPTY_STATUSES;
   const selectedAnimalTasks = selectedAnimalTasksQuery.data ?? EMPTY_TASKS;
+
+  useEffect(() => {
+    const bundledStatuses = referenceQuery.data?.statuses;
+    if (!bundledStatuses?.ok) return;
+    queryClient.setQueryData(coordinatorStatusesQuery.queryKey, {
+      statuses: bundledStatuses.data,
+    });
+  }, [queryClient, referenceQuery.data?.statuses]);
 
   const rows = pipelineQuery.data?.animals ?? EMPTY_PIPELINE_ROWS;
   const total = pipelineQuery.data?.total ?? 0;
@@ -265,15 +242,36 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     [initialAnimalRows, rows, selectedAnimalId],
   );
 
-  const isFetching =
-    pipelineQuery.isFetching ||
-    positionsQuery.isFetching ||
-    sourcesQuery.isFetching ||
-    statusesQuery.isFetching;
+  const isFetching = pipelineQuery.isFetching || referenceQuery.isFetching;
 
-  const readFailures = [positionsQuery, sourcesQuery, statusesQuery].flatMap((lookup) => {
-    const message = pipelineReadErrorText(lookup.error, language);
-    return lookup.error && message ? [{ error: lookup.error, message, retry: lookup.refetch }] : [];
+  const readFailures = [
+    {
+      lookup: "positions",
+      error: coordinatorReferenceLookupError(
+        "positions",
+        referenceQuery.data?.positions,
+        referenceQuery.error,
+      ),
+    },
+    {
+      lookup: "arrivalSources",
+      error: coordinatorReferenceLookupError(
+        "arrivalSources",
+        referenceQuery.data?.arrivalSources,
+        referenceQuery.error,
+      ),
+    },
+    {
+      lookup: "statuses",
+      error: coordinatorReferenceLookupError(
+        "statuses",
+        referenceQuery.data?.statuses,
+        referenceQuery.error,
+      ),
+    },
+  ].flatMap(({ lookup, error }) => {
+    const message = pipelineReadErrorText(error, language);
+    return error && message ? [{ lookup, error, message, retry: referenceQuery.refetch }] : [];
   });
 
   const lifecycleMutation = useMutation<void, Error, { animalId: string; status: AnimalStatus }>({
@@ -347,9 +345,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
 
   function refetchAll() {
     pipelineQuery.refetch();
-    positionsQuery.refetch();
-    sourcesQuery.refetch();
-    statusesQuery.refetch();
+    referenceQuery.refetch();
     if (selectedAnimalId) selectedAnimalTasksQuery.refetch();
   }
 
@@ -912,9 +908,9 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
           </Tabs>
         </div>
 
-        {readFailures.map(({ error, message, retry }) => (
+        {readFailures.map(({ lookup, error, message, retry }) => (
           <LoadFailure
-            key={message}
+            key={lookup}
             error={error}
             onRetry={() => void retry()}
             title={message}

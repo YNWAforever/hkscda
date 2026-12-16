@@ -80,6 +80,7 @@ export const animalPipelineCopy = defineAdminCopy({
     lookupErrors: {
       positions: "位置",
       arrivalSources: "接收來源",
+      statuses: "狀態",
       failed: (label: string, reason: string) => `${label}未能載入：${reason}`,
     },
     sourceOption: (nameZh: string, nameEn: string | null) =>
@@ -206,6 +207,7 @@ export const animalPipelineCopy = defineAdminCopy({
     lookupErrors: {
       positions: "Positions",
       arrivalSources: "Arrival sources",
+      statuses: "Statuses",
       failed: (label: string, reason: string) => `${label} could not load: ${reason}`,
     },
     sourceOption: (nameZh: string, nameEn: string | null) => localizedText(nameZh, nameEn, "en"),

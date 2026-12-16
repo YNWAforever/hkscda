@@ -202,6 +202,91 @@ describe("admin session BFF", () => {
     expect(cookieNamed(response, "hkscda-admin-refresh")).not.toContain("Max-Age=0");
   });
 
+  test("login, refresh and bootstrap return a signed assertion when the signer is available", async () => {
+    const signAssertion = mock(
+      (input: { accessToken: string; authUserId: string; expiresAt: number; now: number }) => ({
+        token: `assertion:${input.accessToken}`,
+        expiresAt: input.now + 30_000,
+      }),
+    );
+    const resolveAdmin = async () => ({
+      id: "admin-row",
+      authUserId: "auth-a",
+      email: "admin@example.com",
+      role: "admin" as const,
+      status: "active" as const,
+    });
+    const { bff } = createBff({ signAssertion, resolveAdmin });
+
+    const login = await bff.login({
+      request: post("login", {
+        body: JSON.stringify({ email: "a@b.co", password: "secret" }),
+      }),
+    });
+    const refresh = await bff.refresh({
+      request: post("refresh", {
+        headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+      }),
+    });
+    const bootstrap = await bff.bootstrap({
+      request: post("bootstrap", {
+        headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+      }),
+    });
+
+    for (const response of [login, refresh, bootstrap]) {
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        authUserId: "auth-a",
+        assertion: expect.stringMatching(/^assertion:/),
+        assertionExpiresAt: 1_030_000,
+      });
+    }
+    expect(signAssertion).toHaveBeenCalledTimes(3);
+    expect(signAssertion).toHaveBeenCalledWith({
+      accessToken: "access-1",
+      authUserId: "auth-a",
+      expiresAt: 2_000_000,
+      now: 1_000_000,
+    });
+  });
+
+  test("bootstrap does not sign an assertion for a refused identity and tolerates a signer failure", async () => {
+    const refusedSigner = mock(() => ({ token: "must-not-sign", expiresAt: 2_000_000 }));
+    const refused = createBff({
+      signAssertion: refusedSigner,
+      resolveAdmin: async () => ({
+        id: "admin-row",
+        authUserId: "someone-else",
+        email: "admin@example.com",
+        role: "admin",
+        status: "active",
+      }),
+    }).bff;
+    const refusedResponse = await refused.bootstrap({
+      request: post("bootstrap", {
+        headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+      }),
+    });
+    expect(refusedResponse.status).toBe(403);
+    expect(refusedSigner).not.toHaveBeenCalled();
+
+    const failing = createBff({
+      signAssertion: () => {
+        throw new Error("signing unavailable");
+      },
+    }).bff;
+    const response = await failing.login({
+      request: post("login", {
+        body: JSON.stringify({ email: "a@b.co", password: "secret" }),
+      }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.assertion).toBeUndefined();
+    expect(body.assertionExpiresAt).toBeUndefined();
+  });
+
   test("bootstrap without a refresh cookie clears cookies and returns 401", async () => {
     const { bff } = createBff({
       resolveAdmin: async () => ({

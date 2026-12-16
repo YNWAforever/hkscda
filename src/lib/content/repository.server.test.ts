@@ -162,6 +162,157 @@ test("admin content totals do not sign media or build list rows", async () => {
   expect(signingCalls).toBe(0);
 });
 
+test("the combined admin content page uses one RPC and one signing batch", async () => {
+  let rpcName = "";
+  let received: unknown;
+  let signingCalls = 0;
+  const client = {
+    rpc: async (name: string, args: { p_filters: unknown }) => {
+      rpcName = name;
+      received = args.p_filters;
+      return {
+        data: {
+          total: 7,
+          rows: [
+            {
+              content: {
+                id: "content-1",
+                version: 3,
+                title: "Synthetic",
+                slug: "phase2-preview-story",
+                type: "rescue_story",
+                summary: "Summary",
+                status: "published",
+                cover_media_id: "media-1",
+                created_at: "2026-09-01",
+                updated_at: "2026-09-01",
+              },
+              profile: null,
+              updates: [],
+              media: [
+                {
+                  id: "media-1",
+                  content_item_id: "content-1",
+                  story_update_id: null,
+                  storage_bucket: "content-media-private",
+                  storage_path: "private/1.png",
+                  alt_text: "Synthetic",
+                  is_cover: true,
+                },
+              ],
+            },
+          ],
+          summary: { published: 5, drafts: 2, rescueStories: 4 },
+        },
+        error: null,
+      };
+    },
+    storage: {
+      from: () => ({
+        createSignedUrls: async (paths: string[]) => {
+          signingCalls++;
+          return {
+            data: paths.map((path) => ({ path, signedUrl: `https://example.test/${path}` })),
+            error: null,
+          };
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+
+  const result = await createSupabaseContentRepository(client).listAdminContentPage!({
+    q: "cat",
+    status: "draft",
+    type: "event",
+    page: 2,
+    pageSize: 25,
+  });
+
+  expect(rpcName).toBe("read_content_admin_page");
+  expect(received).toEqual({
+    q: "cat",
+    status: "draft",
+    type: "event",
+    page: 2,
+    pageSize: 25,
+  });
+  expect(signingCalls).toBe(1);
+  expect(result).toMatchObject({
+    total: 7,
+    summary: { published: 5, drafts: 2, rescueStories: 4 },
+  });
+  expect(result.items).toHaveLength(1);
+  expect(result.items[0]?.coverImageUrl).toBe("https://example.test/private/1.png");
+});
+
+test("the combined content page falls back only when the new RPC is absent", async () => {
+  const calls: Array<{ name: string; filters: unknown }> = [];
+  let signingCalls = 0;
+  const client = {
+    rpc: async (name: string, args: { p_filters: Record<string, unknown> }) => {
+      calls.push({ name, filters: args.p_filters });
+      if (name === "read_content_admin_page") {
+        return {
+          data: null,
+          error: {
+            code: "PGRST202",
+            message:
+              "Could not find the function public.read_content_admin_page(p_filters) in the schema cache",
+          },
+        };
+      }
+      return {
+        data: {
+          total:
+            args.p_filters.status === "published"
+              ? 7
+              : args.p_filters.type === "rescue_story"
+                ? 5
+                : 3,
+          rows: [],
+        },
+        error: null,
+      };
+    },
+    storage: {
+      from: () => ({
+        createSignedUrls: async () => {
+          signingCalls++;
+          return { data: [], error: null };
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+
+  const result = await createSupabaseContentRepository(client).listAdminContentPage!({
+    page: 1,
+    pageSize: 25,
+  });
+
+  expect(result.total).toBe(3);
+  expect(result.summary).toEqual({ published: 7, drafts: 3, rescueStories: 5 });
+  expect(calls).toHaveLength(5);
+  expect(calls[0]?.name).toBe("read_content_admin_page");
+  expect(calls.slice(1).map((call) => call.name)).toEqual([
+    "read_content_admin_summaries",
+    "read_content_admin_summaries",
+    "read_content_admin_summaries",
+    "read_content_admin_summaries",
+  ]);
+  expect(signingCalls).toBe(0);
+});
+
+test("the combined content page does not hide unrelated RPC errors", async () => {
+  const failure = Object.assign(new Error("database unavailable"), { code: "08006" });
+  const client = {
+    rpc: async () => ({ data: null, error: failure }),
+  } as unknown as SupabaseClient;
+
+  await expect(
+    createSupabaseContentRepository(client).listAdminContentPage!({ page: 1, pageSize: 25 }),
+  ).rejects.toBe(failure);
+});
+
 test("detail pages stay bounded while cover and latest summary remain independent", async () => {
   const content = {
     id: "content",

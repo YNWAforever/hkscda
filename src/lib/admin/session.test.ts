@@ -175,6 +175,76 @@ describe("admin browser session", () => {
     );
   });
 
+  test("sends an unexpired assertion only to same-origin admin API paths", async () => {
+    const fetchSpy = mock(async () => Response.json({ ok: true }));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    ensureAdminSession.mockImplementation(async () => ({
+      ...tokenSet,
+      assertion: "signed-assertion",
+      assertionExpiresAt: Date.now() + 60_000,
+    }));
+
+    await fetchAdminJson("/api/admin/content");
+    await fetchAdminJson("https://evil.example/api/admin/content");
+    await fetchAdminJson("/api/stories");
+
+    const calls = fetchSpy.mock.calls as unknown as Array<[string, RequestInit]>;
+    const headersOf = (call: [string, RequestInit]) => call[1].headers as Record<string, string>;
+    expect(headersOf(calls[0]!)).toMatchObject({
+      authorization: "Bearer session-token",
+      "x-admin-session-assertion": "signed-assertion",
+    });
+    expect(headersOf(calls[1]!)).not.toHaveProperty("x-admin-session-assertion");
+    expect(headersOf(calls[2]!)).not.toHaveProperty("x-admin-session-assertion");
+  });
+
+  test("omits an expired assertion and replaces it after a 401 refresh", async () => {
+    const fetchSpy = mock(async () => Response.json({ ok: true }));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    let activeSession: AdminSessionTokenSet = {
+      ...tokenSet,
+      assertion: "expired-assertion",
+      assertionExpiresAt: Date.now() - 1,
+    };
+    ensureAdminSession.mockImplementation(async () => activeSession);
+
+    await fetchAdminJson("/api/admin/content");
+    const firstHeaders = (fetchSpy.mock.calls as unknown as Array<[string, RequestInit]>)[0]![1]
+      .headers as Record<string, string>;
+    expect(firstHeaders).not.toHaveProperty("x-admin-session-assertion");
+
+    let call = 0;
+    globalThis.fetch = mock(async () => {
+      call += 1;
+      return call === 1
+        ? Response.json({ error: "expired" }, { status: 401 })
+        : Response.json({ ok: true });
+    }) as unknown as typeof fetch;
+    activeSession = {
+      ...tokenSet,
+      assertion: "fresh-assertion",
+      assertionExpiresAt: Date.now() + 60_000,
+    };
+    refreshAdminSession.mockImplementation(async () => {
+      activeSession = {
+        ...tokenSet,
+        accessToken: "refreshed-token",
+        assertion: "refreshed-assertion",
+        assertionExpiresAt: Date.now() + 60_000,
+      };
+      return activeSession;
+    });
+
+    await fetchAdminJson("/api/admin/content");
+    const retryHeaders = (
+      globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }
+    ).mock.calls[1]![1].headers as Record<string, string>;
+    expect(retryHeaders).toMatchObject({
+      authorization: "Bearer refreshed-token",
+      "x-admin-session-assertion": "refreshed-assertion",
+    });
+  });
+
   test("omits the JSON content type for a FormData body", async () => {
     const fetchSpy = mock(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       Response.json({ ok: true }),

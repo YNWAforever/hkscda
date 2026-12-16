@@ -1304,6 +1304,49 @@ describe("createContentService listAdminContent", () => {
       pageSize: 1,
     });
   });
+
+  test("uses one repository page read when the combined RPC is available", async () => {
+    const calls: unknown[] = [];
+    const { repo } = createRepo({
+      listAdminContent: async () => {
+        throw new Error("combined page read must not use the list-only path");
+      },
+      listAdminContentTotal: async () => {
+        throw new Error("combined page read must not use separate total reads");
+      },
+      listAdminContentPage: async (input) => {
+        calls.push(input);
+        return {
+          items: [],
+          total: 4,
+          summary: { published: 1, drafts: 2, rescueStories: 3 },
+        };
+      },
+    });
+    const service = createContentService({ repo, publicBaseUrl: "https://example.test" });
+
+    await expect(
+      service.listAdminContentPage({
+        q: "cat",
+        type: "event",
+        status: "draft",
+        page: 4,
+        pageSize: 50,
+      }),
+    ).resolves.toEqual({
+      items: [],
+      total: 4,
+      summary: { published: 1, drafts: 2, rescueStories: 3 },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      q: "cat",
+      type: "event",
+      status: "draft",
+      page: 4,
+      pageSize: 50,
+    });
+  });
 });
 
 describe("createContentService searchLinks", () => {

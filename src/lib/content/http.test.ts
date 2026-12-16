@@ -108,6 +108,14 @@ function createService(overrides: Record<string, unknown> = {}) {
       calls.push("listAdminContentSummary");
       return { published: 1, drafts: 2, rescueStories: 3 };
     },
+    async listAdminContentPage() {
+      calls.push("listAdminContentPage");
+      return {
+        items: [],
+        total: 0,
+        summary: { published: 1, drafts: 2, rescueStories: 3 },
+      };
+    },
     async createContent() {
       calls.push("createContent");
       return { id: "content-1" };
@@ -293,7 +301,7 @@ describe("createContentHandlers", () => {
       total: 0,
       summary: { published: 1, drafts: 2, rescueStories: 3 },
     });
-    expect(service.calls).toEqual(["listAdminContent", "listAdminContentSummary"]);
+    expect(service.calls).toEqual(["listAdminContentPage"]);
   });
   test("rejects admin requests before service work when auth is missing", async () => {
     const service = createService();

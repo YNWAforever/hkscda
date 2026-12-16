@@ -698,6 +698,16 @@ export const releaseManifest: SchemaRequirement[] = [
   {
     kind: "function",
     schema: "public",
+    name: "read_content_admin_page",
+    feature: "content",
+    required: true,
+    arguments: "p_filters jsonb",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
     name: "read_published_content_snapshots",
     feature: "release",
     required: true,

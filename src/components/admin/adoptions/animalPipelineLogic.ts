@@ -8,6 +8,7 @@ import type {
   AnimalPipelineRow,
   AnimalPositionSummary,
   ArrivalSourceSummary,
+  CoordinatorReferenceResult,
 } from "../../../lib/adoptions/types";
 
 export type {
@@ -31,7 +32,7 @@ export type AnimalPipelineGroup = {
   rows: AnimalPipelineRow[];
 };
 
-type PipelineLookup = "positions" | "arrivalSources";
+export type PipelineLookup = "positions" | "arrivalSources" | "statuses";
 
 /**
  * The text of a failed lookup: the lookup's name, then its cause in `language`. A session error
@@ -76,6 +77,22 @@ export async function readPipelineLookup<T>(
   } catch (error) {
     throw new PipelineLookupError(lookup, error);
   }
+}
+
+/**
+ * Turns one bundled reference result into the same distinguished error the separate
+ * lookups used to raise. A whole-request failure wraps every lookup; a partial response
+ * only wraps the lookup that failed.
+ */
+export function coordinatorReferenceLookupError(
+  lookup: PipelineLookup,
+  result: CoordinatorReferenceResult<unknown> | undefined,
+  requestError: unknown,
+): Error | null {
+  if (result) {
+    return result.ok ? null : new PipelineLookupError(lookup, new Error(result.error));
+  }
+  return requestError ? new PipelineLookupError(lookup, requestError) : null;
 }
 
 /**

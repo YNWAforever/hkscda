@@ -161,6 +161,7 @@ import { Route as ApiAdminAdoptionsArrivalSourcesRouteImport } from './routes/ap
 import { Route as ApiAdminAdoptionsAssignmentBulkRouteImport } from './routes/api/admin/adoptions/assignment-bulk'
 import { Route as ApiAdminAdoptionsCasesRouteImport } from './routes/api/admin/adoptions/cases'
 import { Route as ApiAdminAdoptionsPositionsRouteImport } from './routes/api/admin/adoptions/positions'
+import { Route as ApiAdminAdoptionsReferenceDataRouteImport } from './routes/api/admin/adoptions/reference-data'
 import { Route as ApiAdminAdoptionsStatusesRouteImport } from './routes/api/admin/adoptions/statuses'
 import { Route as ApiAdminAdoptionsTasksRouteImport } from './routes/api/admin/adoptions/tasks'
 import { Route as ApiAdminAnimalsListRouteImport } from './routes/api/admin/animals/list'
@@ -1104,6 +1105,12 @@ const ApiAdminAdoptionsPositionsRoute =
   ApiAdminAdoptionsPositionsRouteImport.update({
     id: '/api/admin/adoptions/positions',
     path: '/api/admin/adoptions/positions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAdminAdoptionsReferenceDataRoute =
+  ApiAdminAdoptionsReferenceDataRouteImport.update({
+    id: '/api/admin/adoptions/reference-data',
+    path: '/api/admin/adoptions/reference-data',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiAdminAdoptionsStatusesRoute =
@@ -2150,6 +2157,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/adoptions/assignment-bulk': typeof ApiAdminAdoptionsAssignmentBulkRoute
   '/api/admin/adoptions/cases': typeof ApiAdminAdoptionsCasesRouteWithChildren
   '/api/admin/adoptions/positions': typeof ApiAdminAdoptionsPositionsRoute
+  '/api/admin/adoptions/reference-data': typeof ApiAdminAdoptionsReferenceDataRoute
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
@@ -2455,6 +2463,7 @@ export interface FileRoutesByTo {
   '/api/admin/adoptions/assignment-bulk': typeof ApiAdminAdoptionsAssignmentBulkRoute
   '/api/admin/adoptions/cases': typeof ApiAdminAdoptionsCasesRouteWithChildren
   '/api/admin/adoptions/positions': typeof ApiAdminAdoptionsPositionsRoute
+  '/api/admin/adoptions/reference-data': typeof ApiAdminAdoptionsReferenceDataRoute
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
@@ -2762,6 +2771,7 @@ export interface FileRoutesById {
   '/api/admin/adoptions/assignment-bulk': typeof ApiAdminAdoptionsAssignmentBulkRoute
   '/api/admin/adoptions/cases': typeof ApiAdminAdoptionsCasesRouteWithChildren
   '/api/admin/adoptions/positions': typeof ApiAdminAdoptionsPositionsRoute
+  '/api/admin/adoptions/reference-data': typeof ApiAdminAdoptionsReferenceDataRoute
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
@@ -3070,6 +3080,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/assignment-bulk'
     | '/api/admin/adoptions/cases'
     | '/api/admin/adoptions/positions'
+    | '/api/admin/adoptions/reference-data'
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
@@ -3375,6 +3386,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/assignment-bulk'
     | '/api/admin/adoptions/cases'
     | '/api/admin/adoptions/positions'
+    | '/api/admin/adoptions/reference-data'
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
@@ -3681,6 +3693,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/assignment-bulk'
     | '/api/admin/adoptions/cases'
     | '/api/admin/adoptions/positions'
+    | '/api/admin/adoptions/reference-data'
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
@@ -3948,6 +3961,7 @@ export interface RootRouteChildren {
   ApiAdminAdoptionsAssignmentBulkRoute: typeof ApiAdminAdoptionsAssignmentBulkRoute
   ApiAdminAdoptionsCasesRoute: typeof ApiAdminAdoptionsCasesRouteWithChildren
   ApiAdminAdoptionsPositionsRoute: typeof ApiAdminAdoptionsPositionsRoute
+  ApiAdminAdoptionsReferenceDataRoute: typeof ApiAdminAdoptionsReferenceDataRoute
   ApiAdminAdoptionsStatusesRoute: typeof ApiAdminAdoptionsStatusesRouteWithChildren
   ApiAdminAdoptionsTasksRoute: typeof ApiAdminAdoptionsTasksRouteWithChildren
   ApiAdminAnimalsListRoute: typeof ApiAdminAnimalsListRoute
@@ -5086,6 +5100,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/adoptions/positions'
       fullPath: '/api/admin/adoptions/positions'
       preLoaderRoute: typeof ApiAdminAdoptionsPositionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/adoptions/reference-data': {
+      id: '/api/admin/adoptions/reference-data'
+      path: '/api/admin/adoptions/reference-data'
+      fullPath: '/api/admin/adoptions/reference-data'
+      preLoaderRoute: typeof ApiAdminAdoptionsReferenceDataRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/adoptions/statuses': {
@@ -7084,6 +7105,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminAdoptionsAssignmentBulkRoute: ApiAdminAdoptionsAssignmentBulkRoute,
   ApiAdminAdoptionsCasesRoute: ApiAdminAdoptionsCasesRouteWithChildren,
   ApiAdminAdoptionsPositionsRoute: ApiAdminAdoptionsPositionsRoute,
+  ApiAdminAdoptionsReferenceDataRoute: ApiAdminAdoptionsReferenceDataRoute,
   ApiAdminAdoptionsStatusesRoute: ApiAdminAdoptionsStatusesRouteWithChildren,
   ApiAdminAdoptionsTasksRoute: ApiAdminAdoptionsTasksRouteWithChildren,
   ApiAdminAnimalsListRoute: ApiAdminAnimalsListRoute,

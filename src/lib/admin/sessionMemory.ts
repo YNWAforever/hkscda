@@ -16,6 +16,10 @@ export type AdminSessionTokenSet = {
   expiresAt: number;
   /** The Supabase auth user id, used to fence requests against account switches. */
   authUserId: string;
+  /** Short-lived server-signed proof bound to this exact access token. */
+  assertion?: string;
+  /** Unix epoch milliseconds at which the assertion expires. */
+  assertionExpiresAt?: number;
 };
 
 export const ADMIN_SESSION_LOGIN_PATH = "/api/admin/session/login";
@@ -148,11 +152,21 @@ function parseTokenSet(value: unknown): AdminSessionTokenSet {
   ) {
     throw new AdminSessionRequestError("unavailable");
   }
-  return {
+  const tokenSet: AdminSessionTokenSet = {
     accessToken: body.accessToken,
     expiresAt: body.expiresAt,
     authUserId: body.authUserId,
   };
+  if (
+    typeof body.assertion === "string" &&
+    body.assertion &&
+    typeof body.assertionExpiresAt === "number" &&
+    Number.isFinite(body.assertionExpiresAt)
+  ) {
+    tokenSet.assertion = body.assertion;
+    tokenSet.assertionExpiresAt = body.assertionExpiresAt;
+  }
+  return tokenSet;
 }
 
 function parseAdminIdentity(value: unknown, expectedAuthUserId: string): AdminIdentity {

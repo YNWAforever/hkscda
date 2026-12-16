@@ -19,7 +19,7 @@ test.skipIf(!enabled)(
   async () => {
     const db = new SQL(url!);
     const marker = `cms-read-${crypto.randomUUID()}`;
-    const rollback = new Error("synthetic rollback");
+    const rollback = new Error("phase2-preview rollback");
     try {
       await db.begin(async (tx) => {
         await tx`insert into public.content_item(slug,type,title,summary,status,published_at) select ${marker}||'-'||n,'rescue_story',${marker},'Synthetic bounded read fixture','published',now() from generate_series(1,1201) n`;
@@ -45,6 +45,26 @@ test.skipIf(!enabled)(
         expect(page.result.rows[0].updates).toHaveLength(1);
         expect(page.result.rows[0].media).toHaveLength(1);
         expect(page.result.rows[0].updates[0].body).toBeUndefined();
+
+        const [combined] =
+          await tx`select public.read_content_admin_page(${filters}::jsonb) as result`;
+        expect(combined.result.total).toBe(page.result.total);
+        expect(combined.result.rows).toEqual(page.result.rows);
+        const summaryTotal = async (summaryFilters: Record<string, unknown>) => {
+          const [row] =
+            await tx`select public.read_content_admin_summaries(${summaryFilters}::jsonb) as result`;
+          return row.result.total as number;
+        };
+        expect(combined.result.summary).toEqual({
+          published: await summaryTotal({ ...filters, status: "published" }),
+          drafts: await summaryTotal({ ...filters, status: "draft" }),
+          rescueStories: await summaryTotal({ ...filters, type: "rescue_story" }),
+        });
+        expect(combined.result.summary).toEqual({
+          published: 1201,
+          drafts: 0,
+          rescueStories: 1201,
+        });
 
         const mapOnFilters = { rescueRegion: marker, mapVisibility: "on" };
         const [mapOn] =
@@ -78,10 +98,16 @@ test.skipIf(!enabled)(
         const [plan] =
           await tx`explain (analyze,buffers,format json) select public.read_content_admin_summaries(${filters}::jsonb)`;
         expect(plan).toBeDefined();
+        const [combinedPlan] =
+          await tx`explain (analyze,buffers,format json) select public.read_content_admin_page(${filters}::jsonb)`;
+        expect(combinedPlan).toBeDefined();
         for (const role of ["anon", "authenticated"]) {
           const [access] =
             await tx`select has_function_privilege(${role},'public.read_content_authoring_detail(uuid,integer)','EXECUTE') as allowed`;
           expect(access.allowed).toBe(false);
+          const [pageAccess] =
+            await tx`select has_function_privilege(${role},'public.read_content_admin_page(jsonb)','EXECUTE') as allowed`;
+          expect(pageAccess.allowed).toBe(false);
         }
         throw rollback;
       });
@@ -114,6 +140,50 @@ test.skipIf(!enabled)(
         expect(await count({ publishedTo: "2026-11-25" })).toBe(1);
         expect(await count({ publishedTo: "2026-11-24" })).toBe(0);
         expect(await count({ publishedFrom: "2026-11-26" })).toBe(0);
+        throw rollback;
+      });
+    } catch (error) {
+      if (error !== rollback) throw error;
+    } finally {
+      await db.close();
+    }
+  },
+  60000,
+);
+
+test.skipIf(!enabled)(
+  "combined page totals preserve override-only published/draft and rescue-story filters",
+  async () => {
+    const db = new SQL(url!);
+    const marker = `cms-page-${crypto.randomUUID()}`;
+    const rollback = new Error("synthetic rollback");
+    try {
+      await db.begin(async (tx) => {
+        await tx`
+          insert into public.content_item(slug,type,title,summary,status,published_at)
+          values
+            (${marker + "-published-event"},'event',${marker + " published event"},'Synthetic','published',now()),
+            (${marker + "-draft-event"},'event',${marker + " draft event"},'Synthetic','draft',null),
+            (${marker + "-published-story"},'rescue_story',${marker + " published story"},'Synthetic','published',now()),
+            (${marker + "-draft-story"},'rescue_story',${marker + " draft story"},'Synthetic','draft',null)
+        `;
+        const totalFor = async (filters: Record<string, unknown>) => {
+          const [row] =
+            await tx`select public.read_content_admin_summaries(${filters}::jsonb) as result`;
+          return row.result.total as number;
+        };
+        for (const filters of [
+          { q: marker, type: "event", page: 2, pageSize: 10 },
+          { q: marker, status: "published", page: 3, pageSize: 5 },
+        ]) {
+          const [combined] =
+            await tx`select public.read_content_admin_page(${filters}::jsonb) as result`;
+          expect(combined.result.summary).toEqual({
+            published: await totalFor({ ...filters, status: "published" }),
+            drafts: await totalFor({ ...filters, status: "draft" }),
+            rescueStories: await totalFor({ ...filters, type: "rescue_story" }),
+          });
+        }
         throw rollback;
       });
     } catch (error) {

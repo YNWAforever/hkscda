@@ -10,6 +10,7 @@ import {
 } from "./access";
 import { ADMIN_IDENTITY_QUERY_KEY, adminIdentityQueryOptions } from "./identity";
 import type { AdminLanguage } from "./language";
+import { ADMIN_SESSION_ASSERTION_HEADER } from "./sessionAssertion";
 import {
   adminSessionSnapshot,
   bootstrapAdminSessionDetailed,
@@ -118,9 +119,10 @@ export class AdminApiError extends Error {
   readonly code?: string;
   readonly fields?: AdminApiErrorFields;
 }
-export async function getAdminAccessToken(expectedActorUserId?: string) {
-  // The token lives only in this tab's memory; the persistent half of the session is the
-  // HttpOnly refresh cookie behind the session BFF endpoints.
+
+const ASSERTION_CLOCK_SKEW_MS = 2_000;
+
+async function getAdminSessionCredentials(expectedActorUserId?: string) {
   let session;
   try {
     session = await ensureAdminSession();
@@ -129,7 +131,19 @@ export async function getAdminAccessToken(expectedActorUserId?: string) {
   }
   if (expectedActorUserId && session.authUserId !== expectedActorUserId)
     throw new AdminSessionError("identity_changed");
-  return session.accessToken;
+  const assertion =
+    session.assertion &&
+    typeof session.assertionExpiresAt === "number" &&
+    session.assertionExpiresAt - ASSERTION_CLOCK_SKEW_MS > Date.now()
+      ? session.assertion
+      : undefined;
+  return { accessToken: session.accessToken, assertion };
+}
+
+export async function getAdminAccessToken(expectedActorUserId?: string) {
+  // The token lives only in this tab's memory; the persistent half of the session is the
+  // HttpOnly refresh cookie behind the session BFF endpoints.
+  return (await getAdminSessionCredentials(expectedActorUserId)).accessToken;
 }
 
 /**
@@ -164,14 +178,33 @@ function attachStatus(error: Error, status: number | null): boolean {
   return (error as { status?: unknown }).status === status;
 }
 
-async function requestAdminJson(path: string, init: RequestInit | undefined, token: string) {
+function isSameOriginAdminApiPath(path: string) {
+  try {
+    const base = typeof window === "undefined" ? "https://admin.invalid" : window.location.origin;
+    const url = new URL(path, base);
+    return url.origin === base && url.pathname.startsWith("/api/admin/");
+  } catch {
+    return false;
+  }
+}
+
+async function requestAdminJson(
+  path: string,
+  init: RequestInit | undefined,
+  credentials: { accessToken: string; assertion?: string },
+) {
   const isFormData = init?.body instanceof FormData;
+  const assertionHeaders: Record<string, string> =
+    credentials.assertion && isSameOriginAdminApiPath(path)
+      ? { [ADMIN_SESSION_ASSERTION_HEADER]: credentials.assertion }
+      : {};
   return fetch(path, {
     ...init,
     headers: {
       ...(isFormData ? {} : { "content-type": "application/json" }),
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${credentials.accessToken}`,
       ...init?.headers,
+      ...assertionHeaders,
     },
   }).catch((error: unknown) => {
     // A request that never got a response has no status. The error is rethrown as it was, so
@@ -189,8 +222,8 @@ export async function fetchAdminJson<T>(
   init?: RequestInit,
   expectedActorUserId?: string,
 ): Promise<T> {
-  let token = await getAdminAccessToken(expectedActorUserId);
-  let response = await requestAdminJson(path, init, token);
+  let credentials = await getAdminSessionCredentials(expectedActorUserId);
+  let response = await requestAdminJson(path, init, credentials);
   if (response.status === 401 && adminSessionSnapshot()) {
     // The access token expired between the memory check and the request (or was revoked):
     // the refresh cookie may still be valid, so rotate once and retry once. A second 401 is
@@ -202,8 +235,8 @@ export async function fetchAdminJson<T>(
       if (failure instanceof AdminSessionError) clearAdminSession();
       throw failure;
     }
-    token = await getAdminAccessToken(expectedActorUserId);
-    response = await requestAdminJson(path, init, token);
+    credentials = await getAdminSessionCredentials(expectedActorUserId);
+    response = await requestAdminJson(path, init, credentials);
   }
 
   if (!response.ok) {

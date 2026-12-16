@@ -878,6 +878,70 @@ function snapshotMapPoint(content: ContentSummary): PublicStoryMapPoint | null {
   };
 }
 
+const adminContentEnvelopeSchema = z.object({
+  total: z.number().nonnegative(),
+  rows: z.array(
+    z.object({
+      content: z.record(z.string(), z.unknown()),
+      profile: z.record(z.string(), z.unknown()).nullable(),
+      media: z.array(z.record(z.string(), z.unknown())),
+      updates: z.array(z.record(z.string(), z.unknown())),
+    }),
+  ),
+});
+
+const adminContentPageEnvelopeSchema = adminContentEnvelopeSchema.extend({
+  summary: z.object({
+    published: z.number().nonnegative(),
+    drafts: z.number().nonnegative(),
+    rescueStories: z.number().nonnegative(),
+  }),
+});
+
+function isMissingAdminContentPageRpc(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error ? error.code : null;
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return (code === "PGRST202" || code === "42883") && message.includes("read_content_admin_page");
+}
+
+async function hydrateAdminContentRows(
+  client: SupabaseClient,
+  rows: z.infer<typeof adminContentEnvelopeSchema>["rows"],
+) {
+  const signedUrls = await adminMediaUrls(
+    client,
+    rows.flatMap((snapshot) => snapshot.media) as MediaRow[],
+  );
+  return Promise.all(
+    rows.map(async (snapshot) => {
+      const media = await Promise.all(
+        (snapshot.media as MediaRow[]).map(async (row) =>
+          toContentMedia(row, signedUrls.get(`${row.storage_bucket}/${row.storage_path}`) ?? null),
+        ),
+      );
+      const updates = (snapshot.updates as StoryUpdateRow[]).map((row) =>
+        toStoryUpdate({ ...row, body: null }, []),
+      );
+      const detail = buildContentDetail(
+        snapshot.content as ContentRow,
+        snapshot.profile ? toRescueStoryProfile(snapshot.profile as RescueStoryProfileRow) : null,
+        [],
+        media,
+        updates,
+        [],
+        [],
+      );
+      return {
+        ...snapshotSummary(detail),
+        version: detail.version,
+        contentOwner: detail.contentOwner,
+        sourceReference: detail.sourceReference,
+      };
+    }),
+  );
+}
+
 export function createSupabaseContentRepository(client: SupabaseClient): ContentRepository {
   async function readPublished(filters: Record<string, unknown>) {
     const { data, error } = await client.rpc("read_published_content_snapshots", {
@@ -945,56 +1009,50 @@ export function createSupabaseContentRepository(client: SupabaseClient): Content
         p_filters: input,
       });
       if (error) throw error;
-      const result = z
-        .object({
-          total: z.number().nonnegative(),
-          rows: z.array(
-            z.object({
-              content: z.record(z.string(), z.unknown()),
-              profile: z.record(z.string(), z.unknown()).nullable(),
-              media: z.array(z.record(z.string(), z.unknown())),
-              updates: z.array(z.record(z.string(), z.unknown())),
-            }),
-          ),
-        })
-        .parse(data);
-      const signedUrls = await adminMediaUrls(
-        client,
-        result.rows.flatMap((snapshot) => snapshot.media) as MediaRow[],
-      );
-      const items = await Promise.all(
-        result.rows.map(async (snapshot) => {
-          const media = await Promise.all(
-            (snapshot.media as MediaRow[]).map(async (row) =>
-              toContentMedia(
-                row,
-                signedUrls.get(`${row.storage_bucket}/${row.storage_path}`) ?? null,
-              ),
-            ),
-          );
-          const updates = (snapshot.updates as StoryUpdateRow[]).map((row) =>
-            toStoryUpdate({ ...row, body: null }, []),
-          );
-          const detail = buildContentDetail(
-            snapshot.content as ContentRow,
-            snapshot.profile
-              ? toRescueStoryProfile(snapshot.profile as RescueStoryProfileRow)
-              : null,
-            [],
-            media,
-            updates,
-            [],
-            [],
-          );
-          return {
-            ...snapshotSummary(detail),
-            version: detail.version,
-            contentOwner: detail.contentOwner,
-            sourceReference: detail.sourceReference,
-          };
-        }),
-      );
+      const result = adminContentEnvelopeSchema.parse(data);
+      const items = await hydrateAdminContentRows(client, result.rows);
       return { items, total: result.total };
+    },
+
+    async listAdminContentPage(input) {
+      const { data, error } = await client.rpc("read_content_admin_page", {
+        p_filters: input,
+      });
+      if (error && isMissingAdminContentPageRpc(error)) {
+        const summaryInput = { ...input, page: 1, pageSize: 1 };
+        const [listEnvelope, publishedEnvelope, draftsEnvelope, rescueEnvelope] = await Promise.all(
+          [
+            client.rpc("read_content_admin_summaries", { p_filters: input }),
+            client.rpc("read_content_admin_summaries", {
+              p_filters: { ...summaryInput, status: "published" },
+            }),
+            client.rpc("read_content_admin_summaries", {
+              p_filters: { ...summaryInput, status: "draft" },
+            }),
+            client.rpc("read_content_admin_summaries", {
+              p_filters: { ...summaryInput, type: "rescue_story" },
+            }),
+          ],
+        );
+        for (const result of [listEnvelope, publishedEnvelope, draftsEnvelope, rescueEnvelope]) {
+          if (result.error) throw result.error;
+        }
+        const list = adminContentEnvelopeSchema.parse(listEnvelope.data);
+        const totalSchema = z.object({ total: z.number().nonnegative() });
+        return {
+          items: await hydrateAdminContentRows(client, list.rows),
+          total: list.total,
+          summary: {
+            published: totalSchema.parse(publishedEnvelope.data).total,
+            drafts: totalSchema.parse(draftsEnvelope.data).total,
+            rescueStories: totalSchema.parse(rescueEnvelope.data).total,
+          },
+        };
+      }
+      if (error) throw error;
+      const result = adminContentPageEnvelopeSchema.parse(data);
+      const items = await hydrateAdminContentRows(client, result.rows);
+      return { items, total: result.total, summary: result.summary };
     },
 
     async listAdminContentTotal(input) {

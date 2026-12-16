@@ -5,6 +5,12 @@ import type { AdminRole, AdminStatus } from "./access";
 import { createSupabaseServiceClient } from "../supabase.server";
 import { requestTimingContext } from "../operations/requestTiming.server";
 import { getSharedIdentityCache, type SharedIdentityCache } from "./identityCache.server";
+import { ADMIN_SESSION_ASSERTION_HEADER } from "./sessionAssertion";
+import {
+  accessTokenExpiresAt,
+  accessTokenSubject,
+  verifyAdminSessionAssertion,
+} from "./sessionAssertion.server";
 
 export type AdminSessionOptions = {
   activatePendingInvite?: boolean;
@@ -49,36 +55,6 @@ let identityCacheGeneration = 0;
 
 function identityCacheKey(token: string) {
   return createHash("sha256").update(token).digest("hex");
-}
-
-/** Read the expiry ceiling from a JWT without treating the payload as verified. */
-function accessTokenExpiresAt(token: string): number | null {
-  const parts = token.split(".");
-  if (parts.length !== 3 || !parts[1]) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
-      exp?: unknown;
-    };
-    return typeof payload.exp === "number" && Number.isFinite(payload.exp)
-      ? payload.exp * 1000
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Read `sub` only after the token has come from the trusted provider response. */
-function accessTokenSubject(token: string): string | null {
-  const parts = token.split(".");
-  if (parts.length !== 3 || !parts[1]) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
-      sub?: unknown;
-    };
-    return typeof payload.sub === "string" && payload.sub ? payload.sub : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Forget cached verified identities between tests or after an explicit local reset. */
@@ -156,6 +132,45 @@ export async function getAdminUserFromRequest(
   const cacheKey = identityCacheKey(token);
   const cacheTtlMs = options.identityCacheTtlMs ?? ADMIN_IDENTITY_CACHE_TTL_MS;
   const cacheNow = options.cacheClock ?? Date.now;
+
+  // A server-signed assertion skips the remote Supabase Auth lookup for read-only requests,
+  // but never skips the current active-role check. Mutations and invite activation keep the
+  // full bearer verification path.
+  const assertionHeader = request.headers.get(ADMIN_SESSION_ASSERTION_HEADER);
+  if (
+    assertionHeader &&
+    !options.activatePendingInvite &&
+    (request.method === "GET" || request.method === "HEAD")
+  ) {
+    const assertion = await measure("auth", async () =>
+      verifyAdminSessionAssertion({
+        assertion: assertionHeader,
+        accessToken: token,
+        now: cacheNow(),
+      }),
+    );
+    if (assertion) {
+      const { data: admin, error: adminError } = await measure("role", () =>
+        client
+          .from("admin_user")
+          .select("id,auth_user_id,email,role,status")
+          .eq("auth_user_id", assertion.authUserId)
+          .maybeSingle(),
+      );
+      if (adminError) throw adminError;
+      if (!admin || admin.auth_user_id !== assertion.authUserId || admin.status !== "active") {
+        throw new Response("Forbidden", { status: 403 });
+      }
+      return {
+        id: admin.id,
+        authUserId: admin.auth_user_id,
+        email: admin.email,
+        role: admin.role,
+        status: admin.status,
+      };
+    }
+  }
+
   const inFlightKey = `${cacheKey}:${options.activatePendingInvite ? "activate" : "read"}`;
   if (cacheTtlMs > 0) {
     const cacheLookupStarted = clock();

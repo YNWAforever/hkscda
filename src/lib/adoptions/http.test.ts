@@ -269,6 +269,7 @@ describe("createAdoptionCoordinatorHandlers", () => {
         "getAdopter",
         "getCase",
         "getCoordinatorMonthlySummary",
+        "getCoordinatorReferenceData",
         "getStatus",
         "getTask",
         "listAdopters",

@@ -18,6 +18,7 @@ import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure } from "../LoadFailure";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
+import { coordinatorReferenceDataQuery } from "./coordinatorReferenceDataQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
   buildStatusMutationPayload,
@@ -156,7 +157,10 @@ export function StatusAdmin() {
       });
     },
     onSuccess: async ({ status }) => {
-      await queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: coordinatorReferenceDataQuery.queryKey }),
+      ]);
       setSelectedCategory(status.category);
       setForm(createBlankStatusForm(status.category));
       setOriginalForm(null);
@@ -171,7 +175,10 @@ export function StatusAdmin() {
   >({
     mutationFn: (variables) => sendStatusDelete(variables, language),
     onSuccess: async (_response, status) => {
-      await queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: coordinatorStatusesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: coordinatorReferenceDataQuery.queryKey }),
+      ]);
       setForm(createBlankStatusForm(status.category));
       setOriginalForm(null);
     },

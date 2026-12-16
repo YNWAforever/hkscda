@@ -540,10 +540,38 @@ describe("lists, locale and injection", () => {
 
 describe("coordinator navigation and search", () => {
   test(
-    "the case list uses statuses loaded by the animal pipeline",
+    "the case list uses statuses loaded by the animal pipeline reference bundle",
     async () => {
       await signInAsAdminAndOpenDashboard();
+      let referenceReads = 0;
       let statusReads = 0;
+      await page.route("**/api/admin/adoptions/reference-data", async (route) => {
+        referenceReads++;
+        await route.fulfill({
+          json: {
+            positions: { ok: true, data: [] },
+            arrivalSources: { ok: true, data: [] },
+            statuses: {
+              ok: true,
+              data: [
+                {
+                  id: "00000000-0000-4000-8000-000000000001",
+                  key: "fixture",
+                  labelZh: "測試狀態",
+                  labelEn: "Fixture status",
+                  category: "adoption_case",
+                  sortOrder: 1,
+                  color: "blue",
+                  isActive: true,
+                  isSystem: false,
+                  isClosing: false,
+                  isFinal: false,
+                },
+              ],
+            },
+          },
+        });
+      });
       await page.route("**/api/admin/adoptions/statuses", async (route) => {
         statusReads++;
         await route.fulfill({
@@ -563,14 +591,16 @@ describe("coordinator navigation and search", () => {
         });
       });
       const loaded = page.waitForResponse((response) =>
-        response.url().endsWith("/api/admin/adoptions/statuses"),
+        response.url().endsWith("/api/admin/adoptions/reference-data"),
       );
       await page.goto(`${APP}/admin/coordinator/animals`);
       await (await loaded).finished();
+      await page.getByRole("heading", { name: "動物流程" }).waitFor();
       await page.locator('a[href="/admin/applications"]:visible').first().click();
       await page.getByRole("combobox", { name: "按個案狀態篩選" }).click();
       await page.getByRole("option", { name: /測試狀態/ }).waitFor();
-      expect(statusReads).toBe(1);
+      expect(referenceReads).toBe(1);
+      expect(statusReads).toBe(0);
     },
     TEST_TIMEOUT,
   );
