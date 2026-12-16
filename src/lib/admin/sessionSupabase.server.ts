@@ -1,4 +1,6 @@
 import { getClientIp, enforceRateLimit } from "../security/rate-limit.server";
+import { getAdminUserFromRequest, invalidateAdminIdentityCache } from "./session.server";
+import { createSupabaseServiceClient } from "../supabase.server";
 import {
   AdminAuthProviderError,
   createAdminSessionBff,
@@ -139,6 +141,17 @@ export function createSupabaseAdminAuthProvider(
 export function createLiveAdminSessionBff() {
   return createAdminSessionBff({
     auth: createSupabaseAdminAuthProvider(),
+    resolveAdmin: async (tokens) => {
+      const client = createSupabaseServiceClient();
+      return getAdminUserFromRequest(
+        new Request("https://internal.invalid/api/admin/session/bootstrap", {
+          headers: { authorization: `Bearer ${tokens.accessToken}` },
+        }),
+        client,
+        { activatePendingInvite: true },
+      );
+    },
+    invalidateIdentity: () => invalidateAdminIdentityCache(),
     getClientIp,
     // Same limiter as the public forms, fail-open when Upstash is not configured: an admin
     // must not be locked out of sign-in because the optional rate limiter is absent.

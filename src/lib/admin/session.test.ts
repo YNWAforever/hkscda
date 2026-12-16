@@ -14,6 +14,9 @@ const adminSessionSnapshot = mock((): AdminSessionTokenSet | null => tokenSet);
 const clearAdminSession = mock(() => {});
 const logoutAdminSession = mock(async () => {});
 const bootstrapAdminSession = mock(async (): Promise<AdminSessionTokenSet | null> => tokenSet);
+const bootstrapAdminSessionDetailed = mock(async () => ({
+  tokens: await ensureAdminSession(),
+}));
 
 mock.module("./sessionMemory", () => ({
   ensureAdminSession,
@@ -22,6 +25,7 @@ mock.module("./sessionMemory", () => ({
   clearAdminSession,
   logoutAdminSession,
   bootstrapAdminSession,
+  bootstrapAdminSessionDetailed,
 }));
 
 const {
@@ -47,6 +51,9 @@ describe("admin browser session", () => {
   beforeEach(() => {
     ensureAdminSession.mockImplementation(async () => tokenSet);
     refreshAdminSession.mockImplementation(async () => tokenSet);
+    bootstrapAdminSessionDetailed.mockImplementation(async () => ({
+      tokens: await ensureAdminSession(),
+    }));
     adminSessionSnapshot.mockImplementation(() => tokenSet);
   });
 
@@ -313,6 +320,9 @@ describe("requireSignedInAdminIdentity", () => {
 
   beforeEach(() => {
     ensureAdminSession.mockImplementation(async () => tokenSet);
+    bootstrapAdminSessionDetailed.mockImplementation(async () => ({
+      tokens: await ensureAdminSession(),
+    }));
     adminSessionSnapshot.mockImplementation(() => tokenSet);
     refreshAdminSession.mockImplementation(async () => tokenSet);
     globalThis.fetch = mock(async () =>
@@ -330,6 +340,79 @@ describe("requireSignedInAdminIdentity", () => {
     const queryClient = new QueryClient();
     const { admin } = await requireSignedInAdminIdentity(queryClient);
     expect(admin.role).toBe("admin");
+  });
+
+  test("cold bootstrap returns the verified identity without a second /api/admin/me call", async () => {
+    const fetchSpy = mock(async () => {
+      throw new Error("must not fetch");
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    bootstrapAdminSessionDetailed.mockImplementation(async () => ({
+      tokens: tokenSet,
+      admin: {
+        id: "a1",
+        authUserId: "auth-a",
+        email: "a@b.c",
+        role: "admin",
+        status: "active",
+      },
+    }));
+    const queryClient = new QueryClient();
+
+    const { admin } = await requireSignedInAdminIdentity(queryClient);
+
+    expect(admin.authUserId).toBe("auth-a");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData<{ admin: unknown }>(["admin-me"])).toEqual({ admin });
+  });
+
+  test("cold bootstrap refuses to publish a mismatched or inactive identity", async () => {
+    for (const admin of [
+      {
+        id: "a1",
+        authUserId: "auth-other",
+        email: "a@b.c",
+        role: "admin" as const,
+        status: "active" as const,
+      },
+      {
+        id: "a1",
+        authUserId: "auth-a",
+        email: "a@b.c",
+        role: "admin" as const,
+        status: "disabled" as const,
+      },
+    ]) {
+      bootstrapAdminSessionDetailed.mockImplementation(async () => ({
+        tokens: tokenSet,
+        admin,
+      }));
+      const queryClient = new QueryClient();
+      await expect(requireSignedInAdminIdentity(queryClient)).rejects.toMatchObject({
+        code: "identity_changed",
+      });
+      expect(queryClient.getQueryData(["admin-me"])).toBeUndefined();
+    }
+  });
+
+  test("bootstrap no_admin_access redirects with the reason and clears the session", async () => {
+    bootstrapAdminSessionDetailed.mockImplementation(() =>
+      Promise.reject(
+        Object.assign(new Error("no access"), {
+          name: "AdminSessionBootstrapError",
+          reason: "no_admin_access",
+          status: 403,
+        }),
+      ),
+    );
+    logoutAdminSession.mockClear();
+    const thrown = await requireSignedInAdminIdentity(new QueryClient()).catch(
+      (error: unknown) => error,
+    );
+    expect(thrown).toMatchObject({
+      options: { to: "/admin/login", search: { reason: "no_admin_access" } },
+    });
+    expect(logoutAdminSession).toHaveBeenCalled();
   });
 
   test("BUG-31: a 401 identity fetch clears the session and sends the admin to sign-in", async () => {

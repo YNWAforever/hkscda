@@ -13,6 +13,7 @@ import {
   readCookie,
   serializeSessionCookie,
 } from "./sessionCookies";
+import type { AdminIdentity } from "./access";
 
 /** A Supabase session as the BFF needs it: tokens plus the account they belong to. */
 export type AdminTokenSet = {
@@ -49,6 +50,10 @@ export type AdminAuthProvider = {
 
 export type AdminSessionBffDeps = {
   auth: AdminAuthProvider;
+  /** Resolves the admin row for a freshly refreshed access token. */
+  resolveAdmin?: (tokens: AdminTokenSet) => Promise<AdminIdentity>;
+  /** Clears this isolate's verified-identity cache after a sign-out. */
+  invalidateIdentity?: () => void;
   /** Only login is rate limited with the existing limiter. */
   rateLimit?: (identifier: string) => Promise<RateLimitResult>;
   getClientIp: (request: Request) => string;
@@ -220,6 +225,67 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
       }
     },
 
+    /**
+     * `POST /api/admin/session/bootstrap` — one page-load round trip for refresh + identity.
+     * It returns tokens and the admin identity only after the refreshed token resolves to an
+     * active or newly activated admin row.
+     */
+    async bootstrap({ request }: { request: Request }): Promise<Response> {
+      const methodError = methodNotAllowed(request);
+      if (methodError) return methodError;
+      if (isCrossSiteRequest(request))
+        return json({ error: "Cross-origin request rejected" }, { status: 403 });
+
+      const refreshToken = readCookie(request.headers.get("cookie"), ADMIN_REFRESH_COOKIE);
+      if (!refreshToken) {
+        return json({ error: "Session expired" }, { status: 401, cookies: clearedCookies() });
+      }
+      if (!deps.resolveAdmin) {
+        console.error("Admin session bootstrap has no identity resolver");
+        return json({ error: UNAVAILABLE }, { status: 503, headers: NO_STORE });
+      }
+
+      let tokens: AdminTokenSet;
+      try {
+        tokens = await deps.auth.refresh(refreshToken);
+      } catch (error) {
+        const response = providerFailure(error);
+        if (response.status === 401) {
+          response.headers.append("set-cookie", clearSessionCookie(ADMIN_ACCESS_COOKIE));
+          response.headers.append("set-cookie", clearSessionCookie(ADMIN_REFRESH_COOKIE));
+        }
+        return response;
+      }
+
+      const rotated = setSessionCookies(tokens, now);
+      const payload = {
+        accessToken: tokens.accessToken,
+        expiresAt: tokens.expiresAt,
+        authUserId: tokens.authUserId,
+      };
+      try {
+        const admin = await deps.resolveAdmin(tokens);
+        if (!admin || admin.authUserId !== tokens.authUserId || admin.status !== "active") {
+          return json({ error: "Forbidden" }, { status: 403, cookies: clearedCookies() });
+        }
+        return json({ ...payload, admin }, { status: 200, cookies: rotated });
+      } catch (error) {
+        if (error instanceof Response && (error.status === 401 || error.status === 403)) {
+          return json(
+            { error: error.status === 403 ? "Forbidden" : "Invalid authorization token" },
+            { status: error.status, cookies: clearedCookies() },
+          );
+        }
+        // The refresh token was already rotated. Keep the new cookies so a transient identity
+        // lookup failure does not lock the browser out with the now-invalid old token.
+        console.error(
+          "Admin session bootstrap identity failure",
+          error instanceof Error ? error.name : "UnknownError",
+        );
+        return json({ error: UNAVAILABLE }, { status: 503, cookies: rotated });
+      }
+    },
+
     /** `POST /api/admin/session/logout` — revokes the refresh token when possible, clears cookies. */
     async logout({ request }: { request: Request }): Promise<Response> {
       const methodError = methodNotAllowed(request);
@@ -236,6 +302,11 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
           // server-side revocation is best effort (expired access token, provider outage).
           console.error("Admin session revoke failed", error);
         });
+      }
+      try {
+        deps.invalidateIdentity?.();
+      } catch {
+        // Signing out the browser must still succeed if cache cleanup throws.
       }
 
       return json({ ok: true }, { status: 200, cookies: clearedCookies() });

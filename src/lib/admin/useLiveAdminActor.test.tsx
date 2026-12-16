@@ -48,6 +48,11 @@ mock.module("./sessionMemory", () => ({
     return () => listeners.delete(listener);
   },
   bootstrapAdminSession: () => bootstrap(),
+  bootstrapAdminSessionDetailed: async () => {
+    const tokens = await bootstrap();
+    if (!tokens) throw new Error("not signed in");
+    return { tokens };
+  },
   // Imported by session.ts, which identity.ts pulls in for the real query options.
   ensureAdminSession: async () => {
     if (!session) throw new Error("not signed in");

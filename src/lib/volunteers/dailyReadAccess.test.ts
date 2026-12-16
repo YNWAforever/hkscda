@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireAdmin } from "../admin/session.server";
+import { clearAdminIdentityCache, requireAdmin } from "../admin/session.server";
 
 // Real server authorization with offline Auth/admin_user responses, not real Auth or RLS.
 function clientFor(role: string | null, status = "active", expired = false) {
@@ -49,6 +49,8 @@ function clientFor(role: string | null, status = "active", expired = false) {
 }
 
 describe("daily read: existing admin/staff server boundary (mock Auth transport)", () => {
+  beforeEach(() => clearAdminIdentityCache());
+
   for (const role of ["admin", "staff"] as const) {
     test(`${role} remains allowed without a business or invite write`, async () => {
       const fixture = clientFor(role);

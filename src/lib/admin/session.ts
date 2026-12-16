@@ -12,10 +12,12 @@ import { ADMIN_IDENTITY_QUERY_KEY, adminIdentityQueryOptions } from "./identity"
 import type { AdminLanguage } from "./language";
 import {
   adminSessionSnapshot,
+  bootstrapAdminSessionDetailed,
   clearAdminSession,
   ensureAdminSession,
   logoutAdminSession,
   refreshAdminSession,
+  type AdminSessionBootstrap,
 } from "./sessionMemory";
 
 export type AdminMeResponse = {
@@ -279,16 +281,56 @@ function safeErrorFields(value: unknown): AdminApiErrorFields | undefined {
 }
 
 export async function requireSignedInAdminIdentity(queryClient: QueryClient) {
-  const session = await ensureAdminSession().catch((error: unknown) => {
-    const failure = sessionFailure(error);
-    // A temporary failure is the route's error state, with a retry; only a lapsed session
-    // goes to sign-in.
-    if (!(failure instanceof AdminSessionError)) throw failure;
-    return null;
-  });
-  if (!session) {
-    queryClient.removeQueries({ queryKey: ADMIN_IDENTITY_QUERY_KEY });
-    throw redirect({ to: "/admin/login" });
+  let bootstrapped: AdminSessionBootstrap;
+  try {
+    bootstrapped = await bootstrapAdminSessionDetailed();
+  } catch (error) {
+    const reason = bootstrapFailureReason(error);
+    if (reason === "no_admin_access") {
+      queryClient.removeQueries({ queryKey: ADMIN_IDENTITY_QUERY_KEY });
+      clearAdminSession();
+      await logoutAdminSession().catch(() => undefined);
+      throw redirect({
+        to: "/admin/login",
+        search: { reason: NO_ADMIN_ACCESS_LOGIN_REASON },
+      });
+    }
+    if (reason === "not_signed_in" || error instanceof AdminSessionError) {
+      queryClient.removeQueries({ queryKey: ADMIN_IDENTITY_QUERY_KEY });
+      clearAdminSession();
+      throw redirect({ to: "/admin/login" });
+    }
+    if (reason === "rate_limited" || reason === "unavailable") {
+      const status = (error as { status?: unknown }).status;
+      throw new AdminHttpError(
+        "Sign-in is temporarily unavailable. Please try again later.",
+        status === null
+          ? null
+          : typeof status === "number"
+            ? status
+            : reason === "rate_limited"
+              ? 429
+              : 503,
+      );
+    }
+    throw error;
+  }
+
+  const session = bootstrapped.tokens;
+  if (bootstrapped.admin) {
+    if (
+      bootstrapped.admin.authUserId !== session.authUserId ||
+      bootstrapped.admin.status !== "active"
+    ) {
+      queryClient.removeQueries({ queryKey: ADMIN_IDENTITY_QUERY_KEY });
+      clearAdminSession();
+      throw new AdminSessionError("identity_changed");
+    }
+    // The cold bootstrap already verified this identity, so the layout and page queries can
+    // start immediately without a second GET /api/admin/me.
+    const response: AdminMeResponse = { admin: bootstrapped.admin };
+    queryClient.setQueryData(ADMIN_IDENTITY_QUERY_KEY, response);
+    return response;
   }
   const cachedIdentity = queryClient.getQueryData<AdminMeResponse>(ADMIN_IDENTITY_QUERY_KEY);
   if (cachedIdentity && cachedIdentity.admin.authUserId !== session.authUserId) {
@@ -319,6 +361,17 @@ export async function requireSignedInAdminIdentity(queryClient: QueryClient) {
         })
       : redirect({ to: "/admin/login" });
   }
+}
+
+function bootstrapFailureReason(error: unknown) {
+  if (!error || typeof error !== "object" || !("reason" in error)) return null;
+  const reason = (error as { reason?: unknown }).reason;
+  return reason === "not_signed_in" ||
+    reason === "no_admin_access" ||
+    reason === "rate_limited" ||
+    reason === "unavailable"
+    ? reason
+    : null;
 }
 
 /**

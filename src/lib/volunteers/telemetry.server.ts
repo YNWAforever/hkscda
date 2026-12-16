@@ -1,3 +1,12 @@
+import {
+  createRequestTiming,
+  requestTimingContext,
+  type RequestTimingStage,
+} from "../operations/requestTiming.server";
+
+export type VolunteerTimingStage = RequestTimingStage;
+export const createVolunteerTiming = createRequestTiming;
+
 /** Log operational context only: no payload, actor, email, SQL or provider text. */
 export function logVolunteerFailure(action: string, error: unknown) {
   const raw = error && typeof error === "object" && "code" in error ? error.code : undefined;
@@ -45,29 +54,5 @@ export function withVolunteerTiming(
         }),
       );
     }
-  };
-}
-import {
-  requestTimingContext,
-  type RequestTiming,
-  type RequestTimingStage,
-} from "../operations/requestTiming.server";
-export type VolunteerTimingStage = RequestTimingStage;
-export function createVolunteerTiming(now = () => performance.now()): RequestTiming {
-  const stages: Partial<Record<RequestTimingStage, number>> = {};
-  const observe = (stage: RequestTimingStage, durationMs: number) => {
-    if (Number.isFinite(durationMs)) stages[stage] = (stages[stage] ?? 0) + Math.max(0, durationMs);
-  };
-  return {
-    observe,
-    snapshot: () => ({ ...stages }),
-    measure: async <T>(stage: RequestTimingStage, operation: () => Promise<T>) => {
-      const start = now();
-      try {
-        return await operation();
-      } finally {
-        observe(stage, now() - start);
-      }
-    },
   };
 }

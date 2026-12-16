@@ -1830,4 +1830,14 @@ export const releaseManifest: SchemaRequirement[] = [
     returns: "trigger",
     executeRoles: ["service_role"],
   },
+  {
+    kind: "function",
+    schema: "public",
+    name: "admin_task_overview",
+    feature: "operations-task-overview",
+    required: true,
+    arguments: "p_role text",
+    returns: "table(task_key text, item_count bigint, oldest_at timestamptz)",
+    executeRoles: ["service_role"],
+  },
 ];

@@ -4,10 +4,12 @@
  * The persistent half of the session is an HttpOnly, Secure, SameSite=Strict refresh cookie
  * scoped to `/api/admin/session` (set by the BFF endpoints), so no admin JWT is written to
  * `localStorage`/`sessionStorage` and an XSS cannot read a long-lived credential. A page load
- * bootstraps by calling `/refresh`; the returned access token is kept here for the tab's
- * lifetime (Bearer requests to the unchanged data APIs) and re-obtained on reload before it
- * expires.
+ * bootstraps by calling `/session/bootstrap`; the returned access token is kept here for the
+ * tab's lifetime (Bearer requests to the unchanged data APIs) and re-obtained on reload before
+ * it expires. Fallback refreshes during the session continue to use `/refresh`.
  */
+import type { AdminIdentity } from "./access";
+
 export type AdminSessionTokenSet = {
   accessToken: string;
   /** Unix epoch milliseconds. */
@@ -17,6 +19,7 @@ export type AdminSessionTokenSet = {
 };
 
 export const ADMIN_SESSION_LOGIN_PATH = "/api/admin/session/login";
+export const ADMIN_SESSION_BOOTSTRAP_PATH = "/api/admin/session/bootstrap";
 export const ADMIN_SESSION_REFRESH_PATH = "/api/admin/session/refresh";
 export const ADMIN_SESSION_LOGOUT_PATH = "/api/admin/session/logout";
 
@@ -25,6 +28,8 @@ const EXPIRY_SKEW_MS = 5_000;
 
 let current: AdminSessionTokenSet | null = null;
 let refreshInFlight: Promise<AdminSessionTokenSet> | null = null;
+let bootstrapInFlight: Promise<AdminSessionBootstrap> | null = null;
+let sessionVersion = 0;
 const listeners = new Set<() => void>();
 
 /** Why a session request did not produce a usable token. */
@@ -34,6 +39,28 @@ export class AdminSessionRequestError extends Error {
   constructor(readonly reason: AdminSessionRequestFailure) {
     super(`Admin session request failed: ${reason}`);
     this.name = "AdminSessionRequestError";
+  }
+}
+
+export type AdminSessionBootstrap = {
+  tokens: AdminSessionTokenSet;
+  /** Present after a cold bootstrap that returned the verified admin identity. */
+  admin?: AdminIdentity;
+};
+
+export type AdminSessionBootstrapFailure =
+  | "not_signed_in"
+  | "no_admin_access"
+  | "rate_limited"
+  | "unavailable";
+
+export class AdminSessionBootstrapError extends Error {
+  constructor(
+    readonly reason: AdminSessionBootstrapFailure,
+    readonly status: number | null = null,
+  ) {
+    super(`Admin session bootstrap failed: ${reason}`);
+    this.name = "AdminSessionBootstrapError";
   }
 }
 
@@ -52,11 +79,16 @@ export function adminSessionUsable(): AdminSessionTokenSet | null {
 }
 
 export function setAdminSession(tokens: AdminSessionTokenSet) {
+  sessionVersion += 1;
   current = tokens;
   notify();
 }
 
 export function clearAdminSession() {
+  sessionVersion += 1;
+  // Any response already in flight belongs to the previous session state.
+  refreshInFlight = null;
+  bootstrapInFlight = null;
   if (current === null) return;
   current = null;
   notify();
@@ -123,6 +155,35 @@ function parseTokenSet(value: unknown): AdminSessionTokenSet {
   };
 }
 
+function parseAdminIdentity(value: unknown, expectedAuthUserId: string): AdminIdentity {
+  if (!value || typeof value !== "object") {
+    throw new AdminSessionBootstrapError("unavailable", 503);
+  }
+  const admin = value as Record<string, unknown>;
+  if (
+    typeof admin.id !== "string" ||
+    !admin.id ||
+    typeof admin.authUserId !== "string" ||
+    !admin.authUserId ||
+    typeof admin.email !== "string" ||
+    !admin.email ||
+    !["staff", "treasurer", "admin"].includes(admin.role as string) ||
+    !["pending", "active", "disabled"].includes(admin.status as string)
+  ) {
+    throw new AdminSessionBootstrapError("unavailable", 503);
+  }
+  if (admin.authUserId !== expectedAuthUserId || admin.status !== "active") {
+    throw new AdminSessionBootstrapError("no_admin_access", 403);
+  }
+  return {
+    id: admin.id,
+    authUserId: admin.authUserId,
+    email: admin.email,
+    role: admin.role as AdminIdentity["role"],
+    status: admin.status as AdminIdentity["status"],
+  };
+}
+
 async function postSession(path: string, body?: Record<string, unknown>): Promise<Response> {
   return fetch(path, {
     method: "POST",
@@ -142,8 +203,9 @@ function failureFor(status: number): AdminSessionRequestError {
 
 /** Single-flight: concurrent callers share one `/refresh` request. */
 export async function refreshAdminSession(): Promise<AdminSessionTokenSet> {
-  refreshInFlight ??= (async () => {
-    try {
+  if (!refreshInFlight) {
+    const startedVersion = sessionVersion;
+    const request = (async () => {
       const response = await postSession(ADMIN_SESSION_REFRESH_PATH);
       if (!response.ok) {
         const failure = failureFor(response.status);
@@ -155,12 +217,20 @@ export async function refreshAdminSession(): Promise<AdminSessionTokenSet> {
         throw failure;
       }
       const tokens = parseTokenSet(await response.json());
+      if (sessionVersion !== startedVersion) {
+        const latest = adminSessionUsable();
+        if (latest) return latest;
+        throw new AdminSessionRequestError("invalid_credentials");
+      }
       setAdminSession(tokens);
       return tokens;
-    } finally {
-      refreshInFlight = null;
-    }
-  })();
+    })();
+    refreshInFlight = request;
+    const clearRequest = () => {
+      if (refreshInFlight === request) refreshInFlight = null;
+    };
+    request.then(clearRequest, clearRequest);
+  }
   return refreshInFlight;
 }
 
@@ -171,15 +241,82 @@ export async function ensureAdminSession(): Promise<AdminSessionTokenSet> {
   return refreshAdminSession();
 }
 
-/** Page-load bootstrap: refreshes only when this tab has no usable token. Never throws. */
-export async function bootstrapAdminSession(): Promise<AdminSessionTokenSet | null> {
+/**
+ * Page-load bootstrap: refreshes + resolves the admin identity in one BFF call when this tab
+ * has no usable token. Concurrent callers (route guard and layout watcher) share one request.
+ */
+export async function bootstrapAdminSessionDetailed(): Promise<AdminSessionBootstrap> {
   // Any admin page load is a migration point away from the old persisted-browser-session
   // model; drop those legacy entries so an upgraded browser does not keep an old JWT.
   clearLegacyAdminTokenStorage();
   const usable = adminSessionUsable();
-  if (usable) return usable;
+  if (usable) return { tokens: usable };
+  if (!bootstrapInFlight) {
+    const startedVersion = sessionVersion;
+    const request = (async () => {
+      try {
+        const response = await postSession(ADMIN_SESSION_BOOTSTRAP_PATH);
+        if (!response.ok) {
+          if (response.status === 401) {
+            clearAdminSession();
+            throw new AdminSessionBootstrapError("not_signed_in", 401);
+          }
+          if (response.status === 403) {
+            clearAdminSession();
+            throw new AdminSessionBootstrapError("no_admin_access", 403);
+          }
+          if (response.status === 429) {
+            throw new AdminSessionBootstrapError("rate_limited", 429);
+          }
+          throw new AdminSessionBootstrapError("unavailable", response.status || 503);
+        }
+        let body: unknown;
+        try {
+          body = await response.json();
+        } catch {
+          throw new AdminSessionBootstrapError("unavailable", 503);
+        }
+        let tokens: AdminSessionTokenSet;
+        try {
+          tokens = parseTokenSet(body);
+        } catch {
+          throw new AdminSessionBootstrapError("unavailable", 503);
+        }
+        const admin = parseAdminIdentity(
+          body && typeof body === "object" ? (body as { admin?: unknown }).admin : undefined,
+          tokens.authUserId,
+        );
+        if (sessionVersion !== startedVersion) {
+          const latest = adminSessionUsable();
+          if (latest) return { tokens: latest };
+          throw new AdminSessionBootstrapError("not_signed_in", 401);
+        }
+        setAdminSession(tokens);
+        return { tokens, admin };
+      } catch (error) {
+        if (error instanceof AdminSessionBootstrapError) {
+          if (error.reason === "no_admin_access") clearAdminSession();
+          throw error;
+        }
+        throw new AdminSessionBootstrapError(
+          "unavailable",
+          error instanceof TypeError ? null : 503,
+        );
+      }
+    })();
+    bootstrapInFlight = request;
+    const clearRequest = () => {
+      if (bootstrapInFlight === request) bootstrapInFlight = null;
+    };
+    request.then(clearRequest, clearRequest);
+  }
+  return bootstrapInFlight;
+}
+
+/** Page-load token bootstrap for the layout actor watcher. Never throws. */
+export async function bootstrapAdminSession(): Promise<AdminSessionTokenSet | null> {
   try {
-    return await refreshAdminSession();
+    return (await bootstrapAdminSessionDetailed()).tokens;
   } catch {
     return null;
   }

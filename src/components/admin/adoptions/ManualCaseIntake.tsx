@@ -19,6 +19,8 @@ import { Textarea } from "../../ui/textarea";
 import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure } from "../LoadFailure";
 import { fetchCoordinatorJson } from "./api";
+import { filterStatusesByCategory } from "./caseWorkflowLogic";
+import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { MatchableAnimalSelect } from "./MatchableAnimalSelect";
 import {
   buildIdentitySearchParams,
@@ -45,10 +47,6 @@ const ISSUE_FIELD_IDS: Record<ManualIntakeField, string> = {
   applicantPhone: "manual-applicant-phone",
   taskStatus: "manual-task-status",
   taskTitle: "manual-task-title",
-};
-
-type StatusesResponse = {
-  statuses: CoordinatorStatus[];
 };
 
 type IdentitySearchResponse = {
@@ -79,8 +77,6 @@ const CONTACT_CHANNEL_OPTIONS: CoordinatorTaskContactChannel[] = [
   "internal",
 ];
 
-const CASE_STATUS_ENDPOINT = "/api/admin/adoptions/statuses?category=adoption_case";
-const FOLLOWUP_STATUS_ENDPOINT = "/api/admin/adoptions/statuses?category=followup";
 const INTAKE_CASES_ENDPOINT = "/api/admin/adoptions/intake/cases";
 
 function emptyCaseForm(): ManualCaseForm {
@@ -301,16 +297,7 @@ export function ManualCaseIntake() {
     [searchText, identitySearchPage],
   );
 
-  const caseStatusesQuery = useQuery<StatusesResponse, Error>({
-    queryKey: ["manual-intake-statuses", "adoption_case"],
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>(CASE_STATUS_ENDPOINT),
-  });
-
-  const followupStatusesQuery = useQuery<StatusesResponse, Error>({
-    queryKey: ["manual-intake-statuses", "followup"],
-    queryFn: () => fetchCoordinatorJson<StatusesResponse>(FOLLOWUP_STATUS_ENDPOINT),
-    enabled: initialTask.enabled,
-  });
+  const statusesQuery = useQuery(coordinatorStatusesQuery);
 
   const identitySearchQuery = useQuery<IdentitySearchResponse, Error>({
     queryKey: ["manual-intake-identity-search", identitySearchParams.toString()],
@@ -338,13 +325,17 @@ export function ManualCaseIntake() {
     },
   });
 
+  const allStatuses = useMemo(
+    () => statusesQuery.data?.statuses ?? [],
+    [statusesQuery.data?.statuses],
+  );
   const caseStatuses = useMemo(
-    () => intakeCaseStatuses(caseStatusesQuery.data?.statuses),
-    [caseStatusesQuery.data?.statuses],
+    () => intakeCaseStatuses(filterStatusesByCategory(allStatuses, "adoption_case")),
+    [allStatuses],
   );
   const followupStatuses = useMemo(
-    () => activeStatuses(followupStatusesQuery.data?.statuses),
-    [followupStatusesQuery.data?.statuses],
+    () => activeStatuses(filterStatusesByCategory(allStatuses, "followup")),
+    [allStatuses],
   );
   const identityCandidates = identitySearchQuery.data?.candidates ?? [];
   const identitySearchTotalPages = Math.max(
@@ -471,18 +462,11 @@ export function ManualCaseIntake() {
         </Button>
       </div>
 
-      {caseStatusesQuery.error && (
+      {statusesQuery.error && (
         <LoadFailure
-          error={caseStatusesQuery.error}
-          onRetry={() => void caseStatusesQuery.refetch()}
-          title={`${copy.loadCaseStatusesError}: ${adminErrorMessage(caseStatusesQuery.error, language) ?? ""}`}
-        />
-      )}
-      {followupStatusesQuery.error && initialTask.enabled && (
-        <LoadFailure
-          error={followupStatusesQuery.error}
-          onRetry={() => void followupStatusesQuery.refetch()}
-          title={`${copy.loadFollowupStatusesError}: ${adminErrorMessage(followupStatusesQuery.error, language) ?? ""}`}
+          error={statusesQuery.error}
+          onRetry={() => void statusesQuery.refetch()}
+          title={`${copy.loadCaseStatusesError}: ${adminErrorMessage(statusesQuery.error, language) ?? ""}`}
         />
       )}
       <FormSection title={copy.identity} subtitle={copy.identitySubtitle}>
@@ -671,9 +655,7 @@ export function ManualCaseIntake() {
               statuses={caseStatuses}
               value={caseForm.initialStatusId}
               onChange={(value) => updateCaseField("initialStatusId", value)}
-              placeholder={
-                caseStatusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus
-              }
+              placeholder={statusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus}
               invalid={issues.includes("initialStatus")}
             />
           </Field>
@@ -838,10 +820,8 @@ export function ManualCaseIntake() {
                 statuses={followupStatuses}
                 value={initialTask.statusId}
                 onChange={(value) => updateTaskField("statusId", value)}
-                placeholder={
-                  followupStatusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus
-                }
-                disabled={followupStatusesQuery.isLoading}
+                placeholder={statusesQuery.isLoading ? pageCopy.common.loading : copy.chooseStatus}
+                disabled={statusesQuery.isLoading}
                 invalid={issues.includes("taskStatus")}
               />
             </Field>

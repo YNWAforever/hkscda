@@ -341,6 +341,7 @@ try {
               headers: { authorization: "Bearer " + token },
             }),
             client,
+            { identityCacheTtlMs: 0 },
           );
           const result = await client.rpc("volunteer_bulk_command", {
             p_actor: admin.authUserId,
@@ -432,6 +433,7 @@ try {
           headers: { authorization: "Bearer actor-a" },
         }),
         client,
+        { identityCacheTtlMs: 0 },
       );
       const result = await client.rpc("volunteer_task_command", {
         p_actor: admin.authUserId,
@@ -781,6 +783,8 @@ try {
           new Request("http://fixture.invalid/admin", {
             headers: { authorization: "Bearer " + token },
           }),
+          undefined,
+          { identityCacheTtlMs: 0 },
         );
         users.push(admin.authUserId);
       } catch (error) {

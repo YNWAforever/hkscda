@@ -175,6 +175,135 @@ describe("admin session BFF", () => {
     );
   });
 
+  test("bootstrap returns refreshed tokens and the verified admin identity", async () => {
+    const resolveAdmin = mock(async () => ({
+      id: "admin-row",
+      authUserId: "auth-a",
+      email: "admin@example.com",
+      role: "admin" as const,
+      status: "active" as const,
+    }));
+    const { bff, auth } = createBff({ resolveAdmin });
+
+    const response = await bff.bootstrap({
+      request: post("bootstrap", {
+        headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(auth.refresh).toHaveBeenCalledWith(tokens.refreshToken);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      authUserId: "auth-a",
+      admin: { id: "admin-row", role: "admin" },
+    });
+    expect(cookieNamed(response, "hkscda-admin-refresh")).toContain("hkscda-admin-refresh=");
+    expect(cookieNamed(response, "hkscda-admin-refresh")).not.toContain("Max-Age=0");
+  });
+
+  test("bootstrap without a refresh cookie clears cookies and returns 401", async () => {
+    const { bff } = createBff({
+      resolveAdmin: async () => ({
+        id: "admin-row",
+        authUserId: "auth-a",
+        email: "admin@example.com",
+        role: "admin",
+        status: "active",
+      }),
+    });
+    const response = await bff.bootstrap({ request: post("bootstrap") });
+    expect(response.status).toBe(401);
+    expect(cookieNamed(response, "hkscda-admin-refresh")).toContain("Max-Age=0");
+  });
+
+  test("bootstrap refuses an account with no admin access and clears cookies", async () => {
+    const { bff } = createBff({
+      resolveAdmin: async () => {
+        throw new Response("Forbidden", { status: 403 });
+      },
+    });
+    const response = await bff.bootstrap({
+      request: post("bootstrap", {
+        headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+      }),
+    });
+    expect(response.status).toBe(403);
+    expect(cookieNamed(response, "hkscda-admin-refresh")).toContain("Max-Age=0");
+    expect(cookieNamed(response, "hkscda-admin-access")).toContain("Max-Age=0");
+  });
+
+  test("bootstrap keeps the rotated cookies if identity lookup fails temporarily", async () => {
+    const { bff } = createBff({
+      resolveAdmin: async () => {
+        throw new Error("temporary");
+      },
+    });
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const response = await bff.bootstrap({
+        request: post("bootstrap", {
+          headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+        }),
+      });
+      expect(response.status).toBe(503);
+      expect(cookieNamed(response, "hkscda-admin-refresh")).toContain("hkscda-admin-refresh=");
+      expect(cookieNamed(response, "hkscda-admin-refresh")).not.toContain("Max-Age=0");
+    } finally {
+      console.error = originalError;
+    }
+  });
+
+  test("bootstrap refuses a mismatched or inactive identity before returning it", async () => {
+    for (const admin of [
+      {
+        id: "admin-row",
+        authUserId: "someone-else",
+        email: "admin@example.com",
+        role: "admin" as const,
+        status: "active" as const,
+      },
+      {
+        id: "admin-row",
+        authUserId: "auth-a",
+        email: "admin@example.com",
+        role: "admin" as const,
+        status: "pending" as const,
+      },
+      {
+        id: "admin-row",
+        authUserId: "auth-a",
+        email: "admin@example.com",
+        role: "admin" as const,
+        status: "disabled" as const,
+      },
+    ]) {
+      const { bff } = createBff({ resolveAdmin: async () => admin });
+      const response = await bff.bootstrap({
+        request: post("bootstrap", {
+          headers: { cookie: `hkscda-admin-refresh=${tokens.refreshToken}` },
+        }),
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "Forbidden" });
+      expect(cookieNamed(response, "hkscda-admin-refresh")).toContain("Max-Age=0");
+      expect(cookieNamed(response, "hkscda-admin-access")).toContain("Max-Age=0");
+    }
+  });
+
+  test("logout clears verified identities in this isolate", async () => {
+    let invalidations = 0;
+    const { bff } = createBff({
+      invalidateIdentity: () => {
+        invalidations += 1;
+      },
+    });
+    const response = await bff.logout({ request: post("logout") });
+    expect(response.status).toBe(200);
+    expect(invalidations).toBe(1);
+  });
+
   test("refresh without a cookie is a 401 that clears both cookies", async () => {
     const { bff } = createBff();
     const response = await bff.refresh({ request: post("refresh") });

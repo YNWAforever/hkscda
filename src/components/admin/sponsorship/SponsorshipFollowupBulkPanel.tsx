@@ -4,16 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { BulkReview } from "../bulk/BulkReview";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminErrorMessage } from "../../../lib/admin/session";
-import type { FollowupAssignee } from "../../../lib/sponsorshipAdmin/followupAssignment.server";
 import type { SponsorshipFollowupBulkOperation } from "../../../routes/api/admin/sponsorships/followup-bulk";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { followupBulkCopy } from "./bulkCopy";
 import { LoadFailure } from "../LoadFailure";
+import { sponsorshipFollowupAssigneesQuery } from "./followupAssigneesQuery";
 
 const endpoint = "/api/admin/sponsorships/followup-bulk";
 const savedOperationKey = "sponsorship-followup-bulk-operation";
-type AssigneesResponse = { assignees: FollowupAssignee[] };
 
 /**
  * Why the panel shows an error. It is kept as a code (the key of `copy.errors`), with the caught
@@ -37,10 +36,7 @@ export function SponsorshipFollowupBulkPanel({
 }) {
   const copy = useAdminCopy(followupBulkCopy);
   const { language } = useAdminLanguage();
-  const assignees = useQuery({
-    queryKey: ["sponsorship-followup-assignees"],
-    queryFn: () => fetchAdminJson<AssigneesResponse>("/api/admin/sponsorships/followup-assignees"),
-  });
+  const assignees = useQuery(sponsorshipFollowupAssigneesQuery);
   const [assigneeUserId, setAssigneeUserId] = useState("");
   const [operation, setOperation] = useState<SponsorshipFollowupBulkOperation | null>(null);
   const [busy, setBusy] = useState(false);

@@ -14,6 +14,7 @@ const tokenSet = (): TokenSet => ({
 });
 mock.module("./sessionMemory", () => ({
   ensureAdminSession: async () => tokenSet(),
+  bootstrapAdminSessionDetailed: async () => ({ tokens: tokenSet() }),
   refreshAdminSession: async () => tokenSet(),
   adminSessionSnapshot: () => tokenSet(),
   clearAdminSession: () => {},

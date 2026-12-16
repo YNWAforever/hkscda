@@ -126,7 +126,7 @@ export async function benchmarkScenario({
         [
           ...(response.headers
             .get("server-timing")
-            ?.matchAll(/\b(auth|role|rpc|serialize|volunteer);dur=([0-9.]+)/g) ?? []),
+            ?.matchAll(/\b(auth|role|cache|rpc|serialize|volunteer);dur=([0-9.]+)/g) ?? []),
         ]
           .map((match) => [match[1], Number(match[2])])
           .filter(([, duration]) => Number.isFinite(duration)),

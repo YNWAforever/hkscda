@@ -31,3 +31,86 @@ test("failed delivery task count includes retryable and attention-required jobs"
   expect((await createSupabaseTaskRepository(client).count("delivery_attention")).count).toBe(2);
   expect(calls).toContainEqual(["or", "status.eq.retryable,status.eq.attention_required"]);
 });
+
+test("task overview repository reads all role metrics through one SQL RPC", async () => {
+  const calls: Array<{ name: string; args: unknown }> = [];
+  const client = {
+    rpc: async (name: string, args: unknown) => {
+      calls.push({ name, args });
+      return {
+        data: [
+          { task_key: "payment_pending", item_count: 2, oldest_at: "2026-10-01T00:00:00Z" },
+          { task_key: "delivery_attention", item_count: 0, oldest_at: null },
+        ],
+        error: null,
+      };
+    },
+  } as unknown as SupabaseClient;
+
+  const metrics = await createSupabaseTaskRepository(client).overview?.("treasurer");
+
+  expect(calls).toEqual([{ name: "admin_task_overview", args: { p_role: "treasurer" } }]);
+  expect(metrics?.get("payment_pending")).toEqual({
+    count: 2,
+    oldestAt: "2026-10-01T00:00:00Z",
+  });
+  expect(metrics?.get("delivery_attention")).toEqual({ count: 0, oldestAt: null });
+});
+
+test("task overview falls back to per-card reads when the RPC migration is not deployed yet", async () => {
+  const tables: string[] = [];
+  const client = {
+    rpc: async () => ({
+      data: null,
+      error: { code: "PGRST202", message: "function not in schema cache" },
+    }),
+    from: (table: string) => {
+      tables.push(table);
+      return {
+        select() {
+          return this;
+        },
+        order() {
+          return this;
+        },
+        limit() {
+          return this;
+        },
+        eq() {
+          return this;
+        },
+        is() {
+          return this;
+        },
+        lt() {
+          return this;
+        },
+        or() {
+          return this;
+        },
+        then(resolve: (value: unknown) => void) {
+          resolve({
+            data: table === "payment" ? [] : [{ created_at: "2026-12-01T00:00:00Z" }],
+            count: table === "payment" ? null : 2,
+            error: null,
+          });
+        },
+      };
+    },
+  } as unknown as SupabaseClient;
+
+  const metrics = await createSupabaseTaskRepository(client).overview?.("treasurer");
+
+  expect(tables).toEqual([
+    "payment",
+    "donation_delivery_job",
+    "sponsorship_payment_proof",
+    "sponsorship_pledge",
+  ]);
+  expect(metrics?.has("payment_pending")).toBe(false);
+  expect(metrics?.get("delivery_attention")).toEqual({
+    count: 2,
+    oldestAt: "2026-12-01T00:00:00Z",
+  });
+  expect(metrics?.size).toBe(3);
+});

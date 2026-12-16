@@ -1,12 +1,18 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole, AdminStatus } from "./access";
 import { createSupabaseServiceClient } from "../supabase.server";
 import { requestTimingContext } from "../operations/requestTiming.server";
+
 export type AdminSessionOptions = {
   activatePendingInvite?: boolean;
-  observeTiming?: (stage: "auth" | "role", durationMs: number) => void;
+  observeTiming?: (stage: "auth" | "role" | "cache", durationMs: number) => void;
+  /** Performance clock used for stage durations. */
   now?: () => number;
+  /** Wall clock and TTL controls for the verified-identity cache. */
+  cacheClock?: () => number;
+  identityCacheTtlMs?: number;
 };
 
 export type AdminUser = {
@@ -16,6 +22,60 @@ export type AdminUser = {
   role: AdminRole;
   status: AdminStatus;
 };
+
+/**
+ * Keep the verified admin identity for a very short window. Every admin page fans out into
+ * several parallel API calls; this cache serves repeated calls in a warm isolate and
+ * deduplicates the auth + role lookup across concurrent calls from one page load. A role or
+ * status change made outside this isolate becomes visible within the TTL.
+ */
+export const ADMIN_IDENTITY_CACHE_TTL_MS = 15_000;
+const MAX_ADMIN_IDENTITY_CACHE_ENTRIES = 512;
+type CachedAdminIdentity = { admin: AdminUser; expiresAt: number };
+const identityCache = new Map<string, CachedAdminIdentity>();
+const identityInFlight = new Map<string, Promise<AdminUser>>();
+let identityCacheGeneration = 0;
+
+function identityCacheKey(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Read the expiry ceiling from a JWT without treating the payload as verified. */
+function accessTokenExpiresAt(token: string): number | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      exp?: unknown;
+    };
+    return typeof payload.exp === "number" && Number.isFinite(payload.exp)
+      ? payload.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Forget cached verified identities between tests or after an explicit local reset. */
+export function clearAdminIdentityCache() {
+  identityCacheGeneration += 1;
+  identityCache.clear();
+  identityInFlight.clear();
+}
+
+/** Drop cached identities for one account, or all accounts when omitted. */
+export function invalidateAdminIdentityCache(authUserId?: string) {
+  identityCacheGeneration += 1;
+  // In-flight lookups started before this invalidation must not repopulate the cache.
+  identityInFlight.clear();
+  if (!authUserId) {
+    identityCache.clear();
+    return;
+  }
+  for (const [key, entry] of identityCache) {
+    if (entry.admin.authUserId === authUserId) identityCache.delete(key);
+  }
+}
 
 export async function requireAdmin(
   request: Request,
@@ -39,80 +99,139 @@ export async function getAdminUserFromRequest(
   if (!token) {
     throw new Response("Missing authorization token", { status: 401 });
   }
+
+  const clock = options.now ?? (() => performance.now());
+  const observeTiming = (stage: "auth" | "role" | "cache", durationMs: number) => {
+    try {
+      (options.observeTiming ?? requestTimingContext.getStore()?.observe)?.(stage, durationMs);
+    } catch {
+      /* Diagnostics cannot change authorization. */
+    }
+  };
   const measure = async <T>(stage: "auth" | "role", operation: () => PromiseLike<T>) => {
-    const clock = options.now ?? (() => performance.now());
     const start = clock();
     try {
       return await operation();
     } finally {
-      try {
-        (options.observeTiming ?? requestTimingContext.getStore()?.observe)?.(
-          stage,
-          Math.max(0, clock() - start),
-        );
-      } catch {
-        /* Diagnostics cannot change authorization. */
-      }
+      observeTiming(stage, Math.max(0, clock() - start));
     }
   };
 
-  const {
-    data: { user },
-    error: userError,
-  } = await measure("auth", () => client.auth.getUser(token));
+  const cacheKey = identityCacheKey(token);
+  const cacheTtlMs = options.identityCacheTtlMs ?? ADMIN_IDENTITY_CACHE_TTL_MS;
+  const cacheNow = options.cacheClock ?? Date.now;
+  const inFlightKey = `${cacheKey}:${options.activatePendingInvite ? "activate" : "read"}`;
+  if (cacheTtlMs > 0) {
+    const cacheLookupStarted = clock();
+    const cached = identityCache.get(cacheKey);
+    if (cached && cached.expiresAt > cacheNow()) {
+      // Refresh insertion order so size eviction remains least-recently-used.
+      identityCache.delete(cacheKey);
+      identityCache.set(cacheKey, cached);
+      observeTiming("cache", Math.max(0, clock() - cacheLookupStarted));
+      return { ...cached.admin };
+    }
+    if (cached) identityCache.delete(cacheKey);
 
-  if (userError || !user?.id || !user.email) {
-    throw new Response("Invalid authorization token", { status: 401 });
+    const inFlight = identityInFlight.get(inFlightKey);
+    if (inFlight) {
+      const shared = await inFlight;
+      observeTiming("cache", Math.max(0, clock() - cacheLookupStarted));
+      return { ...shared };
+    }
   }
 
-  const { data: admin, error: adminError } = await measure("role", () =>
-    client
-      .from("admin_user")
-      .select("id,auth_user_id,email,role,status")
-      .eq("auth_user_id", user.id)
-      .maybeSingle(),
-  );
+  const resolve = async (): Promise<AdminUser> => {
+    const {
+      data: { user },
+      error: userError,
+    } = await measure("auth", () => client.auth.getUser(token));
 
-  if (adminError) throw adminError;
-  if (!admin || admin.status === "disabled") {
-    throw new Response("Forbidden", { status: 403 });
-  }
+    if (userError || !user?.id || !user.email) {
+      throw new Response("Invalid authorization token", { status: 401 });
+    }
 
-  if (admin.status === "pending") {
-    if (!options.activatePendingInvite) {
+    const { data: admin, error: adminError } = await measure("role", () =>
+      client
+        .from("admin_user")
+        .select("id,auth_user_id,email,role,status")
+        .eq("auth_user_id", user.id)
+        .maybeSingle(),
+    );
+
+    if (adminError) throw adminError;
+    if (!admin || admin.status === "disabled") {
       throw new Response("Forbidden", { status: 403 });
     }
 
-    const { data: activated, error: activateError } = await client.rpc(
-      "activate_admin_invite_with_audit",
-      { p_auth_user_id: user.id },
-    );
-    if (activateError) {
-      if (
-        activateError.code === "P0001" &&
-        (activateError.message === "admin_user_not_found" ||
-          activateError.message === "invalid_status_transition")
-      ) {
+    if (admin.status === "pending") {
+      if (!options.activatePendingInvite) {
         throw new Response("Forbidden", { status: 403 });
       }
-      throw activateError;
+
+      const { data: activated, error: activateError } = await client.rpc(
+        "activate_admin_invite_with_audit",
+        { p_auth_user_id: user.id },
+      );
+      if (activateError) {
+        if (
+          activateError.code === "P0001" &&
+          (activateError.message === "admin_user_not_found" ||
+            activateError.message === "invalid_status_transition")
+        ) {
+          throw new Response("Forbidden", { status: 403 });
+        }
+        throw activateError;
+      }
+      if (!activated) throw new Error("Admin invite activation returned no user");
+
+      return {
+        id: activated.id,
+        authUserId: activated.auth_user_id,
+        email: activated.email,
+        role: activated.role,
+        status: activated.status,
+      };
     }
-    if (!activated) throw new Error("Admin invite activation returned no user");
 
     return {
-      id: activated.id,
-      authUserId: activated.auth_user_id,
-      email: activated.email,
-      role: activated.role,
-      status: activated.status,
+      id: admin.id,
+      authUserId: admin.auth_user_id,
+      email: admin.email,
+      role: admin.role,
+      status: admin.status,
     };
-  }
-
-  return {
-    id: admin.id,
-    authUserId: admin.auth_user_id,
-    email: admin.email,
-    role: admin.role,
-    status: admin.status,
   };
+
+  let resolved: AdminUser;
+  if (cacheTtlMs > 0) {
+    const generation = identityCacheGeneration;
+    const pending = resolve();
+    identityInFlight.set(inFlightKey, pending);
+    try {
+      resolved = await pending;
+    } finally {
+      if (identityInFlight.get(inFlightKey) === pending) identityInFlight.delete(inFlightKey);
+    }
+    const tokenExpiresAt = accessTokenExpiresAt(token);
+    const expiresAt = Math.min(
+      cacheNow() + cacheTtlMs,
+      tokenExpiresAt === null ? Number.POSITIVE_INFINITY : tokenExpiresAt,
+    );
+    if (
+      resolved.status === "active" &&
+      identityCacheGeneration === generation &&
+      expiresAt > cacheNow()
+    ) {
+      if (identityCache.has(cacheKey)) identityCache.delete(cacheKey);
+      if (identityCache.size >= MAX_ADMIN_IDENTITY_CACHE_ENTRIES) {
+        const oldest = identityCache.keys().next().value;
+        if (oldest !== undefined) identityCache.delete(oldest);
+      }
+      identityCache.set(cacheKey, { admin: resolved, expiresAt });
+    }
+  } else {
+    resolved = await resolve();
+  }
+  return { ...resolved };
 }
