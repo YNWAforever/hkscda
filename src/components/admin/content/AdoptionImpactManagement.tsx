@@ -15,6 +15,7 @@ import { Input } from "../../ui/input";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { LoadFailure, type ViewLoadFailure } from "../LoadFailure";
 import { adoptionImpactCopy } from "./adoptionImpactCopy";
+import { AdoptionImpactImport } from "./AdoptionImpactImport";
 
 export const ADOPTION_IMPACT_QUERY_KEY = ["admin-adoption-impact"] as const;
 
@@ -109,6 +110,7 @@ export function AdoptionImpactManagement() {
       pendingMonth={pendingMonth}
       notice={notice}
       error={actionError}
+      importPanel={<AdoptionImpactImport onImported={refresh} />}
       onSave={(month, count, expectedVersion) => void saveMonth(month, count, expectedVersion)}
       onClear={clearMonth}
       onReload={() => {
@@ -127,6 +129,7 @@ type ViewProps = {
   pendingMonth?: string | null;
   notice?: string | null;
   error?: string | null;
+  importPanel?: React.ReactNode;
   onSave: (month: string, count: number, expectedVersion: number) => void;
   onClear: (month: string, expectedVersion: number) => Promise<void>;
   onReload: () => void;
@@ -139,6 +142,7 @@ export function AdoptionImpactManagementView({
   pendingMonth = null,
   notice = null,
   error = null,
+  importPanel,
   onSave,
   onClear,
   onReload,
@@ -153,6 +157,7 @@ export function AdoptionImpactManagementView({
         <h1 className="mt-1 text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
         <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
       </div>
+      {importPanel}
 
       {loadFailure ? (
         <LoadFailure
