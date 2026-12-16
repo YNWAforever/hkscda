@@ -82,3 +82,41 @@ test("BUG-28: staff do not receive the sponsorship_proof_pending card they canno
     "sponsorship_proof_pending",
   );
 });
+
+test("uses one batch overview call instead of one query per role card", async () => {
+  let calls = 0;
+  const cards = await readTaskOverview("staff", {
+    count: async () => {
+      throw new Error("individual count should not run");
+    },
+    overview: async (role) => {
+      calls++;
+      expect(role).toBe("staff");
+      return new Map([
+        ["adoption_unassigned", { count: 5, oldestAt: "2026-10-01T00:00:00.000Z" }],
+        ["followup_overdue", { count: 2, oldestAt: "2026-10-02T00:00:00.000Z" }],
+        ["volunteer_pending", { count: 3, oldestAt: null }],
+        ["animal_missing_photo", { count: 0, oldestAt: null }],
+      ]);
+    },
+  });
+
+  expect(calls).toBe(1);
+  expect(cards.map((card) => [card.key, card.metric])).toEqual([
+    ["adoption_unassigned", { state: "ready", count: 5, oldestAt: "2026-10-01T00:00:00.000Z" }],
+    ["followup_overdue", { state: "ready", count: 2, oldestAt: "2026-10-02T00:00:00.000Z" }],
+    ["volunteer_pending", { state: "ready", count: 3, oldestAt: null }],
+    ["animal_missing_photo", { state: "ready", count: 0, oldestAt: null }],
+  ]);
+});
+
+test("a failed batch overview marks cards unavailable instead of showing zero", async () => {
+  const cards = await readTaskOverview("treasurer", {
+    count: async () => ({ count: 0, oldestAt: null }),
+    overview: async () => {
+      throw new Error("database unavailable");
+    },
+  });
+  expect(cards).toHaveLength(4);
+  expect(cards.every((card) => card.metric.state === "unavailable")).toBe(true);
+});

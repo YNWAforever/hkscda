@@ -4,6 +4,7 @@ import {
   adminSessionSnapshot,
   adminSessionUsable,
   bootstrapAdminSession,
+  bootstrapAdminSessionDetailed,
   clearAdminSession,
   clearLegacyAdminTokenStorage,
   ensureAdminSession,
@@ -33,6 +34,13 @@ function responseBody(overrides: Partial<AdminSessionTokenSet> = {}) {
     accessToken: merged.accessToken,
     expiresAt: merged.expiresAt,
     authUserId: merged.authUserId,
+    admin: {
+      id: "admin-row",
+      authUserId: merged.authUserId,
+      email: "admin@example.com",
+      role: "admin",
+      status: "active",
+    },
   };
 }
 
@@ -86,7 +94,7 @@ describe("admin session memory store", () => {
     const session = await bootstrapAdminSession();
     expect(session?.authUserId).toBe("auth-a");
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      "/api/admin/session/refresh",
+      "/api/admin/session/bootstrap",
       expect.objectContaining({ method: "POST", credentials: "same-origin" }),
     );
 
@@ -95,6 +103,93 @@ describe("admin session memory store", () => {
     expect((globalThis.fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(
       calls,
     );
+  });
+
+  test("detailed bootstrap returns the verified admin identity with the tokens", async () => {
+    const result = await bootstrapAdminSessionDetailed();
+    expect(result.tokens.authUserId).toBe("auth-a");
+    expect(result.admin).toMatchObject({ authUserId: "auth-a", role: "admin", status: "active" });
+  });
+
+  test("bootstrap refuses a disabled identity or a different subject without publishing it", async () => {
+    for (const admin of [
+      { ...responseBody().admin, status: "disabled" },
+      { ...responseBody().admin, authUserId: "auth-other" },
+    ]) {
+      globalThis.fetch = mock(async () =>
+        json({ ...responseBody(), admin }),
+      ) as unknown as typeof fetch;
+      const error = await bootstrapAdminSessionDetailed().catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ reason: "no_admin_access", status: 403 });
+      expect(adminSessionSnapshot()).toBeNull();
+    }
+  });
+
+  test("concurrent bootstrap callers share one request", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    globalThis.fetch = mock(async () => {
+      await gate;
+      return json(responseBody());
+    }) as unknown as typeof fetch;
+    const first = bootstrapAdminSessionDetailed();
+    const second = bootstrapAdminSessionDetailed();
+    release();
+    const results = await Promise.all([first, second]);
+    expect(results.map((result) => result.admin?.authUserId)).toEqual(["auth-a", "auth-a"]);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("a logout during bootstrap prevents the old response from restoring the session", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    globalThis.fetch = mock(async () => {
+      await gate;
+      return json(responseBody());
+    }) as unknown as typeof fetch;
+    const pending = bootstrapAdminSessionDetailed();
+    clearAdminSession();
+    release();
+    await expect(pending).rejects.toMatchObject({ reason: "not_signed_in" });
+    expect(adminSessionSnapshot()).toBeNull();
+  });
+
+  test("a logout during refresh prevents the old response from restoring the session", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    globalThis.fetch = mock(async () => {
+      await gate;
+      return json(responseBody());
+    }) as unknown as typeof fetch;
+    setAdminSession(tokens);
+    const pending = refreshAdminSession();
+    clearAdminSession();
+    release();
+    await expect(pending).rejects.toMatchObject({ reason: "invalid_credentials" });
+    expect(adminSessionSnapshot()).toBeNull();
+  });
+
+  test("bootstrap 403 clears the session and reports no_admin_access", async () => {
+    setAdminSession(tokens);
+    globalThis.fetch = mock(async () =>
+      json({ error: "Forbidden" }, 403),
+    ) as unknown as typeof fetch;
+    clearAdminSession();
+    const error = await bootstrapAdminSessionDetailed().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ reason: "no_admin_access", status: 403 });
+    expect(adminSessionSnapshot()).toBeNull();
+  });
+
+  test("bootstrap 503 is retryable and does not clear the refresh cookie", async () => {
+    globalThis.fetch = mock(async () => json({ error: "later" }, 503)) as unknown as typeof fetch;
+    const error = await bootstrapAdminSessionDetailed().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ reason: "unavailable", status: 503 });
   });
 
   test("a token close to expiry is refreshed before use", async () => {

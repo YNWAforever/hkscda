@@ -5,6 +5,7 @@ import type { AdminUser } from "../donations/supabase.server";
 import { MAX_ADMIN_JSON_BYTES, readAdminJson } from "../http/adminJson.server";
 import { readBoundedText } from "../http/boundedBody.server";
 import { RequestBodyTooLargeError } from "../http/publicJson.server";
+import { measureRequestStage } from "../operations/requestTiming.server";
 import {
   ContentNotPublishedError,
   ContentUpdateNotPublishedError,
@@ -254,16 +255,22 @@ export function createContentHandlers({ requireContentAdmin, service }: CreateCo
         delete params.summary;
         delete params.includeSummary;
         if (summaryOnly) {
-          return jsonResponse(await service.listAdminContentSummary(params));
+          return jsonResponse(
+            await measureRequestStage("rpc", () => service.listAdminContentSummary(params)),
+          );
         }
         if (includeSummary) {
-          const [list, summary] = await Promise.all([
-            service.listAdminContent(params),
-            service.listAdminContentSummary(params),
-          ]);
+          const [list, summary] = await measureRequestStage("rpc", () =>
+            Promise.all([
+              service.listAdminContent(params),
+              service.listAdminContentSummary(params),
+            ]),
+          );
           return jsonResponse({ ...list, summary });
         }
-        return jsonResponse(await service.listAdminContent(params));
+        return jsonResponse(
+          await measureRequestStage("rpc", () => service.listAdminContent(params)),
+        );
       });
     },
 

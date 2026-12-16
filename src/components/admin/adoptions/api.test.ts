@@ -18,6 +18,7 @@ mock.module("../../../lib/admin/sessionMemory", () => {
   };
   return {
     ensureAdminSession: tokenSet,
+    bootstrapAdminSessionDetailed: async () => ({ tokens: await tokenSet() }),
     refreshAdminSession: tokenSet,
     adminSessionSnapshot: () => ({
       accessToken: "session-token",

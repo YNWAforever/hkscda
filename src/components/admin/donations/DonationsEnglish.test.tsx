@@ -254,14 +254,20 @@ describe("payments reconcile in English", () => {
     }
   });
 
-  test("shows the bank statement panel and the failed jobs to a treasurer, and neither to staff", () => {
+  test("offers the finance tools disclosure to a treasurer, and neither the tools nor the panels to staff", () => {
     loadPayments();
     const treasurer = renderAdminInEnglish(<PaymentsReconcile />);
-    expect(treasurer).toContain("Bank statement preview and one-by-one confirmation");
-    expect(treasurer).toContain("Failed receipt and notification jobs");
+    expect(treasurer).toContain("Reconcile and import tools");
+    expect(treasurer).toContain(
+      "Bank statement preview, failed receipt and notification jobs, and external donation imports.",
+    );
+    // Collapsed tools mount only when opened, so their requests are not part of the first load.
+    expect(treasurer).not.toContain("Bank statement preview and one-by-one confirmation");
+    expect(treasurer).not.toContain("Failed receipt and notification jobs");
     loadPayments("staff");
     const staff = renderAdminInEnglish(<PaymentsReconcile />);
     expectNoChineseText(staff, { allow: FIXTURE_TEXT });
+    expect(staff).not.toContain("Reconcile and import tools");
     expect(staff).not.toContain("Bank statement preview");
     expect(staff).not.toContain("Failed receipt and notification jobs");
     expect(staff).not.toContain("Issue receipt");
@@ -272,12 +278,10 @@ describe("payments reconcile in English", () => {
     const markup = renderAdminInEnglish(<PaymentsReconcile />);
     const list = markup.indexOf(">Status and receipt<");
     const tools = markup.indexOf(">Reconcile and import tools</h2>");
-    const bank = markup.indexOf("Bank statement preview and one-by-one confirmation");
-    const jobs = markup.indexOf("Failed receipt and notification jobs");
     expect(list).toBeGreaterThan(-1);
     expect(tools).toBeGreaterThan(list);
-    expect(bank).toBeGreaterThan(tools);
-    expect(jobs).toBeGreaterThan(tools);
+    expect(markup).not.toContain("Bank statement preview and one-by-one confirmation");
+    expect(markup).not.toContain("Failed receipt and notification jobs");
     // Collapsed by default: the details element carries no open attribute.
     const details = markup.match(/<details[^>]*>/)?.[0] ?? "";
     expect(details).not.toBe("");
@@ -395,8 +399,8 @@ describe("payments reconcile in English", () => {
       'aria-label="下一頁收款紀錄"',
       "最近收款活動",
       "系統",
-      "銀行對帳檔預覽與逐組確認",
-      "收條／通知失敗工作",
+      "對帳及匯入工具",
+      "銀行對帳檔預覽、收條／通知失敗工作及匯入外部捐款。",
     ]) {
       expect(markup, text).toContain(text);
     }

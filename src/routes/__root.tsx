@@ -9,8 +9,9 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { RouteError } from "../components/site/RouteError";
+import { AdminStaticShell } from "../components/admin/AdminStaticShell";
 
 import appCss from "../styles.css?url";
 import publicCss from "../styles/public.css?url";
@@ -157,9 +158,21 @@ function RootComponent() {
   }, []);
 
   const { queryClient } = Route.useRouteContext();
-  const { location } = useRouterState();
+  const { location, matches } = useRouterState();
   const isAdmin = location.pathname.startsWith("/admin");
   const analyticsPagePath = redactSensitivePagePath(location.pathname);
+  const adminRoutePending =
+    isAdmin &&
+    matches.some(
+      (match) =>
+        match.routeId.startsWith("/admin") && match.ssr === false && match.status === "pending",
+    );
+  const [adminBooted, setAdminBooted] = useState(false);
+  const showAdminStaticShell = isAdmin && adminRoutePending && !adminBooted;
+
+  useEffect(() => {
+    if (!adminRoutePending) setAdminBooted(true);
+  }, [adminRoutePending]);
 
   useEffect(() => {
     const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
@@ -174,6 +187,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {isAdmin ? (
         <div className="admin-shell min-h-dvh" id="main-content" tabIndex={-1}>
+          {showAdminStaticShell ? <AdminStaticShell /> : null}
           <Outlet />
         </div>
       ) : (

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole } from "../admin/access";
 import { taskCardText, type TaskKey } from "./taskCardText";
+import { measureRequestStage } from "./requestTiming.server";
 
 export type { TaskKey };
 
@@ -18,8 +19,10 @@ export type TaskCard = {
 };
 
 type TaskDefinition = Pick<TaskCard, "key" | "label" | "guidance" | "href">;
+type TaskCount = { count: number; oldestAt: string | null };
 export type TaskRepository = {
-  count(key: TaskKey): Promise<{ count: number; oldestAt: string | null }>;
+  count(key: TaskKey): Promise<TaskCount>;
+  overview?(role: AdminRole): Promise<Map<TaskKey, TaskCount>>;
 };
 
 const hrefs: Record<TaskKey, string> = {
@@ -74,14 +77,31 @@ export async function readTaskOverview(
   repository: TaskRepository,
 ): Promise<TaskCard[]> {
   const selected = selectTaskDefinitions(role);
-  const settled = await Promise.allSettled(selected.map((card) => repository.count(card.key)));
+  let metrics: Array<TaskCount | null>;
+  try {
+    if (repository.overview) {
+      const overview = repository.overview.bind(repository);
+      const batch = await measureRequestStage("rpc", () => overview(role));
+      metrics = selected.map((card) => batch.get(card.key) ?? null);
+    } else {
+      const count = repository.count.bind(repository);
+      const settled = await measureRequestStage("rpc", () =>
+        Promise.allSettled(selected.map((card) => count(card.key))),
+      );
+      metrics = settled.map((result) => (result.status === "fulfilled" ? result.value : null));
+    }
+  } catch {
+    metrics = selected.map(() => null);
+  }
   return selected.map((card, index) => {
-    const result = settled[index];
+    const value = metrics[index];
     const metric: TaskMetric =
-      result.status === "fulfilled" &&
-      Number.isSafeInteger(result.value.count) &&
-      result.value.count >= 0
-        ? { state: "ready", count: result.value.count, oldestAt: result.value.oldestAt }
+      value && Number.isSafeInteger(value.count) && value.count >= 0
+        ? {
+            state: "ready",
+            count: value.count,
+            oldestAt: typeof value.oldestAt === "string" ? value.oldestAt : null,
+          }
         : { state: "unavailable" };
     return { ...card, metric };
   });
@@ -194,25 +214,62 @@ export function createSupabaseTaskRepository(
   client: SupabaseClient,
   now = () => new Date(),
 ): TaskRepository {
+  const count = async (key: TaskKey): Promise<TaskCount> => {
+    if (key !== "media_failed") return countSpec(client, specFor(key, now().toISOString()));
+    const [animal, content] = await Promise.all([
+      countSpec(client, {
+        table: "animal_publication_media_copy",
+        oldest: "created_at",
+        filters: [{ op: "eq", column: "repair_status", value: "failed" }],
+      }),
+      countSpec(client, {
+        table: "content_public_asset",
+        oldest: "created_at",
+        filters: [{ op: "eq", column: "repair_status", value: "failed" }],
+      }),
+    ]);
+    const oldestAt =
+      [animal.oldestAt, content.oldestAt].filter((date): date is string => !!date).sort()[0] ??
+      null;
+    return { count: animal.count + content.count, oldestAt };
+  };
+
   return {
-    async count(key) {
-      if (key !== "media_failed") return countSpec(client, specFor(key, now().toISOString()));
-      const [animal, content] = await Promise.all([
-        countSpec(client, {
-          table: "animal_publication_media_copy",
-          oldest: "created_at",
-          filters: [{ op: "eq", column: "repair_status", value: "failed" }],
-        }),
-        countSpec(client, {
-          table: "content_public_asset",
-          oldest: "created_at",
-          filters: [{ op: "eq", column: "repair_status", value: "failed" }],
-        }),
-      ]);
-      const oldestAt =
-        [animal.oldestAt, content.oldestAt].filter((date): date is string => !!date).sort()[0] ??
-        null;
-      return { count: animal.count + content.count, oldestAt };
+    async overview(role) {
+      const { data, error } = await client.rpc("admin_task_overview", { p_role: role });
+      if (error) {
+        // During a staggered rollout the code can reach a database before its migration.
+        // Keep the old per-card fallback until the RPC exists; other errors stay unavailable.
+        if (error.code === "PGRST202" || error.code === "42883") {
+          const settled = await Promise.allSettled(
+            selectTaskDefinitions(role).map(async (card) => {
+              const metric = await count(card.key);
+              return [card.key, metric] as const;
+            }),
+          );
+          const metrics = new Map<TaskKey, TaskCount>();
+          for (const result of settled) {
+            if (result.status === "fulfilled") metrics.set(result.value[0], result.value[1]);
+          }
+          return metrics;
+        }
+        throw error;
+      }
+      if (!Array.isArray(data)) throw new Error("Invalid task overview response");
+      const metrics = new Map<TaskKey, TaskCount>();
+      for (const row of data) {
+        if (!row || typeof row !== "object") continue;
+        const value = row as Record<string, unknown>;
+        if (typeof value.task_key !== "string") continue;
+        const itemCount =
+          typeof value.item_count === "number" ? value.item_count : Number(value.item_count);
+        metrics.set(value.task_key as TaskKey, {
+          count: itemCount,
+          oldestAt: typeof value.oldest_at === "string" ? value.oldest_at : null,
+        });
+      }
+      return metrics;
     },
+    count,
   };
 }

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
-import { requireAdmin } from "../../admin/session.server";
+import { clearAdminIdentityCache, requireAdmin } from "../../admin/session.server";
 
 const requester = "00000000-0000-4000-8000-000000000001";
 const worker = "00000000-0000-4000-8000-000000000002";
@@ -73,6 +73,7 @@ mock.module("../../donations/supabase.server", () => ({
 }));
 const { handleHourlyRetry } = await import("./hourlyRetry.server");
 afterEach(() => {
+  clearAdminIdentityCache();
   role = "admin";
   status = "active";
   result = false;

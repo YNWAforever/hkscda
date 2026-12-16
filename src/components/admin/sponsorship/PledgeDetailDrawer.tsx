@@ -49,11 +49,9 @@ import {
 import { LoadFailure } from "../LoadFailure";
 import { createPaymentRetryKey, submitWithPaymentRetryKey } from "./paymentRetry";
 import { AnimalCandidatePicker } from "./AnimalCandidatePicker";
+import { sponsorshipFollowupAssigneesQuery } from "./followupAssigneesQuery";
 
 type PledgeDetailResponse = { pledge: PledgeDetail };
-type FollowupAssigneesResponse = {
-  assignees: Array<{ authUserId: string; email: string; role: "staff" | "admin" }>;
-};
 
 /** The notice shown after an assignment is saved: the key of the page copy's `followup`. */
 type FollowupNotice = "saved" | "savedRefreshFailed";
@@ -208,12 +206,9 @@ export function PledgeDetailDrawer({
     data: followupChoices,
     error: followupChoicesError,
     refetch: refetchFollowupChoices,
-  } = useQuery<FollowupAssigneesResponse, Error>({
-    queryKey: ["sponsorship-followup-assignees"],
-    queryFn: () =>
-      fetchCoordinatorJson<FollowupAssigneesResponse>("/api/admin/sponsorships/followup-assignees"),
+  } = useQuery({
+    ...sponsorshipFollowupAssigneesQuery,
     enabled: Boolean(canMatch && pledge?.status === "needs_followup"),
-    staleTime: 60_000,
   });
 
   async function refreshAll() {

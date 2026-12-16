@@ -39,6 +39,7 @@ import {
 } from "./paymentMethodsLogic";
 
 const QUERY_KEY = ["payment-methods"] as const;
+const QUERY_STALE_TIME_MS = 60_000;
 
 type ViewProps = {
   identity: AdminIdentity | undefined;
@@ -378,6 +379,7 @@ export function PaymentMethodsManagement() {
   const listQuery = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => fetchPaymentMethodConfigs({ pageSize: 50 }),
+    staleTime: QUERY_STALE_TIME_MS,
   });
   const [failure, setFailure] = useState<PaymentMethodSaveFailure | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);

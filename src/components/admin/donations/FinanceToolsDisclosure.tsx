@@ -11,16 +11,22 @@ function currentHashOpens() {
 
 /**
  * The bank statement, failed job and import tools below the payment list, collapsed by default
- * so the list a treasurer works from comes first. The tools stay mounted while collapsed, so
- * their queries and in-progress state behave as before. A deep link into them opens it.
+ * so the list a treasurer works from comes first. They are mounted on first open (or when a
+ * deep link targets them), then stay mounted while collapsed so their drafts and queries keep
+ * their state without paying for two extra data requests on every payments page load.
  */
 export function FinanceToolsDisclosure({ children }: { children: ReactNode }) {
   const copy = useAdminCopy(paymentsCopy);
-  const [open, setOpen] = useState(currentHashOpens);
+  const opensInitially = currentHashOpens();
+  const [open, setOpen] = useState(opensInitially);
+  const [mounted, setMounted] = useState(opensInitially);
 
   useEffect(() => {
     const onHashChange = () => {
-      if (currentHashOpens()) setOpen(true);
+      if (currentHashOpens()) {
+        setOpen(true);
+        setMounted(true);
+      }
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -29,7 +35,11 @@ export function FinanceToolsDisclosure({ children }: { children: ReactNode }) {
   return (
     <details
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        setOpen(next);
+        if (next) setMounted(true);
+      }}
       className="group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
     >
       <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr] items-start gap-x-2 gap-y-1 p-5 [&::-webkit-details-marker]:hidden">
@@ -42,7 +52,9 @@ export function FinanceToolsDisclosure({ children }: { children: ReactNode }) {
           {copy.toolsSummary}
         </span>
       </summary>
-      <div className="space-y-5 border-t border-[var(--color-border)] p-5">{children}</div>
+      {mounted ? (
+        <div className="space-y-5 border-t border-[var(--color-border)] p-5">{children}</div>
+      ) : null}
     </details>
   );
 }
