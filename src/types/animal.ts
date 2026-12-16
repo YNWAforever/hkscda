@@ -71,6 +71,7 @@ export interface Animal {
   /** The square card/detail crop, in percent from the top-left; 50 is the centre. */
   image_focal_x?: number | null;
   image_focal_y?: number | null;
+  image_card_framing?: import("../lib/animals/photoFraming").PhotoFraming | null;
   gallery?: AnimalGalleryItem[];
   created_at: string;
   updated_at: string;

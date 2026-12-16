@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Cat, Dog } from "lucide-react";
 import type { Animal } from "../../types/animal";
+import { photoFramingStyle } from "../../lib/animals/photoFraming";
 import {
   publicAnimalImageSources,
   publicImageSources,
@@ -40,6 +41,7 @@ export function AnimalPhoto({
         .sort((a, b) => a.sort_order - b.sort_order)
     : [];
   const Icon = animal.type === "dog" ? Dog : Cat;
+  const framing = detail ? null : animal.image_card_framing;
   const focal = (value: number | null | undefined) => {
     const number = typeof value === "number" && Number.isFinite(value) ? value : 50;
     return Math.min(100, Math.max(0, number));
@@ -49,7 +51,7 @@ export function AnimalPhoto({
       className={
         detail
           ? "animal-profile-photo animal-profile-photo-detail detail-gallery"
-          : "animal-profile-photo animal-profile-photo-card public-animal-media"
+          : `animal-profile-photo animal-profile-photo-card public-animal-media${framing ? " relative animal-profile-photo-framed" : ""}`
       }
     >
       {hasPhoto ? (
@@ -58,9 +60,13 @@ export function AnimalPhoto({
           alt={animal.name + "的相片"}
           width={detail ? 1200 : 800}
           height={detail ? 1200 : 800}
-          style={{
-            objectPosition: `${focal(animal.image_focal_x)}% ${focal(animal.image_focal_y)}%`,
-          }}
+          style={
+            framing
+              ? photoFramingStyle(framing)
+              : {
+                  objectPosition: `${focal(animal.image_focal_x)}% ${focal(animal.image_focal_y)}%`,
+                }
+          }
           srcSet={variants?.srcSet}
           sizes={
             variants?.sizes ??

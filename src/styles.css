@@ -579,7 +579,7 @@ html:lang(en) .skip-link-en {
   transition: scale 700ms var(--public-ease-out, ease);
 }
 
-.public-animal-card:hover .animal-profile-photo-card img {
+.public-animal-card:hover .animal-profile-photo-card:not(.animal-profile-photo-framed) img {
   scale: 1.04;
 }
 

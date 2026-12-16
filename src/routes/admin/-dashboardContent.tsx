@@ -11,6 +11,7 @@ import {
 } from "../../lib/animals/adminListState";
 
 import { AnimalsTable } from "../../components/admin/AnimalsTable";
+import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFramingPanel";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
 import type { Animal } from "../../types/animal";
@@ -204,6 +205,7 @@ export function AdminDashboardContent({
               {page.missingPhotoNotice(animalsQuery.data?.total ?? 0)}
             </p>
           ) : null}
+          {section === "cat" || section === "dog" ? <AnimalPhotoFramingPanel /> : null}
           <AnimalsTable
             key={section}
             editorSearch={editorSearch}

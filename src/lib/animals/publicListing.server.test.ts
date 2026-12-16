@@ -31,6 +31,7 @@ test("listPublicAnimals delegates all filters and page to the SQL reader", async
     type: "cat",
     status: "available",
     name: "T21",
+    image_card_framing: { mode: "fit" },
     public_profile: { code: "T21", birthday: null, neutered: null, suitability: null },
   };
   const client = {
@@ -52,7 +53,7 @@ test("listPublicAnimals delegates all filters and page to the SQL reader", async
     pageSize: 15,
   });
   expect(calls).toHaveLength(1);
-  expect(calls[0].name).toBe("public_animal_listing_page");
+  expect(calls[0].name).toBe("public_animal_listing_page_with_framing");
   expect(calls[0].filters).toMatchObject({
     purpose: "adoption",
     species: "cat",
@@ -65,4 +66,5 @@ test("listPublicAnimals delegates all filters and page to the SQL reader", async
   expect(result.total).toBe(31);
   expect(result.items.map((item) => item.id)).toEqual([row.id]);
   expect(result.items[0].notes).toBeNull();
+  expect(result.items[0].image_card_framing).toEqual({ mode: "fit" });
 });
