@@ -16,6 +16,7 @@ import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { LoadFailure } from "./LoadFailure";
 import { animalPhotoFramingCopy } from "./animalPhotoFramingCopy";
 import { useAdminCopy } from "./i18n/copy";
+import { formatAdminDateTime } from "./i18n/format";
 import { useAdminLanguage } from "./adminI18n";
 
 type Selection = "crop" | "fit" | "keep";
@@ -80,7 +81,7 @@ export function AnimalPhotoFramingPanel() {
       },
     ];
   });
-  async function confirm() {
+  async function submitFramingBatch() {
     if (!pending) return;
     try {
       const result = await request<{ count: number }>(pending);
@@ -239,11 +240,7 @@ export function AnimalPhotoFramingPanel() {
             {history.data?.map((batch) => (
               <li key={batch.id} className="flex flex-wrap items-center gap-2">
                 <time dateTime={batch.createdAt}>
-                  {new Intl.DateTimeFormat(language === "zh" ? "zh-HK" : "en-HK", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                    timeZone: "Asia/Hong_Kong",
-                  }).format(new Date(batch.createdAt))}
+                  {formatAdminDateTime(batch.createdAt, language)}
                 </time>
                 <span>{copy.approved(batch.count)}</span>
                 {batch.undoneAt ? (
@@ -279,7 +276,7 @@ export function AnimalPhotoFramingPanel() {
           pending?.action === "approve" ? copy.approve(pending.items.length) : copy.undo
         }
         reason="none"
-        onConfirm={confirm}
+        onConfirm={submitFramingBatch}
       />
     </details>
   );
