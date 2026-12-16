@@ -93,6 +93,7 @@ function createRepo(overrides: Partial<ContentRepository> = {}) {
     }),
     listPublicMapStories: async () => [],
     listAdminContent: async () => ({ items: [detail], total: 1 }),
+    listAdminContentTotal: async () => 1,
     getAdminContent: async () => detail,
     createContent: async () => "content-1",
     updateContent: async () => detail,
@@ -1258,13 +1259,15 @@ describe("createContentService listAdminContent", () => {
     });
   });
 
-  test("computes summary totals with one-row reads pinned to page one", async () => {
+  test("computes summary totals with lightweight one-row total reads", async () => {
     const calls: unknown[] = [];
     const { repo } = createRepo({
-      listAdminContent: async (input) => {
+      listAdminContent: async () => {
+        throw new Error("summary must not build full content rows");
+      },
+      listAdminContentTotal: async (input) => {
         calls.push(input);
-        const total = input.status === "published" ? 7 : input.type === "rescue_story" ? 5 : 3;
-        return { items: [], total };
+        return input.status === "published" ? 7 : input.type === "rescue_story" ? 5 : 3;
       },
     });
     const service = createContentService({ repo, publicBaseUrl: "https://example.test" });

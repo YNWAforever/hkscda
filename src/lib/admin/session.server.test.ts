@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { AdminRole, AdminStatus } from "./access";
+import {
+  setSharedIdentityCacheForTests,
+  type SharedIdentityCache,
+  type SharedIdentityEntry,
+} from "./identityCache.server";
 
 const activeAdmin = {
   id: "admin-row",
@@ -45,6 +50,34 @@ function jwtWithExpiry(expiresAtMs: number) {
     sub: "auth-user",
     exp: Math.floor(expiresAtMs / 1000),
   })}.signature`;
+}
+
+function createSharedCache(epoch = 0) {
+  let entry: SharedIdentityEntry | null = null;
+  let currentEpoch = epoch;
+  let invalidations = 0;
+  const stores: Array<{ hash: string; entry: SharedIdentityEntry; ttlMs: number }> = [];
+  const cache: SharedIdentityCache = {
+    async lookup() {
+      return { entry, epoch: currentEpoch };
+    },
+    async store(hash, stored, ttlMs) {
+      entry = stored;
+      stores.push({ hash, entry: stored, ttlMs });
+    },
+    async invalidateAll() {
+      invalidations += 1;
+      currentEpoch += 1;
+    },
+  };
+  return {
+    cache,
+    stores,
+    setEntry: (next: SharedIdentityEntry | null) => {
+      entry = next;
+    },
+    invalidations: () => invalidations,
+  };
 }
 
 test("optional auth/role observer sees both stages and cannot change authorization", async () => {
@@ -116,6 +149,172 @@ describe("admin server session", () => {
     now += ADMIN_IDENTITY_CACHE_TTL_MS + 1;
     await getAdminUserFromRequest(request, client as never, { cacheClock: () => now });
     expect(authCalls).toBe(2);
+  });
+
+  test("uses a fresh shared identity without calling Supabase auth or role again", async () => {
+    const shared = createSharedCache(2);
+    shared.setEntry({
+      admin: {
+        id: "admin-row",
+        authUserId: "auth-user",
+        email: "admin@example.com",
+        role: "staff",
+        status: "active",
+      },
+      expiresAt: 20_000,
+      epoch: 2,
+    });
+    let authCalls = 0;
+    const client = createAdminClient();
+    client.auth.getUser = async () => {
+      authCalls += 1;
+      throw new Error("shared hit must not call auth");
+    };
+    const stages: string[] = [];
+
+    const result = await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/me", {
+        headers: { authorization: "Bearer valid-token" },
+      }),
+      client as never,
+      {
+        cacheClock: () => 1_000,
+        sharedIdentityCache: shared.cache,
+        observeTiming: (stage) => stages.push(stage),
+      },
+    );
+
+    expect(result.role).toBe("staff");
+    expect(authCalls).toBe(0);
+    expect(stages).toEqual(["cache"]);
+  });
+
+  test("a shared cache miss writes active identity for another isolate to reuse", async () => {
+    const shared = createSharedCache(5);
+    let authCalls = 0;
+    const client = createAdminClient();
+    const originalGetUser = client.auth.getUser;
+    client.auth.getUser = async (token: string) => {
+      authCalls += 1;
+      return originalGetUser(token);
+    };
+    const request = new Request("https://example.test/api/admin/me", {
+      headers: { authorization: "Bearer valid-token" },
+    });
+
+    await getAdminUserFromRequest(request, client as never, {
+      cacheClock: () => 1_000,
+      sharedIdentityCache: shared.cache,
+    });
+
+    expect(authCalls).toBe(1);
+    expect(shared.stores).toHaveLength(1);
+    expect(shared.stores[0]?.entry).toMatchObject({
+      admin: { authUserId: "auth-user", role: "admin", status: "active" },
+      epoch: 5,
+      expiresAt: 16_000,
+    });
+
+    clearAdminIdentityCache();
+    const isolatedClient = createAdminClient();
+    isolatedClient.auth.getUser = async () => {
+      throw new Error("second isolate should reuse shared cache");
+    };
+    await expect(
+      getAdminUserFromRequest(request, isolatedClient as never, {
+        cacheClock: () => 1_000,
+        sharedIdentityCache: shared.cache,
+      }),
+    ).resolves.toMatchObject({ authUserId: "auth-user" });
+  });
+
+  test("rejects a shared entry from an older epoch after invalidation", async () => {
+    const shared = createSharedCache(8);
+    shared.setEntry({
+      admin: {
+        id: "admin-row",
+        authUserId: "auth-user",
+        email: "admin@example.com",
+        role: "admin",
+        status: "active",
+      },
+      expiresAt: 20_000,
+      epoch: 7,
+    });
+    await shared.cache.invalidateAll();
+    expect(shared.invalidations()).toBe(1);
+
+    let authCalls = 0;
+    const client = createAdminClient();
+    const originalGetUser = client.auth.getUser;
+    client.auth.getUser = async (token: string) => {
+      authCalls += 1;
+      return originalGetUser(token);
+    };
+    const result = await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/me", {
+        headers: { authorization: "Bearer valid-token" },
+      }),
+      client as never,
+      { cacheClock: () => 1_000, sharedIdentityCache: shared.cache },
+    );
+    expect(result.authUserId).toBe("auth-user");
+    expect(authCalls).toBe(1);
+  });
+
+  test("invalidation bumps the shared epoch for other isolates", async () => {
+    const shared = createSharedCache(3);
+    setSharedIdentityCacheForTests(shared.cache);
+    try {
+      await invalidateAdminIdentityCache();
+      expect(shared.invalidations()).toBe(1);
+    } finally {
+      setSharedIdentityCacheForTests(undefined);
+    }
+  });
+
+  test("uses the verified refresh user without an extra getUser call", async () => {
+    const token = jwtWithExpiry(1_000_000);
+    const client = createAdminClient();
+    client.auth.getUser = async () => {
+      throw new Error("getUser must not run for a verified provider response");
+    };
+    const stages: string[] = [];
+    const result = await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/me", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      client as never,
+      {
+        cacheClock: () => 1_000,
+        identityCacheTtlMs: 0,
+        verifiedAuthUser: { id: "auth-user", email: "admin@example.com" },
+        observeTiming: (stage) => stages.push(stage),
+      },
+    );
+    expect(result.role).toBe("admin");
+    expect(stages).toEqual(["role"]);
+  });
+
+  test("ignores a verified refresh user whose subject does not match the token", async () => {
+    let authCalls = 0;
+    const client = createAdminClient();
+    const originalGetUser = client.auth.getUser;
+    client.auth.getUser = async (token: string) => {
+      authCalls += 1;
+      return originalGetUser(token);
+    };
+    await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/me", {
+        headers: { authorization: "Bearer valid-token" },
+      }),
+      client as never,
+      {
+        identityCacheTtlMs: 0,
+        verifiedAuthUser: { id: "someone-else", email: "other@example.com" },
+      },
+    );
+    expect(authCalls).toBe(1);
   });
 
   test("concurrent page queries share one in-flight auth + role lookup", async () => {
