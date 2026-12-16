@@ -9,6 +9,7 @@ import {
   PAYMENT_SUMMARY_RPC,
 } from "./adminPayments.server";
 import { AdminApiError } from "../admin/session";
+import { createRequestTiming, requestTimingContext } from "../operations/requestTiming.server";
 import {
   isPaymentSearchTooBroad,
   summarizePayments,
@@ -267,6 +268,15 @@ function createClient(
 }
 
 describe("listAdminPaymentPage", () => {
+  test("records payment data access in the rpc timing stage", async () => {
+    const { client } = createClient([paymentRow("a")]);
+    const timing = createRequestTiming();
+
+    await requestTimingContext.run(timing, () => listPage(client, {}));
+
+    expect(timing.snapshot().rpc).toBeGreaterThanOrEqual(0);
+  });
+
   test("list response shape is stable for the payments route", async () => {
     const { client } = createClient([paymentRow("a")]);
 

@@ -10,10 +10,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import type { AdminRole } from "../../lib/admin/access";
-import { fetchAdminJson } from "../../lib/admin/http";
-import type { TaskCard } from "../../lib/operations/taskOverview.server";
+import type { AdminRole, AdminStatus } from "../../lib/admin/access";
 import { taskCardTextFor } from "../../lib/operations/taskCardText";
+import { taskOverviewQueryOptions } from "../../lib/operations/taskOverviewQuery";
 import { useAdminLanguage } from "./adminI18n";
 import type { AdminNavigationGroup } from "./adminNav";
 import { cn } from "../../lib/utils";
@@ -21,7 +20,7 @@ import { cn } from "../../lib/utils";
 type QuickAdmin = {
   authUserId: string;
   role: AdminRole;
-  status: string;
+  status: AdminStatus;
 };
 
 type QuickEntry = {
@@ -84,12 +83,8 @@ export function AdminQuickNav({
   }, [open]);
 
   const tasksQuery = useQuery({
-    queryKey: ["admin-task-overview", admin?.authUserId, admin?.role, admin?.status],
-    queryFn: ({ signal }) =>
-      fetchAdminJson<{ cards: TaskCard[] }>("/api/admin/task-overview", { signal }),
+    ...taskOverviewQueryOptions(admin),
     enabled: open && admin?.status === "active",
-    staleTime: 30_000,
-    gcTime: 5 * 60_000,
   });
 
   const entries = useMemo<QuickEntry[]>(() => {
