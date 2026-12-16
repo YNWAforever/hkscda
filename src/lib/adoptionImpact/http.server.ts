@@ -121,3 +121,39 @@ export function createAdoptionImpactHandlers({
     },
   };
 }
+
+export function createAdoptionImpactImportHandlers({
+  requireAdmin,
+  service,
+}: {
+  requireAdmin(request: Request): Promise<AdminIdentity>;
+  service: {
+    preview(input: unknown): Promise<unknown>;
+    commit(actorUserId: string, input: unknown): Promise<unknown>;
+    history(): Promise<unknown>;
+  };
+}) {
+  return {
+    preview({ request }: HandlerContext) {
+      return withErrors(request, async (id) => {
+        await requireAdmin(request);
+        return jsonResponse(await service.preview(await jsonBody(request, id)), id);
+      });
+    },
+    commit({ request }: HandlerContext) {
+      return withErrors(request, async (id) => {
+        const actor = await requireAdmin(request);
+        return jsonResponse(
+          await service.commit(actor.authUserId, await jsonBody(request, id)),
+          id,
+        );
+      });
+    },
+    history({ request }: HandlerContext) {
+      return withErrors(request, async (id) => {
+        await requireAdmin(request);
+        return jsonResponse(await service.history(), id);
+      });
+    },
+  };
+}

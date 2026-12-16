@@ -150,6 +150,86 @@ function animalRow(overrides: Record<string, unknown>) {
   };
 }
 
+describe("adoption figures CSV import", () => {
+  test(
+    "previews identical historical rows, rejects a bad total, and fences a replacement",
+    async () => {
+      const figures = Array.from({ length: 20 }, (_, index) => ({
+        month: `202${4 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`,
+        cat_count: 6,
+        dog_count: 13,
+        count: 19,
+        version: 1,
+        updated_at: "2026-12-16T00:00:00Z",
+      }));
+      const csv = [
+        "month,cat_count,dog_count,total",
+        ...figures.map(({ month }) => `${month.slice(0, 7)},6,13,19`),
+      ].join("\n");
+      fake.respond("/rest/v1/adoption_impact_months", (request) => {
+        const filter = new URL(request.url).searchParams.get("month");
+        return Response.json(
+          filter?.startsWith("in.")
+            ? figures.filter(({ month }) => filter.includes(month))
+            : figures,
+        );
+      });
+      const rpc = "/rest/v1/rpc/import_adoption_impact_with_audit";
+      let writes = 0;
+      fake.respond(rpc, async (request) => {
+        const payload = await request.json();
+        expect(payload.p_rows[0].expected_version).toBe(writes + 1);
+        writes += 1;
+        if (writes === 1) {
+          figures[0]!.version = 2;
+          return Response.json(
+            { code: "40001", message: "Stale adoption figure version" },
+            { status: 409 },
+          );
+        }
+        figures[0] = { ...figures[0]!, cat_count: 7, count: 20, version: 3 };
+        return Response.json({ changed: 1, unchanged: 0 });
+      });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/adoption-impact`);
+
+      const upload = (text: string) =>
+        page.locator('input[type="file"]').setInputFiles({
+          name: "adoption.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(text),
+        });
+      await upload(csv);
+      const preview = page.getByRole("table", { name: "匯入預覽" });
+      await preview.waitFor();
+      expect(await preview.getByText("相同", { exact: true }).count()).toBe(20);
+      expect(await page.getByRole("button", { name: "確認匯入 0 個月份" }).isDisabled()).toBe(true);
+      expect(writes).toBe(0);
+
+      await upload("month,cat_count,dog_count,total\n2024-01,7,13,19");
+      await page.getByText(/未能預覽/).waitFor();
+      expect(writes).toBe(0);
+
+      const replacement = "month,cat_count,dog_count,total\n2024-01,7,13,20";
+      await upload(replacement);
+      const confirm = page.getByRole("button", { name: "確認匯入 1 個月份" });
+      await confirm.click();
+      await page.getByText(/部分月份的數字已有更新/).waitFor();
+      await upload(replacement);
+      await confirm.click();
+      await page.getByText(/已匯入 1 個月份/).waitFor();
+      expect(writes).toBe(2);
+
+      await page.getByText("查看較早月份的數字").click();
+      const archived = page.getByRole("row", { name: "2024-01 7 13 20" });
+      await archived.waitFor();
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("supporter bulk selection", () => {
   test(
     "changing filters releases a slow select-all and returning keeps only the new selection",
