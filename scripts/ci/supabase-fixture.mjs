@@ -237,7 +237,11 @@ const server = createServer((req, res) => {
     return;
   }
 
-  if (req.method === "POST" && path === "/rest/v1/rpc/public_animal_listing_page") {
+  if (
+    req.method === "POST" &&
+    (path === "/rest/v1/rpc/public_animal_listing_page" ||
+      path === "/rest/v1/rpc/public_animal_listing_page_with_framing")
+  ) {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
     req.on("end", () => {

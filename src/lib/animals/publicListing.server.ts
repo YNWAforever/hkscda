@@ -45,9 +45,13 @@ const pageSchema = z.object({
 
 /** The SQL reader filters/counts before slicing and returns only card summaries. */
 export async function listPublicAnimals(input: PublicAnimalPageQuery) {
-  const { data, error } = await supabase.rpc("public_animal_listing_page", {
-    p_filters: input,
-  });
+  const args = { p_filters: input };
+  const framed = await supabase.rpc("public_animal_listing_page_with_framing", args);
+  const { data, error } =
+    framed.error?.code === "PGRST202" &&
+    framed.error.message.includes("public_animal_listing_page_with_framing")
+      ? await supabase.rpc("public_animal_listing_page", args)
+      : framed;
   if (error) throw error;
   const page = pageSchema.parse(data);
   return {

@@ -17,4 +17,6 @@ The six-photo trial ran on three published cats and three published dogs. All th
 - [x] Verify the actual CSV in a fixture-backed browser, including 20 identical rows, an invalid total, stale replacement and retry, a new month, and archive refresh.
 - [x] Stage and promote importer deployment `dpl_FbpL1Migbs2E6S8obSa7HfvqjEYN`. Confirm the production alias, Singapore region, signed-in importer heading, chart data, and anonymous preview and import refusals.
 - [x] Generate a local 24-photo review prototype and test it at 390 pixels. Visual review excluded two of the 11 automatic candidates. The resulting queue has 9 bulk candidates and 15 exceptions.
-- [ ] Connect the reviewed choices to catalog writes and persistent undo after improving the exception detector. The prototype decisions are browser-local.
+- [x] Connect the trial to the cat and dog admin lists through the exported proposal JSON. Keep poster and low-confidence rows out of bulk selection, and require an explicit approval to save. Keep a database batch history for undo.
+- [x] Verify browser approval and undo after reload on a fixture. Verify the database migration, live-role grants, transactional conflicts, retry idempotency, and public card metadata in a rolled-back local transaction.
+- [ ] Release the photo workflow and apply any reviewed production batch after authorization. The production rollout in PR #324 covered only the CSV importer.
