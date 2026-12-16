@@ -342,9 +342,11 @@ describe("adoption status pills keep their wording", () => {
       page: 1,
       pageSize: 25,
     });
-    answers.set("animal-positions", []);
-    answers.set("arrival-sources", []);
-    answers.set("coordinator-statuses", { statuses: [] });
+    answers.set("coordinator-reference-data", {
+      positions: { ok: true, data: [] },
+      arrivalSources: { ok: true, data: [] },
+      statuses: { ok: true, data: { statuses: [] } },
+    });
     answers.set("coordinator-animal-tasks", []);
     const { zh, en } = distinctPills(<AnimalPipeline />);
     expect(en).toEqual(["Available", "Fostered", "Adopted"]);

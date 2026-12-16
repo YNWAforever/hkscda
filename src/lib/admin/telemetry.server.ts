@@ -114,6 +114,7 @@ const ADMIN_API_STATIC_SEGMENTS = new Set([
   "receipts",
   "reconcile",
   "refresh",
+  "reference-data",
   "registrations",
   "reminder-draft",
   "reports",

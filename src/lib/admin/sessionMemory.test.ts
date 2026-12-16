@@ -34,6 +34,8 @@ function responseBody(overrides: Partial<AdminSessionTokenSet> = {}) {
     accessToken: merged.accessToken,
     expiresAt: merged.expiresAt,
     authUserId: merged.authUserId,
+    assertion: "signed:auth-a",
+    assertionExpiresAt: merged.expiresAt - 60_000,
     admin: {
       id: "admin-row",
       authUserId: merged.authUserId,
@@ -108,7 +110,20 @@ describe("admin session memory store", () => {
   test("detailed bootstrap returns the verified admin identity with the tokens", async () => {
     const result = await bootstrapAdminSessionDetailed();
     expect(result.tokens.authUserId).toBe("auth-a");
+    expect(result.tokens.assertion).toBe("signed:auth-a");
+    expect(result.tokens.assertionExpiresAt).toBe(tokens.expiresAt - 60_000);
     expect(result.admin).toMatchObject({ authUserId: "auth-a", role: "admin", status: "active" });
+  });
+
+  test("ignores a malformed assertion pair without rejecting a valid session token", async () => {
+    globalThis.fetch = mock(async () =>
+      json({ ...responseBody(), assertion: "incomplete", assertionExpiresAt: "later" }),
+    ) as unknown as typeof fetch;
+
+    const result = await bootstrapAdminSessionDetailed();
+    expect(result.tokens.accessToken).toBe("access-1");
+    expect(result.tokens.assertion).toBeUndefined();
+    expect(result.tokens.assertionExpiresAt).toBeUndefined();
   });
 
   test("bootstrap refuses a disabled identity or a different subject without publishing it", async () => {

@@ -139,6 +139,14 @@ export type AnimalPositionRecord = AnimalPositionSummary & {
 
 export type ArrivalSourceRecord = ArrivalSourceSummary & { is_active: boolean };
 
+export type CoordinatorReferenceResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export type CoordinatorReferenceData = {
+  positions: CoordinatorReferenceResult<AnimalPositionRecord[]>;
+  arrivalSources: CoordinatorReferenceResult<ArrivalSourceRecord[]>;
+  statuses: CoordinatorReferenceResult<CoordinatorStatus[]>;
+};
+
 export type AnimalPipelineRow = Pick<
   Animal,
   "id" | "type" | "name" | "name_en" | "gender" | "age" | "status" | "image_url" | "code"

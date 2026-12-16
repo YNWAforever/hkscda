@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { AdminRole, AdminStatus } from "./access";
 import {
@@ -43,6 +43,16 @@ const {
   invalidateAdminIdentityCache,
   requireAdmin,
 } = await import("./session.server");
+const { ADMIN_SESSION_ASSERTION_HEADER } = await import("./sessionAssertion");
+const { issueAdminSessionAssertion } = await import("./sessionAssertion.server");
+
+const ASSERTION_SECRET = "local unit test assertion signing key one";
+const previousAssertionSecret = process.env.ADMIN_SESSION_ASSERTION_SECRET;
+
+afterEach(() => {
+  if (previousAssertionSecret === undefined) delete process.env.ADMIN_SESSION_ASSERTION_SECRET;
+  else process.env.ADMIN_SESSION_ASSERTION_SECRET = previousAssertionSecret;
+});
 
 function jwtWithExpiry(expiresAtMs: number) {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -50,6 +60,53 @@ function jwtWithExpiry(expiresAtMs: number) {
     sub: "auth-user",
     exp: Math.floor(expiresAtMs / 1000),
   })}.signature`;
+}
+
+function assertionFor(accessToken: string, now = 1_000_000) {
+  process.env.ADMIN_SESSION_ASSERTION_SECRET = ASSERTION_SECRET;
+  const assertion = issueAdminSessionAssertion({
+    accessToken,
+    authUserId: "auth-user",
+    expiresAt: 1_000_000_000,
+    now,
+  });
+  if (!assertion) throw new Error("assertion was not issued");
+  return assertion;
+}
+
+function createAssertionClient(row = { ...activeAdmin }) {
+  let authCalls = 0;
+  let roleCalls = 0;
+  const client = {
+    auth: {
+      getUser: async (token: string) => {
+        authCalls += 1;
+        return {
+          data: { user: token.includes(".") ? { id: row.auth_user_id, email: row.email } : null },
+          error: token.includes(".") ? null : new Error("Invalid token"),
+        };
+      },
+    },
+    from: (table: string) => {
+      if (table !== "admin_user") throw new Error(`unexpected table ${table}`);
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => {
+              roleCalls += 1;
+              return { data: row, error: null };
+            },
+          }),
+        }),
+      };
+    },
+  };
+  return {
+    client,
+    row,
+    authCalls: () => authCalls,
+    roleCalls: () => roleCalls,
+  };
 }
 
 function createSharedCache(epoch = 0) {
@@ -118,6 +175,107 @@ describe("admin server session", () => {
       role: "admin",
       status: "active",
     });
+  });
+
+  test("uses a valid assertion to skip remote auth but reads the current active role every time", async () => {
+    const token = jwtWithExpiry(1_000_000_000);
+    const assertion = assertionFor(token);
+    const fake = createAssertionClient();
+    const request = new Request("https://example.test/api/admin/content", {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${token}`,
+        [ADMIN_SESSION_ASSERTION_HEADER]: assertion.token,
+      },
+    });
+
+    expect(
+      await getAdminUserFromRequest(request, fake.client as never, { cacheClock: () => 1_000_000 }),
+    ).toMatchObject({ role: "admin", status: "active" });
+    expect(fake.authCalls()).toBe(0);
+    expect(fake.roleCalls()).toBe(1);
+
+    fake.row.role = "staff";
+    expect(
+      await getAdminUserFromRequest(request, fake.client as never, { cacheClock: () => 1_000_000 }),
+    ).toMatchObject({ role: "staff" });
+    expect(fake.authCalls()).toBe(0);
+    expect(fake.roleCalls()).toBe(2);
+
+    fake.row.status = "disabled";
+    await expect(
+      getAdminUserFromRequest(request, fake.client as never, { cacheClock: () => 1_000_000 }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  test("falls back to regular verification for expired, cross-token or tampered assertions", async () => {
+    const token = jwtWithExpiry(1_000_000_000);
+    const otherToken = jwtWithExpiry(2_000_000_000);
+    const assertion = assertionFor(token);
+    const cases = [
+      new Request("https://example.test/api/admin/content", {
+        headers: {
+          authorization: `Bearer ${token}`,
+          [ADMIN_SESSION_ASSERTION_HEADER]: assertion.token,
+        },
+      }),
+      new Request("https://example.test/api/admin/content", {
+        headers: {
+          authorization: `Bearer ${otherToken}`,
+          [ADMIN_SESSION_ASSERTION_HEADER]: assertion.token,
+        },
+      }),
+      new Request("https://example.test/api/admin/content", {
+        headers: {
+          authorization: `Bearer ${token}`,
+          [ADMIN_SESSION_ASSERTION_HEADER]: `${assertion.token}tampered`,
+        },
+      }),
+    ];
+
+    for (const [index, request] of cases.entries()) {
+      const fake = createAssertionClient();
+      await getAdminUserFromRequest(request, fake.client as never, {
+        cacheClock: () => (index === 0 ? 1_000_000 + 31_000 : 1_000_000),
+        identityCacheTtlMs: 0,
+      });
+      expect(fake.authCalls(), `case ${index}`).toBe(1);
+    }
+  });
+
+  test("keeps full bearer verification for mutations and invite activation", async () => {
+    const token = jwtWithExpiry(1_000_000_000);
+    const assertion = assertionFor(token);
+    const mutationFake = createAssertionClient();
+    await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/content", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          [ADMIN_SESSION_ASSERTION_HEADER]: assertion.token,
+        },
+      }),
+      mutationFake.client as never,
+      { cacheClock: () => 1_000_000, identityCacheTtlMs: 0 },
+    );
+    expect(mutationFake.authCalls()).toBe(1);
+
+    const activationFake = createAssertionClient();
+    await getAdminUserFromRequest(
+      new Request("https://example.test/api/admin/me", {
+        headers: {
+          authorization: `Bearer ${token}`,
+          [ADMIN_SESSION_ASSERTION_HEADER]: assertion.token,
+        },
+      }),
+      activationFake.client as never,
+      {
+        activatePendingInvite: true,
+        cacheClock: () => 1_000_000,
+        identityCacheTtlMs: 0,
+      },
+    );
+    expect(activationFake.authCalls()).toBe(1);
   });
 
   test("reuses a verified identity for the short TTL, then resolves it again", async () => {

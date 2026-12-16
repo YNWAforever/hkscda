@@ -15,6 +15,8 @@ import {
   serializeSessionCookie,
 } from "./sessionCookies";
 import type { AdminIdentity } from "./access";
+import type { AdminSessionAssertion } from "./sessionAssertion";
+import { issueAdminSessionAssertion } from "./sessionAssertion.server";
 
 /** A Supabase session as the BFF needs it: tokens plus the account they belong to. */
 export type AdminTokenSet = {
@@ -61,6 +63,13 @@ export type AdminSessionBffDeps = {
   rateLimit?: (identifier: string) => Promise<RateLimitResult>;
   getClientIp: (request: Request) => string;
   now?: () => number;
+  /** Signs the short-lived token-bound assertion returned alongside a session token. */
+  signAssertion?: (input: {
+    accessToken: string;
+    authUserId: string;
+    expiresAt: number;
+    now: number;
+  }) => AdminSessionAssertion | null;
 };
 
 const loginBodySchema = z.object({
@@ -147,6 +156,35 @@ async function readLoginBody(request: Request): Promise<unknown> {
  */
 export function createAdminSessionBff(deps: AdminSessionBffDeps) {
   const now = deps.now ?? (() => Date.now());
+  const signAssertion = deps.signAssertion ?? issueAdminSessionAssertion;
+
+  function tokenResponse(
+    tokens: AdminTokenSet,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      accessToken: tokens.accessToken,
+      expiresAt: tokens.expiresAt,
+      authUserId: tokens.authUserId,
+      ...extra,
+    };
+    let assertion: AdminSessionAssertion | null = null;
+    try {
+      assertion = signAssertion({
+        accessToken: tokens.accessToken,
+        authUserId: tokens.authUserId,
+        expiresAt: tokens.expiresAt,
+        now: now(),
+      });
+    } catch {
+      // The assertion is an optimization; sign-in and refresh must still succeed without it.
+    }
+    if (assertion) {
+      payload.assertion = assertion.token;
+      payload.assertionExpiresAt = assertion.expiresAt;
+    }
+    return payload;
+  }
 
   return {
     /** `POST /api/admin/session/login` — email+password, sets the session cookies. */
@@ -180,14 +218,10 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
 
       try {
         const tokens = await deps.auth.signIn(parsed.email, parsed.password);
-        return json(
-          {
-            accessToken: tokens.accessToken,
-            expiresAt: tokens.expiresAt,
-            authUserId: tokens.authUserId,
-          },
-          { status: 200, cookies: setSessionCookies(tokens, now) },
-        );
+        return json(tokenResponse(tokens), {
+          status: 200,
+          cookies: setSessionCookies(tokens, now),
+        });
       } catch (error) {
         return providerFailure(error);
       }
@@ -207,14 +241,10 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
 
       try {
         const tokens = await measureRequestStage("auth", () => deps.auth.refresh(refreshToken));
-        return json(
-          {
-            accessToken: tokens.accessToken,
-            expiresAt: tokens.expiresAt,
-            authUserId: tokens.authUserId,
-          },
-          { status: 200, cookies: setSessionCookies(tokens, now) },
-        );
+        return json(tokenResponse(tokens), {
+          status: 200,
+          cookies: setSessionCookies(tokens, now),
+        });
       } catch (error) {
         const response = providerFailure(error);
         // Only a refresh token Supabase refused is dropped. A 503 (Auth unreachable, timed out
@@ -261,17 +291,12 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
       }
 
       const rotated = setSessionCookies(tokens, now);
-      const payload = {
-        accessToken: tokens.accessToken,
-        expiresAt: tokens.expiresAt,
-        authUserId: tokens.authUserId,
-      };
       try {
         const admin = await deps.resolveAdmin(tokens);
         if (!admin || admin.authUserId !== tokens.authUserId || admin.status !== "active") {
           return json({ error: "Forbidden" }, { status: 403, cookies: clearedCookies() });
         }
-        return json({ ...payload, admin }, { status: 200, cookies: rotated });
+        return json(tokenResponse(tokens, { admin }), { status: 200, cookies: rotated });
       } catch (error) {
         if (error instanceof Response && (error.status === 401 || error.status === 403)) {
           return json(

@@ -260,13 +260,9 @@ export function createContentHandlers({ requireContentAdmin, service }: CreateCo
           );
         }
         if (includeSummary) {
-          const [list, summary] = await measureRequestStage("rpc", () =>
-            Promise.all([
-              service.listAdminContent(params),
-              service.listAdminContentSummary(params),
-            ]),
+          return jsonResponse(
+            await measureRequestStage("rpc", () => service.listAdminContentPage(params)),
           );
-          return jsonResponse({ ...list, summary });
         }
         return jsonResponse(
           await measureRequestStage("rpc", () => service.listAdminContent(params)),

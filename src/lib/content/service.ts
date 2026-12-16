@@ -113,6 +113,11 @@ export type ContentRepository = {
   listPublicMapStories(input: PublicContentSearch): Promise<PublicStoryMapPoint[]>;
   listAdminContent(input: AdminContentSearch): Promise<{ items: ContentSummary[]; total: number }>;
   listAdminContentTotal(input: AdminContentSearch): Promise<number>;
+  listAdminContentPage?(input: AdminContentSearch): Promise<{
+    items: ContentSummary[];
+    total: number;
+    summary: { published: number; drafts: number; rescueStories: number };
+  }>;
   getAdminUpdateBody?(contentId: string, updateId: string): Promise<string | null>;
   getAdminContent(id: string, historyPage?: number): Promise<ContentDetail | null>;
   createContent(input: ContentInput): Promise<string>;
@@ -405,6 +410,22 @@ export function createContentService({
         published,
         drafts,
         rescueStories,
+      };
+    },
+
+    async listAdminContentPage(raw: unknown) {
+      const input = adminContentSearchSchema.parse(raw);
+      if (repo.listAdminContentPage) return repo.listAdminContentPage(input);
+      const summaryInput = { ...input, page: 1, pageSize: 1 };
+      const [list, published, drafts, rescueStories] = await Promise.all([
+        repo.listAdminContent(input),
+        repo.listAdminContentTotal({ ...summaryInput, status: "published" }),
+        repo.listAdminContentTotal({ ...summaryInput, status: "draft" }),
+        repo.listAdminContentTotal({ ...summaryInput, type: "rescue_story" }),
+      ]);
+      return {
+        ...list,
+        summary: { published, drafts, rescueStories },
       };
     },
 

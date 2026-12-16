@@ -8,6 +8,7 @@ import {
   hasUnsavedProfileChanges,
   buildAnimalTaskSearchParams,
   buildAnimalPipelineSearchParams,
+  coordinatorReferenceLookupError,
   filterAnimalPipelineRows,
   groupAnimalPipelineRows,
   PipelineLookupError,
@@ -330,5 +331,33 @@ describe("pipelineReadErrorText", () => {
     expect(pipelineLookupErrorText("arrivalSources", "offline", "en")).toBe(
       "Arrival sources could not load: offline",
     );
+  });
+});
+
+describe("coordinatorReferenceLookupError", () => {
+  test("keeps a successful bundled lookup free of errors and labels only the failed one", () => {
+    expect(coordinatorReferenceLookupError("positions", { ok: true, data: [] }, null)).toBeNull();
+
+    const failed = coordinatorReferenceLookupError(
+      "statuses",
+      { ok: false, error: "Lookup unavailable" },
+      null,
+    );
+    expect(failed).toBeInstanceOf(PipelineLookupError);
+    expect(pipelineReadErrorText(failed, "en")).toBe("Statuses could not load: Lookup unavailable");
+    expect(pipelineReadErrorText(failed, "zh")).toBe("狀態未能載入：Lookup unavailable");
+  });
+
+  test("names each lookup when the whole bundled request fails", () => {
+    const cause = new AdminSessionError("not_signed_in");
+    expect(
+      pipelineReadErrorText(
+        coordinatorReferenceLookupError("arrivalSources", undefined, cause),
+        "en",
+      ),
+    ).toBe("Arrival sources could not load: Not signed in. Sign in again.");
+    expect(
+      pipelineReadErrorText(coordinatorReferenceLookupError("positions", undefined, null), "en"),
+    ).toBeNull();
   });
 });

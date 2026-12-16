@@ -96,7 +96,6 @@ const { adoptionFormatCopy } = await import("./formatCopy");
 const { intakeUrgencyLabel } = await import("./intakeInboxLogic");
 const { statusDisplayName } = await import("../adminPageCopy");
 const { AdminSessionError } = await import("../../../lib/admin/session");
-const { PipelineLookupError } = await import("./animalPipelineLogic");
 
 const status = (overrides: Partial<CoordinatorStatus> = {}): CoordinatorStatus => ({
   id: "st-1",
@@ -1286,9 +1285,13 @@ describe("animal pipeline in English", () => {
   const loadPipeline = () => {
     queries = {
       "coordinator-animal-pipeline": { data: { animals: rows, total: 41, page: 2, pageSize: 10 } },
-      "animal-positions": { data: [] },
-      "arrival-sources": { data: [] },
-      "coordinator-statuses": { data: { statuses } },
+      "coordinator-reference-data": {
+        data: {
+          positions: { ok: true, data: [] },
+          arrivalSources: { ok: true, data: [] },
+          statuses: { ok: true, data: { statuses } },
+        },
+      },
     };
   };
 
@@ -1339,9 +1342,12 @@ describe("animal pipeline in English", () => {
     queries["coordinator-animal-pipeline"] = {
       data: { animals: [], total: 0, page: 1, pageSize: 25 },
     };
-    queries["animal-positions"] = {
-      data: undefined,
-      error: new Error("Positions could not load: x"),
+    queries["coordinator-reference-data"] = {
+      data: {
+        positions: { ok: false, error: "x" },
+        arrivalSources: { ok: true, data: [] },
+        statuses: { ok: true, data: { statuses: [] } },
+      },
     };
     const empty = renderAdminInEnglish(<AnimalPipeline />);
     expectNoChineseText(empty);
@@ -1556,22 +1562,20 @@ describe("a lapsed session in the adoption screens", () => {
   test("the animal pipeline names the failed lookup and writes its cause in English", () => {
     queries = {
       "coordinator-animal-pipeline": { data: undefined, error: notSignedIn() },
-      "animal-positions": {
-        data: undefined,
-        error: new PipelineLookupError("positions", notSignedIn()),
-      },
-      "arrival-sources": { data: [] },
-      "coordinator-statuses": { data: undefined, error: notSignedIn() },
+      "coordinator-reference-data": { data: undefined, error: notSignedIn() },
     };
     const markup = renderAdminInEnglish(<AnimalPipeline />);
     expectNoChineseText(markup);
     expect(markup).toContain(`Positions could not load: ${english}`);
+    expect(markup).toContain(`Arrival sources could not load: ${english}`);
+    expect(markup).toContain(`Statuses could not load: ${english}`);
     expect(markup).toContain(`>${english}</p>`);
-    // The pipeline and the two failed lookups (positions, statuses) are each a failure state with
-    // a retry.
-    expect(markup.match(/<button[^>]*>Retry<\/button>/g)).toHaveLength(3);
+    // The pipeline and all three lookups are each a failure state with a retry.
+    expect(markup.match(/<button[^>]*>Retry<\/button>/g)).toHaveLength(4);
     const chinese = renderAdminInChinese(<AnimalPipeline />);
     expect(chinese).toContain("位置未能載入：未登入");
+    expect(chinese).toContain("接收來源未能載入：未登入");
+    expect(chinese).toContain("狀態未能載入：未登入");
     expect(chinese).toContain(">未登入</p>");
   });
 });
