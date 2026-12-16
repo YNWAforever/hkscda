@@ -20,6 +20,10 @@ const RANGE_SQL = readFileSync(
   "supabase/migrations/20261215120000_admin_payment_summary_created_range.sql",
   "utf8",
 );
+const PERFORMANCE_SQL = readFileSync(
+  "supabase/migrations/20261216120000_admin_payment_read_performance.sql",
+  "utf8",
+);
 const body = normaliseSql(extractFunctionBody(SQL, NAME));
 const sql = normaliseSql(SQL);
 
@@ -112,6 +116,52 @@ describe("admin_payment_summary", () => {
       "revoke all on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) from public, anon, authenticated, service_role;",
     );
     expect(normaliseSql(RANGE_SQL)).toContain(
+      "grant execute on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) to service_role;",
+    );
+  });
+
+  test("uses a set-based issued-receipt join instead of a quadratic array overlap", () => {
+    const performanceBody = normaliseSql(extractFunctionBody(PERFORMANCE_SQL, NAME));
+    expect(performanceBody).toContain(
+      "cross join lateral pg_catalog.unnest(r.donation_ids) as u(donation_id)",
+    );
+    expect(performanceBody).not.toContain("array_agg(c.donation_id)");
+    expect(performanceBody).toContain("where r.status = 'issued'");
+    expect(performanceBody).toContain(
+      "not exists (select 1 from issued i where i.donation_id = c.donation_id)",
+    );
+    expect(performanceBody).toContain("a.status = 'active'");
+    expect(performanceBody).toContain("a.role in ('staff', 'treasurer', 'admin')");
+    expect(performanceBody).toContain(
+      "(p_status is null or p_status = 'all' or p.status = p_status)",
+    );
+    expect(performanceBody).toContain(
+      "(p_provider is null or p_provider = 'all' or p.provider = p_provider)",
+    );
+    expect(performanceBody).toContain("(p_payment_ids is null or p.id = any(p_payment_ids))");
+    expect(performanceBody).toContain("(p_created_from is null or p.created_at >= p_created_from)");
+    expect(performanceBody).toContain(
+      "(p_created_before is null or p.created_at < p_created_before)",
+    );
+    for (const key of ["awaitingReconcile", "awaitingReceipt", "confirmedAmountCents"]) {
+      expect(extractFunctionBody(PERFORMANCE_SQL, NAME)).toContain(`'${key}'`);
+    }
+  });
+
+  test("adds the admin list and receipt overlap indexes and keeps the RPC service-role only", () => {
+    for (const index of [
+      "payment_admin_created_idx",
+      "payment_admin_status_created_idx",
+      "payment_admin_provider_created_idx",
+      "receipt_donation_ids_gin_idx",
+    ]) {
+      expect(PERFORMANCE_SQL).toContain(`create index if not exists ${index}`);
+    }
+    expect(PERFORMANCE_SQL).toContain("using gin (donation_ids)");
+    expect(normaliseSql(PERFORMANCE_SQL)).toContain(
+      "revoke all on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) from public, anon, authenticated, service_role;",
+    );
+    expect(normaliseSql(PERFORMANCE_SQL)).toContain(
       "grant execute on function public.admin_payment_summary(uuid, text, text, uuid[], timestamptz, timestamptz) to service_role;",
     );
   });

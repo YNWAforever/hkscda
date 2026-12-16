@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
-import { fetchAdminJson } from "../../../lib/admin/http";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
+import { taskOverviewQueryOptions } from "../../../lib/operations/taskOverviewQuery";
 import { cn } from "../../../lib/utils";
 import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
@@ -106,14 +106,7 @@ export function TaskOverview() {
   // "could not confirm an active staff account". An account refused outright is signed out by
   // the session watcher; the task API still checks the role on every read.
   const enabled = admin?.status === "active";
-  const query = useQuery({
-    queryKey: ["admin-task-overview", admin?.authUserId, admin?.role, admin?.status],
-    queryFn: ({ signal }) =>
-      fetchAdminJson<{ cards: TaskCard[] }>("/api/admin/task-overview", { signal }),
-    enabled,
-    staleTime: 30_000,
-    gcTime: 5 * 60_000,
-  });
+  const query = useQuery(taskOverviewQueryOptions(admin));
   if (identity.isPending) return <p role="status">{copy.checkingIdentity}</p>;
   if (!enabled) return <p role="alert">{copy.identityUnconfirmed}</p>;
   if (query.isLoading) return <p role="status">{copy.loading}</p>;

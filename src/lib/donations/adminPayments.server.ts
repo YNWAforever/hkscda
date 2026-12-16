@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isRangeNotSatisfiable } from "../postgrestRange";
+import { measureRequestStage } from "../operations/requestTiming.server";
 
 import type { PaymentExportRow } from "../crm/csv";
 import {
@@ -454,41 +455,43 @@ export async function listAdminPaymentPage(
   actorUserId: string,
 ): Promise<AdminPaymentListResult> {
   const filters = adminPaymentSearchSchema.parse(rawSearch);
-  let paymentIds: string[] | undefined;
-  try {
-    paymentIds = await resolveSearchPaymentIds(client, filters.q, PAYMENT_SEARCH_CANDIDATE_LIMIT);
-  } catch (error) {
-    if (error instanceof PaymentSearchTooBroadError) throw searchTooBroadResponse(error);
-    throw error;
-  }
-  const from = (filters.page - 1) * filters.pageSize;
+  return measureRequestStage("rpc", async () => {
+    let paymentIds: string[] | undefined;
+    try {
+      paymentIds = await resolveSearchPaymentIds(client, filters.q, PAYMENT_SEARCH_CANDIDATE_LIMIT);
+    } catch (error) {
+      if (error instanceof PaymentSearchTooBroadError) throw searchTooBroadResponse(error);
+      throw error;
+    }
+    const from = (filters.page - 1) * filters.pageSize;
 
-  let pageResult: { rows: AdminPaymentRow[]; count: number };
-  if (paymentIds) {
-    const filteredRows = await selectAllPaymentRows(client, filters, paymentIds);
-    pageResult = {
-      rows: filteredRows.slice(from, from + filters.pageSize),
-      count: filteredRows.length,
+    let pageResult: { rows: AdminPaymentRow[]; count: number };
+    if (paymentIds) {
+      const filteredRows = await selectAllPaymentRows(client, filters, paymentIds);
+      pageResult = {
+        rows: filteredRows.slice(from, from + filters.pageSize),
+        count: filteredRows.length,
+      };
+    } else {
+      pageResult = await selectPaymentRows(client, filters, {
+        from,
+        to: from + filters.pageSize - 1,
+      });
+    }
+    const [pageReceipts, summary] = await Promise.all([
+      listReceiptsForDonationIds(client, donationIdsFor(pageResult.rows)),
+      readPaymentSummary(client, actorUserId, filters, paymentIds),
+    ]);
+
+    return {
+      payments: pageResult.rows,
+      receipts: pageReceipts,
+      total: pageResult.count,
+      page: filters.page,
+      pageSize: filters.pageSize,
+      summary,
     };
-  } else {
-    pageResult = await selectPaymentRows(client, filters, {
-      from,
-      to: from + filters.pageSize - 1,
-    });
-  }
-  const [pageReceipts, summary] = await Promise.all([
-    listReceiptsForDonationIds(client, donationIdsFor(pageResult.rows)),
-    readPaymentSummary(client, actorUserId, filters, paymentIds),
-  ]);
-
-  return {
-    payments: pageResult.rows,
-    receipts: pageReceipts,
-    total: pageResult.count,
-    page: filters.page,
-    pageSize: filters.pageSize,
-    summary,
-  };
+  });
 }
 
 export async function listAdminPaymentExportRows(
