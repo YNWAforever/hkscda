@@ -132,6 +132,36 @@ test("one or fifty private admin covers use one projection and one signing batch
   }
 });
 
+test("admin content totals do not sign media or build list rows", async () => {
+  let received: unknown;
+  let signingCalls = 0;
+  const client = {
+    rpc: async (name: string, args: { p_filters: unknown }) => {
+      expect(name).toBe("read_content_admin_summaries");
+      received = args.p_filters;
+      return { data: { total: 42, rows: [] }, error: null };
+    },
+    storage: {
+      from: () => ({
+        createSignedUrls: async () => {
+          signingCalls++;
+          return { data: [], error: null };
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+
+  const total = await createSupabaseContentRepository(client).listAdminContentTotal({
+    page: 1,
+    pageSize: 1,
+    status: "published",
+  });
+
+  expect(total).toBe(42);
+  expect(received).toEqual({ page: 1, pageSize: 1, status: "published" });
+  expect(signingCalls).toBe(0);
+});
+
 test("detail pages stay bounded while cover and latest summary remain independent", async () => {
   const content = {
     id: "content",

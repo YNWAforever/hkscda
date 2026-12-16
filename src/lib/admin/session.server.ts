@@ -4,9 +4,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdminRole, AdminStatus } from "./access";
 import { createSupabaseServiceClient } from "../supabase.server";
 import { requestTimingContext } from "../operations/requestTiming.server";
+import { getSharedIdentityCache, type SharedIdentityCache } from "./identityCache.server";
 
 export type AdminSessionOptions = {
   activatePendingInvite?: boolean;
+  /** A user payload from the same trusted provider response that issued this access token. */
+  verifiedAuthUser?: { id: string; email: string };
+  /** Override the shared Redis cache in tests. `null` disables it. */
+  sharedIdentityCache?: SharedIdentityCache | null;
   observeTiming?: (stage: "auth" | "role" | "cache", durationMs: number) => void;
   /** Performance clock used for stage durations. */
   now?: () => number;
@@ -32,8 +37,14 @@ export type AdminUser = {
 export const ADMIN_IDENTITY_CACHE_TTL_MS = 15_000;
 const MAX_ADMIN_IDENTITY_CACHE_ENTRIES = 512;
 type CachedAdminIdentity = { admin: AdminUser; expiresAt: number };
+type ResolvedAdminLookup = {
+  admin: AdminUser;
+  sharedEpoch: number | null;
+  sharedHit: boolean;
+  sharedExpiresAt: number | null;
+};
 const identityCache = new Map<string, CachedAdminIdentity>();
-const identityInFlight = new Map<string, Promise<AdminUser>>();
+const identityInFlight = new Map<string, Promise<ResolvedAdminLookup>>();
 let identityCacheGeneration = 0;
 
 function identityCacheKey(token: string) {
@@ -56,6 +67,20 @@ function accessTokenExpiresAt(token: string): number | null {
   }
 }
 
+/** Read `sub` only after the token has come from the trusted provider response. */
+function accessTokenSubject(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      sub?: unknown;
+    };
+    return typeof payload.sub === "string" && payload.sub ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Forget cached verified identities between tests or after an explicit local reset. */
 export function clearAdminIdentityCache() {
   identityCacheGeneration += 1;
@@ -63,17 +88,28 @@ export function clearAdminIdentityCache() {
   identityInFlight.clear();
 }
 
-/** Drop cached identities for one account, or all accounts when omitted. */
-export function invalidateAdminIdentityCache(authUserId?: string) {
+/**
+ * Drop cached identities for one account, or all accounts when omitted. The shared epoch is
+ * bumped as well so other isolates reject their previously cached token hashes.
+ */
+export async function invalidateAdminIdentityCache(authUserId?: string): Promise<void> {
   identityCacheGeneration += 1;
   // In-flight lookups started before this invalidation must not repopulate the cache.
   identityInFlight.clear();
   if (!authUserId) {
     identityCache.clear();
-    return;
+  } else {
+    for (const [key, entry] of identityCache) {
+      if (entry.admin.authUserId === authUserId) identityCache.delete(key);
+    }
   }
-  for (const [key, entry] of identityCache) {
-    if (entry.admin.authUserId === authUserId) identityCache.delete(key);
+  const shared = getSharedIdentityCache();
+  if (shared) {
+    try {
+      await shared.invalidateAll();
+    } catch {
+      console.error("Shared admin identity invalidation failed");
+    }
   }
 }
 
@@ -137,18 +173,34 @@ export async function getAdminUserFromRequest(
     if (inFlight) {
       const shared = await inFlight;
       observeTiming("cache", Math.max(0, clock() - cacheLookupStarted));
-      return { ...shared };
+      return { ...shared.admin };
     }
   }
 
-  const resolve = async (): Promise<AdminUser> => {
-    const {
-      data: { user },
-      error: userError,
-    } = await measure("auth", () => client.auth.getUser(token));
+  const sharedCache =
+    cacheTtlMs > 0 && options.sharedIdentityCache !== null
+      ? (options.sharedIdentityCache ?? getSharedIdentityCache())
+      : null;
 
-    if (userError || !user?.id || !user.email) {
-      throw new Response("Invalid authorization token", { status: 401 });
+  const resolve = async (): Promise<AdminUser> => {
+    const verifiedUser =
+      options.verifiedAuthUser &&
+      accessTokenSubject(token) === options.verifiedAuthUser.id &&
+      options.verifiedAuthUser.email
+        ? options.verifiedAuthUser
+        : null;
+    let user: { id: string; email: string };
+    if (verifiedUser) {
+      user = verifiedUser;
+    } else {
+      const {
+        data: { user: authUser },
+        error: userError,
+      } = await measure("auth", () => client.auth.getUser(token));
+      if (userError || !authUser?.id || !authUser.email) {
+        throw new Response("Invalid authorization token", { status: 401 });
+      }
+      user = { id: authUser.id, email: authUser.email };
     }
 
     const { data: admin, error: adminError } = await measure("role", () =>
@@ -206,17 +258,52 @@ export async function getAdminUserFromRequest(
   let resolved: AdminUser;
   if (cacheTtlMs > 0) {
     const generation = identityCacheGeneration;
-    const pending = resolve();
+    const pending = (async (): Promise<ResolvedAdminLookup> => {
+      let sharedEpoch: number | null = null;
+      if (sharedCache) {
+        const sharedLookupStarted = clock();
+        try {
+          const lookup = await sharedCache.lookup(cacheKey);
+          sharedEpoch = lookup.epoch;
+          const entry = lookup.entry;
+          if (
+            entry &&
+            entry.epoch === lookup.epoch &&
+            entry.expiresAt > cacheNow() &&
+            entry.admin.status === "active"
+          ) {
+            observeTiming("cache", Math.max(0, clock() - sharedLookupStarted));
+            return {
+              admin: { ...entry.admin },
+              sharedEpoch,
+              sharedHit: true,
+              sharedExpiresAt: entry.expiresAt,
+            };
+          }
+        } catch {
+          // Shared cache is an optimization; a Redis outage falls back to local auth + role.
+        }
+      }
+      return {
+        admin: await resolve(),
+        sharedEpoch,
+        sharedHit: false,
+        sharedExpiresAt: null,
+      };
+    })();
     identityInFlight.set(inFlightKey, pending);
+    let result: ResolvedAdminLookup;
     try {
-      resolved = await pending;
+      result = await pending;
     } finally {
       if (identityInFlight.get(inFlightKey) === pending) identityInFlight.delete(inFlightKey);
     }
+    resolved = result.admin;
     const tokenExpiresAt = accessTokenExpiresAt(token);
     const expiresAt = Math.min(
       cacheNow() + cacheTtlMs,
       tokenExpiresAt === null ? Number.POSITIVE_INFINITY : tokenExpiresAt,
+      result.sharedExpiresAt ?? Number.POSITIVE_INFINITY,
     );
     if (
       resolved.status === "active" &&
@@ -229,6 +316,20 @@ export async function getAdminUserFromRequest(
         if (oldest !== undefined) identityCache.delete(oldest);
       }
       identityCache.set(cacheKey, { admin: resolved, expiresAt });
+      if (sharedCache && !result.sharedHit && result.sharedEpoch !== null) {
+        const ttlMs = expiresAt - cacheNow();
+        if (ttlMs > 0) {
+          try {
+            await sharedCache.store(
+              cacheKey,
+              { admin: resolved, expiresAt, epoch: result.sharedEpoch },
+              ttlMs,
+            );
+          } catch {
+            // Keep the local cache entry when Redis is unavailable.
+          }
+        }
+      }
     }
   } else {
     resolved = await resolve();

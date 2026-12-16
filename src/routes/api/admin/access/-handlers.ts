@@ -20,8 +20,8 @@ export function createHandlers() {
     ...rawService,
     async updateUser(args: Parameters<typeof rawService.updateUser>[0]) {
       const result = await rawService.updateUser(args);
-      // Role/status changes take effect locally immediately; other isolates keep the 15s TTL.
-      invalidateAdminIdentityCache();
+      // Role/status changes clear the shared identity epoch as well as this isolate.
+      await invalidateAdminIdentityCache();
       return result;
     },
   };

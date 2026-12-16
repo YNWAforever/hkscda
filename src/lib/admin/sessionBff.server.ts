@@ -6,6 +6,7 @@ import {
   RequestBodyTooLargeError,
 } from "../http/publicJson.server";
 import type { RateLimitResult } from "../security/rate-limit.server";
+import { measureRequestStage } from "../operations/requestTiming.server";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_REFRESH_COOKIE,
@@ -23,6 +24,8 @@ export type AdminTokenSet = {
   expiresAt: number;
   /** The Supabase auth user id (`sub`), used only to fence the in-memory client store. */
   authUserId: string;
+  /** The same account from the trusted provider response that issued this access token. */
+  authUser?: { id: string; email: string };
 };
 
 export type AdminAuthProviderErrorKind = "invalid_credentials" | "rate_limited" | "unavailable";
@@ -52,8 +55,8 @@ export type AdminSessionBffDeps = {
   auth: AdminAuthProvider;
   /** Resolves the admin row for a freshly refreshed access token. */
   resolveAdmin?: (tokens: AdminTokenSet) => Promise<AdminIdentity>;
-  /** Clears this isolate's verified-identity cache after a sign-out. */
-  invalidateIdentity?: () => void;
+  /** Clears the verified-identity cache after a sign-out. */
+  invalidateIdentity?: () => void | Promise<void>;
   /** Only login is rate limited with the existing limiter. */
   rateLimit?: (identifier: string) => Promise<RateLimitResult>;
   getClientIp: (request: Request) => string;
@@ -203,7 +206,7 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
       }
 
       try {
-        const tokens = await deps.auth.refresh(refreshToken);
+        const tokens = await measureRequestStage("auth", () => deps.auth.refresh(refreshToken));
         return json(
           {
             accessToken: tokens.accessToken,
@@ -247,7 +250,7 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
 
       let tokens: AdminTokenSet;
       try {
-        tokens = await deps.auth.refresh(refreshToken);
+        tokens = await measureRequestStage("auth", () => deps.auth.refresh(refreshToken));
       } catch (error) {
         const response = providerFailure(error);
         if (response.status === 401) {
@@ -304,7 +307,7 @@ export function createAdminSessionBff(deps: AdminSessionBffDeps) {
         });
       }
       try {
-        deps.invalidateIdentity?.();
+        await deps.invalidateIdentity?.();
       } catch {
         // Signing out the browser must still succeed if cache cleanup throws.
       }

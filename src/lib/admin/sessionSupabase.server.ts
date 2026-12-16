@@ -45,6 +45,7 @@ type GoTrueTokenResponse = {
   refresh_token?: unknown;
   expires_in?: unknown;
   expires_at?: unknown;
+  user?: unknown;
 };
 
 function providerError(status: number): AdminAuthProviderError {
@@ -52,6 +53,13 @@ function providerError(status: number): AdminAuthProviderError {
   if (status === 400 || status === 401 || status === 403)
     return new AdminAuthProviderError("invalid_credentials");
   return new AdminAuthProviderError("unavailable");
+}
+
+function verifiedAuthUser(body: GoTrueTokenResponse, authUserId: string) {
+  if (!body.user || typeof body.user !== "object") return undefined;
+  const user = body.user as { id?: unknown; email?: unknown };
+  if (user.id !== authUserId || typeof user.email !== "string" || !user.email) return undefined;
+  return { id: authUserId, email: user.email };
 }
 
 function tokenSet(body: GoTrueTokenResponse, now: () => number): AdminTokenSet {
@@ -66,11 +74,13 @@ function tokenSet(body: GoTrueTokenResponse, now: () => number): AdminTokenSet {
     typeof body.expires_at === "number"
       ? body.expires_at * 1000
       : now() + (body.expires_in as number) * 1000;
+  const authUserId = authUserIdFromToken(body.access_token);
   return {
     accessToken: body.access_token,
     refreshToken: body.refresh_token,
     expiresAt,
-    authUserId: authUserIdFromToken(body.access_token),
+    authUserId,
+    authUser: verifiedAuthUser(body, authUserId),
   };
 }
 
@@ -148,7 +158,7 @@ export function createLiveAdminSessionBff() {
           headers: { authorization: `Bearer ${tokens.accessToken}` },
         }),
         client,
-        { activatePendingInvite: true },
+        { activatePendingInvite: true, verifiedAuthUser: tokens.authUser },
       );
     },
     invalidateIdentity: () => invalidateAdminIdentityCache(),

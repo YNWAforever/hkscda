@@ -997,6 +997,14 @@ export function createSupabaseContentRepository(client: SupabaseClient): Content
       return { items, total: result.total };
     },
 
+    async listAdminContentTotal(input) {
+      const { data, error } = await client.rpc("read_content_admin_summaries", {
+        p_filters: input,
+      });
+      if (error) throw error;
+      return z.object({ total: z.number().nonnegative() }).parse(data).total;
+    },
+
     async getAdminUpdateBody(contentId, updateId) {
       const { data, error } = await client
         .from("story_update")
