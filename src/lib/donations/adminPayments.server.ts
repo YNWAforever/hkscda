@@ -14,6 +14,7 @@ import {
   type PaymentsSummary,
   PAYMENT_SEARCH_CANDIDATE_LIMIT,
   PAYMENT_SEARCH_TOO_BROAD_CODE,
+  MANUAL_PROVIDERS,
   paymentCreatedRangeBounds,
 } from "./adminPayments";
 
@@ -160,6 +161,7 @@ function searchPatternFor(value: string) {
 type PaymentQueryFilters = {
   status: string;
   provider: string;
+  manualOnly?: boolean;
   createdFrom?: string | null;
   createdTo?: string | null;
   sort?: PaymentSort;
@@ -177,6 +179,7 @@ function applyPaymentFilters<
   let next = query;
   if (filters.status !== "all") next = next.eq("status", filters.status);
   if (filters.provider !== "all") next = next.eq("provider", filters.provider);
+  if (filters.manualOnly) next = next.in("provider", MANUAL_PROVIDERS);
   if (paymentIds) next = next.in("id", paymentIds);
   const created = paymentCreatedRangeBounds(filters.createdFrom, filters.createdTo);
   if (created.from) next = next.gte("created_at", created.from);
@@ -491,6 +494,22 @@ export async function listAdminPaymentPage(
       pageSize: filters.pageSize,
       summary,
     };
+  });
+}
+
+export async function listManualConfirmationPage(
+  client: SupabaseClient,
+  rawSearch: Record<string, string>,
+): Promise<Pick<AdminPaymentListResult, "payments" | "total">> {
+  const { page, pageSize } = adminPaymentSearchSchema.parse(rawSearch);
+  const from = (page - 1) * pageSize;
+  return measureRequestStage("rpc", async () => {
+    const result = await selectPaymentRows(
+      client,
+      { status: "pending", provider: "all", manualOnly: true, direction: "asc" },
+      { from, to: from + pageSize - 1 },
+    );
+    return { payments: result.rows, total: result.count };
   });
 }
 

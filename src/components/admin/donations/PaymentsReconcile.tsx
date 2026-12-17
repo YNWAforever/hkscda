@@ -51,6 +51,8 @@ import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
 import { FinanceToolsDisclosure } from "./FinanceToolsDisclosure";
 import { donationFormatCopy } from "./formatCopy";
 import { ReconcileDialog } from "./ReconcileDialog";
+import { ManualPaymentsQueue } from "./ManualPaymentsQueue";
+import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
 import { sendReceiptVoid } from "./receiptVoid";
 import { openPendingReceiptWindow, showReceipt } from "./receiptWindow";
 import {
@@ -107,6 +109,10 @@ export function PaymentsReconcile() {
   const queryClient = useQueryClient();
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
+  const exceptions = useAdminCopy(paymentExceptionsCopy);
+  const [exceptionView, setExceptionView] = useState<"manual" | "transfers" | null>(null);
+  const [bankMounted, setBankMounted] = useState(false);
+  const manualTab = useRef<HTMLButtonElement>(null);
   const format = useAdminCopy(donationFormatCopy);
   const { filters, query, queryInput, page, setPage, changeFilter, isDebouncing } =
     useListQueryState<PaymentUiFilters>({
@@ -173,6 +179,14 @@ export function PaymentsReconcile() {
   const payments = data?.payments ?? [];
   const receipts = data?.receipts ?? [];
   const adminRole = identityData?.admin.role ?? null;
+  const financeRole = adminRole === "treasurer" || adminRole === "admin";
+  const financeActor =
+    !identityError &&
+    financeRole &&
+    identityData?.admin.status === "active" &&
+    liveActor === identityData.admin.authUserId
+      ? identityData.admin.authUserId
+      : null;
   const summary = data?.summary ?? {
     awaitingReconcile: 0,
     awaitingReceipt: 0,
@@ -586,12 +600,15 @@ export function PaymentsReconcile() {
           paymentId={reconcileTarget.payment.id}
           supporterName={reconcileTarget.payment.donation.supporter.name}
           amountLabel={format.money(reconcileTarget.payment.amount_cents)}
-          onReconciled={refresh}
+          savedBankReference={reconcileTarget.payment.bank_reference}
           onClose={() => setReconcileTarget(null)}
+          onReconciled={refresh}
           restoreFocus={() =>
             (reconcileTarget.trigger.isConnected
               ? reconcileTarget.trigger
-              : searchInput.current
+              : exceptionView === "manual"
+                ? manualTab.current
+                : searchInput.current
             )?.focus()
           }
         />
@@ -612,357 +629,408 @@ export function PaymentsReconcile() {
           if (request) await voidReceipt.mutateAsync(request);
         }}
       />
-      <section className="grid gap-3 sm:grid-cols-3">
-        {summaryCards.map((card) => {
-          const active = Boolean(card.filterStatus && filters.status === card.filterStatus);
-          const body = (
-            <>
-              <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
-                {card.label}
-              </p>
-              <p className="mt-2 text-xl font-bold text-[var(--color-panel)]">
-                <StatFigure
-                  value={card.value}
-                  failed={paymentsFailed}
-                  loading={isLoading || paymentsQuery.isPlaceholderData}
-                />
-              </p>
-              {card.filterStatus && (
-                <p className="mt-2 text-xs text-[var(--color-primary)]">
-                  {active ? copy.summaryActiveFilter : copy.summaryFilterHint}
-                </p>
-              )}
-            </>
-          );
-          return card.filterStatus ? (
-            <button
-              key={card.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                changeFilter({
-                  status: active ? "all" : (card.filterStatus ?? "all"),
-                })
-              }
-              className={cn(
-                "rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                active
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary-highlight)]"
-                  : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-offset)]",
-              )}
-            >
-              {body}
-            </button>
-          ) : (
-            <div
-              key={card.key}
-              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
-            >
-              {body}
-            </div>
-          );
-        })}
-      </section>
-
-      <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] p-3 md:hidden">
-          <span className="text-sm font-semibold text-[var(--color-panel)]">
-            {copy.filtersHeading}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-expanded={filtersOpen}
-            aria-controls="payment-reconcile-filters"
-            onClick={() => setFiltersOpen((current) => !current)}
-          >
-            <SlidersHorizontal className="h-4 w-4" aria-hidden />
-            {filtersOpen ? copy.hideFilters : copy.showFilters}
-            {activeFilterCount > 0 && (
-              <span className="rounded-full bg-[var(--color-primary-highlight)] px-1.5 text-xs text-[var(--color-primary)]">
-                {activeFilterCount}
-              </span>
-            )}
-          </Button>
-        </div>
-        <div
-          id="payment-reconcile-filters"
-          className={cn(
-            "flex-wrap items-center gap-2 p-3",
-            filtersOpen ? "flex" : "hidden md:flex",
-          )}
+      {financeActor && (
+        <section
+          aria-label={exceptions.heading}
+          className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
         >
-          <Input
-            {...queryInput}
-            aria-label={copy.searchPlaceholder}
-            placeholder={copy.searchPlaceholder}
-            className="min-h-11 w-full max-w-xs"
-            ref={searchInput}
-          />
-          <Select
-            value={filters.status}
-            onValueChange={(value) => changeFilter({ status: value as PaymentFilters["status"] })}
-          >
-            <SelectTrigger className="min-h-11 w-full sm:w-36" aria-label={copy.statusFilterLabel}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_VALUES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {value === "all" ? copy.allStatuses : copy.paymentStatus[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={filters.provider}
-            onValueChange={(value) =>
-              changeFilter({ provider: value as PaymentFilters["provider"] })
-            }
-          >
-            <SelectTrigger
-              className="min-h-11 w-full sm:w-36"
-              aria-label={copy.providerFilterLabel}
+          <h2 className="font-semibold">{exceptions.heading}</h2>
+          <div role="group" aria-label={exceptions.heading} className="flex flex-wrap gap-2">
+            <Button
+              ref={manualTab}
+              type="button"
+              variant={exceptionView === "manual" ? "default" : "outline"}
+              aria-pressed={exceptionView === "manual"}
+              onClick={() => setExceptionView("manual")}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PROVIDER_VALUES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {value === "all" ? copy.allMethods : copy.providerNames[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            type="date"
-            aria-label={copy.createdFromLabel}
-            value={filters.createdFrom ?? ""}
-            max={filters.createdTo || undefined}
-            onChange={(event) => changeFilter({ createdFrom: event.target.value })}
-            className="min-h-11 w-full sm:w-40"
-          />
-          <Input
-            type="date"
-            aria-label={copy.createdToLabel}
-            value={filters.createdTo ?? ""}
-            min={filters.createdFrom || undefined}
-            onChange={(event) => changeFilter({ createdTo: event.target.value })}
-            className="min-h-11 w-full sm:w-40"
-          />
-          <Select
-            value={filters.sort ?? "created_at"}
-            onValueChange={(value) => changeFilter({ sort: value as PaymentSort })}
-          >
-            <SelectTrigger className="min-h-11 w-full sm:w-40" aria-label={copy.sortLabel}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_VALUES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {copy.sortOptions[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={filters.direction ?? "desc"}
-            onValueChange={(value) =>
-              changeFilter({ direction: value as PaymentFilters["direction"] })
-            }
-          >
-            <SelectTrigger className="min-h-11 w-full sm:w-36" aria-label={copy.sortDirectionLabel}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="desc">
-                {filters.sort === "amount_cents" ? copy.highestFirst : copy.newestFirst}
-              </SelectItem>
-              <SelectItem value="asc">
-                {filters.sort === "amount_cents" ? copy.lowestFirst : copy.oldestFirst}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex flex-col items-start gap-1 sm:ml-auto sm:items-end">
-            {/* The export route is treasurer/admin only; staff always got 403 (BUG-28). */}
-            {(adminRole === "treasurer" || adminRole === "admin") && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isDebouncing}
-                onClick={() => void handleExport()}
-              >
-                <Download className="h-4 w-4" aria-hidden />
-                {pageCopy.common.exportCsv}
+              {exceptions.manual}
+            </Button>
+            <Button
+              type="button"
+              variant={exceptionView === "transfers" ? "default" : "outline"}
+              aria-pressed={exceptionView === "transfers"}
+              onClick={() => {
+                setBankMounted(true);
+                setExceptionView("transfers");
+              }}
+            >
+              {exceptions.transfers}
+            </Button>
+            {exceptionView && (
+              <Button type="button" variant="ghost" onClick={() => setExceptionView(null)}>
+                {exceptions.records}
               </Button>
             )}
-            {exportFailure && (
-              <p role="alert" className="text-xs text-[var(--color-error)]">
-                {adminErrorMessage(exportFailure.cause, language) ?? copy.exportFailed}
-              </p>
+          </div>
+          {exceptionView === "manual" && (
+            <ManualPaymentsQueue
+              key={financeActor}
+              actorUserId={financeActor}
+              onReview={(payment, trigger) => setReconcileTarget({ payment, trigger })}
+            />
+          )}
+          {bankMounted && (
+            <div hidden={exceptionView !== "transfers"}>
+              <BankStatementDryRunPanel
+                key={`${financeActor}:${adminRole}`}
+                actorUserId={financeActor}
+                onPaymentsChanged={refresh}
+                exceptions
+              />
+            </div>
+          )}
+        </section>
+      )}
+      <div hidden={exceptionView !== null && Boolean(financeActor)} className="space-y-5">
+        <section className="grid gap-3 sm:grid-cols-3">
+          {summaryCards.map((card) => {
+            const active = Boolean(card.filterStatus && filters.status === card.filterStatus);
+            const body = (
+              <>
+                <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+                  {card.label}
+                </p>
+                <p className="mt-2 text-xl font-bold text-[var(--color-panel)]">
+                  <StatFigure
+                    value={card.value}
+                    failed={paymentsFailed}
+                    loading={isLoading || paymentsQuery.isPlaceholderData}
+                  />
+                </p>
+                {card.filterStatus && (
+                  <p className="mt-2 text-xs text-[var(--color-primary)]">
+                    {active ? copy.summaryActiveFilter : copy.summaryFilterHint}
+                  </p>
+                )}
+              </>
+            );
+            return card.filterStatus ? (
+              <button
+                key={card.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  changeFilter({
+                    status: active ? "all" : (card.filterStatus ?? "all"),
+                  })
+                }
+                className={cn(
+                  "rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                  active
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary-highlight)]"
+                    : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-offset)]",
+                )}
+              >
+                {body}
+              </button>
+            ) : (
+              <div
+                key={card.key}
+                className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+              >
+                {body}
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] p-3 md:hidden">
+            <span className="text-sm font-semibold text-[var(--color-panel)]">
+              {copy.filtersHeading}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-expanded={filtersOpen}
+              aria-controls="payment-reconcile-filters"
+              onClick={() => setFiltersOpen((current) => !current)}
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              {filtersOpen ? copy.hideFilters : copy.showFilters}
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-[var(--color-primary-highlight)] px-1.5 text-xs text-[var(--color-primary)]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
+          <div
+            id="payment-reconcile-filters"
+            className={cn(
+              "flex-wrap items-center gap-2 p-3",
+              filtersOpen ? "flex" : "hidden md:flex",
             )}
+          >
+            <Input
+              {...queryInput}
+              aria-label={copy.searchPlaceholder}
+              placeholder={copy.searchPlaceholder}
+              className="min-h-11 w-full max-w-xs"
+              ref={searchInput}
+            />
+            <Select
+              value={filters.status}
+              onValueChange={(value) => changeFilter({ status: value as PaymentFilters["status"] })}
+            >
+              <SelectTrigger
+                className="min-h-11 w-full sm:w-36"
+                aria-label={copy.statusFilterLabel}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_VALUES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value === "all" ? copy.allStatuses : copy.paymentStatus[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filters.provider}
+              onValueChange={(value) =>
+                changeFilter({ provider: value as PaymentFilters["provider"] })
+              }
+            >
+              <SelectTrigger
+                className="min-h-11 w-full sm:w-36"
+                aria-label={copy.providerFilterLabel}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PROVIDER_VALUES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value === "all" ? copy.allMethods : copy.providerNames[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="date"
+              aria-label={copy.createdFromLabel}
+              value={filters.createdFrom ?? ""}
+              max={filters.createdTo || undefined}
+              onChange={(event) => changeFilter({ createdFrom: event.target.value })}
+              className="min-h-11 w-full sm:w-40"
+            />
+            <Input
+              type="date"
+              aria-label={copy.createdToLabel}
+              value={filters.createdTo ?? ""}
+              min={filters.createdFrom || undefined}
+              onChange={(event) => changeFilter({ createdTo: event.target.value })}
+              className="min-h-11 w-full sm:w-40"
+            />
+            <Select
+              value={filters.sort ?? "created_at"}
+              onValueChange={(value) => changeFilter({ sort: value as PaymentSort })}
+            >
+              <SelectTrigger className="min-h-11 w-full sm:w-40" aria-label={copy.sortLabel}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_VALUES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {copy.sortOptions[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filters.direction ?? "desc"}
+              onValueChange={(value) =>
+                changeFilter({ direction: value as PaymentFilters["direction"] })
+              }
+            >
+              <SelectTrigger
+                className="min-h-11 w-full sm:w-36"
+                aria-label={copy.sortDirectionLabel}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desc">
+                  {filters.sort === "amount_cents" ? copy.highestFirst : copy.newestFirst}
+                </SelectItem>
+                <SelectItem value="asc">
+                  {filters.sort === "amount_cents" ? copy.lowestFirst : copy.oldestFirst}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex flex-col items-start gap-1 sm:ml-auto sm:items-end">
+              {/* The export route is treasurer/admin only; staff always got 403 (BUG-28). */}
+              {(adminRole === "treasurer" || adminRole === "admin") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isDebouncing}
+                  onClick={() => void handleExport()}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  {pageCopy.common.exportCsv}
+                </Button>
+              )}
+              {exportFailure && (
+                <p role="alert" className="text-xs text-[var(--color-error)]">
+                  {adminErrorMessage(exportFailure.cause, language) ?? copy.exportFailed}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {publishReceipt.isError && publishReceipt.variables && (
+          <p role="alert" className="text-sm text-[var(--color-error)]">
+            {copy.publishFailed(publishReceipt.variables.receipt_no)}
+          </p>
+        )}
+        {failedDownload && (
+          <p role="alert" className="text-sm text-[var(--color-error)]">
+            {failedDownload} · {copy.downloadFailed}
+          </p>
+        )}
+        {actionError && (
+          <p role="alert" className="text-sm text-[var(--color-error)]">
+            {actionError}
+          </p>
+        )}
+
+        <DataTable
+          columns={columns}
+          rows={payments}
+          getRowKey={(payment) => payment.id}
+          loading={isLoading}
+          empty={copy.noPayments}
+          error={paymentsQuery.error}
+          failureTitle={
+            isPaymentSearchTooBroad(paymentsQuery.error)
+              ? copy.searchTooBroad(PAYMENT_SEARCH_CANDIDATE_LIMIT)
+              : undefined
+          }
+          onRetry={() => void paymentsQuery.refetch()}
+          accessibleLabel={copy.tableLabel}
+          renderMobileCard={renderMobileCard}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--color-text-muted)]">
+          <span>
+            {hasCurrentTotal && page <= totalPages && copy.range(pageStart, pageEnd, total)}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={String(pageSize)}
+              onValueChange={(value) => changeFilter({ pageSize: Number(value) })}
+            >
+              <SelectTrigger className="h-9 w-20" aria-label={copy.rowsPerPage}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {paymentPageSizes.map((value) => (
+                  <SelectItem key={value} value={String(value)}>
+                    {value}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1 || isFetching}
+              aria-label={copy.previousPage}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+            </Button>
+            <span>
+              {hasCurrentTotal && page <= totalPages && copy.pageIndicator(page, totalPages)}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              disabled={page >= totalPages || isFetching}
+              aria-label={copy.nextPage}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </Button>
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const target = Number(pageJump);
+                if (Number.isInteger(target) && target >= 1) {
+                  setPage(Math.min(totalPages, target));
+                }
+              }}
+            >
+              <label htmlFor="payment-page-jump" className="sr-only">
+                {copy.pageJumpLabel}
+              </label>
+              <Input
+                id="payment-page-jump"
+                type="number"
+                min={1}
+                max={totalPages}
+                value={pageJump}
+                onChange={(event) => setPageJump(event.target.value)}
+                className="h-9 w-16 text-center"
+                aria-label={copy.pageJumpLabel}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={isFetching}>
+                {copy.goToPage}
+              </Button>
+            </form>
           </div>
         </div>
-      </section>
 
-      {publishReceipt.isError && publishReceipt.variables && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {copy.publishFailed(publishReceipt.variables.receipt_no)}
-        </p>
-      )}
-      {failedDownload && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {failedDownload} · {copy.downloadFailed}
-        </p>
-      )}
-      {actionError && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {actionError}
-        </p>
-      )}
-
-      <DataTable
-        columns={columns}
-        rows={payments}
-        getRowKey={(payment) => payment.id}
-        loading={isLoading}
-        empty={copy.noPayments}
-        error={paymentsQuery.error}
-        failureTitle={
-          isPaymentSearchTooBroad(paymentsQuery.error)
-            ? copy.searchTooBroad(PAYMENT_SEARCH_CANDIDATE_LIMIT)
-            : undefined
-        }
-        onRetry={() => void paymentsQuery.refetch()}
-        accessibleLabel={copy.tableLabel}
-        renderMobileCard={renderMobileCard}
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--color-text-muted)]">
-        <span>
-          {hasCurrentTotal && page <= totalPages && copy.range(pageStart, pageEnd, total)}
-        </span>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={String(pageSize)}
-            onValueChange={(value) => changeFilter({ pageSize: Number(value) })}
-          >
-            <SelectTrigger className="h-9 w-20" aria-label={copy.rowsPerPage}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {paymentPageSizes.map((value) => (
-                <SelectItem key={value} value={String(value)}>
-                  {value}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
-            disabled={page <= 1 || isFetching}
-            aria-label={copy.previousPage}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden />
-          </Button>
-          <span>
-            {hasCurrentTotal && page <= totalPages && copy.pageIndicator(page, totalPages)}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-            disabled={page >= totalPages || isFetching}
-            aria-label={copy.nextPage}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          </Button>
-          <form
-            className="flex items-center gap-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const target = Number(pageJump);
-              if (Number.isInteger(target) && target >= 1) {
-                setPage(Math.min(totalPages, target));
-              }
-            }}
-          >
-            <label htmlFor="payment-page-jump" className="sr-only">
-              {copy.pageJumpLabel}
-            </label>
-            <Input
-              id="payment-page-jump"
-              type="number"
-              min={1}
-              max={totalPages}
-              value={pageJump}
-              onChange={(event) => setPageJump(event.target.value)}
-              className="h-9 w-16 text-center"
-              aria-label={copy.pageJumpLabel}
-            />
-            <Button type="submit" size="sm" variant="outline" disabled={isFetching}>
-              {copy.goToPage}
-            </Button>
-          </form>
-        </div>
-      </div>
-
-      {/* The payment list comes first; the reconcile, failed job and import tools sit
+        {/* The payment list comes first; the reconcile, failed job and import tools sit
           below it, collapsed, for the treasurer and admin roles that can use them. */}
-      {(adminRole === "treasurer" || adminRole === "admin") && (
-        <FinanceToolsDisclosure>
-          {!identityError &&
-            identityData?.admin.status === "active" &&
-            liveActor === identityData.admin.authUserId && (
-              <BankStatementDryRunPanel
-                key={`${identityData.admin.authUserId}:${adminRole}`}
-                actorUserId={identityData.admin.authUserId}
-                onPaymentsChanged={refresh}
+        {financeRole && (
+          <FinanceToolsDisclosure>
+            <DonationDeliveryWorklist />
+            <ExternalDonationImportPanel
+              onPaymentsChanged={refresh}
+              key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
+              actorUserId={identityData?.admin.authUserId}
+            />
+          </FinanceToolsDisclosure>
+        )}
+
+        <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+          <h2 className="text-lg font-semibold text-[var(--color-panel)]">{copy.activityTitle}</h2>
+          <div className="mt-3 divide-y divide-[var(--color-border)]">
+            {activityQuery.isLoading && <p role="status">{pageCopy.common.loading}</p>}
+            {activityQuery.isError && (
+              <LoadFailure
+                error={activityQuery.error}
+                onRetry={() => void activityQuery.refetch()}
+                retrying={activityQuery.isFetching}
               />
             )}
-          <DonationDeliveryWorklist />
-          <ExternalDonationImportPanel
-            onPaymentsChanged={refresh}
-            key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
-            actorUserId={identityData?.admin.authUserId}
-          />
-        </FinanceToolsDisclosure>
-      )}
-
-      <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-        <h2 className="text-lg font-semibold text-[var(--color-panel)]">{copy.activityTitle}</h2>
-        <div className="mt-3 divide-y divide-[var(--color-border)]">
-          {activityQuery.isLoading && <p role="status">{pageCopy.common.loading}</p>}
-          {activityQuery.isError && (
-            <LoadFailure
-              error={activityQuery.error}
-              onRetry={() => void activityQuery.refetch()}
-              retrying={activityQuery.isFetching}
-            />
-          )}
-          {!activityQuery.isError && activity?.length === 0 && (
-            <p className="py-4 text-sm text-[var(--color-text-muted)]">{copy.noActivity}</p>
-          )}
-          {activity?.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div className="text-sm text-[var(--color-panel)]">
-                {copy.financeAction(item.action)}
-                <span className="ml-2 text-xs text-[var(--color-text-muted)]">
-                  {item.actorEmail ?? copy.system}
-                </span>
+            {!activityQuery.isError && activity?.length === 0 && (
+              <p className="py-4 text-sm text-[var(--color-text-muted)]">{copy.noActivity}</p>
+            )}
+            {activity?.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="text-sm text-[var(--color-panel)]">
+                  {copy.financeAction(item.action)}
+                  <span className="ml-2 text-xs text-[var(--color-text-muted)]">
+                    {item.actorEmail ?? copy.system}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--color-text-muted)]">
+                  {format.activityTime(item.createdAt)}
+                </div>
               </div>
-              <div className="text-xs text-[var(--color-text-muted)]">
-                {format.activityTime(item.createdAt)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

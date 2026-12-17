@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { listAdminPaymentExportRows, listAdminPaymentPage } from "./adminPayments.server";
+import {
+  listAdminPaymentExportRows,
+  listAdminPaymentPage,
+  listManualConfirmationPage,
+} from "./adminPayments.server";
 import {
   PAYMENT_EXPORT_ROW_CAP,
   PAYMENT_SEARCH_CANDIDATE_LIMIT,
@@ -266,6 +270,27 @@ function createClient(
   };
   return { client: client as unknown as SupabaseClient, calls };
 }
+
+test("manual confirmations are filtered before pagination and ordered oldest first", async () => {
+  const { client, calls } = createClient([
+    paymentRow("stripe", {
+      provider: "stripe",
+      status: "pending",
+      created_at: "2026-12-01T00:00:00Z",
+    }),
+    paymentRow("newer", { provider: "fps", status: "pending", created_at: "2026-12-15T00:00:00Z" }),
+    paymentRow("older", {
+      provider: "payme",
+      status: "pending",
+      created_at: "2026-12-02T00:00:00Z",
+    }),
+    paymentRow("confirmed", { provider: "manual", status: "succeeded" }),
+  ]);
+  const result = await listManualConfirmationPage(client, { pageSize: "1", status: "succeeded" });
+  expect(result.total).toBe(2);
+  expect(result.payments.map((payment) => payment.id)).toEqual(["older"]);
+  expect(calls.every((call) => call.table === "payment")).toBe(true);
+});
 
 describe("listAdminPaymentPage", () => {
   test("records payment data access in the rpc timing stage", async () => {

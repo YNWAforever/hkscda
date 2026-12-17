@@ -12,12 +12,14 @@ import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy, useSharedAdminCopy } from "../i18n/copy";
 import { sharedUiCopy } from "../sharedUiCopy";
 import { reconcileDialogCopy } from "./copy";
+import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
 import { paymentActionNeedsRefresh } from "./paymentsReconcileLogic";
 
 type ReconcileDialogProps = {
   paymentId: string;
   supporterName: string;
   amountLabel: string;
+  savedBankReference?: string | null;
   onReconciled: () => void;
   onClose: () => void;
   restoreFocus?: () => void;
@@ -27,11 +29,13 @@ export function ReconcileDialog({
   paymentId,
   supporterName,
   amountLabel,
+  savedBankReference,
   onReconciled,
   onClose,
   restoreFocus,
 }: ReconcileDialogProps) {
   const copy = useAdminCopy(reconcileDialogCopy);
+  const exceptions = useAdminCopy(paymentExceptionsCopy);
   const shared = useSharedAdminCopy(sharedUiCopy);
   const { language } = useAdminLanguage();
   const [bankReference, setBankReference] = useState("");
@@ -128,6 +132,10 @@ export function ReconcileDialog({
           <p className="text-sm text-[var(--color-text-muted)]">
             {supporterName} · {amountLabel}
           </p>
+          {!deliveryJobId && <p className="text-sm">{exceptions.evidence}</p>}
+          {savedBankReference && (
+            <p className="break-all text-sm">{exceptions.existingReference(savedBankReference)}</p>
+          )}
           <div className="grid gap-2">
             <Label htmlFor="reconcile-bank-reference">{copy.referenceLabel}</Label>
             <Input
