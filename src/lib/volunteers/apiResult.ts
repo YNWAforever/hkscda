@@ -40,6 +40,14 @@ const messages: Record<string, Record<AdminLanguage, string>> = {
     zh: "這次重試的內容與原操作不同，請重新預覽並建立新操作。",
     en: "This retry differs from the original action. Preview again and create a new action.",
   },
+  policy_version_changed: {
+    zh: "此日期適用的政策版本已變更，請重新預覽場次。",
+    en: "The policy for this date changed. Preview the session again.",
+  },
+  daily_scope_requires_review: {
+    zh: "此日期的每日配額規則有衝突，請先檢查每日配額。",
+    en: "The daily quota rules for this date conflict. Review daily quotas before publishing.",
+  },
   overlapping_duty: {
     zh: "你已有時段重疊的工作，請選擇其他場次。",
     en: "You already have a duty at an overlapping time. Choose another session.",

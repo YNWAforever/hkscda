@@ -95,11 +95,6 @@ export const policySettingsCopy = defineAdminCopy({
       after: " 依日期查閱及重新綁定。",
     },
     duplicate: { title: "複製已發布版本", button: (date: string) => `${date} · 複製` },
-    generate: {
-      title: "建立活動",
-      dateLabel: "建立活動日期",
-      button: "建立當日活動",
-    },
     unsaved: "尚有未儲存變更；離開頁面前請先儲存。",
     notices: {
       draft_saved: () => "草稿已儲存。",
@@ -210,11 +205,6 @@ export const policySettingsCopy = defineAdminCopy({
     duplicate: {
       title: "Duplicate a published version",
       button: (date: string) => `${date} · Duplicate`,
-    },
-    generate: {
-      title: "Create activity",
-      dateLabel: "Date for the new activity",
-      button: "Create the activity for this date",
     },
     unsaved: "You have unsaved changes. Save before leaving the page.",
     notices: {

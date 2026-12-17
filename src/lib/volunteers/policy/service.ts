@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { policyValidationMessage } from "./messages";
-import { policyDraftSchema } from "./schemas";
+import { credentialsSchema, policyDraftSchema } from "./schemas";
 
 const templateKey = z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/);
 const uuid = z.string().uuid();
@@ -34,9 +34,17 @@ export const policyCommandSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
+      action: z.literal("preview_shift"),
+      template_key: templateKey,
+      date: z.iso.date(),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("generate"),
       template_key: templateKey,
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      date: z.iso.date(),
+      expected_policy_version_id: uuid,
       idempotency_key: uuid,
     })
     .strict(),
@@ -50,6 +58,24 @@ export const policyCommandSchema = z.discriminatedUnion("action", [
 ]);
 export type PolicyCommand = z.infer<typeof policyCommandSchema>;
 export type PolicyResult = { kind?: string; [key: string]: unknown };
+
+export const shiftPreviewSchema = z.object({
+  kind: z.literal("shift_preview"),
+  policy_version_id: uuid,
+  template_key: templateKey,
+  date: z.iso.date(),
+  title: z.string(),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  location: z.string(),
+  capacity: z.number().int(),
+  minimum_age: z.number().int(),
+  eligible_tiers: z.array(z.enum(["newcomer", "regular", "senior"])),
+  credentials: credentialsSchema,
+  auto_approve: z.boolean(),
+  registration_modes: z.tuple([z.literal("individual")]),
+});
+export type ShiftPreview = z.infer<typeof shiftPreviewSchema>;
 
 export function createPolicyService(
   execute: (actorUserId: string, command: PolicyCommand) => Promise<PolicyResult>,
