@@ -1616,23 +1616,26 @@ describe("content publication date review", () => {
           const items = inQueue
             ? [
                 {
-                    entity_id: id,
-                    entity_kind: "content",
-                    title: content.title,
-                    publication_state: content.status,
-                    effective_from: content.effectiveFrom,
-                    effective_until: content.effectiveUntil,
+                  entity_id: id,
+                  entity_kind: "content",
+                  title: content.title,
+                  publication_state: content.status,
+                  effective_from: content.effectiveFrom,
+                  effective_until: content.effectiveUntil,
                 },
               ]
             : [];
           if (args.p_quality === "scheduled") {
             items.push({
-              entity_id: draftId, entity_kind: "content", title: "Fixture scheduled draft",
-              publication_state: "draft", effective_from: "2099-12-20T05:00:00.000Z",
+              entity_id: draftId,
+              entity_kind: "content",
+              title: "Fixture scheduled draft",
+              publication_state: "draft",
+              effective_from: "2099-12-20T05:00:00.000Z",
               effective_until: "2099-12-21T05:00:00.000Z",
             });
           }
-          return Response.json({items, total: items.length});
+          return Response.json({ items, total: items.length });
         });
         await page.route("**/api/admin/content?*", (route) =>
           route.fulfill({
@@ -1673,7 +1676,11 @@ describe("content publication date review", () => {
           .click();
         const previewLabel = english ? "Saved version preview" : "已儲存版本預覽";
         const backLabel = english ? "Back to publication date review" : "返回發布日期待審";
-        const review = page.getByRole("link", { name: english ? /^Review · (Fixture community|Updated fixture)/ : /^審閱 · (Fixture community|Updated fixture)/ });
+        const review = page.getByRole("link", {
+          name: english
+            ? /^Review · (Fixture community|Updated fixture)/
+            : /^審閱 · (Fixture community|Updated fixture)/,
+        });
         await review.press("Enter");
         const preview = page.getByRole("dialog", { name: previewLabel });
         await preview.getByText("Fixture public body", { exact: true }).waitFor();
@@ -1757,7 +1764,9 @@ describe("content publication date review", () => {
           )
           .waitFor();
         const archive = english ? "Archive" : "封存";
-        await page.getByText(english ? "Draft · needs publishing" : "草稿 · 待發布", { exact: true }).waitFor();
+        await page
+          .getByText(english ? "Draft · needs publishing" : "草稿 · 待發布", { exact: true })
+          .waitFor();
         await review.press("Enter");
         await preview.getByRole("button", { name: archive, exact: true }).press("Enter");
         const confirmation = page.getByRole("alertdialog");
@@ -1767,11 +1776,16 @@ describe("content publication date review", () => {
         await page.keyboard.press("Enter");
         await confirmation.getByRole("button", { name: archive, exact: true }).press("Enter");
         await confirmation.waitFor({ state: "hidden" });
-        const remaining = page.getByRole("link", { name: english ? "Review · Fixture scheduled draft" : "審閱 · Fixture scheduled draft", exact: true });
+        const remaining = page.getByRole("link", {
+          name: english ? "Review · Fixture scheduled draft" : "審閱 · Fixture scheduled draft",
+          exact: true,
+        });
         await remaining.waitFor();
         await review.waitFor({ state: "hidden" });
         expect(new URL(page.url()).searchParams.get("quality")).toBe("scheduled");
-        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.endsWith("Fixture scheduled draft"));
+        await page.waitForFunction(() =>
+          document.activeElement?.getAttribute("aria-label")?.endsWith("Fixture scheduled draft"),
+        );
         expect(mutations).toEqual(["update", "reschedule", "archive"]);
       },
       TEST_TIMEOUT,
