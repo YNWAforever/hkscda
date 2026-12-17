@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
 import { updateAnimalListFilters, type AnimalListState } from "./adminListState";
 
-const stateKey = ({ q, archived, status, page, missingPhoto }: AnimalListState) =>
-  JSON.stringify([q, archived, status, page, !!missingPhoto]);
+const stateKey = ({ q, archived, status, page, missingPhoto, attention }: AnimalListState) =>
+  JSON.stringify([q, archived, status, page, !!missingPhoto, attention]);
 
 /** Keep typing local while the URL represents the last committed list search. */
 export function useAnimalSearch(
   state: AnimalListState,
   onStateChange: (state: AnimalListState) => void,
 ) {
-  const { q, archived, status, page, missingPhoto } = state;
+  const { q, archived, status, page, missingPhoto, attention } = state;
   const [draft, setDraft] = useState(q);
   const [composing, setComposing] = useState(false);
   const change = useRef(onStateChange);
@@ -45,14 +45,14 @@ export function useAnimalSearch(
     if (composing || draft === q || pending.current?.filter) return;
     timer.current = window.setTimeout(() => {
       const next = updateAnimalListFilters(
-        { q, archived, status, page, missingPhoto },
+        { q, archived, status, page, missingPhoto, attention },
         { q: draft },
       );
       pending.current = { key: stateKey(next), filter: false };
       change.current(next);
     }, 300);
     return cancelTimer;
-  }, [composing, draft, q, archived, status, page, missingPhoto]);
+  }, [composing, draft, q, archived, status, page, missingPhoto, attention]);
 
   return {
     reset: (next: AnimalListState) => {

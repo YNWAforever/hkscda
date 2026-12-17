@@ -45,6 +45,7 @@ export interface Animal {
   id: string;
   /** Admin list projection; public readers use public_profile.code. */
   code?: string | null;
+  attention?: Array<"photo" | "framing" | "profile" | "publish">;
   public_profile?: AnimalPublicProfile | null;
   type: AnimalType;
   name: string;

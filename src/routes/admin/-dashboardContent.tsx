@@ -74,7 +74,7 @@ export function AdminDashboardContent({
     queryKey: ["admin-animals", section, identity?.admin.id, search],
     queryFn: ({ signal }) =>
       fetchAdminJson<{ animals: Animal[]; total: number; page: number }>(
-        `/api/admin/animals/list?${new URLSearchParams({ section, q: search.q, archived: String(search.archived), status: search.status, page: String(search.page), missingPhoto: String(missingPhoto) })}`,
+        `/api/admin/animals/list?${new URLSearchParams({ section, q: search.q, archived: String(search.archived), status: search.status, page: String(search.page), missingPhoto: String(missingPhoto), ...(search.attention && { attention: search.attention }) })}`,
         { signal },
       ),
     enabled: identity != null && isAnimalSection && !showPledgeReview,
@@ -208,6 +208,7 @@ export function AdminDashboardContent({
           {section === "cat" || section === "dog" ? <AnimalPhotoFramingPanel /> : null}
           <AnimalsTable
             key={section}
+            showAttention={isAnimalSection}
             editorSearch={editorSearch}
             animals={animals}
             missingPhotoLabel={page.missingPhoto}

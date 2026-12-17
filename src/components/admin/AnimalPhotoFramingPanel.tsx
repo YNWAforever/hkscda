@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../lib/admin/http";
 import {
@@ -30,10 +30,17 @@ function hasManualFraming(row: PhotoFramingPreview) {
   return row.animal && (row.animal.focalX !== 50 || row.animal.focalY !== 50);
 }
 
-export function AnimalPhotoFramingPanel() {
+export function AnimalPhotoFramingPanel({
+  target,
+  initiallyOpen = false,
+}: {
+  target?: { id: string; source: string };
+  initiallyOpen?: boolean;
+}) {
   const copy = useAdminCopy(animalPhotoFramingCopy);
   const { language } = useAdminLanguage();
-  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(initiallyOpen);
   const [rows, setRows] = useState<PhotoFramingPreview[]>([]);
   const [choices, setChoices] = useState<Record<string, Selection>>({});
   const [loading, setLoading] = useState(false);
@@ -58,9 +65,40 @@ export function AnimalPhotoFramingPanel() {
     try {
       if (file.size > 160 * 1024) throw new Error(copy.invalid);
       const { proposals } = photoProposalFileSchema.parse(JSON.parse(await file.text()));
-      setRows(await request<PhotoFramingPreview[]>({ action: "preview", proposals }));
+      const selected = target
+        ? proposals.filter((proposal) => proposal.source === target.source)
+        : proposals;
+      if (!selected.length) {
+        setError(copy.noProposal);
+        return;
+      }
+      await loadProposals(selected);
     } catch {
       setError(copy.invalid);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadProposals(
+    proposals: Pick<PhotoFramingPreview, "source" | "framing" | "review">[],
+  ) {
+    const result = await request<PhotoFramingPreview[]>({ action: "preview", proposals });
+    setRows(target ? result.filter((row) => row.animal?.id === target.id) : result);
+    if (target && !result.some((row) => row.animal?.id === target.id)) setError(copy.missing);
+  }
+
+  async function previewFit() {
+    if (!target) return;
+    setRows([]);
+    setChoices({});
+    setError("");
+    setMessage("");
+    setLoading(true);
+    try {
+      await loadProposals([{ source: target.source, framing: { mode: "fit" }, review: true }]);
+    } catch {
+      setError(copy.failed);
     } finally {
       setLoading(false);
     }
@@ -91,7 +129,10 @@ export function AnimalPhotoFramingPanel() {
       setMessage(
         pending.action === "undo" ? copy.reverted(result.count) : copy.approved(result.count),
       );
-      await history.refetch();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-animals"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-animal-photo-framing-batches"] }),
+      ]);
     } catch (failure) {
       if (failure && typeof failure === "object" && "status" in failure && failure.status === 409) {
         setRows([]);
@@ -106,10 +147,13 @@ export function AnimalPhotoFramingPanel() {
 
   return (
     <details
+      open={open}
       className="rounded-lg border border-[var(--color-border)] p-3"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="min-h-11 cursor-pointer content-center font-medium">{copy.title}</summary>
+      <summary className="min-h-11 cursor-pointer content-center font-medium">
+        {target ? copy.individualTitle : copy.title}
+      </summary>
       {open ? (
         <div className="space-y-3">
           <label className="block max-w-md">
@@ -125,25 +169,37 @@ export function AnimalPhotoFramingPanel() {
               }}
             />
           </label>
+          {target && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || pending !== null}
+              onClick={() => void previewFit()}
+            >
+              {copy.previewFit}
+            </Button>
+          )}
           {loading ? <p role="status">{copy.loading}</p> : null}
           {message ? <p role="status">{message}</p> : null}
           {error ? <p role="alert">{error}</p> : null}
           {rows.length ? (
             <>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!eligible.some((row) => !choices[row.source])}
-                  onClick={() =>
-                    setChoices((previous) => ({
-                      ...Object.fromEntries(eligible.map((row) => [row.source, "crop" as const])),
-                      ...previous,
-                    }))
-                  }
-                >
-                  {copy.bulk}
-                </Button>
+                {!target && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!eligible.some((row) => !choices[row.source])}
+                    onClick={() =>
+                      setChoices((previous) => ({
+                        ...Object.fromEntries(eligible.map((row) => [row.source, "crop" as const])),
+                        ...previous,
+                      }))
+                    }
+                  >
+                    {copy.bulk}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   disabled={!items.length}
@@ -208,20 +264,22 @@ export function AnimalPhotoFramingPanel() {
                       </details>
                       {!manual ? (
                         <div className="flex flex-wrap gap-2">
-                          {(["crop", "fit", "keep"] as const).map((option) => (
-                            <Button
-                              key={option}
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              aria-pressed={selection === option}
-                              onClick={() =>
-                                setChoices((previous) => ({ ...previous, [row.source]: option }))
-                              }
-                            >
-                              {copy[option]}
-                            </Button>
-                          ))}
+                          {(["crop", "fit", "keep"] as const)
+                            .filter((option) => option !== "crop" || row.framing.mode === "crop")
+                            .map((option) => (
+                              <Button
+                                key={option}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-pressed={selection === option}
+                                onClick={() =>
+                                  setChoices((previous) => ({ ...previous, [row.source]: option }))
+                                }
+                              >
+                                {copy[option]}
+                              </Button>
+                            ))}
                         </div>
                       ) : null}
                     </article>

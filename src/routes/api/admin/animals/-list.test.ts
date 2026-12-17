@@ -48,7 +48,8 @@ beforeEach(() => {
         },
       ]);
     }
-    if (pathname === "/rest/v1/animals") return animalsResponse(url);
+    if (pathname === "/rest/v1/animals" || pathname === "/rest/v1/animal_admin_attention")
+      return animalsResponse(url);
     return Response.json({ message: "unexpected request" }, { status: 500 });
   };
   globalThis.fetch = Object.assign(fakeFetch, {
@@ -114,4 +115,26 @@ test("a page past the last animal is an empty page with the current total, not a
 
   expect(result).toEqual({ status: 200, thrown: null });
   expect(lastBody).toEqual({ animals: [], total: 3, page: 3 });
+});
+
+test("staff attention filters run before pagination and only expose the applicable reasons", async () => {
+  animalsResponse = (url) => {
+    expect(url.searchParams.get("needs_framing")).toBe("eq.true");
+    expect(url.searchParams.get("offset")).toBe("20");
+    expect(url.searchParams.get("limit")).toBe("20");
+    return Response.json(
+      [{ id: "fixture", needs_photo: false, needs_framing: true, needs_profile: true }],
+      { headers: { "content-range": "20-20/21" } },
+    );
+  };
+  expect(await getList("section=cat&attention=framing&page=2")).toEqual({
+    status: 200,
+    thrown: null,
+  });
+  expect(requestedPaths).toContain("/rest/v1/animal_admin_attention");
+  expect(lastBody).toMatchObject({
+    page: 2,
+    total: 21,
+    animals: [{ id: "fixture", attention: ["framing", "profile"] }],
+  });
 });

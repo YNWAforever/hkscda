@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { AdminLayout } from "../../../components/admin/AdminLayout";
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/admin/animals/$id/edit")({
 function EditAnimalPage() {
   const { id } = Route.useParams();
   const returnSearch = Route.useSearch();
+  const requestedPanel = useRouterState({ select: (state) => state.location.hash });
 
   const {
     data: animal,
@@ -43,6 +44,7 @@ function EditAnimalPage() {
     >
       <EditAnimalContent
         returnSearch={returnSearch}
+        requestedPanel={requestedPanel}
         animal={animal}
         isLoading={isLoading}
         error={error}

@@ -12,12 +12,14 @@ export function EditAnimalContent({
   isLoading,
   error,
   onRetry,
+  requestedPanel,
 }: {
   animal?: Animal | null;
   returnSearch?: AnimalEditorSearch;
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
+  requestedPanel?: string;
 }) {
   const { copy } = useAdminLanguage();
 
@@ -52,7 +54,12 @@ export function EditAnimalContent({
         {copy.form.editTitle}
         {animal.name}
       </h1>
-      <AnimalForm key={animal.id} existing={animal} returnSearch={returnSearch} />
+      <AnimalForm
+        key={animal.id}
+        existing={animal}
+        returnSearch={returnSearch}
+        requestedPanel={requestedPanel}
+      />
     </div>
   );
 }

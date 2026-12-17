@@ -9,6 +9,7 @@ import {
   getAnimalListPage,
   updateAnimalListFilters,
   animalListStatuses,
+  animalAttentionFilters,
   animalListDefaults,
   type AnimalListState,
   type AnimalEditorSearch,
@@ -34,6 +35,7 @@ interface AnimalsTableProps {
   editorSearch?: AnimalEditorSearch;
   serverTotal?: number;
   missingPhotoLabel?: string;
+  showAttention?: boolean;
   state: AnimalListState;
   onStateChange: (state: AnimalListState) => void;
   onDeleted: () => void;
@@ -104,6 +106,7 @@ export function AnimalsTable({
   editorSearch,
   serverTotal,
   missingPhotoLabel,
+  showAttention,
   onDeleted,
   state,
   onStateChange,
@@ -187,27 +190,48 @@ export function AnimalsTable({
   }
 
   function renderAnimalActions(animal: Animal) {
+    const reason = state.attention === "any" ? animal.attention?.[0] : state.attention;
+    const target =
+      reason === "photo"
+        ? "animal-photo"
+        : reason === "framing"
+          ? "animal-photo-framing"
+          : reason === "profile"
+            ? "animal-description"
+            : "animal-publish-panel";
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Link
-          to="/admin/coordinator/animals"
-          search={{ animalId: animal.id }}
-          className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-primary)] hover:underline"
-        >
-          {text.profileTasks}
-        </Link>
+        {!reason && (
+          <Link
+            to="/admin/coordinator/animals"
+            search={{ animalId: animal.id }}
+            className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-primary)] hover:underline"
+          >
+            {text.profileTasks}
+          </Link>
+        )}
         <Link
           to="/admin/animals/$id/edit"
           params={{ id: animal.id }}
           search={editorSearch}
+          hash={reason ? target : undefined}
           className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-panel)] hover:underline"
         >
-          {copy.common.edit}
+          {reason ? text.attention.actions[reason] : copy.common.edit}
         </Link>
         <details>
           <summary className="min-h-11 cursor-pointer content-center px-2 text-sm">
             {text.moreActions}
           </summary>
+          {reason && (
+            <Link
+              to="/admin/coordinator/animals"
+              search={{ animalId: animal.id }}
+              className="inline-flex min-h-11 items-center px-2 text-sm underline"
+            >
+              {text.profileTasks}
+            </Link>
+          )}
           {isArchivedAnimal(animal) ? (
             <button
               type="button"
@@ -284,6 +308,18 @@ export function AnimalsTable({
       cell: renderAnimalActions,
     },
   ];
+  if (state.attention) {
+    columns.splice(columns.length - 1, 0, {
+      id: "attention",
+      header: text.attention.toggle,
+      cell: (animal) =>
+        animal.attention?.map((reason) => (
+          <span key={reason} className="block text-sm">
+            {text.attention.reasons[reason]}
+          </span>
+        )),
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -305,6 +341,46 @@ export function AnimalsTable({
           if (archiveTarget !== null) await handleArchive(archiveTarget.id, false);
         }}
       />
+      {showAttention && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            aria-pressed={!!state.attention}
+            onClick={() =>
+              changeFilters({
+                attention: state.attention ? undefined : "any",
+                ...(state.attention
+                  ? {}
+                  : { archived: false, missingPhoto: undefined, status: "all" }),
+              })
+            }
+            className="min-h-11 rounded-md border border-[var(--color-border)] px-3 text-sm font-semibold aria-pressed:bg-[var(--color-primary)] aria-pressed:text-[var(--color-primary-foreground)]"
+          >
+            {text.attention.toggle}
+          </button>
+          {state.attention && (
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              {text.attention.filter}
+              <select
+                value={state.attention}
+                onChange={(event) => {
+                  const attention = animalAttentionFilters.find(
+                    (filter) => filter === event.target.value,
+                  );
+                  if (attention) changeFilters({ attention });
+                }}
+                className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2"
+              >
+                {animalAttentionFilters.map((filter) => (
+                  <option key={filter} value={filter}>
+                    {filter === "any" ? text.attention.all : text.attention.reasons[filter]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-4">
         <input
           {...search.input}
@@ -329,7 +405,7 @@ export function AnimalsTable({
             ))}
           </select>
         </label>
-        {missingPhotoLabel && (
+        {missingPhotoLabel && !state.attention && (
           <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <input
               type="checkbox"
@@ -341,7 +417,11 @@ export function AnimalsTable({
             {missingPhotoLabel}
           </label>
         )}
-        {search.input.value || state.archived || state.missingPhoto || state.status !== "all" ? (
+        {search.input.value ||
+        state.archived ||
+        state.missingPhoto ||
+        state.attention ||
+        state.status !== "all" ? (
           <button
             type="button"
             onClick={() => {
@@ -352,15 +432,17 @@ export function AnimalsTable({
             {text.clearFilters}
           </button>
         ) : null}
-        <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
-          <input
-            type="checkbox"
-            checked={state.archived}
-            onChange={(event) => changeFilters({ archived: event.target.checked })}
-            className="h-4 w-4"
-          />
-          {text.archived}
-        </label>
+        {!state.attention && (
+          <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+            <input
+              type="checkbox"
+              checked={state.archived}
+              onChange={(event) => changeFilters({ archived: event.target.checked })}
+              className="h-4 w-4"
+            />
+            {text.archived}
+          </label>
+        )}
       </div>
 
       {resultsState.kind === "loading" ? (
@@ -392,12 +474,22 @@ export function AnimalsTable({
             rows={list.rows}
             getRowKey={(animal) => animal.id}
             empty={
-              state.q || state.missingPhoto || state.status !== "all" ? text.noResults : text.empty
+              state.attention
+                ? text.attention.empty
+                : state.q || state.missingPhoto || state.status !== "all"
+                  ? text.noResults
+                  : text.empty
             }
             renderMobileCard={(animal) => (
               <div className="flex items-start gap-3">
                 <AnimalAvatar animal={animal} />
                 <div className="min-w-0 flex-1 space-y-1.5">
+                  {state.attention &&
+                    animal.attention?.map((reason) => (
+                      <p key={reason} className="text-xs">
+                        {text.attention.reasons[reason]}
+                      </p>
+                    ))}
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">
                       <span>{localizedText(animal.name, animal.name_en, language)}</span>

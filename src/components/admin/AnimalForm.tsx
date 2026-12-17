@@ -9,6 +9,7 @@ import {
   type FieldConflict,
 } from "./animalDraftMerge";
 import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
+import { AnimalPhotoFramingPanel } from "./AnimalPhotoFramingPanel";
 import { clampAnimalFocal } from "./animalPhotoCrop";
 import {
   ANIMAL_GALLERY_LIMIT,
@@ -96,6 +97,7 @@ type FormValues = z.infer<ReturnType<typeof buildAnimalSchema>>;
 interface AnimalFormProps {
   existing?: Animal;
   returnSearch?: AnimalEditorSearch;
+  requestedPanel?: string;
 }
 
 type PublishedVersion = { id: string; revision: number };
@@ -165,11 +167,12 @@ function editorSnapshot(body: DraftBody) {
 // The edit route remounts the form after its first save. Retain only this navigation's
 // local thumbnails until the canonical draft read has matched their private paths.
 let createdDraft: { id: string; files: Map<string, File> } | undefined;
-export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
+export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFormProps) {
   const section = returnSearch?.section;
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
   const formCopy = useAdminCopy(animalFormCopy);
+  const attention = useAdminCopy(animalListCopy).attention;
   const reviewMessages = useAdminCopy(reviewCopy);
   const [imageFile, setImageFile] = useState<File | null>(null);
   // Files already uploaded this session: a rebased or overtaken save keeps them in the form,
@@ -309,6 +312,44 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
   const blockedReview =
     review?.classification === "demo" || review?.classification === "needs_review" ? review : null;
   const leaveDialog = useLeaveConfirm({ dirty, consequence: formCopy.leaveConfirm });
+  const photoReady = hasPublishablePhoto({ savedImage, savedDraftImage, gallery });
+  const profileReady = !!localSnapshot.description?.trim();
+  const framingTarget = useMemo(
+    () =>
+      existing &&
+      !existing.retired_at &&
+      liveState === "published" &&
+      (existing.type === "cat" || existing.type === "dog") &&
+      existing.image_url?.startsWith("https://")
+        ? { id: existing.id, source: existing.image_url }
+        : undefined,
+    [existing, liveState],
+  );
+  useEffect(() => {
+    if (
+      draftLoad !== "ready" ||
+      !requestedPanel ||
+      ![
+        "animal-photo",
+        "animal-photo-framing",
+        "animal-description",
+        "animal-publish-panel",
+      ].includes(requestedPanel)
+    )
+      return;
+    const frame = window.requestAnimationFrame(() => {
+      const panel = document.getElementById(
+        requestedPanel === "animal-photo-framing" && !framingTarget
+          ? "animal-photo"
+          : requestedPanel === "animal-publish-panel" && !draftRevision
+            ? "animal-publish-readiness"
+            : requestedPanel,
+      );
+      panel?.focus?.({ preventScroll: true });
+      panel?.scrollIntoView?.({ block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [draftLoad, requestedPanel, framingTarget, draftRevision]);
 
   const applyBody = useCallback(
     (body: DraftBody) => {
@@ -1001,6 +1042,21 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
               </span>
             )}
           </div>
+          {existing && returnSearch?.attention && (
+            <button
+              type="button"
+              disabled={saving || publishing || copyingVersion}
+              className="min-h-11 text-sm font-medium underline"
+              onClick={() =>
+                navigate({
+                  to: "/admin",
+                  search: { ...returnSearch, section: section ?? existing.type },
+                })
+              }
+            >
+              {attention.back}
+            </button>
+          )}
           <form
             id="animal-editor"
             onChange={markDirty}
@@ -1266,6 +1322,7 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                       {copy.form.chineseDescription}
                     </label>
                     <textarea
+                      id="animal-description"
                       {...register("description")}
                       aria-label={copy.form.chineseDescription}
                       rows={4}
@@ -1753,12 +1810,65 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
               ))}
             </section>
           )}
+          {framingTarget && (
+            <section id="animal-photo-framing" tabIndex={-1}>
+              <AnimalPhotoFramingPanel
+                key={`${framingTarget.id}:${framingTarget.source}`}
+                target={framingTarget}
+                initiallyOpen={requestedPanel === "animal-photo-framing"}
+              />
+            </section>
+          )}
           {preview && <SavedVersionPreview body={preview.body} revision={preview.revision} />}
         </div>
         <aside
           aria-label={formCopy.editor.publishingPanel}
           className="space-y-4 xl:sticky xl:top-4 xl:self-start"
         >
+          {draftLoad === "ready" && (
+            <section
+              id="animal-publish-readiness"
+              tabIndex={-1}
+              aria-label={attention.readiness}
+              className="space-y-2 rounded-lg border border-[var(--color-border)] p-4 text-sm"
+            >
+              <h2 className="font-semibold">{attention.readiness}</h2>
+              <ul className="space-y-2">
+                <li>{dirty || !draftRevision ? attention.saveFirst : attention.saved}</li>
+                <li>
+                  {photoReady ? (
+                    attention.photoReady
+                  ) : existing ? (
+                    <a href="#animal-photo" className="underline">
+                      {attention.reasons.photo}
+                    </a>
+                  ) : (
+                    attention.reasons.photo
+                  )}
+                </li>
+                <li>
+                  {profileReady ? (
+                    attention.profileReady
+                  ) : (
+                    <a href="#animal-description" className="underline">
+                      {attention.reasons.profile}
+                    </a>
+                  )}
+                </li>
+                {!published && (
+                  <li>{preview ? attention.previewReady : attention.previewNeeded}</li>
+                )}
+                {blockedReview && (
+                  <li>
+                    {attention.reviewRequired}{" "}
+                    <a href="#animal-editorial-review" className="underline">
+                      {attention.reviewAction}
+                    </a>
+                  </li>
+                )}
+              </ul>
+            </section>
+          )}
           {draftRevision > 0 && (
             <div id="animal-publish-panel" tabIndex={-1} className="outline-none">
               <PublishBar
@@ -1783,29 +1893,27 @@ export function AnimalForm({ existing, returnSearch }: AnimalFormProps) {
                 onPublish={publishWithReview}
                 onMarkUnpublishable={blockedReview ? undefined : markUnpublishable}
                 errorText={publishError ?? undefined}
-                warnings={
-                  hasPublishablePhoto({ savedImage, savedDraftImage, gallery })
-                    ? []
-                    : [formCopy.publish.noPhotoWarning]
-                }
+                warnings={photoReady ? [] : [formCopy.publish.noPhotoWarning]}
               />
             </div>
           )}
           {blockedReview && (
-            <ContentReviewPanel
-              key={draftRevision}
-              kind="animal"
-              id={animalId}
-              revision={String(draftRevision)}
-              disabled={dirty || saving || publishing}
-              savedClassification={blockedReview.classification}
-              savedEvidence={blockedReview.evidence}
-              onRecorded={(recorded) => {
-                setReview(recorded);
-                if (recorded.classification === "approved")
-                  setNotice(reviewMessages.panel.recorded);
-              }}
-            />
+            <div id="animal-editorial-review">
+              <ContentReviewPanel
+                key={draftRevision}
+                kind="animal"
+                id={animalId}
+                revision={String(draftRevision)}
+                disabled={dirty || saving || publishing}
+                savedClassification={blockedReview.classification}
+                savedEvidence={blockedReview.evidence}
+                onRecorded={(recorded) => {
+                  setReview(recorded);
+                  if (recorded.classification === "approved")
+                    setNotice(reviewMessages.panel.recorded);
+                }}
+              />
+            </div>
           )}
           <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:static xl:inset-auto xl:z-auto xl:px-0 xl:py-2 xl:pb-2">
             {/* Save and publish results show here, beside the button that was pressed, instead of
