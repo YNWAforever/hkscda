@@ -16,6 +16,8 @@ import { BankMatchOperationReview } from "./BankMatchOperationReview";
 import { BANK_STATEMENT_COLUMNS } from "./bankColumns";
 import { bankPanelCopy, bankPreviewCopy, bankReviewCopy } from "./bankCopy";
 import { donationFormatCopy } from "./formatCopy";
+import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
+import { UnmatchedTransferQueue } from "./UnmatchedTransferQueue";
 
 const PAGE_SIZE = 25;
 
@@ -131,13 +133,17 @@ type OperationError = "restore_failed" | "create_failed" | "refresh_failed" | "a
 export function BankStatementDryRunPanel({
   actorUserId,
   onPaymentsChanged,
+  exceptions = false,
 }: {
   actorUserId: string;
   onPaymentsChanged?: () => void;
+  exceptions?: boolean;
 }) {
   const copy = useAdminCopy(bankPanelCopy);
   const review = useAdminCopy(bankReviewCopy);
   const format = useAdminCopy(donationFormatCopy);
+  const exceptionCopy = useAdminCopy(paymentExceptionsCopy);
+  const [unmatchedOnly, setUnmatchedOnly] = useState(exceptions);
   const fetchForActor = <T,>(path: string, init?: RequestInit) =>
     fetchAdminJson<T>(path, init, actorUserId);
   const operationStorageKey = `${operationStoragePrefix}:${actorUserId}`;
@@ -231,6 +237,7 @@ export function BankStatementDryRunPanel({
       setCsvText(text);
       setResult(response);
       setPage(1);
+      setUnmatchedOnly(exceptions);
     } catch {
       if (requestGeneration.current === generation) setError("preview_failed");
     } finally {
@@ -385,8 +392,14 @@ export function BankStatementDryRunPanel({
         }}
       />
       <h3 className="font-semibold text-[var(--color-panel)]">{copy.heading}</h3>
-      <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      <div className="space-y-1 text-xs text-[var(--color-text-muted)]">
+      <p className="text-sm text-[var(--color-text-muted)]">
+        {exceptions ? exceptionCopy.transferIntro : copy.intro}
+      </p>
+      <details
+        className="space-y-1 text-xs text-[var(--color-text-muted)]"
+        open={!exceptions || undefined}
+      >
+        <summary className="min-h-11 cursor-pointer content-center">{copy.formatHelp}</summary>
         <p>{copy.columnsIntro}</p>
         <ul className="list-disc space-y-0.5 pl-5">
           {BANK_STATEMENT_COLUMNS.map((column) => (
@@ -399,7 +412,7 @@ export function BankStatementDryRunPanel({
           {copy.exactHeader}
           <code>{BANK_STATEMENT_HEADER}</code>
         </p>
-      </div>
+      </details>
       <div className="space-y-1">
         <Label htmlFor="bank-statement-csv">{copy.chooseFile}</Label>
         <Input
@@ -428,47 +441,76 @@ export function BankStatementDryRunPanel({
       ) : null}
       {result ? (
         <>
-          <BankStatementDryRunPreview
-            result={result}
-            page={page}
-            selectedOrdinals={selectedOrdinals}
-            onToggle={toggle}
-          />
-          <p role="status">{copy.selected(selectedOrdinals.length)}</p>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={
-              selectedOrdinals.length === 0 ||
-              operationPending ||
-              applyingOrdinal !== null ||
-              operationReadFailed
-            }
-            onClick={() => void createOperation()}
-          >
-            {operationPending ? copy.processingSnapshot : copy.createOperation}
-          </Button>
-          {result.rows.length > PAGE_SIZE ? (
-            <nav aria-label={copy.pagerLabel} className="flex items-center gap-2">
+          {exceptions && (
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
+                aria-pressed={unmatchedOnly}
+                onClick={() => setUnmatchedOnly(true)}
               >
-                {copy.previous}
+                {exceptionCopy.unmatchedCount(result.summary.unmatched)}
               </Button>
-              <span>{copy.pageOf(page, Math.ceil(result.rows.length / PAGE_SIZE))}</span>
               <Button
                 type="button"
                 variant="outline"
-                disabled={page * PAGE_SIZE >= result.rows.length}
-                onClick={() => setPage(page + 1)}
+                aria-pressed={!unmatchedOnly}
+                onClick={() => setUnmatchedOnly(false)}
               >
-                {copy.next}
+                {exceptionCopy.allRows}
               </Button>
-            </nav>
-          ) : null}
+            </div>
+          )}
+          {unmatchedOnly ? (
+            <UnmatchedTransferQueue
+              key={result.fileSha256}
+              rows={result.rows.filter((row) => row.status === "unmatched")}
+            />
+          ) : (
+            <>
+              <BankStatementDryRunPreview
+                result={result}
+                page={page}
+                selectedOrdinals={selectedOrdinals}
+                onToggle={toggle}
+              />
+              <p role="status">{copy.selected(selectedOrdinals.length)}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={
+                  selectedOrdinals.length === 0 ||
+                  operationPending ||
+                  applyingOrdinal !== null ||
+                  operationReadFailed
+                }
+                onClick={() => void createOperation()}
+              >
+                {operationPending ? copy.processingSnapshot : copy.createOperation}
+              </Button>
+              {result.rows.length > PAGE_SIZE ? (
+                <nav aria-label={copy.pagerLabel} className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    {copy.previous}
+                  </Button>
+                  <span>{copy.pageOf(page, Math.ceil(result.rows.length / PAGE_SIZE))}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={page * PAGE_SIZE >= result.rows.length}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    {copy.next}
+                  </Button>
+                </nav>
+              ) : null}
+            </>
+          )}
         </>
       ) : null}
       {operationError ? (

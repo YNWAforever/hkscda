@@ -94,6 +94,7 @@ export const bankPreviewCopy = defineAdminCopy({
 export const bankPanelCopy = defineAdminCopy({
   zh: {
     heading: "銀行對帳檔預覽與逐組確認",
+    formatHelp: "CSV 格式說明",
     intro:
       "第一步只作預覽與候選搜尋，不會確認入帳、退款或發送通知。銀行原始格式須先轉成內部標準 CSV；每檔最多 1,000 筆，僅接受 HKD 入款。只有建立快照後逐筆確認，才會記錄入帳及可恢復的收條工作。",
     columnsIntro: "CSV 第一行須是以下五個欄位名稱，次序及拼法須完全相同；其後每行一筆入款：",
@@ -127,6 +128,7 @@ export const bankPanelCopy = defineAdminCopy({
   },
   en: {
     heading: "Bank statement preview and one-by-one confirmation",
+    formatHelp: "CSV format help",
     intro:
       "Step one is a preview and candidate search only. It does not credit payments, refund or send notifications. Convert the bank's own format to the standard internal CSV first. A file can hold up to 1,000 rows, and only HKD deposits are accepted. A payment is credited, and a recoverable receipt job recorded, only when you confirm it one by one from a snapshot.",
     columnsIntro:

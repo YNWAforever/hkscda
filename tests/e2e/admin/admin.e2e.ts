@@ -625,6 +625,182 @@ describe("supporter bulk selection", () => {
   );
 });
 
+describe("payment exceptions queue", () => {
+  for (const role of ["admin", "treasurer", "staff"] as const) {
+    test(
+      `${role} sees the appropriate payment exception actions`,
+      async () => {
+        await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+        if (role !== "admin") await page.setViewportSize({ width: 390, height: 850 });
+        const fixture = {
+          id: "payment-exception-fixture",
+          provider: "fps",
+          provider_ref: "E2E-FPS-HINT",
+          status: "pending",
+          amount_cents: 12500,
+          bank_reference: null,
+          created_at: "2026-12-15T02:00:00Z",
+          donation: {
+            id: "donation-exception-fixture",
+            status: "pending",
+            purpose: "general",
+            receipt_requested: false,
+            supporter: { name: "Fixture payment donor" },
+          },
+        };
+        let credited = false;
+        let previewCalls = 0;
+        let confirmations = 0;
+        await page.route("**/api/admin/payments?*", async (route) => {
+          if (new URL(route.request().url()).searchParams.get("exception") === "manual") {
+            if (role === "staff") return route.fallback();
+            return route.fulfill({
+              json: { payments: credited ? [] : [fixture], total: credited ? 0 : 1 },
+            });
+          }
+          return route.fulfill({
+            json: {
+              payments: [],
+              receipts: [],
+              total: 0,
+              summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+            },
+          });
+        });
+        await page.route("**/api/admin/finance/bank-statement-preview", async (route) => {
+          if (role === "staff") return route.fallback();
+          previewCalls++;
+          const input = route.request().postDataJSON();
+          expect(input.csvText).toContain("UNKNOWN-FIXTURE");
+          const row = {
+            receivedOn: "2026-12-15",
+            amountCents: 12500,
+            invalidReason: null,
+            paymentHint: null,
+          };
+          return route.fulfill({
+            json: {
+              fileSha256: "f".repeat(64),
+              generatedAt: "2026-12-15T02:00:00Z",
+              summary: {
+                total: 2,
+                invalid: 0,
+                duplicate: 0,
+                credited: 0,
+                candidates: 1,
+                unmatched: 1,
+              },
+              rows: [
+                {
+                  ...row,
+                  ordinal: 1,
+                  bankReference: "UNKNOWN-FIXTURE",
+                  referenceKey: "unknown-fixture",
+                  status: "unmatched",
+                  candidateCount: 0,
+                  candidates: [],
+                },
+                {
+                  ...row,
+                  ordinal: 2,
+                  bankReference: "EXACT-FIXTURE",
+                  referenceKey: "exact-fixture",
+                  paymentHint: "E2E-FPS-HINT",
+                  status: "candidate_exact",
+                  candidateCount: 1,
+                  candidates: [
+                    { id: fixture.id, provider: "fps", providerRef: fixture.provider_ref },
+                  ],
+                },
+              ],
+            },
+          });
+        });
+        await page.route(`**/api/admin/payments/${fixture.id}/reconcile`, async (route) => {
+          confirmations++;
+          expect(route.request().postDataJSON()).toEqual({ bankReference: "FIXTURE-BANK-CREDIT" });
+          credited = true;
+          return route.fulfill({ json: { kind: "applied", deliveryStatus: "complete" } });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin?section=payments`);
+        const scope = page.getByRole("region", { name: "Payment exceptions", exact: true });
+        if (role === "staff") {
+          await page
+            .getByRole("heading", { name: /^(Payments|Payment records)$/, level: 1 })
+            .waitFor();
+          expect(await scope.count()).toBe(0);
+          const denied = await page.evaluate(async () => {
+            const { accessToken } = await fetch("/api/admin/session/bootstrap", {
+              method: "POST",
+            }).then((response) => response.json());
+            return Promise.all([
+              fetch("/api/admin/payments?exception=manual", {
+                headers: { authorization: `Bearer ${accessToken}` },
+              }),
+              fetch("/api/admin/finance/bank-statement-preview", {
+                method: "POST",
+                headers: {
+                  authorization: `Bearer ${accessToken}`,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify({ csvText: "fixture" }),
+              }),
+            ]).then((responses) => responses.map((response) => response.status));
+          });
+          expect(denied).toEqual([403, 403]);
+          return;
+        }
+        await scope
+          .getByRole("button", { name: "Manual confirmations", exact: true })
+          .press("Enter");
+        const review = scope.getByRole("button", { name: "Review payment", exact: true });
+        await review.press("Enter");
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText(/Fixture payment donor/).waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        expect(confirmations).toBe(0);
+        await review.press("Enter");
+        await dialog.getByRole("textbox").fill("FIXTURE-BANK-CREDIT");
+        await dialog.getByRole("button", { name: "Confirm payment", exact: true }).press("Enter");
+        await scope
+          .getByText("No manual payments awaiting confirmation.", { exact: true })
+          .waitFor();
+        expect(confirmations).toBe(1);
+
+        await scope
+          .getByRole("button", { name: "Unmatched transfers", exact: true })
+          .press("Enter");
+        await scope.locator("#bank-statement-csv").setInputFiles({
+          name: "fixture.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "bank_reference,received_on,currency,amount_hkd,payment_hint\nUNKNOWN-FIXTURE,2026-12-15,HKD,125.00,",
+          ),
+        });
+        await scope.getByRole("button", { name: /read-only preview/i }).press("Enter");
+        const transfer = scope.getByRole("button", {
+          name: "Review transfer details",
+          exact: true,
+        });
+        await transfer.press("Enter");
+        await dialog.getByText("No payment candidate", { exact: true }).waitFor();
+        expect(await dialog.getByRole("button", { name: /confirm|credit/i }).count()).toBe(0);
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await scope
+          .getByRole("button", { name: "All preview results", exact: true })
+          .press("Enter");
+        await scope.getByText("EXACT-FIXTURE", { exact: true }).waitFor();
+        expect(previewCalls).toBe(1);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
+
 describe("receipt recovery", () => {
   test(
     "retains delivery recovery after the payment row changes and reports receipt failures",
