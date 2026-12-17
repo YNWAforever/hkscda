@@ -32,23 +32,30 @@ test.skipIf(!enabled)(
       values(${actor}::uuid,${actor + "@example.invalid"},now(),now(),now())`;
       await db`insert into public.admin_user(auth_user_id,email,role,status)
       values(${actor}::uuid,${actor + "@example.invalid"},'admin','active')`;
-      for (const quality of ["demo", "expired", "missing_source", "current"] as const) {
+      for (const quality of [
+        "demo",
+        "expired",
+        "scheduled",
+        "missing_source",
+        "current",
+      ] as const) {
         const id = crypto.randomUUID();
         ids[quality] = id;
         const source = quality === "missing_source" ? "" : "synthetic test provenance";
         const contentClass =
           quality === "demo" ? "demo" : quality === "missing_source" ? "unreviewed" : "verified";
         await db`insert into public.content_item(
-        id,slug,type,title,summary,status,content_class,source_reference,content_owner,effective_until,updated_at
+        id,slug,type,title,summary,status,content_class,source_reference,content_owner,effective_from,effective_until,updated_at
       ) values (
         ${id}::uuid,${"cms-quality-" + marker + "-" + quality.replace("_", "-")},
         'rescue_story',${"Synthetic " + quality},'Synthetic test only','draft',
         ${contentClass},nullif(${source},''),nullif(${source},''),
+        case when ${quality}='scheduled' then now()+interval '1 second' else null end,
         case when ${quality}='expired' then now()-interval '1 day' else null end,
         timestamptz '2099-01-01'
       )`;
       }
-      for (const quality of ["demo", "expired", "missing_source"] as const) {
+      for (const quality of ["demo", "expired", "scheduled", "missing_source"] as const) {
         await db.unsafe("set local role service_role");
         const rows =
           await db`select public.editorial_quality_queue(${actor}::uuid,1,${quality}) result`;
@@ -106,7 +113,7 @@ test.skipIf(!enabled)(
       await db.unsafe("set local role service_role");
       expect(
         (
-          await db.unsafe("select public.editorial_quality_queue($1::uuid,1,'demo') result", [
+          await db.unsafe("select public.editorial_quality_queue($1::uuid,1,'scheduled') result", [
             actor,
           ])
         )[0].result.total,

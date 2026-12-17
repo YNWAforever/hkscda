@@ -16,13 +16,17 @@ export const Route = createFileRoute("/admin/content/$id")({
 function AdminContentEditorPage() {
   const { id } = Route.useParams();
   const search = Route.useSearch();
-  const focusSource = useLocation({
-    select: (location) => location.hash === CONTENT_SOURCE_FIELD_ID,
-  });
+  const target = useLocation({ select: (location) => location.hash });
 
   return (
     <AdminLayout activeSection="content">
-      <ContentEditor key={id} contentId={id} returnSearch={search} focusSource={focusSource} />
+      <ContentEditor
+        key={id}
+        contentId={id}
+        returnSearch={search}
+        focusSource={target === CONTENT_SOURCE_FIELD_ID}
+        reviewTarget={target}
+      />
     </AdminLayout>
   );
 }

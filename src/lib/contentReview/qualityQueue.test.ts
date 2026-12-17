@@ -14,6 +14,8 @@ test("CMS quality filter reaches the repository and rejects animal quality queri
   });
   await service.list("actor", { page: "2", kind: "content", quality: "demo" });
   expect(seen).toEqual({ page: 2, kind: "content", quality: "demo" });
+  await service.list("actor", { page: "1", kind: "content", quality: "scheduled" });
+  expect(seen).toEqual({ page: 1, kind: "content", quality: "scheduled" });
   expect(() => service.list("actor", { page: 1, kind: "animal", quality: "expired" })).toThrow();
   expect(() => service.list("actor", { page: 1, kind: "content", quality: "unknown" })).toThrow();
 

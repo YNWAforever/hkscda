@@ -32,6 +32,7 @@ import {
 } from "./contentAdminLogic";
 import { contentCommonCopy } from "./contentCommonCopy";
 import { managementCopy } from "./managementCopy";
+import { timingReviewCopy } from "./timingReviewCopy";
 
 export type ContentListResponse = {
   content: ContentSummary[];
@@ -411,6 +412,7 @@ function ContentManagementView({
   fetching,
   onRefresh,
 }: ContentManagementViewProps) {
+  const timing = useAdminCopy(timingReviewCopy);
   const copy = useAdminCopy(managementCopy);
   const common = useAdminCopy(contentCommonCopy);
   const { language } = useAdminLanguage();
@@ -504,6 +506,13 @@ function ContentManagementView({
           <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admin/content"
+            search={{ ...returnSearch, quality: "expired", qualityPage: undefined }}
+            className="inline-flex min-h-11 items-center rounded-md border border-[var(--color-border)] px-3 text-sm font-semibold"
+          >
+            {timing.title}
+          </Link>
           <Link
             to="/admin/content/new"
             search={returnSearch}

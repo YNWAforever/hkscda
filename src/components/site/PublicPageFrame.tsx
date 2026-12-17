@@ -58,6 +58,7 @@ export function PublicPageFrame({
   title,
   description,
   actions = [],
+  readOnly = false,
   image,
   imageSrcSet,
   imageAlt,
@@ -72,6 +73,7 @@ export function PublicPageFrame({
   title: string;
   description: string;
   actions?: PublicPageAction[];
+  readOnly?: boolean;
   image?: string;
   /** Width-described variants of `image`; the hero photo is at most 620px wide. */
   imageSrcSet?: string;
@@ -94,20 +96,24 @@ export function PublicPageFrame({
             <p>{keepTail(description)}</p>
             {actions.length ? (
               <div className="hero-actions">
-                {actions.map((action, index) => (
-                  <ActionLink
-                    key={action.label}
-                    action={action}
-                    className={
-                      "button " +
-                      (action.accent
-                        ? "button-accent"
-                        : index === 0
-                          ? "button-primary"
-                          : "button-secondary")
-                    }
-                  />
-                ))}
+                {actions.map((action, index) =>
+                  readOnly ? (
+                    <span key={action.label}>{action.label}</span>
+                  ) : (
+                    <ActionLink
+                      key={action.label}
+                      action={action}
+                      className={
+                        "button " +
+                        (action.accent
+                          ? "button-accent"
+                          : index === 0
+                            ? "button-primary"
+                            : "button-secondary")
+                      }
+                    />
+                  ),
+                )}
               </div>
             ) : null}
           </div>
@@ -187,9 +193,11 @@ export function PublicPageFrame({
                   <dd>使用協會安全流程</dd>
                 </div>
               </dl>
-              <Link className="text-link" to="/help">
-                查看常見問題與聯絡 <span aria-hidden="true">→</span>
-              </Link>
+              {!readOnly && (
+                <Link className="text-link" to="/help">
+                  查看常見問題與聯絡 <span aria-hidden="true">→</span>
+                </Link>
+              )}
             </aside>
           </div>
         </section>
@@ -211,7 +219,9 @@ export function PublicPageFrame({
                   ))}
                 </ul>
               ) : null}
-              {cta.action ? (
+              {cta.action && readOnly ? (
+                <span>{cta.action.label}</span>
+              ) : cta.action ? (
                 <ActionLink action={cta.action} className="button button-accent" />
               ) : null}
             </div>
@@ -219,28 +229,30 @@ export function PublicPageFrame({
         </section>
       ) : null}
 
-      <section className="page-next-step">
-        <div className="public-container next-step-shell">
-          <div>
-            <p className="eyebrow">下一步</p>
-            <h2>選擇適合你的參與方式。</h2>
+      {!readOnly && (
+        <section className="page-next-step">
+          <div className="public-container next-step-shell">
+            <div>
+              <p className="eyebrow">下一步</p>
+              <h2>選擇適合你的參與方式。</h2>
+            </div>
+            <nav className="next-step-links" aria-label="下一步">
+              <Link className="pill-link" to="/animals/cat">
+                <span>尋找領養動物</span>
+                <ArrowRight aria-hidden="true" />
+              </Link>
+              <Link className="pill-link" to="/volunteer">
+                <span>成為義工</span>
+                <ArrowRight aria-hidden="true" />
+              </Link>
+              <Link className="pill-link" to="/donate">
+                <span>支持救援</span>
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </nav>
           </div>
-          <nav className="next-step-links" aria-label="下一步">
-            <Link className="pill-link" to="/animals/cat">
-              <span>尋找領養動物</span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-            <Link className="pill-link" to="/volunteer">
-              <span>成為義工</span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-            <Link className="pill-link" to="/donate">
-              <span>支持救援</span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          </nav>
-        </div>
-      </section>
+        </section>
+      )}
     </main>
   );
 }

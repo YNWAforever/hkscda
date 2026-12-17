@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ContentReviewPanel } from "./ContentReview";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, ArrowLeft, Plus, RefreshCw, Save, Send } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type {
@@ -90,11 +90,19 @@ import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { useLeaveConfirm } from "../useLeaveConfirm";
 
-import type { ContentListSearch } from "./ContentManagement";
+import {
+  isContentTimingReview,
+  timingReviewTargets,
+  type ContentListSearch,
+} from "./contentListSearch";
+import { timingReviewCopy } from "./timingReviewCopy";
+import { ContentPublicPreview } from "./ContentPublicPreview";
+import { ContentScheduleForm } from "./ContentScheduleForm";
 
 type ContentEditorProps = {
   contentId: string;
   focusSource?: boolean;
+  reviewTarget?: string;
   returnSearch?: ContentListSearch;
   initialContent?: ContentDetail;
 };
@@ -201,10 +209,21 @@ export function ContentEditor({
   initialContent,
   returnSearch,
   focusSource,
+  reviewTarget,
 }: ContentEditorProps) {
   const copy = useAdminCopy(editorCopy);
   const reviewMessages = useAdminCopy(reviewCopy);
   const common = useAdminCopy(contentCommonCopy);
+  const timing = useAdminCopy(timingReviewCopy);
+  const navigate = useNavigate();
+  const fromTimingQueue = isContentTimingReview(returnSearch?.quality);
+  const backLabel = fromTimingQueue ? timing.back : copy.back;
+  const [publicPreviewOpen, setPublicPreviewOpen] = useState(
+    reviewTarget === timingReviewTargets.preview,
+  );
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleSaved, setScheduleSaved] = useState(false);
+  const previewFocusTarget = useRef<string>(timingReviewTargets.preview);
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState(() =>
@@ -285,6 +304,22 @@ export function ContentEditor({
   });
 
   const content = contentQuery.data?.content;
+  const hasContent = Boolean(content);
+  useEffect(() => {
+    if (
+      !hasContent ||
+      !reviewTarget ||
+      !Object.values(timingReviewTargets).some((target) => target === reviewTarget) ||
+      reviewTarget === timingReviewTargets.preview
+    )
+      return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(reviewTarget);
+      target?.scrollIntoView?.({ block: "center" });
+      target?.focus?.({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasContent, reviewTarget]);
   useBreadcrumbRecordName(content?.title);
   versions.current = observeServerVersion(versions.current, content?.version);
   useEffect(() => {
@@ -368,6 +403,7 @@ export function ContentEditor({
       queryClient.setQueryData(["admin-content-detail", contentId, historyPage], data);
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      void queryClient.invalidateQueries({ queryKey: ["editorial-review", "content"] });
     },
   });
 
@@ -390,6 +426,7 @@ export function ContentEditor({
       ),
     onSuccess: async () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      void queryClient.invalidateQueries({ queryKey: ["editorial-review", "content"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content-revisions", contentId] });
       await queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
     },
@@ -424,6 +461,7 @@ export function ContentEditor({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      void queryClient.invalidateQueries({ queryKey: ["editorial-review", "content"] });
     },
   });
 
@@ -616,6 +654,7 @@ export function ContentEditor({
     restoreContent.error,
   ].some(isContentConflict);
   const publishAllowed = canPublish({ ...editor, pending: editorActionPending, conflict });
+  const timingActionsDisabled = hasDirty || editorActionPending || content?.status === "archived";
   if (contentQuery.isLoading) {
     return (
       <div className="space-y-3 p-6">
@@ -634,7 +673,7 @@ export function ContentEditor({
           className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]"
         >
           <ArrowLeft className="h-4 w-4" />
-          {copy.back}
+          {backLabel}
         </Link>
         <DestinationHeading id="content" />
         {contentQuery.error ? (
@@ -652,6 +691,96 @@ export function ContentEditor({
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {leaveDialog}
+      <ContentPublicPreview
+        content={content}
+        open={publicPreviewOpen}
+        onOpenChange={(open) => {
+          if (!open && updatePublicationMetadata.isPending) return;
+          setPublicPreviewOpen(open);
+          if (!open) setScheduleOpen(false);
+        }}
+        restoreFocus={() =>
+          window.requestAnimationFrame(() => {
+            document.getElementById(previewFocusTarget.current)?.focus();
+            previewFocusTarget.current = timingReviewTargets.preview;
+          })
+        }
+        actions={
+          fromTimingQueue ? (
+            <>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => {
+                  previewFocusTarget.current = timingReviewTargets.update;
+                  setScheduleOpen(false);
+                  setPublicPreviewOpen(false);
+                  window.requestAnimationFrame(() =>
+                    document
+                      .getElementById(timingReviewTargets.update)
+                      ?.scrollIntoView?.({ block: "center" }),
+                  );
+                }}
+              >
+                {timing.update}
+              </Button>
+              <Button
+                id="content-review-reschedule"
+                variant="outline"
+                type="button"
+                disabled={timingActionsDisabled || scheduleOpen}
+                onClick={() => {
+                  setScheduleSaved(false);
+                  setScheduleOpen(true);
+                  window.requestAnimationFrame(() =>
+                    document.getElementById("content-review-schedule-start")?.focus(),
+                  );
+                }}
+              >
+                {timing.reschedule}
+              </Button>
+              <Button
+                id="content-review-archive"
+                variant="outline"
+                type="button"
+                disabled={timingActionsDisabled}
+                onClick={() => setArchiveOpen(true)}
+              >
+                {timing.archive}
+              </Button>
+            </>
+          ) : undefined
+        }
+        schedule={
+          scheduleOpen && (
+            <ContentScheduleForm
+              content={content}
+              onCancel={() => {
+                setScheduleOpen(false);
+                window.requestAnimationFrame(() =>
+                  document.getElementById("content-review-reschedule")?.focus(),
+                );
+              }}
+              onSave={async (dates) => {
+                await runOperation("metadata", () =>
+                  updatePublicationMetadata.mutateAsync({
+                    ...dates,
+                    contentClass: content.contentClass ?? "unreviewed",
+                    sourceReference: content.sourceReference ?? "",
+                    contentOwner: content.contentOwner ?? "",
+                  }),
+                );
+                setScheduleOpen(false);
+                setScheduleSaved(true);
+                window.requestAnimationFrame(() =>
+                  document.getElementById("content-review-reschedule")?.focus(),
+                );
+              }}
+            />
+          )
+        }
+        scheduleSaved={scheduleSaved}
+      />
       <ConfirmActionDialog
         open={reloadOpen}
         onOpenChange={setReloadOpen}
@@ -664,14 +793,32 @@ export function ContentEditor({
       />
       <ConfirmActionDialog
         open={archiveOpen}
-        onOpenChange={setArchiveOpen}
+        onOpenChange={(open) => {
+          setArchiveOpen(open);
+          if (!open && publicPreviewOpen)
+            window.requestAnimationFrame(() =>
+              document.getElementById("content-review-archive")?.focus(),
+            );
+        }}
         title={copy.archive}
         consequence={copy.archiveConfirm(content.title)}
         confirmLabel={copy.archive}
         destructive
         reason="none"
         onConfirm={async () => {
-          await runOperation("archive", () => archiveContent.mutateAsync()).catch(() => undefined);
+          if (fromTimingQueue) {
+            await runOperation("archive", () => archiveContent.mutateAsync());
+            setPublicPreviewOpen(false);
+            await navigate({
+              to: "/admin/content",
+              search: returnSearch,
+              hash: "content-timing-results",
+            });
+          } else {
+            await runOperation("archive", () => archiveContent.mutateAsync()).catch(
+              () => undefined,
+            );
+          }
         }}
       />
       <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-3 sm:-mx-6 sm:px-6">
@@ -682,7 +829,7 @@ export function ContentEditor({
             className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]"
           >
             <ArrowLeft className="h-4 w-4" />
-            {copy.back}
+            {backLabel}
           </Link>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-[var(--color-panel)]">{content.title}</h1>
@@ -695,6 +842,16 @@ export function ContentEditor({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {fromTimingQueue && (
+            <button
+              id={timingReviewTargets.preview}
+              type="button"
+              onClick={() => setPublicPreviewOpen(true)}
+              className="min-h-11 rounded-md border border-[var(--color-border)] px-3 text-sm font-semibold"
+            >
+              {timing.preview}
+            </button>
+          )}
           <button
             type="button"
             disabled={editorActionPending || contentQuery.isFetching}
@@ -719,8 +876,12 @@ export function ContentEditor({
             {copy.publish}
           </button>
           <button
+            id={timingReviewTargets.archive}
             type="button"
-            disabled={editorActionPending || reviewDirty}
+            disabled={
+              editorActionPending ||
+              (fromTimingQueue ? hasDirty || content.status === "archived" : reviewDirty)
+            }
             onClick={() => setArchiveOpen(true)}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
           >
@@ -864,7 +1025,7 @@ export function ContentEditor({
           />
 
           <details
-            open={focusSource || undefined}
+            open={focusSource || reviewTarget === timingReviewTargets.reschedule || undefined}
             className="rounded-lg border border-[var(--color-border)] p-4"
           >
             <summary className="cursor-pointer font-semibold">{copy.metadata.heading}</summary>
@@ -1036,6 +1197,7 @@ function PublicationMetadataForm({
         </Field>
         <Field label={copy.effectiveFrom}>
           <input
+            id={timingReviewTargets.reschedule}
             type="datetime-local"
             value={form.effectiveFrom}
             onChange={(event) => update("effectiveFrom", event.target.value)}
@@ -1198,6 +1360,7 @@ function ContentEditorForm({
   return (
     <form
       id="content-panel-basic"
+      tabIndex={-1}
       onSubmit={async (event) => {
         event.preventDefault();
         try {

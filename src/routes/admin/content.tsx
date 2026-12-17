@@ -3,12 +3,20 @@ import { lazy, Suspense } from "react";
 
 import { AdminLayout } from "../../components/admin/AdminLayout";
 import { AdminRouteFallback } from "../../components/admin/AdminRouteFallback";
-import { parseContentListSearch } from "../../components/admin/content/contentListSearch";
+import {
+  isContentTimingReview,
+  parseContentListSearch,
+} from "../../components/admin/content/contentListSearch";
 import { requireAdminPageAccess } from "../../lib/admin/pageAccess";
 
 const ContentManagement = lazy(() =>
   import("../../components/admin/content/ContentManagement").then((module) => ({
     default: module.ContentManagement,
+  })),
+);
+const ContentTimingQueue = lazy(() =>
+  import("../../components/admin/content/ContentTimingQueue").then((module) => ({
+    default: module.ContentTimingQueue,
   })),
 );
 
@@ -33,9 +41,14 @@ function AdminContentPage() {
 }
 
 function AdminContentPlaceholder() {
+  const search = Route.useSearch();
   return (
     <Suspense fallback={<AdminRouteFallback />}>
-      <ContentManagement />
+      {isContentTimingReview(search.quality) ? (
+        <ContentTimingQueue quality={search.quality} search={search} />
+      ) : (
+        <ContentManagement />
+      )}
     </Suspense>
   );
 }
