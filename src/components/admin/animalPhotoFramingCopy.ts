@@ -3,6 +3,9 @@ import { defineAdminCopy } from "./i18n/copy";
 export const animalPhotoFramingCopy = defineAdminCopy({
   zh: {
     title: "批量置中及縮放",
+    individualTitle: "審閱公開相片構圖",
+    previewFit: "預覽完整相片",
+    noProposal: "此檔案沒有目前相片的構圖建議。",
     file: "上載相片建議 JSON",
     loading: "處理相片建議中…",
     invalid: "無法讀取相片建議檔案。",
@@ -30,6 +33,9 @@ export const animalPhotoFramingCopy = defineAdminCopy({
   },
   en: {
     title: "Bulk photo framing",
+    individualTitle: "Review public card photo",
+    previewFit: "Preview full-photo fit",
+    noProposal: "This file has no proposal for the current photo.",
     file: "Upload photo proposals JSON",
     loading: "Loading photo proposals…",
     invalid: "Could not read the photo proposal file.",

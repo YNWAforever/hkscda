@@ -6,6 +6,16 @@ import { quotedContainsOperand } from "../postgrestLike";
 import type { Animal } from "../../types/animal";
 export const ANIMAL_ADMIN_SUMMARY_COLUMNS =
   "id,type,name,name_en,gender,age,age_en,status,adoption_eligible,sponsorship_eligible,retired_at,publication_state,image_url,created_at,updated_at,code:public_profile->>code,birthday:public_profile->>birthday";
+const attentionColumns = {
+  photo: "needs_photo",
+  framing: "needs_framing",
+  profile: "needs_profile",
+  publish: "needs_publish_review",
+} as const;
+const attentionEntries = Object.entries(attentionColumns) as [
+  keyof typeof attentionColumns,
+  (typeof attentionColumns)[keyof typeof attentionColumns],
+][];
 export function createAnimalAdminList(client: SupabaseClient) {
   return async (raw: unknown, missingPhoto = false) => {
     const input = adminListSearchSchema.parse(raw);
@@ -14,16 +24,31 @@ export function createAnimalAdminList(client: SupabaseClient) {
     const filter = adminAnimalFilter(input.section as "cat" | "dog" | "sponsor");
     const term = input.q.trim();
     const operand = quotedContainsOperand(term);
+    const { attention } = input;
     const readRange = (from: number, to: number) => {
       let query = client
-        .from("animals")
-        .select(ANIMAL_ADMIN_SUMMARY_COLUMNS, { count: "exact" })
+        .from(attention ? "animal_admin_attention" : "animals")
+        .select(
+          attention
+            ? `${ANIMAL_ADMIN_SUMMARY_COLUMNS},${Object.values(attentionColumns).join(",")}`
+            : ANIMAL_ADMIN_SUMMARY_COLUMNS,
+          { count: "exact" },
+        )
         .eq(filter.column, filter.value)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false });
       if (!input.archived) query = query.is("retired_at", null);
       if (input.status !== "all") query = query.eq("status", input.status);
       if (missingPhoto) query = query.or("image_url.is.null,image_url.eq.");
+      if (attention === "any") {
+        query = query.or(
+          Object.values(attentionColumns)
+            .map((column) => `${column}.eq.true`)
+            .join(","),
+        );
+      } else if (attention) {
+        query = query.eq(attentionColumns[attention], true);
+      }
       if (term)
         query = query.or(
           `name.ilike.${operand},name_en.ilike.${operand},public_profile->>code.ilike.${operand}` +
@@ -45,26 +70,42 @@ export function createAnimalAdminList(client: SupabaseClient) {
       Omit<Animal, "description" | "description_en" | "notes" | "notes_en"> & {
         code: string | null;
         birthday: string | null;
-      }
+      } & Partial<Record<(typeof attentionColumns)[keyof typeof attentionColumns], boolean>>
     >;
     return {
-      animals: rows.map(({ code, birthday, ...animal }) => ({
-        ...animal,
-        description: null,
-        description_en: null,
-        notes: null,
-        notes_en: null,
-        public_profile: {
+      animals: rows.map(
+        ({
           code,
           birthday,
-          neutered: null,
-          suitability: null,
-          personality: null,
-          health: null,
-          story: null,
-          recordDate: null,
-        },
-      })),
+          needs_photo,
+          needs_framing,
+          needs_profile,
+          needs_publish_review,
+          ...animal
+        }) => ({
+          ...animal,
+          ...(attention && {
+            attention: attentionEntries.flatMap(([reason, column]) => {
+              const flags = { needs_photo, needs_framing, needs_profile, needs_publish_review };
+              return flags[column] ? [reason] : [];
+            }),
+          }),
+          description: null,
+          description_en: null,
+          notes: null,
+          notes_en: null,
+          public_profile: {
+            code,
+            birthday,
+            neutered: null,
+            suitability: null,
+            personality: null,
+            health: null,
+            story: null,
+            recordDate: null,
+          },
+        }),
+      ),
       total: result.count ?? 0,
       page: input.page,
     };

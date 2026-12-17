@@ -4,12 +4,15 @@ import type { AdminAnimalSection } from "./adminCatalogue";
 
 export const animalListDefaults = { q: "", archived: false, status: "all" as const, page: 1 };
 export const animalListStatuses = ["all", "available", "adopted", "fostered"] as const;
+export const animalAttentionFilters = ["any", "photo", "framing", "profile", "publish"] as const;
+type AnimalAttentionFilter = (typeof animalAttentionFilters)[number];
 const adminSections = ["cat", "dog", "sponsor", "applications", "payments"] as const;
 
 export type AdminListSearch = {
   section: (typeof adminSections)[number];
   q: string;
   missingPhoto?: boolean;
+  attention?: AnimalAttentionFilter;
   archived: boolean;
   status: (typeof animalListStatuses)[number];
   page: number;
@@ -52,6 +55,8 @@ export function parseAdminListSearch(input: unknown): AdminListSearch {
   if (value.missingPhoto === true || value.missingPhoto === "true") result.missingPhoto = true;
   else if (value.missingPhoto === false || value.missingPhoto === "false")
     result.missingPhoto = false;
+  if (animalAttentionFilters.includes(value.attention as AnimalAttentionFilter))
+    result.attention = value.attention as AnimalAttentionFilter;
   return result;
 }
 
@@ -69,6 +74,7 @@ export function animalEditorSearch(search: Record<string, unknown>): AnimalEdito
     ...(filters.status !== "all" && { status: filters.status }),
     ...(filters.archived && { archived: true }),
     ...(filters.missingPhoto && { missingPhoto: true }),
+    ...(filters.attention && { attention: filters.attention }),
     ...(filters.page !== 1 && { page: filters.page }),
   };
 }
@@ -83,6 +89,7 @@ export function rememberAnimalTab(
     ...memory,
     [section]: {
       ...(state.missingPhoto && { missingPhoto: true }),
+      ...(state.attention && { attention: state.attention }),
       q: state.q,
       archived: state.archived,
       status: state.status,
@@ -100,6 +107,10 @@ export function getAnimalListPage(animals: Animal[], state: AnimalListState) {
   const filtered = filterAdminAnimals(animals, state.q, { includeArchived: state.archived }).filter(
     (animal) =>
       (state.status === "all" || animal.status === state.status) &&
+      (!state.attention ||
+        animal.attention?.some(
+          (reason) => state.attention === "any" || reason === state.attention,
+        )) &&
       (!state.missingPhoto || !animal.image_url),
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / 20));
