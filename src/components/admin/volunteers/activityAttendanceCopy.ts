@@ -6,7 +6,7 @@ export const activityAttendanceCopy = defineAdminCopy({
     previewUnknown: "此畫面尚未提交出席。可查詢原預覽，或取消此未提交預覽。",
     legacy: "此版本未提供逐人點名契約。請開啟報名詳情繼續處理。",
     details: "查看／處理申請",
-    selectPage: (n: number) => `選取本頁（${n} 筆報名）`,
+    selectPage: (n: number) => `選取本頁可點名報名（${n} 筆）`,
     clear: "清除本頁選取",
     scope: "只處理本頁明確選取的報名，其他頁不會自動包括。團體按整筆報名記錄出席。",
     selectPerson: (name: string, id: string) => `選取 ${name} · ${id}`,
@@ -79,7 +79,7 @@ export const activityAttendanceCopy = defineAdminCopy({
     legacy:
       "This version does not expose scoped attendance. Open registration details to continue.",
     details: "View / process application",
-    selectPage: (n: number) => `Select this page (${n} registration${n === 1 ? "" : "s"})`,
+    selectPage: (n: number) => `Select eligible on this page (${n})`,
     clear: "Clear page selection",
     scope:
       "Only the registrations explicitly selected on this page are included. A group is recorded as one registration.",

@@ -98,7 +98,7 @@ test("inline roster exposes page scope, same-name references, group size and den
     />,
   );
   expectNoChineseText(markup);
-  expect(markup).toContain("Select this page (2 registrations)");
+  expect(markup).toContain("Select eligible on this page (1)");
   expect(markup).toContain("2 participants");
   expect(markup).toContain(id);
   expect(markup).toContain(other);

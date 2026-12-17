@@ -176,7 +176,7 @@ function toActivityUpdate(input: Partial<Parameters<VolunteerRepository["createA
   return payload;
 }
 
-async function loadActivityCounts(client: SupabaseClient, activityIds: string[]) {
+export async function loadActivityCounts(client: SupabaseClient, activityIds: string[]) {
   const counts = new Map<string, ActivityCounts>();
   if (activityIds.length === 0) return counts;
 

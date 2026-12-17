@@ -107,7 +107,7 @@ export const volunteerOverviewCopy = defineAdminCopy({
       shortage: (role: string, missing: number) => `${role} 尚欠 ${missing} 人`,
       shortageSeparator: " · ",
       minimumMet: "職務最低名額已達標",
-      viewSession: "查看場次及名單",
+      viewSession: "開啟出席名單",
     },
     links: {
       findTitle: "找到每一位義工",
@@ -233,7 +233,7 @@ export const volunteerOverviewCopy = defineAdminCopy({
         `${role} needs ${pluralCount(missing, "more person", "more people")}`,
       shortageSeparator: " · ",
       minimumMet: "Minimum places for every role are met",
-      viewSession: "View session and list",
+      viewSession: "Open attendance roster",
     },
     links: {
       findTitle: "Find every volunteer",

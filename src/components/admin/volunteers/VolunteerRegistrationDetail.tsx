@@ -294,7 +294,7 @@ export function VolunteerRegistrationDetail({
         </div>
 
         <RegistrationProfileLink profileId={registration.profileId} />
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <DetailItem label={text.activity} value={registration.activity.title} />
           <DetailItem label={text.activityTime} value={activityTime} />
           <DetailItem label={text.location} value={registration.activity.location} />
@@ -302,24 +302,6 @@ export function VolunteerRegistrationDetail({
             label={text.participants}
             value={format.number(registration.participantCount)}
           />
-          <DetailItem
-            label={text.type}
-            value={common.registrationType[registration.registrationType]}
-          />
-          <DetailItem label={text.group} value={registration.organizationName ?? text.none} />
-          <DetailItem
-            label={text.age}
-            value={String(registration.declaredAge ?? registration.youngestAge ?? text.none)}
-          />
-          <DetailItem
-            label={text.responsibleAdult}
-            value={registration.guardianName ?? text.none}
-          />
-          <DetailItem
-            label={text.volunteerHours}
-            value={String(registration.volunteerHours ?? text.none)}
-          />
-          <DetailItem label={text.notes} value={registration.notes ?? text.none} />
         </div>
 
         <RegistrationReviewSummary registration={registration} />
@@ -392,9 +374,11 @@ export function VolunteerRegistrationDetail({
                 updateStatus.mutate({ status });
               }}
               className={
-                isDestructiveTransition(status)
-                  ? "rounded-md border border-[var(--color-error)] px-3 py-2 text-sm font-medium text-[var(--color-error)]"
-                  : "rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-medium"
+                status === "approved"
+                  ? "min-h-11 rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-primary-foreground)] disabled:opacity-50"
+                  : isDestructiveTransition(status)
+                    ? "min-h-11 rounded-md border border-[var(--color-error)] px-3 py-2 text-sm font-medium text-[var(--color-error)] disabled:opacity-50"
+                    : "min-h-11 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-medium disabled:opacity-50"
               }
             >
               {copy.transitions[status]}
@@ -419,6 +403,27 @@ export function VolunteerRegistrationDetail({
             <span className="text-sm text-[var(--color-text-muted)]">{copy.nothingToDo}</span>
           ) : null}
         </div>
+        <details className="mt-5 border-t border-[var(--color-border)]">
+          <summary className="min-h-11 cursor-pointer content-center font-semibold">
+            {text.applicationDetails}
+          </summary>
+          <div className="grid gap-3 md:grid-cols-3">
+            <DetailItem
+              label={text.type}
+              value={common.registrationType[registration.registrationType]}
+            />
+            <DetailItem label={text.group} value={registration.organizationName ?? text.none} />
+            <DetailItem
+              label={text.responsibleAdult}
+              value={registration.guardianName ?? text.none}
+            />
+            <DetailItem
+              label={text.volunteerHours}
+              value={String(registration.volunteerHours ?? text.none)}
+            />
+            <DetailItem label={text.notes} value={registration.notes ?? text.none} />
+          </div>
+        </details>
       </section>
     </div>
   );

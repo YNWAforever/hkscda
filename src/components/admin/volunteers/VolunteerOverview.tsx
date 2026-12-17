@@ -484,7 +484,7 @@ export function VolunteerOverview() {
                 <p className="mt-2 text-sm">{copy.today.minimumMet}</p>
               )}
               <VolunteerLink
-                href={`/admin/volunteers/calendar?date=${range.date}&activity_id=${encodeURIComponent(a.id)}`}
+                href={`/admin/volunteers/calendar?date_scope=custom&from=${range.date}&until=${range.date}&selected=${encodeURIComponent(a.id)}`}
                 className="mt-2 inline-block min-h-11 py-2 text-sm underline"
               >
                 {copy.today.viewSession}

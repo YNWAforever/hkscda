@@ -67,6 +67,7 @@ export type Reply = { kind: string; operation: Operation };
 export type ActivityDetail = {
   attendance_contract?: 1;
   asOf?: string;
+  rosterCapacity?: { approved: number } | null;
   activity: Row & { description: string | null };
   registrations: {
     id: string;

@@ -3,7 +3,7 @@ import { VolunteerLink } from "./VolunteerLink";
 import { volunteerQueryKeys } from "../../../lib/volunteers/queryKeys";
 import { WorkflowSections } from "./WorkflowSections";
 import { deliveryLabel } from "../../../lib/notifications/deliveryLabel";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { StatusPill } from "../StatusBadge";
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -129,6 +129,13 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
     (listState.filters.scope === "all"
       ? query.data?.pendingCounts?.total
       : query.data?.pendingCounts?.[listState.filters.scope]);
+  const lastPage = Math.max(1, Math.ceil((filteredTotal ?? 0) / (query.data?.pageSize || 25)));
+  const { page, setPage } = listState;
+  useEffect(() => {
+    if (!query.isError && !refreshing && filteredTotal !== undefined && page > lastPage) {
+      setPage(lastPage);
+    }
+  }, [filteredTotal, lastPage, page, query.isError, refreshing, setPage]);
   const returnParams = new URLSearchParams(
     typeof window === "undefined" ? "" : window.location.search,
   );
@@ -151,7 +158,7 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
     actorUserId:
       cache.getQueryData?.<AdminMeResponse>(ADMIN_IDENTITY_QUERY_KEY)?.admin.authUserId ?? "",
     scopeKey: JSON.stringify([listState.filters.scope, listState.page, listState.query]),
-    ready: Boolean(query.data) && !refreshing && !query.isError,
+    ready: Boolean(query.data) && !refreshing && !query.isError && page <= lastPage,
   });
   // Retrying a failed notification is admin-only; the API and the RPC refuse staff (BUG-63).
   const identity = useQuery(adminIdentityQueryOptions());
@@ -211,22 +218,21 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
         <h2 id="tasks-pending" tabIndex={-1} className="text-xl font-semibold">
           {copy.pending.title}
         </h2>
-        <label>
-          {copy.pending.scope}
-          <select
-            className="min-h-11 rounded border px-3"
-            value={listState.filters.scope}
-            onChange={(event) =>
-              listState.changeFilter({ scope: event.target.value as PendingScope })
-            }
-          >
-            {(["all", "upcoming", "overdue"] as const).map((scope) => (
-              <option key={scope} value={scope}>
-                {copy.pending.scopes[scope]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div role="group" aria-label={copy.pending.scope} className="flex flex-wrap gap-2">
+          {(["all", "upcoming", "overdue"] as const).map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              className="min-h-11 rounded-md border border-[var(--color-border)] px-3 text-sm aria-pressed:bg-[var(--color-primary)] aria-pressed:text-[var(--color-primary-foreground)]"
+              aria-pressed={listState.filters.scope === scope}
+              onClick={() => {
+                if (listState.filters.scope !== scope) listState.changeFilter({ scope });
+              }}
+            >
+              {copy.pending.scopes[scope]}
+            </button>
+          ))}
+        </div>
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
@@ -265,6 +271,7 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
         {filteredTotal !== undefined && <p role="status">{copy.pending.matched(filteredTotal)}</p>}
         {refreshing && query.data && <p role="status">{copy.pending.updating}</p>}
         {!query.isError && query.data?.pending.length === 0 && <p>{copy.pending.none}</p>}
+        {rows.length > 0 && <p className="text-sm">{copy.pending.notReserved}</p>}
         {rows.map((row) => {
           const id = row.registration_id ?? row.id;
           const short = id.slice(0, 8);
@@ -286,32 +293,28 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
                 <h3 className="font-semibold break-words">{row.contact_name}</h3>
                 <StatusPill tone="warning">{copy.pending.status}</StatusPill>
               </div>
-              <p className="text-sm break-all" title={id}>
-                {copy.pending.reference(reference)}
-              </p>
               <p className="font-medium break-words">{row.title ?? copy.pending.unavailable}</p>
-              <p>
+              <p className="break-words text-sm">
                 {row.starts_at ? format.sessionTime(row.starts_at) : copy.pending.unavailable}
                 {row.ends_at ? ` – ${format.sessionTime(row.ends_at)}` : ""}
+                {row.location ? ` · ${row.location}` : null}
               </p>
-              <p className="break-words">{row.location ?? copy.pending.unavailable}</p>
-              <p>
-                {row.participant_count === undefined
-                  ? copy.pending.unavailable
-                  : copy.pending.participants(row.participant_count)}
-              </p>
-              <p>
-                {row.capacity === undefined ||
-                row.approved_participants === undefined ||
-                row.remaining_capacity === undefined
-                  ? copy.pending.unavailable
-                  : copy.pending.capacity(
-                      row.capacity,
-                      row.approved_participants,
-                      row.remaining_capacity,
-                    )}
-              </p>
-              <p className="text-sm">{copy.pending.notReserved}</p>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                {row.participant_count !== undefined && (
+                  <span>{copy.pending.participants(row.participant_count)}</span>
+                )}
+                <span>
+                  {row.capacity === undefined ||
+                  row.approved_participants === undefined ||
+                  row.remaining_capacity === undefined
+                    ? copy.pending.unavailable
+                    : copy.pending.capacity(
+                        row.capacity,
+                        row.approved_participants,
+                        row.remaining_capacity,
+                      )}
+                </span>
+              </div>
               <div className="flex flex-wrap gap-3">
                 {refreshing ? (
                   <span aria-disabled="true">{copy.pending.process}</span>
@@ -333,6 +336,9 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
                   </VolunteerLink>
                 )}
               </div>
+              <p className="break-all text-xs text-[var(--color-text-muted)]" title={id}>
+                {copy.pending.reference(reference)}
+              </p>
             </article>
           );
         })}
@@ -346,11 +352,7 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
           </button>
           <button
             className="min-h-11 underline"
-            disabled={
-              filteredTotal === undefined ||
-              refreshing ||
-              listState.page * 25 >= (filteredTotal ?? 0)
-            }
+            disabled={filteredTotal === undefined || refreshing || page >= lastPage}
             onClick={() => listState.setPage(listState.page + 1)}
           >
             {copy.pending.next}
