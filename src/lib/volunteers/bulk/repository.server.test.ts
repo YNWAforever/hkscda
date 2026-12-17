@@ -49,7 +49,15 @@ test("roster action projection requires the DB capability marker and uses one sh
     history_total: 0,
     history: [],
   };
-  const client = { rpc: async () => ({ data: raw, error: null }) } as unknown as SupabaseClient;
+  const client = {
+    rpc: async (name: string) => ({
+      data:
+        name === "volunteer_activity_counts"
+          ? [{ activity_id: id, approved_participants: 19 }]
+          : raw,
+      error: null,
+    }),
+  } as unknown as SupabaseClient;
   const result = (await createBulkRepository(client).execute(id, {
     action: "detail",
     activity_id: id,
@@ -65,6 +73,7 @@ test("roster action projection requires the DB capability marker and uses one sh
       (action) => action.command === "record" && action.attendance_status === "attended",
     )?.allowed,
   ).toBe(true);
+  expect(result).toHaveProperty("rosterCapacity.approved", 19);
   const { attendance_contract: _marker, ...old } = raw;
   const legacy = { rpc: async () => ({ data: old, error: null }) } as unknown as SupabaseClient;
   const previous = await createBulkRepository(legacy).execute(id, {
@@ -74,6 +83,7 @@ test("roster action projection requires the DB capability marker and uses one sh
     history_page: 1,
   });
   expect(previous).not.toHaveProperty("attendance_contract");
+  expect(previous).toHaveProperty("rosterCapacity", null);
 });
 test("a malformed server roster projection is a service failure, not a caller validation error", async () => {
   const client = {

@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { shortRecordReference } from "../../../src/lib/admin/recordReference";
-import { E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
+import { ACCOUNTS, E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
 
 /**
  * Admin panel browser flows against the production build, served by the real
@@ -127,6 +127,338 @@ async function signInAsAdminAndOpenDashboard() {
   await page.waitForURL(/\/admin\?section=/);
   await page.getByRole("heading", { level: 1 }).first().waitFor();
 }
+
+describe("volunteer approval queue and day-of roster", () => {
+  for (const role of ["admin", "staff"] as const) {
+    test(
+      `${role} can approve from a filtered queue and open today's roster`,
+      async () => {
+        const activityId = "a0000000-0000-4000-8000-000000000001";
+        const registrationId = "b0000000-0000-4000-8000-000000000001";
+        const attendeeId = "b0000000-0000-4000-8000-000000000002";
+        const waitingId = "b0000000-0000-4000-8000-000000000003";
+        const now = Date.now();
+        const stamp = new Date(now - 1_000).toISOString();
+        const upcoming = new Date(now + 3_600_000).toISOString();
+        const activity = {
+          id: activityId,
+          type: "other",
+          title: "Fixture shelter shift",
+          description: "Fixture shift details",
+          status: "published",
+          starts_at: stamp,
+          ends_at: upcoming,
+          location: "Fixture shelter",
+          capacity: 5,
+          registration_modes: ["individual"],
+          updated_at: stamp,
+          policy_revision: 1,
+          policy_version_id: null,
+          approved: 2,
+          shortages: [],
+        };
+        const registration = {
+          id: registrationId,
+          activity_id: activityId,
+          contact_name: "Fixture applicant",
+          contact_email: "fixture@example.invalid",
+          contact_phone: "00000000",
+          registration_type: "individual",
+          participant_count: 1,
+          status: "pending",
+          attendance_status: "not_marked",
+          declared_age: 25,
+          created_at: stamp,
+          updated_at: stamp,
+        };
+        const operationId = "c0000000-0000-4000-8000-000000000001";
+        const attendanceWrites: string[] = [];
+        fake.respond("/rest/v1/rpc/volunteer_roster_attendance_command", async (request) => {
+          const { p_actor, p_command } = await request.json();
+          expect(p_actor).toBe(ACCOUNTS[role]!.id);
+          expect(p_command.action).toBe("attendance_preview");
+          expect(
+            p_command.entries.map((entry: { registration_id: string }) => entry.registration_id),
+          ).toEqual([attendeeId]);
+          return Response.json({
+            kind: "ready",
+            operation: {
+              id: operationId,
+              action: "roster_attendance",
+              created_at: stamp,
+              expires_at: upcoming,
+              activity_id: activityId,
+              activity_title: activity.title,
+              scope: { kind: "page", page: 1, page_size: 25, selected_count: 1 },
+              state: "previewed",
+              rows: [
+                {
+                  registration_id: attendeeId,
+                  contact_name: "Fixture attendee",
+                  participant_count: 2,
+                  before: {
+                    registration_status: "approved",
+                    attendance_status: "not_marked",
+                    updated_at: stamp,
+                  },
+                  target: p_command.entries[0],
+                  decision: "ready",
+                  reason: null,
+                },
+              ],
+              results: null,
+              notifications: [],
+            },
+          });
+        });
+        let writes = 0;
+        let schedulingWrites = 0;
+        for (const rpc of ["volunteer_review_shift", "volunteer_policy_command"]) {
+          fake.respond(`/rest/v1/rpc/${rpc}`, async (request) => {
+            const { p_command } = await request.json();
+            if (["generate", "publish"].includes(p_command.action)) schedulingWrites += 1;
+            return Response.json({ kind: "invalid" });
+          });
+        }
+        const counts = () => ({
+          upcoming: writes ? 0 : 1,
+          overdue: 0,
+          total: writes ? 0 : 1,
+          asOf: new Date().toISOString(),
+        });
+        fake.respond("/rest/v1/rpc/volunteer_task_command", () =>
+          Response.json({ tasks: [], notifications: [] }),
+        );
+        fake.respond("/rest/v1/rpc/volunteer_pending_snapshot", () =>
+          Response.json({ counts: counts(), registrations: [], page: 1, pageSize: 0 }),
+        );
+        fake.respond("/rest/v1/rpc/volunteer_pending_work_snapshot", async (request) => {
+          const { p_scope, p_page, p_query } = await request.json();
+          const pending =
+            writes ||
+            p_scope === "overdue" ||
+            (p_query && !registration.contact_name.includes(p_query))
+              ? []
+              : [
+                  {
+                    id: registrationId,
+                    activity_id: activityId,
+                    contact_name: registration.contact_name,
+                    profile_id: null,
+                    participant_count: 1,
+                    status: "pending",
+                    title: activity.title,
+                    starts_at: upcoming,
+                    ends_at: null,
+                    location: activity.location,
+                    capacity: 5,
+                    approved_participants: 2,
+                    remaining_capacity: 3,
+                  },
+                ];
+          return Response.json({
+            counts: counts(),
+            registrations: pending,
+            page: p_page,
+            pageSize: 25,
+            filteredTotal: pending.length,
+          });
+        });
+        fake.respond("/rest/v1/volunteer_activity", (request) =>
+          request.method === "HEAD"
+            ? new Response(null, { headers: { "content-range": "*/1" } })
+            : Response.json([activity]),
+        );
+        fake.respond("/rest/v1/volunteer_registration", () =>
+          Response.json([{ ...registration, status: writes ? "approved" : "pending" }]),
+        );
+        fake.respond("/rest/v1/rpc/volunteer_activity_counts", () =>
+          Response.json([
+            {
+              activity_id: activityId,
+              approved_participants: 2 + writes,
+              pending_participants: 1 - writes,
+              waitlisted_participants: 1,
+            },
+          ]),
+        );
+        fake.respond("/rest/v1/rpc/volunteer_policy_evaluate", () =>
+          Response.json({
+            allowed: true,
+            reason: "available",
+            capacity: 5,
+            confirmed: 2,
+            remaining: 3,
+          }),
+        );
+        fake.respond(
+          "/rest/v1/rpc/set_volunteer_registration_status_with_audit",
+          async (request) => {
+            const payload = await request.json();
+            if (
+              payload.p_status !== "approved" ||
+              payload.p_actor_user_id !== ACCOUNTS[role]!.id ||
+              payload.p_expected_updated_at !== stamp ||
+              payload.p_registration_id !== registrationId
+            )
+              return Response.json({ kind: "conflict", reason: "fixture_invalid_approval" });
+            writes += 1;
+            return Response.json({
+              kind: "updated",
+              registration: { ...registration, status: "approved" },
+            });
+          },
+        );
+        fake.respond("/rest/v1/rpc/volunteer_bulk_command", async (request) => {
+          const { p_command } = await request.json();
+          if (p_command.action === "templates")
+            return Response.json({ kind: "listed", templates: [] });
+          if (p_command.action === "detail")
+            return Response.json({
+              kind: "detail",
+              attendance_contract: 1,
+              asOf: new Date().toISOString(),
+              activity,
+              total: 3,
+              history_total: 0,
+              history: [],
+              registrations: [
+                {
+                  ...registration,
+                  id: waitingId,
+                  contact_name: "Fixture waitlisted",
+                  status: "waitlisted",
+                },
+                {
+                  ...registration,
+                  id: attendeeId,
+                  contact_name: "Fixture attendee",
+                  status: "approved",
+                  participant_count: 2,
+                },
+                {
+                  ...registration,
+                  status: writes ? "approved" : "pending",
+                  attendance_status: writes ? "attended" : "not_marked",
+                },
+              ],
+            });
+          return Response.json({ kind: "listed", activities: [activity], total: 1, page_size: 25 });
+        });
+
+        const english = role === "staff";
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 850 });
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/volunteers`);
+        await page.locator('a[href*="/admin/volunteers/tasks?pending_scope=all"]').first().click();
+        const scope = page.getByRole("button", {
+          name: english ? "Upcoming" : "即將開始",
+          exact: true,
+        });
+        await scope.click();
+        const search = page.getByRole("searchbox");
+        await search.fill("Fixture applicant");
+        await search.press("Enter");
+        const applicant = page.locator(`#pending-${registrationId}`);
+        await applicant
+          .getByRole("link", { name: english ? "View / process application" : "查看／處理申請" })
+          .click();
+        await page
+          .getByRole("button", { name: english ? "Approve" : "已批准", exact: true })
+          .click();
+        await page
+          .getByText(english ? "Review result saved." : "審核結果已儲存。", { exact: true })
+          .waitFor();
+        expect(writes).toBe(1);
+        await page
+          .getByRole("link", {
+            name: english ? "Back to pending applications" : "返回待審清單",
+            exact: true,
+          })
+          .click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname.endsWith("/volunteers/tasks") &&
+            url.searchParams.get("pending_scope") === "upcoming",
+        );
+        await page
+          .getByText(english ? "No registrations are awaiting approval." : "目前沒有待審批報名。", {
+            exact: true,
+          })
+          .waitFor();
+        expect(await search.inputValue()).toBe("Fixture applicant");
+        expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+
+        await page.goto(`${APP}/admin/volunteers`);
+        await page
+          .getByRole("link", {
+            name: english ? "Open attendance roster" : "開啟出席名單",
+            exact: true,
+          })
+          .click();
+        const roster = page.getByRole("dialog");
+        await roster
+          .getByText(
+            english
+              ? "Approved 3 / 5 people · 2 places remaining"
+              : "已批准 3 / 5 人 · 尚餘 2 個名額",
+            { exact: true },
+          )
+          .waitFor();
+        await roster
+          .getByRole("button", {
+            name: english ? "Select eligible on this page (1)" : "選取本頁可點名報名（1 筆）",
+            exact: true,
+          })
+          .click();
+        expect(
+          await roster
+            .locator(`#registration-${attendeeId} input[type=checkbox]`)
+            .first()
+            .isChecked(),
+        ).toBe(true);
+        expect(
+          await roster
+            .locator(`#registration-${waitingId} input[type=checkbox]`)
+            .first()
+            .isChecked(),
+        ).toBe(false);
+        expect(
+          await roster
+            .locator(`#registration-${waitingId} input[type=checkbox]`)
+            .first()
+            .isDisabled(),
+        ).toBe(true);
+        expect(await roster.locator("select").count()).toBe(1);
+        page.on("request", (request) => {
+          if (!request.url().endsWith("/api/admin/volunteers/bulk")) return;
+          const command = request.postDataJSON() as { action?: string } | null;
+          if (command?.action === "attendance_apply") attendanceWrites.push(command.action);
+        });
+        await roster
+          .getByRole("button", {
+            name: english ? "Preview selected attendance" : "預覽所選點名",
+            exact: true,
+          })
+          .click();
+        await roster
+          .getByRole("heading", {
+            name: english ? "Per-person change preview" : "逐人變更預覽",
+            exact: true,
+          })
+          .waitFor();
+        expect(attendanceWrites).toEqual([]);
+        expect(schedulingWrites).toBe(0);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
 
 function animalRow(overrides: Record<string, unknown>) {
   return {

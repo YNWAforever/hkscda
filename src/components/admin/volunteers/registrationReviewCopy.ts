@@ -50,6 +50,8 @@ export const registrationReviewCopy = defineAdminCopy({
     unavailable: "未能取得目前規則評估，請重新載入核對；不要將缺少評估當作可批准。",
     conditionsUnavailable: "資格條件未能完整讀取，請核對場次政策。",
     age: (age: number) => `政策最低年齡：${age}`,
+    declaredAge: (age: number | null) =>
+      age === null ? "未提供申報年齡" : `申報年齡（團體以最年輕者計）：${age}`,
     tiers: "政策允許級別",
     tier: { newcomer: "新手", regular: "恆常", senior: "資深" },
     credentials: (mode: "all" | "any", keys: string[]) =>
@@ -83,6 +85,8 @@ export const registrationReviewCopy = defineAdminCopy({
     conditionsUnavailable:
       "The qualification conditions could not be fully read. Check the session policy.",
     age: (age: number) => `Policy minimum age: ${age}`,
+    declaredAge: (age: number | null) =>
+      age === null ? "No age declared" : `Declared age (youngest for groups): ${age}`,
     tiers: "Tiers allowed by policy",
     tier: { newcomer: "Newcomer", regular: "Regular", senior: "Senior" },
     credentials: (mode: "all" | "any", keys: string[]) =>

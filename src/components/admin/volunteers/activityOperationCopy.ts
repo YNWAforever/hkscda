@@ -154,6 +154,10 @@ export const activityOperationCopy = defineAdminCopy({
       previousRegistrations: "上一頁報名",
       nextRegistrations: "下一頁報名",
       history: (total: number) => `操作紀錄（${total}）`,
+      sessionDetails: "場次資料及編輯",
+      capacityUnavailable: "未能讀取整場名額。可重新載入名單再試。",
+      rosterCapacity: (approved: string, capacity: string, remaining: string) =>
+        `已批准 ${approved} / ${capacity} 人 · 尚餘 ${remaining} 個名額`,
       /** An operation in the history as the panel has always shown it: the stored action. */
       historyAction: (stored: string) => stored,
       historyLine: (when: string, action: string) => `${when} · ${action}`,
@@ -293,6 +297,10 @@ export const activityOperationCopy = defineAdminCopy({
       openRegistration: "View and review registration",
       nextRegistrations: "Next registrations",
       history: (total: number) => `Operation history (${formatAdminNumber(total, "en")})`,
+      sessionDetails: "Session details and editing",
+      capacityUnavailable: "Session capacity is unavailable. Reload the roster to try again.",
+      rosterCapacity: (approved: string, capacity: string, remaining: string) =>
+        `Approved ${approved} / ${capacity} people · ${remaining} places remaining`,
       historyAction: (stored: string) => ENGLISH_HISTORY_ACTIONS[stored] ?? "Other action",
       historyLine: (when: string, action: string) => `${when} · ${action}`,
       previousHistory: "Previous history",

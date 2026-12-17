@@ -35,6 +35,7 @@ export function RegistrationReviewSummary({
           registration.activity.waitlistedParticipants,
         )}
       </p>
+      <p>{copy.declaredAge(registration.declaredAge ?? registration.youngestAge ?? null)}</p>
       <p>{copy.snapshot}</p>
       {review?.state === "evaluated" ? (
         <>

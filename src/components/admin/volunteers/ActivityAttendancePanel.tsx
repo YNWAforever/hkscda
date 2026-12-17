@@ -67,6 +67,14 @@ export function ActivityAttendancePanel({
       state.operation?.state !== "completed" &&
       state.operation?.state !== "expired");
   const selected = Object.values(drafts);
+  const recordableRows = detail.registrations.filter((row) =>
+    row.attendance_actions?.some((action) => action.command === "record" && action.allowed),
+  );
+  const rosterRows = detail.registrations
+    .slice()
+    .sort(
+      (left, right) => Number(right.status === "approved") - Number(left.status === "approved"),
+    );
   function discardKnownPreview() {
     controller.cancelPreview(actorUserId);
     if (
@@ -246,17 +254,18 @@ export function ActivityAttendancePanel({
         <button
           type="button"
           className={control}
-          disabled={locked || !detail.registrations.length}
+          disabled={locked || !recordableRows.length}
           onClick={() => {
             if (state.phase === "previewed") discardKnownPreview();
-            setDrafts(
-              Object.fromEntries(
-                detail.registrations.map((row) => [row.id, drafts[row.id] ?? defaultTarget(row)]),
+            setDrafts((current) => ({
+              ...current,
+              ...Object.fromEntries(
+                recordableRows.map((row) => [row.id, current[row.id] ?? defaultTarget(row)]),
               ),
-            );
+            }));
           }}
         >
-          {copy.selectPage(detail.registrations.length)}
+          {copy.selectPage(recordableRows.length)}
         </button>
         <button
           type="button"
@@ -279,8 +288,14 @@ export function ActivityAttendancePanel({
         </button>
       </div>
       {!detail.registrations.length && <p>{copy.empty}</p>}
-      {detail.registrations.map((row) => {
+      {rosterRows.map((row) => {
         const draft = drafts[row.id] ?? defaultTarget(row);
+        const canRecord = row.attendance_actions?.some(
+          (action) => action.command === "record" && action.allowed,
+        );
+        const canCorrect = row.attendance_actions?.some(
+          (action) => action.command === "correct" && action.allowed,
+        );
         const eligibility = row.attendance_actions?.find(
           (action) =>
             action.command === draft.command &&
@@ -301,7 +316,7 @@ export function ActivityAttendancePanel({
               <input
                 type="checkbox"
                 checked={Boolean(drafts[row.id])}
-                disabled={locked}
+                disabled={locked || (!canRecord && !drafts[row.id])}
                 aria-label={copy.selectPerson(row.contact_name, reference(row.id))}
                 onChange={(event) => {
                   if (event.target.checked) patch(row, {});
@@ -315,8 +330,13 @@ export function ActivityAttendancePanel({
               />
               {row.contact_name}
             </label>
-            <p className="break-all text-sm">{copy.reference(reference(row.id))}</p>
-            <p>{copy.participants(row.participant_count!)}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill>
+                {registrationLabels[row.status] ?? copy.unknownStatus(row.status)}
+              </StatusPill>
+              <StatusPill>{label(row.attendance_status)}</StatusPill>
+              <span className="text-sm">{copy.participants(row.participant_count!)}</span>
+            </div>
             {locked ? (
               <span aria-disabled="true">{copy.details}</span>
             ) : (
@@ -328,59 +348,70 @@ export function ActivityAttendancePanel({
                 {copy.details}
               </VolunteerLink>
             )}
-            <div className="flex flex-wrap gap-2">
-              <StatusPill>
-                {registrationLabels[row.status] ?? copy.unknownStatus(row.status)}
-              </StatusPill>
-              <StatusPill>{label(row.attendance_status)}</StatusPill>
-            </div>
-            <label className="block min-w-0">
-              {copy.target}
-              <select
-                className={control + " block w-full"}
-                value={draft.attendance_status}
-                disabled={
-                  locked ||
-                  !row.attendance_actions?.some(
-                    (action) => action.command === draft.command && action.allowed,
-                  )
-                }
-                onChange={(event) =>
-                  patch(row, {
-                    attendance_status: event.target.value as AttendanceTarget["attendance_status"],
-                  })
-                }
-              >
-                {statuses.map((status) => (
-                  <option
-                    key={status}
-                    value={status}
-                    disabled={
-                      !row.attendance_actions?.some(
-                        (action) =>
-                          action.command === draft.command &&
-                          action.attendance_status === status &&
-                          action.allowed,
-                      )
-                    }
-                  >
-                    {label(status)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(row.attendance_status !== "not_marked" ||
-              row.attendance_actions?.some(
-                (action) => action.command === "correct" && action.allowed,
-              )) && (
+            {drafts[row.id] && (
+              <label className="block min-w-0">
+                {copy.target}
+                <select
+                  className={control + " block w-full"}
+                  value={draft.attendance_status}
+                  disabled={
+                    locked ||
+                    !row.attendance_actions?.some(
+                      (action) => action.command === draft.command && action.allowed,
+                    )
+                  }
+                  onChange={(event) =>
+                    patch(row, {
+                      attendance_status: event.target
+                        .value as AttendanceTarget["attendance_status"],
+                    })
+                  }
+                >
+                  {statuses.map((status) => (
+                    <option
+                      key={status}
+                      value={status}
+                      disabled={
+                        !row.attendance_actions?.some(
+                          (action) =>
+                            action.command === draft.command &&
+                            action.attendance_status === status &&
+                            action.allowed,
+                        )
+                      }
+                    >
+                      {label(status)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {canCorrect && (
               <label className="flex min-h-11 items-center gap-2">
                 <input
                   type="checkbox"
                   checked={draft.command === "correct"}
                   disabled={locked}
-                  onChange={(event) =>
-                    patch(row, { command: event.target.checked ? "correct" : "record" })
-                  }
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      const firstAllowed = row.attendance_actions?.find(
+                        (action) => action.command === "correct" && action.allowed,
+                      );
+                      if (firstAllowed) {
+                        patch(row, {
+                          command: "correct",
+                          attendance_status: firstAllowed.attendance_status,
+                        });
+                      }
+                    } else if (canRecord) {
+                      patch(row, { ...defaultTarget(row), reason: undefined });
+                    } else {
+                      if (state.phase === "previewed") discardKnownPreview();
+                      setDrafts((current) =>
+                        Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)),
+                      );
+                    }
+                  }}
                 />
                 {row.attendance_status === "not_marked" ? copy.correctUnmarked : copy.correct}
               </label>
@@ -403,6 +434,9 @@ export function ActivityAttendancePanel({
                 {copy.reasons[eligibility?.reason ?? "invalid_attendance_status"]}
               </p>
             )}
+            <p className="break-all text-xs text-[var(--color-text-muted)]">
+              {copy.reference(reference(row.id))}
+            </p>
           </article>
         );
       })}

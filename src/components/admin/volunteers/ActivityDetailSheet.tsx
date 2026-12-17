@@ -75,6 +75,7 @@ export function ActivityDetailBody({
     );
   if (!detail.data) return attendanceRecovery ?? null;
   const { activity, registrations, total, history, history_total } = detail.data;
+  const approved = detail.data.rosterCapacity?.approved;
   const inline = Boolean(
     attendance &&
     detail.data.attendance_contract === 1 &&
@@ -85,13 +86,31 @@ export function ActivityDetailBody({
       <p>
         {format.sessionTime(activity.starts_at)} · {activity.location}
       </p>
-      <p>{activity.description}</p>
-      <button className={button} onClick={() => onEdit(activity)}>
-        {text.edit}
-      </button>
       <h3 id="activity-roster-heading" tabIndex={-1} className="font-bold">
         {text.registrations(total)}
       </h3>
+      <div className="rounded-md border border-[var(--color-border)] p-3 text-sm">
+        {approved === undefined ? (
+          <>
+            <p>{text.capacityUnavailable}</p>
+            <button
+              className="min-h-11 underline"
+              type="button"
+              onClick={() => void detail.refetch()}
+            >
+              {text.retry}
+            </button>
+          </>
+        ) : (
+          <p>
+            {text.rosterCapacity(
+              format.number(approved),
+              format.number(activity.capacity),
+              format.number(Math.max(0, activity.capacity - approved)),
+            )}
+          </p>
+        )}
+      </div>
       {attendance}
       {!inline &&
         registrations.map((r) => (
@@ -120,43 +139,62 @@ export function ActivityDetailBody({
             </Link>
           </p>
         ))}
-      <button
-        className={button}
-        disabled={detailPage === 1}
-        onClick={() => onDetailPage(detailPage - 1)}
-      >
-        {text.previousRegistrations}
-      </button>
-      <button
-        className={button}
-        disabled={detailPage * 25 >= total}
-        onClick={() => onDetailPage(detailPage + 1)}
-      >
-        {text.nextRegistrations}
-      </button>
-      <h3 className="font-bold">{text.history(history_total)}</h3>
-      {history.map((h) => (
-        <p key={h.id}>
-          {text.historyLine(format.sessionTime(h.created_at), text.historyAction(h.action))}
-        </p>
-      ))}
-      <div className="flex gap-2">
-        <button
-          className={button}
-          disabled={historyPage === 1}
-          onClick={() => onHistoryPage(historyPage - 1)}
-        >
-          {text.previousHistory}
+      {(total > 25 || detailPage > 1) && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className={button}
+            disabled={detailPage === 1}
+            onClick={() => onDetailPage(detailPage - 1)}
+          >
+            {text.previousRegistrations}
+          </button>
+          <button
+            className={button}
+            disabled={detailPage * 25 >= total}
+            onClick={() => onDetailPage(detailPage + 1)}
+          >
+            {text.nextRegistrations}
+          </button>
+        </div>
+      )}
+      <details className="border-t border-[var(--color-border)]">
+        <summary className="min-h-11 cursor-pointer content-center font-semibold">
+          {text.sessionDetails}
+        </summary>
+        {activity.description && <p className="mb-2">{activity.description}</p>}
+        <button className={button} onClick={() => onEdit(activity)}>
+          {text.edit}
         </button>
-        <span>{text.historyPage(historyPage)}</span>
-        <button
-          className={button}
-          disabled={historyPage * 25 >= history_total}
-          onClick={() => onHistoryPage(historyPage + 1)}
-        >
-          {text.nextHistory}
-        </button>
-      </div>
+      </details>
+      <details className="border-t border-[var(--color-border)]">
+        <summary className="min-h-11 cursor-pointer content-center font-semibold">
+          {text.history(history_total)}
+        </summary>
+        {history.map((h) => (
+          <p key={h.id}>
+            {text.historyLine(format.sessionTime(h.created_at), text.historyAction(h.action))}
+          </p>
+        ))}
+        {(history_total > 25 || historyPage > 1) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className={button}
+              disabled={historyPage === 1}
+              onClick={() => onHistoryPage(historyPage - 1)}
+            >
+              {text.previousHistory}
+            </button>
+            <span>{text.historyPage(historyPage)}</span>
+            <button
+              className={button}
+              disabled={historyPage * 25 >= history_total}
+              onClick={() => onHistoryPage(historyPage + 1)}
+            >
+              {text.nextHistory}
+            </button>
+          </div>
+        )}
+      </details>
     </div>
   );
 }

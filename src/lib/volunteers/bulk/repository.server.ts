@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BulkCommand } from "./service";
 import { z } from "zod";
 import { attendanceActionCapabilities } from "../actionEligibility";
+import { loadActivityCounts } from "../repository.server";
 const rosterDetail = z
   .object({
     attendance_contract: z.literal(1),
@@ -40,34 +41,40 @@ export function createBulkRepository(client: SupabaseClient) {
         ),
       );
       if (error) throw error;
-      if (
-        command.action === "detail" &&
-        typeof data === "object" &&
-        data !== null &&
-        "attendance_contract" in data &&
-        data.attendance_contract === 1
-      ) {
-        const response = rosterDetail.safeParse(data);
-        if (!response.success) throw new Error("Invalid server roster projection");
-        const parsed = response.data;
-        const asOf = new Date(parsed.asOf);
-        return {
-          ...parsed,
-          registrations: parsed.registrations.map((row) => ({
-            ...row,
-            attendance_actions: attendanceActionCapabilities(
-              {
-                ...row,
-                starts_at: parsed.activity.starts_at,
-                ends_at: parsed.activity.ends_at,
-                activity_status: parsed.activity.status,
-              },
-              () => asOf,
-            ),
-          })),
+      if (command.action !== "detail") return data;
+      const response = data?.attendance_contract === 1 ? rosterDetail.safeParse(data) : null;
+      if (response && !response.success) throw new Error("Invalid server roster projection");
+      const parsed = response?.data;
+      if (data?.kind !== "detail" && !parsed) return data;
+      let rosterCapacity: { approved: number } | null = null;
+      try {
+        const counts = await measureRequestStage("rpc", () =>
+          loadActivityCounts(client, [command.activity_id]),
+        );
+        rosterCapacity = {
+          approved: counts.get(command.activity_id)?.approvedParticipants ?? 0,
         };
+      } catch {
+        // Keep attendance and recovery available if only the capacity summary fails.
       }
-      return data;
+      if (!parsed) return { ...data, rosterCapacity };
+      const asOf = new Date(parsed.asOf);
+      return {
+        ...parsed,
+        rosterCapacity,
+        registrations: parsed.registrations.map((row) => ({
+          ...row,
+          attendance_actions: attendanceActionCapabilities(
+            {
+              ...row,
+              starts_at: parsed.activity.starts_at,
+              ends_at: parsed.activity.ends_at,
+              activity_status: parsed.activity.status,
+            },
+            () => asOf,
+          ),
+        })),
+      };
     },
   };
 }
