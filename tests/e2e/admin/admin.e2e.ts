@@ -1953,7 +1953,8 @@ describe("animals needs attention", () => {
         const approvePhoto = english ? "Approve 1 photos" : "批准 1 張相片";
         await photo.getByRole("button", { name: approvePhoto }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: approvePhoto }).click();
-        await photo.getByRole("status")
+        await photo
+          .getByRole("status")
           .getByText(english ? "Approved 1 photos." : "已批准 1 張相片。", { exact: true })
           .waitFor();
         expect(framing).toHaveProperty("mode", "crop");
