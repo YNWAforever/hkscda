@@ -12,7 +12,7 @@ export const reviewSearchSchema = z
   .object({
     page: z.coerce.number().int().min(1).max(10000).default(1),
     kind: z.enum(["animal", "content"]).default("content"),
-    quality: z.enum(["all", "demo", "expired", "missing_source"]).default("all"),
+    quality: z.enum(["all", "demo", "expired", "scheduled", "missing_source"]).default("all"),
   })
   .refine((input) => input.kind === "content" || input.quality === "all", {
     message: "Quality filters apply to CMS content only",
@@ -29,6 +29,8 @@ export type ReviewQueueRow = {
   evidence: string | null;
   quality_reason?: Exclude<ReviewSearch["quality"], "all">;
   effective_until?: string | null;
+  effective_from?: string | null;
+  content_class?: "unreviewed" | "verified" | "demo";
 };
 export function createContentReviewService(repo: {
   review(actor: string, input: ReviewInput): Promise<{ kind: string }>;

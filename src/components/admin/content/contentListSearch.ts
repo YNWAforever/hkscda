@@ -107,6 +107,17 @@ export type ContentListSearch = Partial<
   >
 > & { page?: number; qualityPage?: number };
 
+export function isContentTimingReview(quality: unknown): quality is "expired" | "scheduled" {
+  return quality === "expired" || quality === "scheduled";
+}
+
+export const timingReviewTargets = {
+  preview: "content-public-preview",
+  update: "content-panel-basic",
+  reschedule: "content-publication-schedule",
+  archive: "content-archive-review",
+} as const;
+
 export function contentListSearch(
   filters: ContentFilters,
   page: number,
@@ -117,7 +128,7 @@ export function contentListSearch(
   CONTENT_ROUTE.write(params, filters, 1);
   const search: ContentListSearch = Object.fromEntries(params);
   if (page > 1) search.page = page;
-  if (quality === "demo" || quality === "expired" || quality === "missing_source") {
+  if (quality === "demo" || isContentTimingReview(quality) || quality === "missing_source") {
     search.quality = quality;
     if (qualityPage > 1) search.qualityPage = qualityPage;
   }

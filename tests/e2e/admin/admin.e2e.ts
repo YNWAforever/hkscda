@@ -1569,6 +1569,230 @@ describe("content authoring", () => {
   );
 });
 
+describe("content publication date review", () => {
+  for (const role of ["admin", "staff"] as const) {
+    test(
+      `${role} can preview, update, reschedule and archive content from the review queue`,
+      async () => {
+        const english = role === "staff";
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 850 });
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        const id = crypto.randomUUID();
+        const content = {
+          id,
+          slug: "fixture-event",
+          publishedSlug: "fixture-live-event",
+          title: "Fixture community event",
+          type: "event",
+          status: "published",
+          version: 4,
+          summary: "Fixture preview summary",
+          body: "Fixture public body",
+          effectiveFrom: "2026-01-01T01:00:00Z",
+          effectiveUntil: "2026-01-02T01:00:00Z",
+          contentClass: "verified",
+          sourceReference: "Fixture source",
+          contentOwner: "Fixture team",
+          publishedAt: "2026-01-01T01:00:00Z",
+          links: [],
+          media: [],
+          updates: [],
+          socialCopies: [],
+          notificationDrafts: [],
+        };
+        const mutations: string[] = [];
+        const draftId = crypto.randomUUID();
+        fake.respond("/rest/v1/rpc/editorial_quality_queue", async (request) => {
+          const args = await request.json();
+          expect(args.p_actor).toBe(ACCOUNTS[role]!.id);
+          const inQueue =
+            content.status !== "archived" &&
+            (args.p_quality === "expired"
+              ? Date.parse(content.effectiveUntil) < Date.now()
+              : args.p_quality === "scheduled" && Date.parse(content.effectiveFrom) > Date.now());
+          const items = inQueue
+            ? [
+                {
+                  entity_id: id,
+                  entity_kind: "content",
+                  title: content.title,
+                  publication_state: content.status,
+                  effective_from: content.effectiveFrom,
+                  effective_until: content.effectiveUntil,
+                },
+              ]
+            : [];
+          if (args.p_quality === "scheduled") {
+            items.push({
+              entity_id: draftId,
+              entity_kind: "content",
+              title: "Fixture scheduled draft",
+              publication_state: "draft",
+              effective_from: "2099-12-20T05:00:00.000Z",
+              effective_until: "2099-12-21T05:00:00.000Z",
+            });
+          }
+          return Response.json({ items, total: items.length });
+        });
+        await page.route("**/api/admin/content?*", (route) =>
+          route.fulfill({
+            json: { items: [], total: 0, summary: { published: 0, drafts: 0, rescueStories: 0 } },
+          }),
+        );
+        const handleDetail: Parameters<Page["route"]>[1] = async (route) => {
+          const request = route.request();
+          const endpoint = new URL(request.url()).pathname;
+          if (request.method() === "GET") return route.fulfill({ json: { content } });
+          const data = request.postDataJSON();
+          expect(data.expectedVersion).toBe(content.version);
+          if (request.method() === "PATCH") {
+            content.title = data.title;
+            mutations.push("update");
+          } else if (endpoint.endsWith("/publication-metadata")) {
+            content.effectiveFrom = data.effectiveFrom;
+            content.effectiveUntil = data.effectiveUntil;
+            mutations.push("reschedule");
+          } else if (endpoint.endsWith("/archive")) {
+            content.status = "archived";
+            mutations.push("archive");
+          } else throw new Error("Unexpected fixture write");
+          content.version++;
+          return route.fulfill({ json: { content, version: content.version } });
+        };
+        await page.route(`**/api/admin/content/${id}*`, handleDetail);
+        await page.route(`**/api/admin/content/${id}/publication-metadata`, handleDetail);
+        await page.route(`**/api/admin/content/${id}/archive`, handleDetail);
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/content`);
+        await page
+          .getByRole("link", {
+            name: english ? "Publication date review" : "發布日期待審",
+            exact: true,
+          })
+          .click();
+        const previewLabel = english ? "Saved version preview" : "已儲存版本預覽";
+        const backLabel = english ? "Back to publication date review" : "返回發布日期待審";
+        const review = page.getByRole("link", {
+          name: english
+            ? /^Review · (Fixture community|Updated fixture)/
+            : /^審閱 · (Fixture community|Updated fixture)/,
+        });
+        await review.press("Enter");
+        const preview = page.getByRole("dialog", { name: previewLabel });
+        await preview.getByText("Fixture public body", { exact: true }).waitFor();
+        expect(
+          await preview
+            .getByRole("link", { name: english ? "View live page" : "查看公開頁面" })
+            .getAttribute("href"),
+        ).toBe("/stories/fixture-live-event");
+        expect(await preview.locator(".public-page a").count()).toBe(0);
+        await page.keyboard.press("Escape");
+        await preview.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.activeElement?.id === "content-public-preview");
+        expect(mutations).toEqual([]);
+        await page.keyboard.press("Enter");
+        await preview
+          .getByRole("button", { name: english ? "Update content" : "更新內容", exact: true })
+          .press("Enter");
+        await preview.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.activeElement?.id === "content-panel-basic");
+        const basic = page.locator("#content-panel-basic");
+        await basic
+          .getByLabel(english ? "Title" : "標題", { exact: true })
+          .fill("Updated fixture event");
+        await basic.locator('button[type="submit"]').click();
+        await page.getByRole("heading", { name: "Updated fixture event", exact: true }).waitFor();
+
+        await page.getByRole("link", { name: backLabel, exact: true }).click();
+        await review.press("Enter");
+        await preview
+          .getByRole("button", { name: english ? "Reschedule" : "更改發布日期", exact: true })
+          .press("Enter");
+        const schedule = preview.locator("#content-review-schedule-start");
+        await page.waitForFunction(
+          () => document.activeElement?.id === "content-review-schedule-start",
+        );
+        await page.keyboard.press("Tab");
+        expect(await page.evaluate(() => document.activeElement?.getAttribute("type"))).toBe(
+          "datetime-local",
+        );
+        await schedule.fill("2099-12-18T13:00");
+        const metadata = schedule.locator("xpath=ancestor::form");
+        const endDate = metadata.locator('input[type="datetime-local"]').nth(1);
+        await endDate.fill("2099-12-17T13:00");
+        await metadata.getByRole("alert").waitFor();
+        expect(await endDate.getAttribute("aria-invalid")).toBe("true");
+        await metadata.locator('button[type="submit"]').press("Enter");
+        expect(mutations).toEqual(["update"]);
+        await endDate.fill("2099-12-19T13:00");
+        const savedDates = page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/publication-metadata") &&
+            response.request().method() === "PUT",
+        );
+        await metadata.locator('button[type="submit"]').press("Enter");
+        expect((await savedDates).ok()).toBe(true);
+        expect(content.effectiveFrom).toBe("2099-12-18T05:00:00.000Z");
+        await preview
+          .getByText(english ? "Schedule saved." : "已儲存排期。", { exact: true })
+          .waitFor();
+        expect(
+          await preview
+            .getByRole("link", { name: english ? "View live page" : "查看公開頁面" })
+            .count(),
+        ).toBe(0);
+        await page.keyboard.press("Escape");
+        await preview.waitFor({ state: "hidden" });
+        await page.getByRole("link", { name: backLabel, exact: true }).click();
+        await page
+          .getByText(english ? "No content matches this queue." : "沒有符合條件的內容。", {
+            exact: true,
+          })
+          .waitFor();
+        await page
+          .getByRole("link", { name: english ? "Scheduled" : "已排期", exact: true })
+          .click();
+        await page.getByRole("heading", { name: "Updated fixture event", exact: true }).waitFor();
+        await page
+          .getByText(
+            english ? "Published · will go live as scheduled" : "已發布 · 將於排期時間公開",
+            { exact: true },
+          )
+          .waitFor();
+        const archive = english ? "Archive" : "封存";
+        await page
+          .getByText(english ? "Draft · needs publishing" : "草稿 · 待發布", { exact: true })
+          .waitFor();
+        await review.press("Enter");
+        await preview.getByRole("button", { name: archive, exact: true }).press("Enter");
+        const confirmation = page.getByRole("alertdialog");
+        await page.keyboard.press("Escape");
+        await confirmation.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.activeElement?.id === "content-review-archive");
+        await page.keyboard.press("Enter");
+        await confirmation.getByRole("button", { name: archive, exact: true }).press("Enter");
+        await confirmation.waitFor({ state: "hidden" });
+        const remaining = page.getByRole("link", {
+          name: english ? "Review · Fixture scheduled draft" : "審閱 · Fixture scheduled draft",
+          exact: true,
+        });
+        await remaining.waitFor();
+        await review.waitFor({ state: "hidden" });
+        expect(new URL(page.url()).searchParams.get("quality")).toBe("scheduled");
+        await page.waitForFunction(() =>
+          document.activeElement?.getAttribute("aria-label")?.endsWith("Fixture scheduled draft"),
+        );
+        expect(mutations).toEqual(["update", "reschedule", "archive"]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
+
 describe("content bulk editing", () => {
   test(
     "applies the chosen field only to selected versions and reports partial success",

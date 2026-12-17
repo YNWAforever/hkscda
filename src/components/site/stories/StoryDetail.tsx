@@ -32,6 +32,7 @@ type StoryDetailProps = {
   content: ContentDetail & { animalLinks?: StoryAnimalLink[]; videos?: SocialVideo[] };
   related: PublicStorySummary[];
   search?: PublicStorySearch;
+  readOnly?: boolean;
 };
 
 /**
@@ -42,7 +43,7 @@ type StoryDetailProps = {
  * consistency with the animal/sponsor detail pages, even though the rest of
  * the frame is PublicPageFrame's.
  */
-export function StoryDetail({ content, related, search }: StoryDetailProps) {
+export function StoryDetail({ content, related, search, readOnly = false }: StoryDetailProps) {
   const isReport = content.type === "report";
   const eventLabel = eventTypeLabel(content.type);
   const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
@@ -96,6 +97,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
       title={content.title}
       description={content.subtitle ? `${content.subtitle} — ${content.summary}` : content.summary}
       actions={eventAction ? [eventAction] : undefined}
+      readOnly={readOnly}
       image={content.coverImageUrl ?? undefined}
       imageSrcSet={coverSources?.srcSet}
       imageAlt={content.media.find((media) => media.isCover)?.altText || content.title}
@@ -103,11 +105,13 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
         eventLabel ? `HKSCDA ${eventLabel}圖片` : isReport ? "HKSCDA 報告圖片" : undefined
       }
     >
-      <div className="public-container detail-breadcrumb">
-        <Link to="/stories" search={search} hash={eventLabel ? EVENTS_SECTION_ID : undefined}>
-          {eventLabel ? "← 返回活動與義賣" : isReport ? "← 返回故事與報告" : "← 返回救援個案"}
-        </Link>
-      </div>
+      {!readOnly && (
+        <div className="public-container detail-breadcrumb">
+          <Link to="/stories" search={search} hash={eventLabel ? EVENTS_SECTION_ID : undefined}>
+            {eventLabel ? "← 返回活動與義賣" : isReport ? "← 返回故事與報告" : "← 返回救援個案"}
+          </Link>
+        </div>
+      )}
 
       <section className="section">
         <div
@@ -133,11 +137,13 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
               </div>
             ) : null}
 
-            <StoryVideos
-              videos={content.videos ?? []}
-              storyTitle={content.title}
-              poster={videoPoster ?? null}
-            />
+            {!readOnly && (
+              <StoryVideos
+                videos={content.videos ?? []}
+                storyTitle={content.title}
+                poster={videoPoster ?? null}
+              />
+            )}
 
             {gallery.length > 0 ? (
               <div>
@@ -217,7 +223,7 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
           </div>
 
           <aside className="space-y-4" hidden={!hasAside}>
-            {content.animalLinks?.length ? (
+            {!readOnly && content.animalLinks?.length ? (
               <section
                 aria-labelledby="linked-animals-heading"
                 className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-offset)] p-5"
@@ -282,9 +288,13 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
                 <h2 className="mt-3 font-display text-2xl font-bold text-[var(--color-panel)]">
                   報告資料
                 </h2>
-                <a href={cta.href} className="btn-primary mt-4 min-h-11 w-full text-sm!">
-                  {cta.label}
-                </a>
+                {readOnly ? (
+                  <p className="mt-4">{cta.label}</p>
+                ) : (
+                  <a href={cta.href} className="btn-primary mt-4 min-h-11 w-full text-sm!">
+                    {cta.label}
+                  </a>
+                )}
               </div>
             ) : eventLabel ? (
               endedEvent ? (
@@ -294,14 +304,16 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
                     aria-hidden="true"
                   />
                   <h2 className="mt-3 text-xl font-bold">已結束</h2>
-                  <Link
-                    to="/stories"
-                    search={search}
-                    hash={EVENTS_SECTION_ID}
-                    className="btn-primary mt-4 min-h-11 w-full text-sm!"
-                  >
-                    查看最新活動與義賣
-                  </Link>
+                  {!readOnly && (
+                    <Link
+                      to="/stories"
+                      search={search}
+                      hash={EVENTS_SECTION_ID}
+                      className="btn-primary mt-4 min-h-11 w-full text-sm!"
+                    >
+                      查看最新活動與義賣
+                    </Link>
+                  )}
                 </div>
               ) : null
             ) : (
@@ -315,16 +327,20 @@ export function StoryDetail({ content, related, search }: StoryDetailProps) {
                     ? "你的支持會用於醫療、暫托、糧食與日常照護，讓更多動物等到安全的一天。"
                     : "你的捐助會用於醫療、暫托、糧食與日常照護，讓更多動物等到安全的一天。"}
                 </p>
-                <a href={cta.href} className="btn-primary min-h-11 mt-4 w-full text-sm!">
-                  {cta.label}
-                </a>
+                {readOnly ? (
+                  <p className="mt-4">{cta.label}</p>
+                ) : (
+                  <a href={cta.href} className="btn-primary min-h-11 mt-4 w-full text-sm!">
+                    {cta.label}
+                  </a>
+                )}
               </div>
             )}
           </aside>
         </div>
       </section>
 
-      {related.length > 0 ? (
+      {!readOnly && related.length > 0 ? (
         <section
           className="section bg-[var(--color-surface)]"
           aria-labelledby="related-stories-title"
