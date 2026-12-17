@@ -117,9 +117,9 @@ describe("the volunteer policy settings in English", () => {
       "Create preview",
       "Publish policy",
       "Duplicate a published version",
-      "Create activity",
-      'aria-label="Date for the new activity"',
-      "Create the activity for this date",
+      "Preview and publish one session",
+      "Session date (Hong Kong time)",
+      "Preview session",
       "You have unsaved changes. Save before leaving the page.",
     ]) {
       expect(markup, text).toContain(text);
@@ -464,9 +464,9 @@ describe("the volunteer policy settings in Chinese", () => {
       '政策影響選取顯示最接近的 500 個未來場次；全部場次可在 <a href="/admin/volunteers/activities" class="underline">活動營運中心</a> 依日期查閱及重新綁定。',
       "複製已發布版本",
       "2026年10月1日 (四) · 複製",
-      "建立活動",
-      'aria-label="建立活動日期"',
-      "建立當日活動",
+      "預覽及發布單一場次",
+      "場次日期（香港時間）",
+      "預覽場次",
       "尚有未儲存變更；離開頁面前請先儲存。",
     ]) {
       expect(markup, text).toContain(text);

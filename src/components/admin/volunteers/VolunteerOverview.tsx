@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRight, CalendarDays, ClipboardCheck, UserRoundSearch, Users } from "lucide-react";
 import { fetchAdminJson } from "../../../lib/admin/http";
+import { canRoleAccessAdminArea } from "../../../lib/admin/access";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
   applyRetriedOverviewStats,
   failedOverviewStats,
@@ -112,6 +114,10 @@ export function VolunteerOverview() {
   const [centre, setCentre] = useState("all");
   const range = hongKongDayRange(new Date());
   const cache = useQueryClient();
+  const { data: identity } = useQuery(adminIdentityQueryOptions());
+  const canManagePolicy = Boolean(
+    identity?.admin && canRoleAccessAdminArea(identity.admin.role, "volunteerPolicyManagement"),
+  );
   const statsKey = volunteerQueryKeys.key("overview", range.date, centre);
   const stats = useQuery({
     queryKey: statsKey,
@@ -181,96 +187,103 @@ export function VolunteerOverview() {
   const activities = calendar.data?.activities.filter((a) => a.status === "published") ?? [];
   const centres = stats.data?.coverage?.centres ?? [];
   const unnamedCentres = centres.filter((key) => !isNamedShelter(key));
+  const needsSchedulingSetup = stats.data?.coverage?.next30.state === "no_approved_policy";
+  const schedulingUnavailable =
+    stats.data?.coverage === null || stats.data?.coverage?.next30.state === "unavailable";
+  const awaitingFirstSession =
+    stats.data?.coverage?.next30.state === "attention" &&
+    stats.data.coverage.next30.publishedSlots === 0 &&
+    (stats.data.coverage.next30.scheduledSlots ?? 0) > 0;
+  const firstMissingSession = stats.data?.coverage?.next30.blockers.find(
+    (blocker) => blocker.reason === "missing",
+  );
+  const shiftPreviewHref = firstMissingSession
+    ? `/admin/volunteers/settings?${new URLSearchParams({
+        template: firstMissingSession.templateKey,
+        shift_date: firstMissingSession.date,
+      })}#shift-publication`
+    : "/admin/volunteers/settings#shift-publication";
+  const jobHealth = stats.data?.runtimeHealth && (
+    <section
+      role={stats.data.runtimeHealth.state === "degraded" ? "alert" : "status"}
+      className={
+        stats.data.runtimeHealth.state === "healthy"
+          ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm"
+          : "rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4"
+      }
+    >
+      {stats.data.runtimeHealth.state === "healthy" ? (
+        <>
+          <p className="flex items-center gap-2 font-medium text-[var(--color-panel)]">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" aria-hidden />
+            <span>{copy.jobHealth.title}</span>
+            <span aria-hidden>·</span>
+            <span>{copy.jobHealth.healthy}</span>
+          </p>
+          {stats.data.runtimeHealth.lastSuccessAt && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {copy.jobHealth.lastSuccess(
+                format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
+              )}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <h2 className="font-bold">{copy.jobHealth.title}</h2>
+          <p>{copy.jobHealth[stats.data.runtimeHealth.state]}</p>
+        </>
+      )}
+      {stats.data.runtimeHealth.state === "degraded" && (
+        <>
+          {stats.data.runtimeHealth.expiredLease ? <p>{copy.jobHealth.expiredLease}</p> : null}
+          {stats.data.runtimeHealth.consecutiveFailures >= 2 ? (
+            <p>{copy.jobHealth.failures(stats.data.runtimeHealth.consecutiveFailures)}</p>
+          ) : stats.data.runtimeHealth.consecutiveFailures === 1 ? (
+            <p>{copy.jobHealth.singleFailure}</p>
+          ) : stats.data.runtimeHealth.expiredLease ? null : (
+            <p>{copy.jobHealth.stale}</p>
+          )}
+        </>
+      )}
+      {stats.data.runtimeHealth.state !== "healthy" && stats.data.runtimeHealth.lastSuccessAt && (
+        <p>
+          {copy.jobHealth.lastSuccess(format.sessionTime(stats.data.runtimeHealth.lastSuccessAt))}
+        </p>
+      )}
+      {stats.data.runtimeHealth.state !== "healthy" && stats.data.runtimeHealth.lastFailureAt && (
+        <p>
+          {copy.jobHealth.lastFailure(format.sessionTime(stats.data.runtimeHealth.lastFailureAt))}
+        </p>
+      )}
+      {stats.data.runtimeHealth.state !== "healthy" && stats.data.runtimeHealth.diagnostic && (
+        <>
+          {stats.data.runtimeHealth.diagnostic.since && (
+            <p>
+              {copy.jobHealth.failureSince(
+                format.sessionTime(stats.data.runtimeHealth.diagnostic.since),
+              )}
+            </p>
+          )}
+          <p className="break-all">
+            {stats.data.runtimeHealth.diagnostic.code
+              ? copy.jobHealth.code(stats.data.runtimeHealth.diagnostic.code)
+              : copy.jobHealth.noCode}
+          </p>
+          {stats.data.runtimeHealth.diagnostic.stage && (
+            <p>
+              {copy.jobHealth.stage(
+                copy.jobHealth.stages[stats.data.runtimeHealth.diagnostic.stage],
+              )}
+            </p>
+          )}
+        </>
+      )}
+      <VolunteerHourlyRetry candidate={stats.data.runtimeHealth.retryCandidate} />
+    </section>
+  );
   return (
     <section className="space-y-6">
-      {stats.data?.runtimeHealth && (
-        <section
-          role={stats.data.runtimeHealth.state === "degraded" ? "alert" : "status"}
-          className={
-            stats.data.runtimeHealth.state === "healthy"
-              ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm"
-              : "rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4"
-          }
-        >
-          {stats.data.runtimeHealth.state === "healthy" ? (
-            <>
-              <p className="flex items-center gap-2 font-medium text-[var(--color-panel)]">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]"
-                  aria-hidden
-                />
-                <span>{copy.jobHealth.title}</span>
-                <span aria-hidden>·</span>
-                <span>{copy.jobHealth.healthy}</span>
-              </p>
-              {stats.data.runtimeHealth.lastSuccessAt && (
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {copy.jobHealth.lastSuccess(
-                    format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
-                  )}
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="font-bold">{copy.jobHealth.title}</h2>
-              <p>{copy.jobHealth[stats.data.runtimeHealth.state]}</p>
-            </>
-          )}
-          {stats.data.runtimeHealth.state === "degraded" && (
-            <>
-              {stats.data.runtimeHealth.expiredLease ? <p>{copy.jobHealth.expiredLease}</p> : null}
-              {stats.data.runtimeHealth.consecutiveFailures >= 2 ? (
-                <p>{copy.jobHealth.failures(stats.data.runtimeHealth.consecutiveFailures)}</p>
-              ) : stats.data.runtimeHealth.consecutiveFailures === 1 ? (
-                <p>{copy.jobHealth.singleFailure}</p>
-              ) : stats.data.runtimeHealth.expiredLease ? null : (
-                <p>{copy.jobHealth.stale}</p>
-              )}
-            </>
-          )}
-          {stats.data.runtimeHealth.state !== "healthy" &&
-            stats.data.runtimeHealth.lastSuccessAt && (
-              <p>
-                {copy.jobHealth.lastSuccess(
-                  format.sessionTime(stats.data.runtimeHealth.lastSuccessAt),
-                )}
-              </p>
-            )}
-          {stats.data.runtimeHealth.state !== "healthy" &&
-            stats.data.runtimeHealth.lastFailureAt && (
-              <p>
-                {copy.jobHealth.lastFailure(
-                  format.sessionTime(stats.data.runtimeHealth.lastFailureAt),
-                )}
-              </p>
-            )}
-          {stats.data.runtimeHealth.state !== "healthy" && stats.data.runtimeHealth.diagnostic && (
-            <>
-              {stats.data.runtimeHealth.diagnostic.since && (
-                <p>
-                  {copy.jobHealth.failureSince(
-                    format.sessionTime(stats.data.runtimeHealth.diagnostic.since),
-                  )}
-                </p>
-              )}
-              <p className="break-all">
-                {stats.data.runtimeHealth.diagnostic.code
-                  ? copy.jobHealth.code(stats.data.runtimeHealth.diagnostic.code)
-                  : copy.jobHealth.noCode}
-              </p>
-              {stats.data.runtimeHealth.diagnostic.stage && (
-                <p>
-                  {copy.jobHealth.stage(
-                    copy.jobHealth.stages[stats.data.runtimeHealth.diagnostic.stage],
-                  )}
-                </p>
-              )}
-            </>
-          )}
-          <VolunteerHourlyRetry candidate={stats.data.runtimeHealth.retryCandidate} />
-        </section>
-      )}
       <VolunteerPageHeading pageId="overview">
         <div>
           <p className="text-sm text-[var(--color-text-muted)]">
@@ -328,33 +341,62 @@ export function VolunteerOverview() {
           {retryStats.error && <p>{volunteerAdminErrorMessage(retryStats.error, language)}</p>}
         </div>
       ) : null}
-      <section
-        aria-label={copy.coverage.label}
-        className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">{copy.coverage.title}</h2>
-            <p className="text-sm text-[var(--color-text-muted)]">{copy.coverage.hint}</p>
-          </div>
-          <label className="text-sm">
-            {copy.coverage.location}
-            <select
-              className="ml-2 min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2"
-              value={centre}
-              onChange={(event) => setCentre(event.target.value)}
+      {needsSchedulingSetup || awaitingFirstSession ? (
+        <section
+          aria-label={needsSchedulingSetup ? copy.setup.title : copy.setup.waitingTitle}
+          className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4"
+        >
+          <h2 className="font-bold">
+            {needsSchedulingSetup ? copy.setup.title : copy.setup.waitingTitle}
+          </h2>
+          <p className="mt-1 text-sm">
+            {needsSchedulingSetup ? copy.setup.description : copy.setup.waitingDescription}
+          </p>
+          {canManagePolicy ? (
+            <VolunteerLink
+              href={needsSchedulingSetup ? "/admin/volunteers/settings" : shiftPreviewHref}
+              className="inline-block min-h-11 py-2 text-sm font-medium underline"
             >
-              <option value="all">{copy.coverage.allLocations}</option>
-              {centres.map((key) => (
-                <option key={key} value={key}>
-                  {common.shelterName(key, {
-                    position: unnamedCentres.indexOf(key) + 1,
-                    total: unnamedCentres.length,
-                  })}
-                </option>
-              ))}
-            </select>
-          </label>
+              {needsSchedulingSetup ? copy.coverage.policyLink : copy.setup.previewSession}
+            </VolunteerLink>
+          ) : (
+            <p className="mt-2 text-sm">
+              {needsSchedulingSetup ? copy.setup.staffAction : copy.setup.waitingStaffAction}
+            </p>
+          )}
+        </section>
+      ) : null}
+      {schedulingUnavailable ? (
+        <p role="status" className="rounded-lg border border-[var(--color-border)] p-4 text-sm">
+          {copy.coverage.unavailable}
+        </p>
+      ) : null}
+      <details className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+        <summary className="min-h-11 cursor-pointer content-center text-lg font-bold">
+          {copy.coverage.title}
+        </summary>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <p className="text-sm text-[var(--color-text-muted)]">{copy.coverage.hint}</p>
+          {centres.length > 0 ? (
+            <label className="text-sm">
+              {copy.coverage.location}
+              <select
+                className="ml-2 min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2"
+                value={centre}
+                onChange={(event) => setCentre(event.target.value)}
+              >
+                <option value="all">{copy.coverage.allLocations}</option>
+                {centres.map((key) => (
+                  <option key={key} value={key}>
+                    {common.shelterName(key, {
+                      position: unnamedCentres.indexOf(key) + 1,
+                      total: unnamedCentres.length,
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
         {stats.isLoading ? (
           <p role="status" className="mt-4">
@@ -374,11 +416,13 @@ export function VolunteerOverview() {
           <VolunteerLink className="min-h-11 py-2 underline" href="/admin/volunteers/activities">
             {copy.coverage.generateLink}
           </VolunteerLink>
-          <VolunteerLink className="min-h-11 py-2 underline" href="/admin/volunteers/settings">
-            {copy.coverage.policyLink}
-          </VolunteerLink>
+          {canManagePolicy && !needsSchedulingSetup && !awaitingFirstSession ? (
+            <VolunteerLink className="min-h-11 py-2 underline" href="/admin/volunteers/settings">
+              {copy.coverage.policyLink}
+            </VolunteerLink>
+          ) : null}
         </div>
-      </section>
+      </details>
       <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
@@ -449,6 +493,7 @@ export function VolunteerOverview() {
           ))}
         </div>
       </section>
+      {jobHealth}
       <div className="grid gap-4 sm:grid-cols-2">
         <VolunteerLink
           href="/admin/volunteers/people"

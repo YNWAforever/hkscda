@@ -7,10 +7,15 @@ export function createPolicyRepository(client: SupabaseClient) {
       const { data, error } =
         command.action === "list"
           ? await client.rpc("volunteer_policy_settings_read", { p_actor: actorUserId })
-          : await client.rpc("volunteer_policy_command", {
-              p_actor: actorUserId,
-              p_command: command,
-            });
+          : await client.rpc(
+              command.action === "preview_shift" || command.action === "generate"
+                ? "volunteer_review_shift"
+                : "volunteer_policy_command",
+              {
+                p_actor: actorUserId,
+                p_command: command,
+              },
+            );
       if (error) throw error;
       return data as PolicyResult;
     },

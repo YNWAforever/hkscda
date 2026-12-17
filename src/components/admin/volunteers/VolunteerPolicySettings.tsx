@@ -34,6 +34,7 @@ import { policyFormatCopy } from "./policyFormatCopy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { confirmActionCopy } from "../confirmActionCopy";
 import { LoadFailure } from "../LoadFailure";
+import { VolunteerShiftPublication } from "./VolunteerShiftPublication";
 type D = { template_key: string; body: PolicyDraft; revision: number };
 type V = { id: string; template_key: string; effective_from: string; reason: string };
 type A = {
@@ -88,7 +89,15 @@ function F({ n, c }: { n: string; c: React.ReactNode }) {
     </label>
   );
 }
-export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsInitial } = {}) {
+export function VolunteerPolicySettings({
+  initial,
+  startingTemplate,
+  startingShiftDate,
+}: {
+  initial?: PolicySettingsInitial;
+  startingTemplate?: string;
+  startingShiftDate?: string;
+} = {}) {
   const { language } = useAdminLanguage();
   const copy = pickAdminCopy(policySettingsCopy, language);
   const common = pickAdminCopy(policyCommonCopy, language);
@@ -110,7 +119,7 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
       queryFn: ({ signal }) => api<L>({ action: "list" }, signal),
     });
   const [key, setKey] = useState(
-      initial?.draft?.template_key ?? initialPolicyCatalogue[0].template_key,
+      initial?.draft?.template_key ?? startingTemplate ?? initialPolicyCatalogue[0].template_key,
     ),
     [draft, setDraft] = useState<PolicyDraft | undefined>(initial?.draft),
     [rev, setRev] = useState(initial?.revision ?? 0),
@@ -119,7 +128,6 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
     [from, setFrom] = useState(""),
     [until, setUntil] = useState(""),
     [reason, setReason] = useState(""),
-    [date, setDate] = useState(""),
     [ids, setIds] = useState<string[]>(initial?.activityIds ?? []),
     [notice, setNotice] = useState<PolicyNotice | undefined>(initial?.notice);
   const row = q.data?.drafts.find((x) => x.template_key === key),
@@ -127,6 +135,9 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
   const loaded = useRef({ identity: key, revision: initial?.draft ? (initial.revision ?? 0) : -1 });
   const editEpoch = useRef(0);
   const submittedEpoch = useRef(0);
+  useEffect(() => {
+    if (q.data && !row && !base) setKey(initialPolicyCatalogue[0].template_key);
+  }, [q.data, row, base]);
   const newerDraft = dirty && row && row.revision > loaded.current.revision;
   useEffect(() => {
     const x = row?.body ?? base;
@@ -219,14 +230,6 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
         void refreshVolunteerQueries(qc, "policy", language);
       },
     }),
-    gen = useMutation({
-      mutationFn: () =>
-        api({ action: "generate", template_key: key, date, idempotency_key: crypto.randomUUID() }),
-      onSuccess: () => {
-        setNotice({ code: "generated" });
-        void refreshVolunteerQueries(qc, "activity", language);
-      },
-    }),
     cp = useMutation({
       mutationFn: (id: string) => api({ action: "copy", version_id: id, expected_revision: rev }),
       onSuccess: () => void refreshVolunteerQueries(qc, "policy", language),
@@ -249,7 +252,7 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
       (x) => x.template_key === key || x.template_key === null,
     ),
     versions = q.data.versions.filter((x) => x.template_key === key),
-    err = save.error ?? pre.error ?? pub.error ?? gen.error ?? cp.error,
+    err = save.error ?? pre.error ?? pub.error ?? cp.error,
     // The templates a group situation can pair with, and the names English gives their keys: what
     // staff saved (they can rename it), with the catalogue where nothing is saved.
     savedTemplates = [
@@ -737,23 +740,12 @@ export function VolunteerPolicySettings({ initial }: { initial?: PolicySettingsI
             </button>
           ))}
         </div>
-        <div>
-          <h2 className="font-bold">{copy.generate.title}</h2>
-          <input
-            type="date"
-            className={ic}
-            aria-label={copy.generate.dateLabel}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          <button
-            className={bc + " mt-2 border"}
-            disabled={!date || gen.isPending}
-            onClick={() => gen.mutate()}
-          >
-            {copy.generate.button}
-          </button>
-        </div>
+        <VolunteerShiftPublication
+          key={key}
+          templateKey={key}
+          initialDate={key === startingTemplate ? startingShiftDate : undefined}
+          credentialLabels={lookups.credentials}
+        />
       </section>
       {dirty ? (
         <p role="status" className="text-sm text-[var(--color-warning)]">

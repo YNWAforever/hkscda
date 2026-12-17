@@ -43,6 +43,15 @@ export const volunteerOverviewCopy = defineAdminCopy({
     cardUnavailable: "此項暫未能讀取",
     statsFailed: "部分統計未能載入。",
     retryStats: "重試統計",
+    setup: {
+      title: "尚待設定服務排程",
+      description: "要安排場次，請先批准適用的義工政策。",
+      staffAction: "請聯絡管理員批准排程政策。",
+      waitingTitle: "已有適用政策，尚未發布場次",
+      waitingDescription: "未來 30 日暫無已發布場次。",
+      waitingStaffAction: "請聯絡管理員安排場次。",
+      previewSession: "預覽場次",
+    },
     coverage: {
       label: "未來服務覆蓋",
       title: "未來 14／30 日服務覆蓋",
@@ -157,6 +166,15 @@ export const volunteerOverviewCopy = defineAdminCopy({
     cardUnavailable: "Could not load this figure",
     statsFailed: "Some figures could not be loaded. ",
     retryStats: "Retry figures",
+    setup: {
+      title: "Scheduling needs setup",
+      description: "Approve an applicable volunteer policy before scheduling sessions.",
+      staffAction: "Ask an administrator to approve the scheduling policy.",
+      waitingTitle: "Approved policy is in place. Sessions are pending",
+      waitingDescription: "There are no published sessions in the next 30 days.",
+      waitingStaffAction: "Ask an administrator to schedule a session.",
+      previewSession: "Preview a session",
+    },
     coverage: {
       label: "Upcoming service coverage",
       title: "Service coverage for the next 14 and 30 days",

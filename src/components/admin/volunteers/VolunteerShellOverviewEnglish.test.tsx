@@ -356,6 +356,43 @@ describe("the volunteer overview in English", () => {
     });
   });
 
+  test("shows scheduling setup separately from a healthy job with a role-appropriate action", () => {
+    const queries = {
+      "volunteer-overview": kit.ok({
+        date: "2026-10-09",
+        counts: { pendingProfiles: 3, pendingRegistrations: 0, todayActivities: 0 },
+        coverage: {
+          centres: [],
+          next14: emptyCoverage("no_approved_policy"),
+          next30: emptyCoverage("no_approved_policy"),
+        },
+        runtimeHealth: { state: "healthy", lastSuccessAt: "2026-10-09T01:00:00Z" },
+      }),
+      "volunteer-calendar": kit.ok({ activities: [] }),
+    };
+    const previousRole = kit.state.role;
+    try {
+      kit.withQueries(queries, () => {
+        kit.state.role = "admin";
+        const admin = renderAdminInEnglish(<VolunteerOverview />);
+        expect(admin).toContain("Scheduling needs setup");
+        expect(admin).toContain('href="/admin/volunteers/settings"');
+        expect(admin).not.toContain("Ask an administrator");
+        expect(admin.indexOf("Volunteers awaiting verification")).toBeLessThan(
+          admin.indexOf(volunteerOverviewCopy.en.jobHealth.title),
+        );
+        expect(admin).toContain("<details");
+
+        kit.state.role = "staff";
+        const staff = renderAdminInEnglish(<VolunteerOverview />);
+        expect(staff).toContain("Ask an administrator to approve the scheduling policy.");
+        expect(staff).not.toContain('href="/admin/volunteers/settings"');
+      });
+    } finally {
+      kit.state.role = previousRole;
+    }
+  });
+
   test("says when a figure or the coverage could not be read, with a retry", () => {
     kit.withQueries(
       {
@@ -376,8 +413,40 @@ describe("the volunteer overview in English", () => {
         expect(markup).toContain(">Reload</button>");
         expect(markup).toContain("Do not treat an unknown figure as zero sessions.");
         expect(markup).toContain("Refresh the page to try again.");
+        expect(markup).not.toContain("Scheduling needs setup");
       },
     );
+  });
+
+  test("guides admins to the first session preview and gives staff a referral", () => {
+    const queries = {
+      "volunteer-overview": kit.ok({
+        date: "2026-10-09",
+        counts: { pendingProfiles: 3, pendingRegistrations: 0, todayActivities: 0 },
+        coverage: {
+          centres: ["cat"],
+          next14: coverage("attention", { publishedSlots: 0 }),
+          next30: coverage("attention", { publishedSlots: 0 }),
+        },
+      }),
+      "volunteer-calendar": kit.ok({ activities: [] }),
+    };
+    const previousRole = kit.state.role;
+    try {
+      kit.withQueries(queries, () => {
+        kit.state.role = "admin";
+        const admin = renderAdminInEnglish(<VolunteerOverview />);
+        expect(admin).toContain("Approved policy is in place. Sessions are pending");
+        expect(admin).toContain('href="/admin/volunteers/settings#shift-publication"');
+        expect(admin).not.toContain("Scheduling needs setup");
+        kit.state.role = "staff";
+        const staff = renderAdminInEnglish(<VolunteerOverview />);
+        expect(staff).toContain("Ask an administrator to schedule a session.");
+        expect(staff).not.toContain('href="/admin/volunteers/settings#shift-publication"');
+      });
+    } finally {
+      kit.state.role = previousRole;
+    }
   });
 
   test("describes each state of the coverage, and shows nothing for a period it knows nothing about", () => {

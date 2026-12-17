@@ -336,6 +336,9 @@ jobs:
           R01_VOLUNTEER_ALLOW_LOCAL_FIXTURES: "1"
           R01_VOLUNTEER_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55322/postgres
 
+      - name: Run reviewed volunteer shift transaction test
+        run: docker exec -i supabase_db_hkscda psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/volunteer_reviewed_shift.sql
+
       - name: Run Task11 finance callback transaction tests
         run: bun test --timeout 15000 src/lib/donations/financeCallbackForward.database.test.ts
         env:
