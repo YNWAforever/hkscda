@@ -60,7 +60,7 @@ import type {
 
 export type StatusInput = z.infer<typeof statusInputSchema>;
 export type StatusUpdate = z.infer<typeof statusUpdateSchema>;
-export type CaseSearch = z.infer<typeof caseSearchSchema>;
+export type CaseSearch = z.infer<typeof caseSearchSchema> & { ownerUserId?: string };
 export type AdopterSearch = z.infer<typeof adopterSearchSchema>;
 export type MatchInput = z.infer<typeof matchInputSchema>;
 export type FinalizeAdoptionInput = z.infer<typeof finalizeAdoptionSchema>;
@@ -275,7 +275,11 @@ export function createAdoptionCoordinatorService({
    * regenerateCoordinatorExport each write their own single audit row; regenerate used to
    * call exportCoordinatorCsv and so was recorded, and counted, twice (BUG-20).
    */
-  async function buildCoordinatorExport(args: { kind: unknown; rawSearch: unknown }) {
+  async function buildCoordinatorExport(args: {
+    kind: unknown;
+    rawSearch: unknown;
+    actorUserId: string | null;
+  }) {
     const kind = coordinatorExportKindSchema.parse(args.kind);
     let csv = "";
     let rowCount = 0;
@@ -283,9 +287,14 @@ export function createAdoptionCoordinatorService({
 
     if (kind === "cases") {
       const parsed = caseSearchSchema.parse(args.rawSearch);
+      if (parsed.owner === "mine" && !args.actorUserId) throw new Error("Missing case owner");
       filters = { ...parsed, ...coordinatorExportPage() };
       const rows = await readAllExportPages((page) =>
-        repo.listCaseExportRows({ ...(filters as CaseSearch), page }),
+        repo.listCaseExportRows({
+          ...(filters as CaseSearch),
+          page,
+          ...(parsed.owner === "mine" && { ownerUserId: args.actorUserId! }),
+        }),
       );
       csv = buildCoordinatorCaseCsv(rows);
       rowCount = rows.length;
@@ -424,8 +433,11 @@ export function createAdoptionCoordinatorService({
       return repo.listArrivalSources();
     },
 
-    listCases(rawSearch: unknown) {
-      return repo.listCases(caseSearchSchema.parse(rawSearch));
+    listCases(rawSearch: unknown, actorUserId?: string) {
+      const input = caseSearchSchema.parse(rawSearch);
+      if (input.owner !== "mine") return repo.listCases(input);
+      if (!actorUserId) throw new Error("Missing case owner");
+      return repo.listCases({ ...input, ownerUserId: actorUserId });
     },
 
     listIntakeItems(rawSearch: unknown) {
@@ -545,7 +557,11 @@ export function createAdoptionCoordinatorService({
       const audit = await getCoordinatorExportAuditRow(args.auditLogId);
       if (!audit) throw new Error("Export audit not found");
 
-      const built = await buildCoordinatorExport({ kind: audit.kind, rawSearch: audit.filters });
+      const built = await buildCoordinatorExport({
+        kind: audit.kind,
+        rawSearch: audit.filters,
+        actorUserId: args.actorUserId,
+      });
       const result: CoordinatorExportResult = {
         csv: built.csv,
         rowCount: built.rowCount,

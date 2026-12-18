@@ -289,6 +289,17 @@ function setup(
 }
 
 describe("createAdoptionCoordinatorService", () => {
+  test("My cases uses only the authenticated actor and keeps the overdue filter", async () => {
+    const { service, calls } = setup();
+    await service.listCases({ owner: "mine", ownerUserId: caseId, overdue: "true" }, adminId);
+    expect(calls[0]).toMatchObject({
+      name: "listCases",
+      payload: { owner: "mine", ownerUserId: adminId, overdue: true },
+    });
+    expect(() => service.listCases({ owner: "mine" })).toThrow("Missing case owner");
+    expect(() => service.listCases({ owner: "invalid" }, adminId)).toThrow();
+  });
+
   test("creates manual case after validating active case status", async () => {
     const repo = createRepo({
       async getStatus(id) {

@@ -479,6 +479,23 @@ function AuditSummary({
 }
 
 export function CaseDetail({ caseId }: CaseDetailProps) {
+  const returnSearch = useMemo(() => {
+    const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    return Object.fromEntries(
+      [...params]
+        .filter(([key]) =>
+          ["owner", "status", "animal", "open", "overdue", "page", "pageSize"].includes(key),
+        )
+        .map(([key, value]) => [
+          key,
+          key === "page" || key === "pageSize"
+            ? Number(value)
+            : key === "overdue" || key === "open"
+              ? value === "true"
+              : value,
+        ]),
+    );
+  }, []);
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(caseDetailCopy);
   const format = useAdminCopy(adoptionFormatCopy);
@@ -598,6 +615,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
       <div className="space-y-5 p-6">
         <Link
           to="/admin/applications"
+          search={returnSearch}
           className="inline-flex items-center gap-2 py-2 text-sm font-medium text-[var(--color-primary)] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -616,6 +634,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
       <div className="space-y-5 p-6">
         <Link
           to="/admin/applications"
+          search={returnSearch}
           className="inline-flex items-center gap-2 py-2 text-sm font-medium text-[var(--color-primary)] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -637,6 +656,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         <div className="space-y-2">
           <Link
             to="/admin/applications"
+            search={returnSearch}
             className="inline-flex items-center gap-2 py-2 text-sm font-medium text-[var(--color-primary)] hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />

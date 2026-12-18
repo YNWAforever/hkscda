@@ -12,6 +12,7 @@ import {
 
 import type { AdminRole, AdminStatus } from "../../lib/admin/access";
 import { taskCardTextFor } from "../../lib/operations/taskCardText";
+import { clearDashboardQueueSearch } from "../../lib/operations/queueNavigation";
 import { taskOverviewQueryOptions } from "../../lib/operations/taskOverviewQuery";
 import { useAdminLanguage } from "./adminI18n";
 import type { AdminNavigationGroup } from "./adminNav";
@@ -156,7 +157,10 @@ export function AdminQuickNav({
   function openEntry(entry: QuickEntry | undefined) {
     if (!entry) return;
     close();
-    void navigate({ to: entry.to });
+    if (entry.id.startsWith("task:") && entry.to.startsWith("/admin")) {
+      clearDashboardQueueSearch(entry.to);
+      window.location.assign(entry.to);
+    } else void navigate({ to: entry.to });
   }
 
   function onPanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {

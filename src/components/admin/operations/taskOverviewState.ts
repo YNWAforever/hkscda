@@ -24,6 +24,20 @@ export function orderTaskCards(cards: readonly TaskCard[]): TaskCard[] {
     const rank = taskRank(left) - taskRank(right);
     if (rank !== 0) return rank;
     if (left.metric.state === "ready" && right.metric.state === "ready") {
+      if (left.metric.count && right.metric.count) {
+        const urgency = (card: TaskCard) =>
+          card.key === "followup_overdue"
+            ? 0
+            : [
+                  "adoption_unassigned",
+                  "payment_pending",
+                  "volunteer_pending",
+                  "delivery_attention",
+                ].includes(card.key)
+              ? 1
+              : 2;
+        if (urgency(left) !== urgency(right)) return urgency(left) - urgency(right);
+      }
       if (right.metric.count !== left.metric.count) return right.metric.count - left.metric.count;
       const leftOldest = left.metric.oldestAt ?? "";
       const rightOldest = right.metric.oldestAt ?? "";

@@ -44,9 +44,9 @@ export function createCaseHandlers({
   return {
     listCases({ request }: HandlerContext) {
       return withErrors(async () => {
-        await requireCoordinator(request);
+        const actor = await requireCoordinator(request);
         const search = queryParams(request);
-        return jsonResponse(await service.listCases(search));
+        return jsonResponse(await service.listCases(search, actor.authUserId));
       });
     },
 

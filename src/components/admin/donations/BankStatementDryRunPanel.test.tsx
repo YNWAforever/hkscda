@@ -75,3 +75,31 @@ test("only exact one-to-one candidate rows expose snapshot selection", () => {
   expect(html).toContain('aria-label="選取第 1 行作確認預覽"');
   expect(html).not.toContain('aria-label="選取第 2 行作確認預覽"');
 });
+
+test("exception previews can reveal exact matches without leaving unmatched rows", () => {
+  const mixed = result(2);
+  mixed.summary.unmatched = 1;
+  mixed.summary.candidates = 1;
+  mixed.rows[0]!.status = "unmatched";
+  mixed.rows[0]!.candidateCount = 0;
+  mixed.rows[0]!.candidates = [];
+  mixed.rows[1]!.status = "candidate_exact";
+  mixed.rows[1]!.paymentHint = "HINT-2";
+
+  const unmatched = renderAdminInChinese(
+    <BankStatementDryRunPanel actorUserId="synthetic-finance" exceptions initialResult={mixed} />,
+  );
+  expect(unmatched).toContain("REF-1");
+  expect(unmatched).not.toContain("REF-2");
+
+  const allResults = renderAdminInChinese(
+    <BankStatementDryRunPanel
+      actorUserId="synthetic-finance"
+      exceptions
+      initialUnmatchedOnly={false}
+      initialResult={mixed}
+    />,
+  );
+  expect(allResults).toContain("REF-1");
+  expect(allResults).toContain("REF-2");
+});

@@ -134,22 +134,26 @@ export function BankStatementDryRunPanel({
   actorUserId,
   onPaymentsChanged,
   exceptions = false,
+  initialResult = null,
+  initialUnmatchedOnly,
 }: {
   actorUserId: string;
   onPaymentsChanged?: () => void;
   exceptions?: boolean;
+  initialResult?: BankStatementDryRunResult | null;
+  initialUnmatchedOnly?: boolean;
 }) {
   const copy = useAdminCopy(bankPanelCopy);
   const review = useAdminCopy(bankReviewCopy);
   const format = useAdminCopy(donationFormatCopy);
   const exceptionCopy = useAdminCopy(paymentExceptionsCopy);
-  const [unmatchedOnly, setUnmatchedOnly] = useState(exceptions);
+  const [unmatchedOnly, setUnmatchedOnly] = useState(initialUnmatchedOnly ?? exceptions);
   const fetchForActor = <T,>(path: string, init?: RequestInit) =>
     fetchAdminJson<T>(path, init, actorUserId);
   const operationStorageKey = `${operationStoragePrefix}:${actorUserId}`;
   const [file, setFile] = useState<File | null>(null);
   const [csvText, setCsvText] = useState<string | null>(null);
-  const [result, setResult] = useState<BankStatementDryRunResult | null>(null);
+  const [result, setResult] = useState<BankStatementDryRunResult | null>(initialResult);
   const [selectedOrdinals, setSelectedOrdinals] = useState<number[]>([]);
   const [operation, setOperation] = useState<BankMatchOperation | null>(null);
   const [page, setPage] = useState(1);
@@ -461,7 +465,7 @@ export function BankStatementDryRunPanel({
               </Button>
             </div>
           )}
-          {unmatchedOnly ? (
+          {exceptions && unmatchedOnly ? (
             <UnmatchedTransferQueue
               key={result.fileSha256}
               rows={result.rows.filter((row) => row.status === "unmatched")}

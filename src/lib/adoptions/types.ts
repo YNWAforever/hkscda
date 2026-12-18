@@ -78,6 +78,7 @@ export type CoordinatorTask = {
 
 export type AdoptionCaseSummary = {
   id: string;
+  assignedTo?: string | null;
   applicantName: string;
   applicantPhone: string;
   applicantEmail: string | null;

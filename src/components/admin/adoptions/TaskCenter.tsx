@@ -41,7 +41,12 @@ export function TaskCenter() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.taskCenter;
   const [q, setQ] = useState("");
-  const [due, setDue] = useState<TaskCenterDueFilter>("all");
+  const [due, setDue] = useState<TaskCenterDueFilter>(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("due") === "overdue"
+      ? "overdue"
+      : "all",
+  );
   const [priority, setPriority] = useState<TaskCenterPriorityFilter>("all");
   const [assignedTo, setAssignedTo] = useState("");
   const [openOnly, setOpenOnly] = useState(true);

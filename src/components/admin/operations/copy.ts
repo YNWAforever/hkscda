@@ -8,6 +8,19 @@ import { formatAdminDateTime, formatAdminDateTimeOrNull } from "../i18n/format";
  */
 export const operationsCopy = defineAdminCopy({
   zh: {
+    shortcuts: {
+      heading: "快速操作",
+      mine: "我的領養個案",
+      cases: "全部領養個案",
+      animal: "新增動物",
+      intake: "新增領養申請",
+      volunteers: "今日義工",
+      content: "新增內容",
+      scheduled: "已排期內容",
+      transfers: "未配對銀行轉帳",
+      photos: "待補相片的貓狗",
+      empty: "顯示沒有待辦的工作區",
+    },
     page: {
       title: "待辦總覽",
       description: "按你目前的職員權限顯示工作量。未能讀取的來源會顯示未知，請到工作區核對及處理。",
@@ -30,6 +43,19 @@ export const operationsCopy = defineAdminCopy({
     },
   },
   en: {
+    shortcuts: {
+      heading: "Quick actions",
+      mine: "My adoption cases",
+      cases: "All adoption cases",
+      animal: "Add animal",
+      intake: "New application",
+      volunteers: "Volunteers today",
+      content: "New content",
+      scheduled: "Scheduled content",
+      transfers: "Unmatched transfers",
+      photos: "Cats and dogs missing photos",
+      empty: "Show empty queues",
+    },
     page: {
       title: "Task overview",
       description:

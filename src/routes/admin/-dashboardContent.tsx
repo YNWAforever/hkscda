@@ -11,6 +11,8 @@ import {
 } from "../../lib/animals/adminListState";
 
 import { AnimalsTable } from "../../components/admin/AnimalsTable";
+import { MediaRepairQueue } from "../../components/admin/MediaRepairQueue";
+import { operationsCopy } from "../../components/admin/operations/copy";
 import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFramingPanel";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
@@ -48,6 +50,7 @@ export function AdminDashboardContent({
   const queryClient = useQueryClient();
   const { copy } = useAdminLanguage();
   const page = useAdminCopy(dashboardCopy);
+  const dashboard = useAdminCopy(operationsCopy).shortcuts;
   const [tabMemory, setTabMemory] = useState<AnimalTabMemory>({});
   const animalSection =
     section === "cat" || section === "dog" || section === "sponsor" ? section : null;
@@ -74,7 +77,7 @@ export function AdminDashboardContent({
     queryKey: ["admin-animals", section, identity?.admin.id, search],
     queryFn: ({ signal }) =>
       fetchAdminJson<{ animals: Animal[]; total: number; page: number }>(
-        `/api/admin/animals/list?${new URLSearchParams({ section, q: search.q, archived: String(search.archived), status: search.status, page: String(search.page), missingPhoto: String(missingPhoto), ...(search.attention && { attention: search.attention }) })}`,
+        `/api/admin/animals/list?${new URLSearchParams({ section, q: search.q, archived: String(search.archived), status: search.status, page: String(search.page), missingPhoto: String(missingPhoto), ...(search.combined && { combined: "true" }), ...(search.attention && { attention: search.attention }) })}`,
         { signal },
       ),
     enabled: identity != null && isAnimalSection && !showPledgeReview,
@@ -96,7 +99,11 @@ export function AdminDashboardContent({
     <div className="min-w-0 space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 tabIndex={-1} className="text-xl font-bold">
-          {animalSection ? page.animalHeadings[animalSection] : copy.dashboard.title[section]}
+          {search.combined
+            ? dashboard.photos
+            : animalSection
+              ? page.animalHeadings[animalSection]
+              : copy.dashboard.title[section]}
         </h1>
         {section === "payments" ? (
           canViewSupporters ? (
@@ -197,6 +204,13 @@ export function AdminDashboardContent({
         </Suspense>
       ) : (
         <>
+          {typeof window !== "undefined" &&
+            window.location.hash === "#media-repairs" &&
+            identity?.admin.role === "admin" && (
+              <section id="media-repairs">
+                <MediaRepairQueue />
+              </section>
+            )}
           {missingPhoto && animalsQuery.isSuccess ? (
             <p
               role="status"
