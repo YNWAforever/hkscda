@@ -12,6 +12,7 @@ export type AdminListSearch = {
   section: (typeof adminSections)[number];
   q: string;
   missingPhoto?: boolean;
+  combined?: boolean;
   attention?: AnimalAttentionFilter;
   archived: boolean;
   status: (typeof animalListStatuses)[number];
@@ -57,6 +58,8 @@ export function parseAdminListSearch(input: unknown): AdminListSearch {
     result.missingPhoto = false;
   if (animalAttentionFilters.includes(value.attention as AnimalAttentionFilter))
     result.attention = value.attention as AnimalAttentionFilter;
+  if (result.section === "cat" && result.missingPhoto && booleanValue(value.combined))
+    result.combined = true;
   return result;
 }
 
@@ -74,6 +77,7 @@ export function animalEditorSearch(search: Record<string, unknown>): AnimalEdito
     ...(filters.status !== "all" && { status: filters.status }),
     ...(filters.archived && { archived: true }),
     ...(filters.missingPhoto && { missingPhoto: true }),
+    ...(filters.combined && { combined: true }),
     ...(filters.attention && { attention: filters.attention }),
     ...(filters.page !== 1 && { page: filters.page }),
   };
@@ -89,6 +93,7 @@ export function rememberAnimalTab(
     ...memory,
     [section]: {
       ...(state.missingPhoto && { missingPhoto: true }),
+      ...(state.combined && { combined: true }),
       ...(state.attention && { attention: state.attention }),
       q: state.q,
       archived: state.archived,

@@ -34,6 +34,7 @@ import { caseSelectionCopy } from "./copy";
 import { ExportButton } from "./ExportButton";
 import { adoptionFormatCopy } from "./formatCopy";
 import { AdoptionAssignmentBulkPanel } from "./AdoptionAssignmentBulkPanel";
+import { CaseAssignment } from "./CaseAssignment";
 import {
   parseListPage,
   useListQueryState,
@@ -71,6 +72,8 @@ export function CaseListStatusFilterError({
 }
 
 type CaseFilters = {
+  owner: "all" | "mine" | "unassigned";
+  overdue: boolean;
   statusId: string;
   animalType: string;
   openOnly: boolean;
@@ -82,8 +85,11 @@ const CASE_ROUTE: ListRouteState<CaseFilters> = {
     const status = params.get("status");
     const animal = params.get("animal");
     const size = Number(params.get("pageSize"));
+    const owner = params.get("owner");
     return {
       filters: {
+        owner: owner === "mine" || owner === "unassigned" ? owner : "all",
+        overdue: params.get("overdue") === "true",
         statusId: status && /^[0-9a-f-]{36}$/i.test(status) ? status : "all",
         animalType: ANIMAL_TYPE_OPTIONS.includes(animal as (typeof ANIMAL_TYPE_OPTIONS)[number])
           ? animal!
@@ -97,6 +103,10 @@ const CASE_ROUTE: ListRouteState<CaseFilters> = {
     };
   },
   write(params, filters, page) {
+    if (filters.owner === "all") params.delete("owner");
+    else params.set("owner", filters.owner);
+    if (filters.overdue) params.set("overdue", "true");
+    else params.delete("overdue");
     if (filters.statusId === "all") params.delete("status");
     else params.set("status", filters.statusId);
     if (filters.animalType === "all") params.delete("animal");
@@ -119,9 +129,11 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
   const copy = pageCopy.caseList;
   const selection = useAdminCopy(caseSelectionCopy);
   const format = useAdminCopy(adoptionFormatCopy);
-  const listState = useListQueryState({
+  const listState = useListQueryState<CaseFilters>({
     key: "adoption-cases",
     initialFilters: {
+      owner: "all",
+      overdue: false,
       statusId: "all",
       animalType: "all",
       openOnly: true,
@@ -130,14 +142,50 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     routeState: CASE_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
-  const { statusId, animalType, openOnly, pageSize } = filters;
+  const { statusId, animalType, openOnly, pageSize, owner, overdue } = filters;
   const identity = useQuery(adminIdentityQueryOptions());
   const isAdmin = identity.data?.admin.role === "admin";
+  const actor = identity.data?.admin.authUserId;
+  const [assigning, setAssigning] = useState<{
+    item: AdoptionCaseSummary;
+    actor: string;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const [notice, setNotice] = useState("");
+  const presetKey = `hkscda.admin.list.query.case-preset.${actor}`;
+  const [preset, setPreset] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setPreset(actor ? sessionStorage.getItem(presetKey) : null);
+    } catch {
+      setPreset(null);
+    }
+  }, [actor, presetKey]);
+  const returnParams = new URLSearchParams();
+  CASE_ROUTE.write(returnParams, filters, page);
+  const returnSearch = Object.fromEntries(
+    [...returnParams].map(([key, value]) => [
+      key,
+      key === "page" || key === "pageSize"
+        ? Number(value)
+        : key === "overdue" || key === "open"
+          ? value === "true"
+          : value,
+    ]),
+  );
   const [minAgeDays, setMinAgeDays] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
   const [selectionError, setSelectionError] = useState("");
-  const filterKey = JSON.stringify([query, statusId, animalType, openOnly, minAgeDays]);
+  const filterKey = JSON.stringify([
+    query,
+    statusId,
+    animalType,
+    openOnly,
+    minAgeDays,
+    owner,
+    overdue,
+  ]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
   const [bulkOpen, setBulkOpen] = useState(bulkInitiallyOpen);
   const bulkVisible = bulkOpen || effectiveSelectedIds.length > 0;
@@ -167,17 +215,19 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     () =>
       buildCaseListSearchParams({
         q: query,
+        owner,
+        overdue,
         statusId: statusId === "all" ? "" : statusId,
         animalType: animalType === "all" ? "" : animalType,
         openOnly,
         page,
         pageSize,
       }),
-    [animalType, openOnly, page, pageSize, query, statusId],
+    [animalType, openOnly, page, pageSize, query, statusId, owner, overdue],
   );
 
   const { data, error, isLoading, isFetching, refetch } = useQuery<CaseListResponse, Error>({
-    queryKey: ["adoption-cases", searchParams.toString()],
+    queryKey: ["adoption-cases", searchParams.toString(), actor],
     queryFn: ({ signal }) =>
       fetchCoordinatorJson<CaseListResponse>("/api/admin/adoptions/cases?" + searchParams, {
         signal,
@@ -188,6 +238,11 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
 
   const cases = data?.cases ?? [];
   const total = data?.total ?? 0;
+  useEffect(() => {
+    if (data && !isFetching && !error && page > Math.max(1, Math.ceil(total / pageSize))) {
+      setPage(Math.max(1, Math.ceil(total / pageSize)));
+    }
+  }, [data, error, isFetching, page, pageSize, setPage, total]);
   const selectionDisabled =
     selectionBusy || isFetching || listState.isDebouncing || !data || Boolean(error);
   function toggleSelected(id: string) {
@@ -229,6 +284,8 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
           async (nextPage, limit) => {
             const params = buildCaseListSearchParams({
               q: query,
+              owner,
+              overdue,
               statusId,
               animalType,
               openOnly,
@@ -256,6 +313,33 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     return pageCopy.animalTypes[key];
   }
 
+  function ownerAction(item: AdoptionCaseSummary) {
+    if (item.assignedTo) return item.assignedTo === actor ? selection.mine : selection.assigned;
+    if (
+      !isAdmin ||
+      !actor ||
+      item.assignedTo !== null ||
+      item.closedAt ||
+      !item.status.isActive ||
+      item.status.isClosing ||
+      item.status.isFinal
+    )
+      return selection.unassigned;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        disabled={selectionDisabled}
+        onClick={(event) => {
+          setNotice("");
+          setAssigning({ item, actor, trigger: event.currentTarget });
+        }}
+      >
+        {selection.assign}
+      </Button>
+    );
+  }
   const selectionColumn: DataTableColumn<AdoptionCaseSummary> = {
     id: "bulk-select",
     header: selection.select,
@@ -285,6 +369,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
           <Link
             to="/admin/applications/$id"
             params={{ id: c.id }}
+            search={returnSearch}
             className="font-semibold text-[var(--color-primary)] hover:underline"
           >
             {c.applicantName}
@@ -332,6 +417,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
       className: "w-40",
       cell: (c) => <StatusBadge status={c.status} />,
     },
+    { id: "owner", header: selection.owner, cell: ownerAction },
   ];
 
   function renderCaseCard(c: AdoptionCaseSummary) {
@@ -353,6 +439,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
             <Link
               to="/admin/applications/$id"
               params={{ id: c.id }}
+              search={returnSearch}
               className="font-semibold text-[var(--color-primary)] hover:underline"
             >
               {c.applicantName}
@@ -369,15 +456,38 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         <div className="text-xs text-[var(--color-text-muted)]">
           {formatFallback(c.applicantPhone)} · {format.date(c.createdAt)}
         </div>
+        <div>{ownerAction(c)}</div>
       </div>
     );
   }
 
   return (
     <div className="space-y-5 p-6">
+      {assigning && isAdmin && actor && actor === assigning.actor && (
+        <CaseAssignment
+          item={assigning.item}
+          actor={actor}
+          onClose={(saved) => {
+            setAssigning(null);
+            if (saved) setNotice(selection.saved);
+            window.requestAnimationFrame(() =>
+              (assigning.trigger.isConnected
+                ? assigning.trigger
+                : document.getElementById("case-queue-title")
+              )?.focus(),
+            );
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--color-panel)]">{copy.title}</h1>
+          <h1
+            id="case-queue-title"
+            tabIndex={-1}
+            className="text-2xl font-bold text-[var(--color-panel)]"
+          >
+            {copy.title}
+          </h1>
           <p className="text-sm text-[var(--color-text-muted)]">{copy.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -394,6 +504,65 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label={selection.owner}>
+        {(["all", "unassigned", "mine"] as const).map((scope) => (
+          <Button
+            key={scope}
+            type="button"
+            variant={scope === owner ? "default" : "outline"}
+            aria-pressed={owner === scope}
+            onClick={() => {
+              setNotice("");
+              changeFilter({ owner: scope });
+            }}
+          >
+            {selection[scope]}
+          </Button>
+        ))}
+        <Button
+          type="button"
+          variant={overdue ? "default" : "outline"}
+          aria-pressed={overdue}
+          onClick={() => {
+            setNotice("");
+            changeFilter({ overdue: !overdue });
+          }}
+        >
+          {selection.overdue}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!actor}
+          onClick={() => {
+            try {
+              const params = new URLSearchParams();
+              CASE_ROUTE.write(params, filters, 1);
+              sessionStorage.setItem(presetKey, params.toString());
+              setPreset(params.toString());
+              setNotice(selection.filtersSaved);
+            } catch {
+              setNotice(selection.storageError);
+            }
+          }}
+        >
+          {selection.saveFilters}
+        </Button>
+        {preset !== null && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setNotice("");
+              listState.clearQuery();
+              changeFilter(CASE_ROUTE.read(new URLSearchParams(preset), filters).filters);
+            }}
+          >
+            {selection.restoreFilters}
+          </Button>
+        )}
+      </div>
+      {notice && <p role="status">{notice}</p>}
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
         {/* Two columns until xl: at 1024px beside the sidebar the four fixed columns clipped the last one. */}
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[minmax(260px,1fr)_220px_180px_auto]">
@@ -545,6 +714,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
             statusEligible={statusEligible}
             minAgeDays={minAgeDays}
             onMinAgeDaysChange={setMinAgeDays}
+            onApplied={() => void refetch()}
           />
         </section>
       )}

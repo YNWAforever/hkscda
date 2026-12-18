@@ -8,22 +8,22 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   adoption_unassigned: {
     label: "待分派領養個案",
     guidance: "按等候時間檢查未分派個案，先指派跟進人。",
-    href: "/admin/coordinator/inbox",
+    href: "/admin/applications?owner=unassigned",
   },
   followup_overdue: {
     label: "逾期待跟進",
     guidance: "檢查到期任務，記錄下一步及跟進日期。",
-    href: "/admin/coordinator/tasks",
+    href: "/admin/coordinator/tasks?due=overdue",
   },
   volunteer_pending: {
     label: "待核實義工登記",
     guidance: "核對身份、政策同意及資格，再安排審核。",
-    href: "/admin/volunteers",
+    href: "/admin/volunteers/tasks?pending_scope=all",
   },
   animal_missing_photo: {
     label: "待補相片動物",
     guidance: "補上已核實的動物相片及資料，再交內容審核。",
-    href: "/admin?section=cat&missingPhoto=true",
+    href: "/admin?section=cat&missingPhoto=true&combined=true",
   },
   sponsorship_proof_pending: {
     label: "待核實助養憑證",
@@ -38,7 +38,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   payment_pending: {
     label: "待對帳款項",
     guidance: "核對付款證據及對帳資料，再逐筆確認款項。",
-    href: "/admin?section=payments",
+    href: "/admin?section=payments#manual-confirmations",
   },
   delivery_attention: {
     label: "收條／通知需處理",
@@ -48,7 +48,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   content_drafts: {
     label: "待審內容草稿",
     guidance: "核對資料來源及內容預覽，再安排送審。",
-    href: "/admin/content",
+    href: "/admin/content?status=draft",
   },
   content_expired: {
     label: "已過期內容",
@@ -58,7 +58,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   media_failed: {
     label: "公開媒體修復失敗",
     guidance: "查看失敗媒體，修復後再核對公開相片。",
-    href: "/admin?section=cat",
+    href: "/admin?section=cat#media-repairs",
   },
 };
 

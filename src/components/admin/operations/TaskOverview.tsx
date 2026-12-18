@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
+import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
 import { taskOverviewQueryOptions } from "../../../lib/operations/taskOverviewQuery";
 import { cn } from "../../../lib/utils";
 import { useAdminLanguage } from "../adminI18n";
@@ -16,6 +17,9 @@ import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
 export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
   const { language } = useAdminLanguage();
   const copy = pickAdminCopy(operationsCopy, language).guidance;
+  const shortcuts = pickAdminCopy(operationsCopy, language).shortcuts;
+  const [showEmpty, setShowEmpty] = useState(false);
+  const hasEmpty = cards.some((card) => card.metric.state === "ready" && !card.metric.count);
   // Every queue read and empty: one "nothing to do" instead of a card per empty queue.
   if (hasNoOpenTasks(cards)) {
     return (
@@ -44,7 +48,7 @@ export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
           const unavailable = card.metric.state === "unavailable";
           const empty = card.metric.state === "ready" && card.metric.count === 0;
           return (
-            <li key={card.key}>
+            <li key={card.key} hidden={empty && !showEmpty}>
               <article
                 className={cn(
                   "group relative flex h-full flex-col rounded-lg border p-4 transition-colors",
@@ -79,19 +83,30 @@ export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
                     {copy.oldest(card.metric.oldestAt)}
                   </p>
                 ) : null}
-                <Link
-                  to={card.href}
+                <a
+                  href={card.href}
+                  onClick={() => clearDashboardQueueSearch(card.href)}
                   className="mt-auto inline-flex min-h-11 items-center gap-1 pt-2 text-sm font-medium text-[var(--color-primary)] underline-offset-4 after:absolute after:inset-0 after:rounded-lg group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 >
                   <span className="sr-only">{text.label}: </span>
                   {copy.openWorkspace}
                   <ArrowRight className="h-4 w-4" aria-hidden />
-                </Link>
+                </a>
               </article>
             </li>
           );
         })}
       </ul>
+      {hasEmpty && (
+        <label className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showEmpty}
+            onChange={(event) => setShowEmpty(event.target.checked)}
+          />
+          {shortcuts.empty}
+        </label>
+      )}
     </section>
   );
 }
@@ -119,7 +134,40 @@ export function TaskOverview() {
       />
     );
   }
-  return <TaskOverviewView cards={query.data?.cards ?? []} />;
+  const actions = pickAdminCopy(operationsCopy, language).shortcuts;
+  const links = [
+    ...(admin.role === "treasurer"
+      ? []
+      : [
+          [actions.mine, "/admin/applications?owner=mine"],
+          [actions.cases, "/admin/applications"],
+          [actions.intake, "/admin/coordinator/intake"],
+          [actions.animal, "/admin/animals/new"],
+          [actions.volunteers, "/admin/volunteers"],
+          [actions.content, "/admin/content/new"],
+          [actions.scheduled, "/admin/content?quality=scheduled"],
+        ]),
+    ...(admin.role === "staff"
+      ? []
+      : [[actions.transfers, "/admin?section=payments#unmatched-transfers"]]),
+  ];
+  return (
+    <>
+      <nav className="flex flex-wrap gap-2" aria-label={actions.heading}>
+        {links.map(([label, href]) => (
+          <a
+            key={href}
+            href={href}
+            onClick={() => clearDashboardQueueSearch(href)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-medium hover:bg-[var(--color-primary-highlight)]"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+      <TaskOverviewView cards={query.data?.cards ?? []} />
+    </>
+  );
 }
 
 /** The task overview page: heading, introduction and the cards. */

@@ -110,8 +110,16 @@ export function PaymentsReconcile() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
   const exceptions = useAdminCopy(paymentExceptionsCopy);
-  const [exceptionView, setExceptionView] = useState<"manual" | "transfers" | null>(null);
-  const [bankMounted, setBankMounted] = useState(false);
+  const [exceptionView, setExceptionView] = useState<"manual" | "transfers" | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : window.location.hash === "#manual-confirmations"
+        ? "manual"
+        : window.location.hash === "#unmatched-transfers"
+          ? "transfers"
+          : null,
+  );
+  const [bankMounted, setBankMounted] = useState(exceptionView === "transfers");
   const manualTab = useRef<HTMLButtonElement>(null);
   const format = useAdminCopy(donationFormatCopy);
   const { filters, query, queryInput, page, setPage, changeFilter, isDebouncing } =

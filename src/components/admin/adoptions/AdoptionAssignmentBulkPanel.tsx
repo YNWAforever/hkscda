@@ -23,6 +23,7 @@ export function AdoptionAssignmentBulkPanel({
   statusEligible,
   minAgeDays,
   onMinAgeDaysChange,
+  onApplied,
 }: {
   selectedIds: string[];
   filterKey: string;
@@ -31,6 +32,7 @@ export function AdoptionAssignmentBulkPanel({
   statusEligible: boolean;
   minAgeDays: number;
   onMinAgeDaysChange: (value: number) => void;
+  onApplied?: () => void;
 }) {
   const copy = useAdminCopy(assignmentBulkCopy);
   const { language } = useAdminLanguage();
@@ -156,6 +158,7 @@ export function AdoptionAssignmentBulkPanel({
       }
     } finally {
       setBusy(false);
+      onApplied?.();
     }
   }
   const assigneeLabel = (id: string | null) =>

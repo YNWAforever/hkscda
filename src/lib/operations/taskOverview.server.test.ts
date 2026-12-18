@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { readTaskOverview, selectTaskDefinitions } from "./taskOverview.server";
 
-test("each role receives only its own actionable 3-5 task destinations", () => {
+test("each role receives only its permitted task destinations", () => {
   const staff = selectTaskDefinitions("staff");
   const treasurer = selectTaskDefinitions("treasurer");
   const admin = selectTaskDefinitions("admin");
   for (const cards of [staff, treasurer, admin]) {
     expect(cards.length).toBeGreaterThanOrEqual(3);
-    expect(cards.length).toBeLessThanOrEqual(5);
+    expect(new Set(cards.map((card) => card.key)).size).toBe(cards.length);
     expect(cards.every((card) => card.href.startsWith("/admin"))).toBe(true);
   }
   expect(treasurer.map((card) => card.key)).not.toContain("adoption_unassigned");
@@ -17,7 +17,14 @@ test("each role receives only its own actionable 3-5 task destinations", () => {
     href: "/admin/content?quality=expired",
   });
   expect(staff.find((card) => card.key === "animal_missing_photo")?.href).toBe(
-    "/admin?section=cat&missingPhoto=true",
+    "/admin?section=cat&missingPhoto=true&combined=true",
+  );
+  expect(admin).toHaveLength(11);
+  expect(admin.find((card) => card.key === "adoption_unassigned")?.href).toBe(
+    "/admin/applications?owner=unassigned",
+  );
+  expect(treasurer.find((card) => card.key === "payment_pending")?.href).toBe(
+    "/admin?section=payments#manual-confirmations",
   );
   // Proof review is a treasurer/admin action; staff no longer get this card (BUG-28).
   expect(treasurer.find((card) => card.key === "sponsorship_proof_pending")?.href).toBe(

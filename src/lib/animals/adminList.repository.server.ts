@@ -34,9 +34,12 @@ export function createAnimalAdminList(client: SupabaseClient) {
             : ANIMAL_ADMIN_SUMMARY_COLUMNS,
           { count: "exact" },
         )
-        .eq(filter.column, filter.value)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false });
+      query =
+        input.combined && missingPhoto
+          ? query.in("type", ["cat", "dog"])
+          : query.eq(filter.column, filter.value);
       if (!input.archived) query = query.is("retired_at", null);
       if (input.status !== "all") query = query.eq("status", input.status);
       if (missingPhoto) query = query.or("image_url.is.null,image_url.eq.");

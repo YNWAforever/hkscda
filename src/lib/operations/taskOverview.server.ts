@@ -26,17 +26,17 @@ export type TaskRepository = {
 };
 
 const hrefs: Record<TaskKey, string> = {
-  adoption_unassigned: "/admin/coordinator/inbox",
-  followup_overdue: "/admin/coordinator/tasks",
-  volunteer_pending: "/admin/volunteers",
-  animal_missing_photo: "/admin?section=cat&missingPhoto=true",
+  adoption_unassigned: "/admin/applications?owner=unassigned",
+  followup_overdue: "/admin/coordinator/tasks?due=overdue",
+  volunteer_pending: "/admin/volunteers/tasks?pending_scope=all",
+  animal_missing_photo: "/admin?section=cat&missingPhoto=true&combined=true",
   sponsorship_proof_pending: "/admin/sponsorships?proof=pending",
   sponsorship_followup: "/admin/sponsorships?status=needs_followup",
-  payment_pending: "/admin?section=payments",
+  payment_pending: "/admin?section=payments#manual-confirmations",
   delivery_attention: "/admin?section=payments#delivery-jobs",
-  content_drafts: "/admin/content",
+  content_drafts: "/admin/content?status=draft",
   content_expired: "/admin/content?quality=expired",
-  media_failed: "/admin?section=cat",
+  media_failed: "/admin?section=cat#media-repairs",
 };
 
 // The text is zh-HK, as it always was: the admin screen looks up the English text by key.
@@ -60,6 +60,12 @@ const roleKeys: Record<AdminRole, TaskKey[]> = {
     "sponsorship_followup",
   ],
   admin: [
+    "followup_overdue",
+    "volunteer_pending",
+    "animal_missing_photo",
+    "payment_pending",
+    "sponsorship_proof_pending",
+    "sponsorship_followup",
     "content_drafts",
     "content_expired",
     "media_failed",
@@ -140,6 +146,7 @@ function specFor(key: Exclude<TaskKey, "media_failed">, now: string): CountSpec 
         table: "animals",
         oldest: "created_at",
         filters: [
+          { op: "or", column: "", value: "type.eq.cat,type.eq.dog" },
           { op: "or", column: "", value: "image_url.is.null,image_url.eq." },
           { op: "is", column: "retired_at", value: null },
         ],
@@ -160,7 +167,10 @@ function specFor(key: Exclude<TaskKey, "media_failed">, now: string): CountSpec 
       return {
         table: "payment",
         oldest: "created_at",
-        filters: [{ op: "eq", column: "status", value: "pending" }],
+        filters: [
+          { op: "eq", column: "status", value: "pending" },
+          { op: "or", column: "", value: "provider.eq.fps,provider.eq.payme,provider.eq.manual" },
+        ],
       };
     case "delivery_attention":
       return {

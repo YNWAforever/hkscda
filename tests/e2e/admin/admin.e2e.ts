@@ -625,6 +625,255 @@ describe("supporter bulk selection", () => {
   );
 });
 
+describe("daily dashboard and adoption queue", () => {
+  for (const role of ["admin", "staff", "treasurer"] as const) {
+    test(
+      `${role} can follow permitted queues and retain case filters`,
+      async () => {
+        const english = role !== "admin";
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 844 });
+        const actor = ACCOUNTS[role]!.id;
+        const id = crypto.randomUUID();
+        const stage = crypto.randomUUID();
+        const stamp = "2026-12-01T08:00:00Z";
+        let owner: string | null = null;
+        let applied = 0;
+        const operationId = crypto.randomUUID();
+        const status = {
+          id: stage,
+          category: "adoption_case",
+          key: "pending",
+          label_zh: "Pending",
+          label_en: "Pending",
+          is_active: true,
+          is_closing: false,
+          is_final: false,
+          sort_order: 1,
+          color: null,
+        };
+        const row = {
+          id,
+          applicant_name: "Fixture applicant",
+          applicant_phone: "00000000",
+          applicant_email: null,
+          animal_type: "cat",
+          requested_animal_id: null,
+          created_at: stamp,
+          closed_at: null,
+          status_id: stage,
+        };
+        const jsonRows = (rows: unknown[]) =>
+          Response.json(rows, {
+            headers: {
+              "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
+            },
+          });
+        fake.respond("/rest/v1/rpc/admin_task_overview", async (request) => {
+          const args = await request.json();
+          expect(args.p_role).toBe(role);
+          return Response.json(
+            [
+              "adoption_unassigned",
+              "payment_pending",
+              "volunteer_pending",
+              "followup_overdue",
+              "animal_missing_photo",
+              "content_drafts",
+              "content_expired",
+              "media_failed",
+              "delivery_attention",
+              "sponsorship_proof_pending",
+              "sponsorship_followup",
+            ].map((key) => ({
+              task_key: key,
+              item_count: key === "sponsorship_followup" ? 0 : 1,
+              oldest_at: stamp,
+            })),
+          );
+        });
+        fake.respond("/rest/v1/coordinator_status", () => jsonRows([status]));
+        fake.respond("/rest/v1/adoption_case", (request) => {
+          const params = new URL(request.url).searchParams;
+          const assigned = params.get("assigned_to");
+          if (assigned && assigned !== "is.null") expect(assigned).toBe(`eq.${actor}`);
+          if (params.has("overdue.due_at"))
+            expect(params.get("overdue.completed_at")).toBe("is.null");
+          return jsonRows(
+            assigned && assigned !== (owner ? `eq.${owner}` : "is.null")
+              ? []
+              : [{ ...row, assigned_to: owner }],
+          );
+        });
+        await page.route(`**/api/admin/adoptions/cases/${id}`, (route) =>
+          route.fulfill({
+            json: {
+              case: {
+                id,
+                applicantName: row.applicant_name,
+                animalType: "cat",
+                createdAt: stamp,
+                closedAt: null,
+                status: {
+                  id: stage,
+                  category: "adoption_case",
+                  key: "pending",
+                  labelZh: "Pending",
+                  labelEn: "Pending",
+                  isActive: true,
+                },
+                matches: [],
+                followups: [],
+                assessment: {},
+                preferences: {},
+                publicAdoption: null,
+                successfulAdoption: null,
+              },
+            },
+          }),
+        );
+        await page.route("**/api/admin/access/users", (route) =>
+          route.fulfill({
+            json: {
+              users: [
+                { authUserId: actor, role, status: "active", email: "fixture@example.invalid" },
+              ],
+            },
+          }),
+        );
+        const receipt = () =>
+          Response.json({
+            operationId,
+            assigneeUserId: actor,
+            statusId: stage,
+            items: [
+              {
+                entityId: id,
+                status: applied ? "succeeded" : "pending",
+                beforeAssignee: null,
+                afterAssignee: actor,
+              },
+            ],
+          });
+        fake.respond("/rest/v1/rpc/create_adoption_assignment_bulk_preview", async (request) => {
+          const args = await request.json();
+          expect(args.p_ids).toEqual([id]);
+          expect(args.p_assignee).toBe(actor);
+          expect(args.p_actor).toBe(actor);
+          return receipt();
+        });
+        fake.respond("/rest/v1/rpc/get_adoption_assignment_bulk_operation", receipt);
+        fake.respond("/rest/v1/rpc/apply_adoption_assignment_bulk_item", async (request) => {
+          const args = await request.json();
+          expect(args.p_case).toBe(id);
+          expect(args.p_actor).toBe(actor);
+          owner = actor;
+          applied++;
+          return Response.json({ status: "succeeded" });
+        });
+        await page.route("**/api/admin/payments?*", (route) =>
+          route.fulfill({
+            json: {
+              payments: [],
+              receipts: [],
+              total: 0,
+              summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+            },
+          }),
+        );
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        const adoptionLink = page.locator('article a[href="/admin/applications?owner=unassigned"]');
+        const manual = page.locator('article a[href$="#manual-confirmations"]');
+        await page.locator("article a").first().waitFor();
+        if (role === "treasurer") {
+          expect(await adoptionLink.count()).toBe(0);
+          await manual.press("Enter");
+          await page
+            .getByText("No manual payments awaiting confirmation.", { exact: true })
+            .waitFor();
+          expect(applied).toBe(0);
+          return;
+        }
+        expect(await manual.count()).toBe(role === "admin" ? 1 : 0);
+        expect(await page.locator('article a[href*="pending_scope=all"]').count()).toBe(1);
+        await page.evaluate(() =>
+          sessionStorage.setItem("hkscda.admin.list.query.adoption-cases", "Old search"),
+        );
+        await adoptionLink.press("Enter");
+        const application = page.getByRole("link", { name: "Fixture applicant", exact: true });
+        await application.waitFor();
+        expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+        expect(
+          await page.locator("input[placeholder]").filter({ visible: true }).first().inputValue(),
+        ).toBe("");
+        const scope = page.getByRole("button", {
+          name: english ? "Unassigned" : "未分派",
+          exact: true,
+        });
+        expect(await scope.getAttribute("aria-pressed")).toBe("true");
+        await page
+          .getByRole("button", { name: english ? "Save filters" : "儲存篩選", exact: true })
+          .press("Enter");
+        await page
+          .getByRole("button", { name: english ? "My cases" : "我的個案", exact: true })
+          .press("Enter");
+        await application.waitFor({ state: "hidden" });
+        await page
+          .getByRole("button", {
+            name: english ? "Use saved filters" : "套用已儲存篩選",
+            exact: true,
+          })
+          .press("Enter");
+        await application.press("Enter");
+        await page
+          .getByRole("link", { name: english ? "Back to cases" : "返回個案", exact: true })
+          .press("Enter");
+        await application.waitFor();
+        expect(await scope.getAttribute("aria-pressed")).toBe("true");
+        const assign = page.getByRole("button", {
+          name: english ? "Assign case" : "分派個案",
+          exact: true,
+        });
+        await page.locator('section[aria-busy="false"]').filter({ has: application }).waitFor();
+        const overdue = page.getByRole("button", {
+          name: english ? "Overdue follow-ups" : "逾期跟進",
+          exact: true,
+        });
+        const updated = page.waitForResponse(
+          (response) =>
+            response.url().includes("/adoptions/cases?") && response.url().includes("overdue=true"),
+        );
+        await overdue.press("Enter");
+        expect((await updated).ok()).toBe(true);
+        await page.locator('section[aria-busy="false"]').filter({ has: application }).waitFor();
+        if (role === "admin") {
+          await assign.and(page.locator(":enabled")).press("Enter");
+          const dialog = page.getByRole("dialog");
+          await dialog.getByRole("button", { name: "確認分派", exact: true }).waitFor();
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          expect(applied).toBe(0);
+          await assign.and(page.locator(":enabled")).press("Enter");
+          await dialog.getByRole("button", { name: "確認分派", exact: true }).click();
+          await page.getByText("已分派個案。", { exact: true }).waitFor();
+          expect(applied).toBe(1);
+          await application.waitFor({ state: "hidden" });
+          await page.getByRole("button", { name: "我的個案", exact: true }).press("Enter");
+          await application.waitFor();
+        } else {
+          expect(await assign.count()).toBe(0);
+          expect(applied).toBe(0);
+        }
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
+
 describe("payment exceptions queue", () => {
   for (const role of ["admin", "treasurer", "staff"] as const) {
     test(

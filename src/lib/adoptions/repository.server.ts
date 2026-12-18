@@ -94,6 +94,7 @@ type StatusRow = {
 
 type AdoptionCaseRow = {
   id: string;
+  assigned_to?: string | null;
   public_application_id: string | null;
   status_id: string;
   requested_animal_id: string | null;
@@ -526,6 +527,7 @@ function mapCaseSummary(
   return {
     id: row.id,
     applicantName: row.applicant_name,
+    assignedTo: row.assigned_to,
     applicantPhone: row.applicant_phone,
     applicantEmail: row.applicant_email,
     animalType: row.animal_type,
@@ -1768,6 +1770,7 @@ function mapTaskExportRow(task: CoordinatorTask): CoordinatorTaskExportRow {
 
 export function createSupabaseAdoptionCoordinatorRepository(
   client: SupabaseClient,
+  clock = () => new Date(),
 ): AdoptionCoordinatorRepository &
   CoordinatorOpsRepositoryMethods & {
     /**
@@ -1973,18 +1976,26 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
     async listCases(input) {
       const from = (input.page - 1) * input.pageSize;
+      const projection: string = input.overdue ? "*,overdue:adoption_followup!inner(id)" : "*";
+      const asOf = clock().toISOString();
       const { rows: data, total: count } = await readCountedRange(
         (rangeFrom, rangeTo) => {
           let query = client
             .from("adoption_case")
-            .select("*", { count: "exact" })
-            .order("created_at", { ascending: false })
+            .select(projection, {
+              count: "exact",
+            })
+            .order("created_at", { ascending: input.owner === "unassigned" })
             .order("id", { ascending: false })
             .range(rangeFrom, rangeTo);
 
           if (input.statusId) query = query.eq("status_id", input.statusId);
           if (input.animalType) query = query.eq("animal_type", input.animalType);
           if (input.openOnly) query = query.is("closed_at", null);
+          if (input.owner === "unassigned") query = query.is("assigned_to", null);
+          if (input.owner === "mine") query = query.eq("assigned_to", input.ownerUserId!);
+          if (input.overdue)
+            query = query.is("overdue.completed_at", null).lt("overdue.due_at", asOf);
           if (input.q) {
             const like = `%${sanitizeOrLikeValue(input.q)}%`;
             query = query.or(
@@ -1997,7 +2008,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
         from + input.pageSize - 1,
       );
 
-      const rows = data as AdoptionCaseRow[];
+      const rows = data as unknown as AdoptionCaseRow[];
       const [statuses, animals] = await Promise.all([
         loadStatusesByIds(
           client,
@@ -2017,16 +2028,21 @@ export function createSupabaseAdoptionCoordinatorRepository(
 
     async listCaseExportRows(input) {
       const from = (input.page - 1) * input.pageSize;
+      const projection: string = input.overdue ? "*,overdue:adoption_followup!inner(id)" : "*";
       let query = client
         .from("adoption_case")
-        .select("*")
-        .order("created_at", { ascending: false })
+        .select(projection)
+        .order("created_at", { ascending: input.owner === "unassigned" })
         .order("id", { ascending: false })
         .range(from, from + input.pageSize - 1);
 
       if (input.statusId) query = query.eq("status_id", input.statusId);
       if (input.animalType) query = query.eq("animal_type", input.animalType);
       if (input.openOnly) query = query.is("closed_at", null);
+      if (input.owner === "unassigned") query = query.is("assigned_to", null);
+      if (input.owner === "mine") query = query.eq("assigned_to", input.ownerUserId!);
+      if (input.overdue)
+        query = query.is("overdue.completed_at", null).lt("overdue.due_at", clock().toISOString());
       if (input.q) {
         const like = `%${sanitizeOrLikeValue(input.q)}%`;
         query = query.or(
@@ -2037,7 +2053,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
       const { data, error } = await query;
       if (error) throw error;
 
-      const rows = (data ?? []) as AdoptionCaseRow[];
+      const rows = (data ?? []) as unknown as AdoptionCaseRow[];
       const [statuses, animals] = await Promise.all([
         loadStatusesByIds(
           client,

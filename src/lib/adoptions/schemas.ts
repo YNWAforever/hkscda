@@ -103,6 +103,8 @@ export const manualCaseIdentitySearchSchema = z.object({
 
 export const caseSearchSchema = z.object({
   q: optionalTrimmed,
+  owner: z.enum(["unassigned", "mine"]).optional(),
+  overdue: booleanSearch.optional(),
   statusId: z.string().uuid().optional(),
   animalType: optionalTrimmed,
   openOnly: booleanSearch.default(false),
