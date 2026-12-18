@@ -25,7 +25,7 @@ export function CaseAssignment({
 }: {
   item: AdoptionCaseSummary;
   actor: string;
-  onClose: (saved: boolean) => void;
+  onClose: (saved: boolean, assigneeLabel?: string) => void;
 }) {
   const copy = useAdminCopy(caseSelectionCopy);
   const bulk = useAdminCopy(assignmentBulkCopy);
@@ -106,7 +106,9 @@ export function CaseAssignment({
       );
       lock.current = false;
       setBusy(false);
-      if (saved) onClose(true);
+      if (saved) {
+        onClose(true, assignee === actor ? copy.selfOwner : (chosen?.email ?? undefined));
+      }
     }
   }
   return (

@@ -27,6 +27,13 @@ export const adoptionWorkflowCopy = defineAdminCopy({
     staleAssessment: "評估紀錄已被其他人更新。請重新載入個案後再儲存。",
     followupSaved: "已儲存跟進。",
     nextStep: "下一步",
+    progressLabel: "個案流程進度",
+    currentCaseStage: "目前個案階段",
+    nextAfterAssignment: "分派後下一步",
+    aCoordinator: "協調員",
+    assignmentHandoff: (owner: string, stage: string, guidance: string) =>
+      `已分派給${owner}。下一步：${stage} — ${guidance}`,
+    savedNextStep: (stage: string, guidance: string) => `下一步：${stage} — ${guidance}`,
     stages: {
       hidden: "無法使用",
       assign: "分派協調員",
@@ -83,7 +90,7 @@ export const adoptionWorkflowCopy = defineAdminCopy({
     approveCaseTitle: "批核個案",
     approveCaseConsequence: "批核後會進入領養階段，可記錄領養。原因會記錄在個案歷史。",
     supportingInfo: "個案背景資料",
-    openFullCase: "開啟完整個案紀錄",
+    openFullCase: "進階完整個案紀錄",
     currentStatus: "目前狀態",
     submitted: "提交日期",
     applicant: "申請人",
@@ -127,6 +134,13 @@ export const adoptionWorkflowCopy = defineAdminCopy({
     staleAssessment: "Someone else updated this assessment. Reload the case before saving again.",
     followupSaved: "Follow-up saved.",
     nextStep: "Next step",
+    progressLabel: "Case workflow progress",
+    currentCaseStage: "Current case stage",
+    nextAfterAssignment: "Next step after assignment",
+    aCoordinator: "a coordinator",
+    assignmentHandoff: (owner: string, stage: string, guidance: string) =>
+      `Assigned to ${owner}. Next step: ${stage} — ${guidance}`,
+    savedNextStep: (stage: string, guidance: string) => `Next step: ${stage} — ${guidance}`,
     stages: {
       hidden: "Unavailable",
       assign: "Assign coordinator",
@@ -190,7 +204,7 @@ export const adoptionWorkflowCopy = defineAdminCopy({
     approveCaseConsequence:
       "Approving moves the case to the adoption stage and lets you record the adoption. The reason is saved in the case history.",
     supportingInfo: "Case background",
-    openFullCase: "Open the full case record",
+    openFullCase: "Advanced full case record",
     currentStatus: "Current status",
     submitted: "Submitted",
     applicant: "Applicant",

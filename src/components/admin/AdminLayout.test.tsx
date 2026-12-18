@@ -80,7 +80,16 @@ describe("AdminLayout", () => {
     pathname = "/admin/applications";
     role = "admin";
     const markup = renderAdminInChinese(layout("applications"));
-    for (const text of ["待辦總覽", "動物管理", "領養管理", "捐款與助養", "系統設定", "登出"]) {
+    for (const text of [
+      "待辦總覽",
+      "日常工作",
+      "行政與內容",
+      "系統設定",
+      "動物管理",
+      "領養管理",
+      "捐款與助養",
+      "登出",
+    ]) {
       expect(markup).toContain(text);
     }
     expect(markup).toContain('aria-label="待辦總覽"');
@@ -103,6 +112,9 @@ describe("AdminLayout", () => {
       expect(markup).not.toContain('<div class="flex min-h-dvh" lang="zh-HK"');
       for (const text of [
         "Task overview",
+        "Daily work",
+        "Administration",
+        "Setup",
         "Animal management",
         "Adoption management",
         "Donations and sponsorship",

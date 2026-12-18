@@ -1,4 +1,4 @@
-import type { AdminNavGroup, AdminNavItemId } from "../adminNav";
+import type { AdminNavGroup, AdminNavItemId, AdminNavSectionId } from "../adminNav";
 import { defineAdminCopy } from "./copyModule";
 
 /**
@@ -42,6 +42,7 @@ export interface AdminCopy {
   nav: Record<AdminSection, string>;
   // Keyed by the unions in adminNav.ts, so a nav label missing in either language fails tsc.
   navGroups: Record<AdminNavGroup, string>;
+  navSections: Record<AdminNavSectionId, string>;
   navItems: Record<AdminNavItemId, string>;
   navDescriptions: Record<AdminNavGroup, string>;
   layout: {
@@ -237,6 +238,11 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       donations: "捐款與助養",
       promotion: "網站內容",
       system: "系統設定",
+    },
+    navSections: {
+      daily: "日常工作",
+      administration: "行政與內容",
+      setup: "系統設定",
     },
     navDescriptions: {
       animals: "管理動物資料、領養狀態與助養動物名單。",
@@ -460,6 +466,11 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       donations: "Donations and sponsorship",
       promotion: "Website content",
       system: "System settings",
+    },
+    navSections: {
+      daily: "Daily work",
+      administration: "Administration",
+      setup: "Setup",
     },
     navDescriptions: {
       animals: "Manage animal profiles, adoption status and animals eligible for sponsorship.",

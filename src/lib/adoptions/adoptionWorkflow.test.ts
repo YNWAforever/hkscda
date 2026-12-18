@@ -7,8 +7,10 @@ import {
   approvedCaseStatus,
   assessmentNextCaseStatuses,
   completedFollowupStatus,
+  nextStageAfterAssignment,
   nextOpenFollowup,
   recommendedNextCaseStatus,
+  workflowProgressIndex,
 } from "./adoptionWorkflow";
 
 const caseStatus = (
@@ -266,4 +268,34 @@ test("open follow-ups pick the earliest due task and ignore completed or cancell
     task({ id: "past", dueAt: "2026-12-05T08:00:00Z", priority: "low" }),
   ];
   expect(nextOpenFollowup(tasks)?.id).toBe("past");
+});
+
+test("assignment handoff previews the stage the case enters after a coordinator is assigned", () => {
+  expect(nextStageAfterAssignment({ role: "admin", adoptionCase: detail() })).toBe("review");
+  expect(
+    nextStageAfterAssignment({
+      role: "admin",
+      adoptionCase: detail({ status: caseStatus("matching") }),
+    }),
+  ).toBe("matching");
+  expect(
+    nextStageAfterAssignment({
+      role: "admin",
+      adoptionCase: detail({ assignedTo: "coordinator-1", status: caseStatus("screening") }),
+    }),
+  ).toBe("assessment");
+  expect(nextStageAfterAssignment({ role: "treasurer", adoptionCase: detail() })).toBe("hidden");
+});
+
+test("progress indicator maps every workflow stage to its place on the guided path", () => {
+  expect(workflowProgressIndex("hidden")).toBeNull();
+  expect(workflowProgressIndex("assign")).toBe(0);
+  expect(workflowProgressIndex("waiting_assignment")).toBe(0);
+  expect(workflowProgressIndex("review")).toBe(1);
+  expect(workflowProgressIndex("assessment")).toBe(2);
+  expect(workflowProgressIndex("followup")).toBe(3);
+  expect(workflowProgressIndex("matching")).toBe(4);
+  expect(workflowProgressIndex("adoption")).toBe(5);
+  expect(workflowProgressIndex("completed")).toBe(6);
+  expect(workflowProgressIndex("closed")).toBe(6);
 });

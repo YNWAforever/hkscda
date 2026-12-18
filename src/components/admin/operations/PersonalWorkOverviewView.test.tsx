@@ -29,6 +29,13 @@ const cards: TaskCard[] = [
     href: "/admin/content?status=draft",
     metric: { state: "ready", count: 0, oldestAt: null },
   },
+  {
+    key: "animal_missing_photo",
+    label: "待補相片動物",
+    guidance: "補上已核實的動物相片及資料，再交內容審核。",
+    href: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
+    metric: { state: "ready", count: 3, oldestAt: "2026-12-03T00:00:00Z" },
+  },
 ];
 
 const personal: PersonalWorkOverview = {
@@ -139,29 +146,30 @@ test("English personal dashboard copy has no Chinese text", () => {
   expectNoChineseInCopy(personalWorkCopy.en);
 });
 
-test("shows my cases, follow-ups, prioritized attention, completed today and resume link", () => {
+test("shows one prioritized work queue, compact my work, completed today and resume link", () => {
   const markup = renderAdminInEnglish(
     <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,
   );
   expect(markup).toContain("My work");
-  expect(markup).toContain("My adoption cases");
+  expect(markup).toContain("2 cases · 1 follow-up");
   expect(markup).toContain("Fixture applicant");
   expect(markup).toContain('href="/admin/applications/case-1?workflow=case"');
-  expect(markup).toContain("My follow-ups");
   expect(markup).toContain("Call applicant");
-  expect(markup).toContain("Urgent or high-priority follow-ups");
-  expect(markup).toContain("Overdue follow-ups");
-  expect(markup).toContain("Adoption cases to assign");
-  expect(markup.indexOf("Overdue follow-ups")).toBeLessThan(
-    markup.indexOf("Adoption cases to assign"),
-  );
+  expect(markup).toContain("Continue case");
+  expect(markup).toContain("Work on follow-up");
+  expect(markup).toContain("Priority work");
+  expect(markup).toContain("Do now");
+  expect(markup).toContain("Other queues");
+  expect(markup).toContain("Animals needing a photo");
+  expect(markup).not.toContain("Payments to reconcile");
+  expect(markup).not.toContain('href="/admin/applications?owner=unassigned&amp;backlog=case"');
+  expect(markup).not.toContain('href="/admin/coordinator/tasks?due=overdue&amp;backlog=case"');
   expect(markup).not.toContain("Content drafts to review");
+  expect(markup).toContain("Assign a coordinator");
+  expect(markup).toContain("Follow-up due soon or overdue");
   expect(markup).toContain("3 completed actions recorded today.");
   expect(markup).toContain("Adoption: 2");
   expect(markup).toContain("Finance and sponsorship: 1");
-  expect(markup).toContain("Waiting on me");
-  expect(markup).toContain("Assign a coordinator");
-  expect(markup).toContain("Follow-up due soon or overdue");
   expect(markup).toContain("Recent activity");
   expect(markup).toContain("Saved assessment and updated stage");
   expect(markup).toContain("custom event");
@@ -201,16 +209,26 @@ test("treasurer sees role queues without adoption personal work or resume link",
           href: "/admin?section=payments#manual-confirmations",
           metric: { state: "ready", count: 2, oldestAt: null },
         },
+        {
+          key: "sponsorship_followup",
+          label: "助養待跟進",
+          guidance: "核對付款及待跟進承諾。",
+          href: "/admin/sponsorships?status=needs_followup",
+          metric: { state: "ready", count: 2, oldestAt: null },
+        },
       ]}
       progress={progress}
     />,
   );
   expect(markup).not.toContain("My work");
-  expect(markup).toContain("Needs attention");
-  expect(markup).toContain("Payments to reconcile");
+  expect(markup).not.toContain("My adoption cases");
+  expect(markup).toContain("Priority work");
+  expect(markup).toContain("Do now");
+  expect(markup).toContain("Sponsorships needing follow-up");
   expect(markup).toContain("Completed today");
   expect(markup).toContain("Confirm a pending payment");
   expect(markup).toContain("Manual · HK$1,250.00");
+  expect(markup).not.toContain("Payments to reconcile");
   expect(markup).not.toContain("Continue reviewing");
 });
 
@@ -236,10 +254,8 @@ test("unavailable personal sources do not show a real zero", () => {
   );
   expect(markup).toContain("Could not be read");
   expect(markup).toContain("Could not read today&#x27;s completed actions.");
-  expect(markup).toContain(
-    "Some sources could not be read, so we cannot confirm that the queue is clear.",
-  );
-  expect(markup).not.toContain("Nothing needs immediate attention right now.");
+  expect(markup).toContain("Some work sources could not be read, so this list may be incomplete.");
+  expect(markup).not.toContain("Nothing waiting right now.");
 });
 
 test("renders Traditional Chinese labels", () => {
@@ -247,7 +263,8 @@ test("renders Traditional Chinese labels", () => {
     <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,
   );
   expect(markup).toContain("我的工作");
-  expect(markup).toContain("需要處理");
+  expect(markup).toContain("優先工作");
+  expect(markup).toContain("立即處理");
   expect(markup).toContain("今日已完成");
   expect(markup).toContain("繼續審閱");
 });
