@@ -21,7 +21,10 @@ test("each role receives only its permitted task destinations", () => {
   );
   expect(admin).toHaveLength(11);
   expect(admin.find((card) => card.key === "adoption_unassigned")?.href).toBe(
-    "/admin/applications?owner=unassigned",
+    "/admin/applications?owner=unassigned&backlog=case",
+  );
+  expect(admin.find((card) => card.key === "followup_overdue")?.href).toBe(
+    "/admin/coordinator/tasks?due=overdue&backlog=case",
   );
   expect(treasurer.find((card) => card.key === "payment_pending")?.href).toBe(
     "/admin?section=payments#manual-confirmations",

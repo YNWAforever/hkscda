@@ -26,8 +26,8 @@ export type TaskRepository = {
 };
 
 const hrefs: Record<TaskKey, string> = {
-  adoption_unassigned: "/admin/applications?owner=unassigned",
-  followup_overdue: "/admin/coordinator/tasks?due=overdue",
+  adoption_unassigned: "/admin/applications?owner=unassigned&backlog=case",
+  followup_overdue: "/admin/coordinator/tasks?due=overdue&backlog=case",
   volunteer_pending: "/admin/volunteers/tasks?pending_scope=all",
   animal_missing_photo: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
   sponsorship_proof_pending: "/admin/sponsorships?proof=pending",
