@@ -8,12 +8,12 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   adoption_unassigned: {
     label: "待分派領養個案",
     guidance: "按等候時間檢查未分派個案，先指派跟進人。",
-    href: "/admin/applications?owner=unassigned",
+    href: "/admin/applications?owner=unassigned&backlog=case",
   },
   followup_overdue: {
     label: "逾期待跟進",
     guidance: "檢查到期任務，記錄下一步及跟進日期。",
-    href: "/admin/coordinator/tasks?due=overdue",
+    href: "/admin/coordinator/tasks?due=overdue&backlog=case",
   },
   volunteer_pending: {
     label: "待核實義工登記",

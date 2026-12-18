@@ -786,7 +786,9 @@ describe("daily dashboard and adoption queue", () => {
         );
         await signIn(`${role}@e2e.test`);
         await page.waitForURL(SIGN_IN_LANDING);
-        const adoptionLink = page.locator('article a[href="/admin/applications?owner=unassigned"]');
+        const adoptionLink = page.locator(
+          'article a[href="/admin/applications?owner=unassigned&backlog=case"]',
+        );
         const manual = page.locator('article a[href$="#manual-confirmations"]');
         await page.locator("article a").first().waitFor();
         if (role === "treasurer") {
@@ -804,6 +806,23 @@ describe("daily dashboard and adoption queue", () => {
           sessionStorage.setItem("hkscda.admin.list.query.adoption-cases", "Old search"),
         );
         await adoptionLink.press("Enter");
+        await page.waitForURL((url) => url.searchParams.get("backlog") === "case");
+        await page
+          .getByRole("heading", {
+            name: english ? "Clear unassigned cases" : "清理未分派個案",
+            exact: true,
+          })
+          .waitFor();
+        await page.getByRole("heading", { name: "Fixture applicant", exact: true }).waitFor();
+        expect(
+          await page
+            .getByRole("button", {
+              name: english ? "Assign case" : "分派個案",
+              exact: true,
+            })
+            .count(),
+        ).toBe(role === "admin" ? 1 : 0);
+        await page.goto(`${APP}/admin/applications?owner=unassigned`);
         const application = page.getByRole("link", { name: "Fixture applicant", exact: true });
         await application.waitFor();
         expect(new URL(page.url()).searchParams.has("q")).toBe(false);
