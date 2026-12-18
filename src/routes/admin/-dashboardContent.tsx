@@ -14,6 +14,7 @@ import { AnimalsTable } from "../../components/admin/AnimalsTable";
 import { MediaRepairQueue } from "../../components/admin/MediaRepairQueue";
 import { operationsCopy } from "../../components/admin/operations/copy";
 import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFramingPanel";
+import { PhotoBacklog } from "../../components/admin/animals/PhotoBacklog";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
 import type { Animal } from "../../types/animal";
@@ -204,52 +205,58 @@ export function AdminDashboardContent({
         </Suspense>
       ) : (
         <>
-          {typeof window !== "undefined" &&
-            window.location.hash === "#media-repairs" &&
-            identity?.admin.role === "admin" && (
-              <section id="media-repairs">
-                <MediaRepairQueue />
-              </section>
-            )}
-          {missingPhoto && animalsQuery.isSuccess ? (
-            <p
-              role="status"
-              className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-panel)]"
-            >
-              {page.missingPhotoNotice(animalsQuery.data?.total ?? 0)}
-            </p>
-          ) : null}
-          {section === "cat" || section === "dog" ? <AnimalPhotoFramingPanel /> : null}
-          <AnimalsTable
-            key={section}
-            showAttention={isAnimalSection}
-            editorSearch={editorSearch}
-            animals={animals}
-            missingPhotoLabel={page.missingPhoto}
-            serverTotal={animalsQuery.data?.total}
-            state={search}
-            onStateChange={changeListState}
-            resultsState={
-              isLoading
-                ? { kind: "loading" }
-                : animalsQuery.isError
-                  ? {
-                      kind: "error",
-                      error: animalsQuery.error,
-                      onRetry: () => void animalsQuery.refetch(),
-                      retrying: animalsQuery.isFetching,
-                    }
-                  : pausedWithoutData
-                    ? {
-                        kind: "error",
-                        error: new AdminHttpError("Offline", null),
-                        onRetry: () => void animalsQuery.refetch(),
-                        retrying: false,
-                      }
-                    : { kind: "ready" }
-            }
-            onDeleted={() => queryClient.invalidateQueries({ queryKey: ["admin-animals"] })}
-          />
+          {search.backlog === "photo" ? (
+            <PhotoBacklog />
+          ) : (
+            <>
+              {typeof window !== "undefined" &&
+                window.location.hash === "#media-repairs" &&
+                identity?.admin.role === "admin" && (
+                  <section id="media-repairs">
+                    <MediaRepairQueue />
+                  </section>
+                )}
+              {missingPhoto && animalsQuery.isSuccess ? (
+                <p
+                  role="status"
+                  className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-panel)]"
+                >
+                  {page.missingPhotoNotice(animalsQuery.data?.total ?? 0)}
+                </p>
+              ) : null}
+              {section === "cat" || section === "dog" ? <AnimalPhotoFramingPanel /> : null}
+              <AnimalsTable
+                key={section}
+                showAttention={isAnimalSection}
+                editorSearch={editorSearch}
+                animals={animals}
+                missingPhotoLabel={page.missingPhoto}
+                serverTotal={animalsQuery.data?.total}
+                state={search}
+                onStateChange={changeListState}
+                resultsState={
+                  isLoading
+                    ? { kind: "loading" }
+                    : animalsQuery.isError
+                      ? {
+                          kind: "error",
+                          error: animalsQuery.error,
+                          onRetry: () => void animalsQuery.refetch(),
+                          retrying: animalsQuery.isFetching,
+                        }
+                      : pausedWithoutData
+                        ? {
+                            kind: "error",
+                            error: new AdminHttpError("Offline", null),
+                            onRetry: () => void animalsQuery.refetch(),
+                            retrying: false,
+                          }
+                        : { kind: "ready" }
+                }
+                onDeleted={() => queryClient.invalidateQueries({ queryKey: ["admin-animals"] })}
+              />
+            </>
+          )}
         </>
       )}
     </div>

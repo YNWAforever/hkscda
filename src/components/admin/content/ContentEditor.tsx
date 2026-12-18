@@ -217,7 +217,8 @@ export function ContentEditor({
   const timing = useAdminCopy(timingReviewCopy);
   const navigate = useNavigate();
   const fromTimingQueue = isContentTimingReview(returnSearch?.quality);
-  const backLabel = fromTimingQueue ? timing.back : copy.back;
+  const fromBacklog = returnSearch?.backlog === "content";
+  const backLabel = fromBacklog ? timing.back : fromTimingQueue ? timing.back : copy.back;
   const [publicPreviewOpen, setPublicPreviewOpen] = useState(
     reviewTarget === timingReviewTargets.preview,
   );
@@ -404,6 +405,12 @@ export function ContentEditor({
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
       void queryClient.invalidateQueries({ queryKey: ["editorial-review", "content"] });
+      if (fromBacklog) {
+        void navigate({
+          to: "/admin/content",
+          search: returnSearch,
+        });
+      }
     },
   });
 

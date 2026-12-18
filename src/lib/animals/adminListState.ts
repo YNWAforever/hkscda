@@ -13,6 +13,7 @@ export type AdminListSearch = {
   q: string;
   missingPhoto?: boolean;
   combined?: boolean;
+  backlog?: "photo";
   attention?: AnimalAttentionFilter;
   archived: boolean;
   status: (typeof animalListStatuses)[number];
@@ -60,6 +61,7 @@ export function parseAdminListSearch(input: unknown): AdminListSearch {
     result.attention = value.attention as AnimalAttentionFilter;
   if (result.section === "cat" && result.missingPhoto && booleanValue(value.combined))
     result.combined = true;
+  if (result.combined && value.backlog === "photo") result.backlog = "photo";
   return result;
 }
 
@@ -78,6 +80,7 @@ export function animalEditorSearch(search: Record<string, unknown>): AnimalEdito
     ...(filters.archived && { archived: true }),
     ...(filters.missingPhoto && { missingPhoto: true }),
     ...(filters.combined && { combined: true }),
+    ...(filters.backlog && { backlog: filters.backlog }),
     ...(filters.attention && { attention: filters.attention }),
     ...(filters.page !== 1 && { page: filters.page }),
   };
