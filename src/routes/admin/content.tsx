@@ -19,6 +19,11 @@ const ContentTimingQueue = lazy(() =>
     default: module.ContentTimingQueue,
   })),
 );
+const ExpiredBacklog = lazy(() =>
+  import("../../components/admin/content/ExpiredBacklog").then((module) => ({
+    default: module.ExpiredBacklog,
+  })),
+);
 
 export const Route = createFileRoute("/admin/content")({
   ssr: false,
@@ -45,7 +50,11 @@ function AdminContentPlaceholder() {
   return (
     <Suspense fallback={<AdminRouteFallback />}>
       {isContentTimingReview(search.quality) ? (
-        <ContentTimingQueue quality={search.quality} search={search} />
+        search.backlog === "content" && search.quality === "expired" ? (
+          <ExpiredBacklog />
+        ) : (
+          <ContentTimingQueue quality={search.quality} search={search} />
+        )
       ) : (
         <ContentManagement />
       )}

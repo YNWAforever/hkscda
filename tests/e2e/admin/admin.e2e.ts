@@ -1994,6 +1994,149 @@ describe("content authoring", () => {
   );
 });
 
+describe("clear today's backlog", () => {
+  for (const role of ["admin", "staff"] as const) {
+    test(
+      `${role} clears one expired item without changing another`,
+      async () => {
+        const english = role === "staff";
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 850 });
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        const first = crypto.randomUUID();
+        const second = crypto.randomUUID();
+        const items = [
+          {
+            entity_id: first,
+            title: "Older fixture",
+            publication_state: "published",
+            effective_until: "2026-01-01T00:00:00Z",
+          },
+          {
+            entity_id: second,
+            title: "Newer fixture",
+            publication_state: "draft",
+            effective_until: "2026-02-01T00:00:00Z",
+          },
+        ];
+        fake.respond("/rest/v1/rpc/editorial_quality_queue", () =>
+          Response.json({ items, total: items.length }),
+        );
+        await page.route(`**/api/admin/content/${first}**`, async (route) => {
+          if (route.request().method() === "POST") {
+            items.shift();
+            return route.fulfill({ json: { content: { id: first, status: "archived" } } });
+          }
+          const current = items[0];
+          return route.fulfill({
+            json: {
+              content: {
+                id: current?.entity_id,
+                title: current?.title,
+                status: current?.publication_state,
+                version: 3,
+                contentClass: "verified",
+                effectiveUntil: current?.effective_until,
+                links: [],
+                media: [],
+                updates: [],
+              },
+            },
+          });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/content?quality=expired&backlog=content`);
+        await page.getByRole("heading", { name: "Older fixture" }).waitFor();
+        await page
+          .getByRole("button", { name: english ? "Archive" : "\u5c01\u5b58", exact: true })
+          .press("Enter");
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: english ? "Archive" : "\u5c01\u5b58", exact: true })
+          .press("Enter");
+        await page.getByRole("heading", { name: "Newer fixture" }).waitFor();
+        expect(items.map((item) => item.entity_id)).toEqual([second]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  for (const role of ["admin", "staff"] as const) {
+    test(
+      `${role} can skip or decline a missing photo without publishing`,
+      async () => {
+        const english = role === "staff";
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 850 });
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        const animals = [
+          {
+            id: crypto.randomUUID(),
+            name: "Fixture Cat",
+            nameEn: "Fixture",
+            type: "cat",
+            publicationState: "published",
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Fixture Dog",
+            nameEn: null,
+            type: "dog",
+            publicationState: "draft",
+          },
+        ];
+        const declined: string[] = [];
+        fake.respond("/rest/v1/rpc/admin_photo_backlog", async (request) => {
+          const skipped = new Set<string>((await request.json()).p_skip ?? []);
+          const visible = animals.filter(
+            (animal) => !skipped.has(animal.id) && !declined.includes(animal.id),
+          );
+          return Response.json({
+            remaining: visible.length,
+            animal: visible[0]
+              ? {
+                  id: visible[0].id,
+                  name: visible[0].name,
+                  nameEn: visible[0].nameEn,
+                  type: visible[0].type,
+                  publicationState: visible[0].publicationState,
+                }
+              : null,
+          });
+        });
+        fake.respond("/rest/v1/rpc/decline_animal_public_photo", async (request) => {
+          declined.push((await request.json()).p_animal);
+          return Response.json({ kind: "declined" });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(
+          `${APP}/admin?section=cat&missingPhoto=true&combined=true&backlog=photo`,
+        );
+        await page.getByRole("heading", { name: /Fixture Cat/ }).waitFor();
+        await page
+          .getByRole("button", { name: english ? "Skip for now" : "\u66ab\u6642\u8df3\u904e" })
+          .press("Enter");
+        await page.getByRole("heading", { name: "Fixture Dog" }).waitFor();
+        await page
+          .getByRole("button", { name: english ? "No public photo" : "\u6c92\u6709\u516c\u958b\u76f8\u7247" })
+          .press("Enter");
+        await page
+          .getByText(english ? "No animals are waiting" : "\u6c92\u6709\u5f85\u88dc\u76f8\u7247")
+          .waitFor();
+        expect(declined).toEqual([animals[1]!.id]);
+        expect(animals[0]!.publicationState).toBe("published");
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
+
 describe("content publication date review", () => {
   for (const role of ["admin", "staff"] as const) {
     test(

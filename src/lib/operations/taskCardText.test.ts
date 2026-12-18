@@ -23,7 +23,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   animal_missing_photo: {
     label: "待補相片動物",
     guidance: "補上已核實的動物相片及資料，再交內容審核。",
-    href: "/admin?section=cat&missingPhoto=true&combined=true",
+    href: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
   },
   sponsorship_proof_pending: {
     label: "待核實助養憑證",
@@ -53,7 +53,7 @@ const ZH_SERVER_TEXT: Record<TaskKey, { label: string; guidance: string; href: s
   content_expired: {
     label: "已過期內容",
     guidance: "檢查過期內容及公開影響，再安排更新。",
-    href: "/admin/content?quality=expired",
+    href: "/admin/content?quality=expired&backlog=content",
   },
   media_failed: {
     label: "公開媒體修復失敗",

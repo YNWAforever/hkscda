@@ -14,10 +14,10 @@ test("each role receives only its permitted task destinations", () => {
   expect(staff.map((card) => card.key)).not.toContain("payment_pending");
   expect(admin.find((card) => card.key === "content_expired")).toMatchObject({
     label: "已過期內容",
-    href: "/admin/content?quality=expired",
+    href: "/admin/content?quality=expired&backlog=content",
   });
   expect(staff.find((card) => card.key === "animal_missing_photo")?.href).toBe(
-    "/admin?section=cat&missingPhoto=true&combined=true",
+    "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
   );
   expect(admin).toHaveLength(11);
   expect(admin.find((card) => card.key === "adoption_unassigned")?.href).toBe(

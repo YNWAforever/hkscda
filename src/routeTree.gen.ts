@@ -165,6 +165,7 @@ import { Route as ApiAdminAdoptionsReferenceDataRouteImport } from './routes/api
 import { Route as ApiAdminAdoptionsStatusesRouteImport } from './routes/api/admin/adoptions/statuses'
 import { Route as ApiAdminAdoptionsTasksRouteImport } from './routes/api/admin/adoptions/tasks'
 import { Route as ApiAdminAnimalsListRouteImport } from './routes/api/admin/animals/list'
+import { Route as ApiAdminAnimalsPhotoBacklogRouteImport } from './routes/api/admin/animals/photo-backlog'
 import { Route as ApiAdminAnimalsPhotoFramingRouteImport } from './routes/api/admin/animals/photo-framing'
 import { Route as ApiAdminAnimalsPhotoUploadUrlRouteImport } from './routes/api/admin/animals/photo-upload-url'
 import { Route as ApiAdminAnimalsReviewBulkRouteImport } from './routes/api/admin/animals/review-bulk'
@@ -1130,6 +1131,12 @@ const ApiAdminAnimalsListRoute = ApiAdminAnimalsListRouteImport.update({
   path: '/api/admin/animals/list',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminAnimalsPhotoBacklogRoute =
+  ApiAdminAnimalsPhotoBacklogRouteImport.update({
+    id: '/api/admin/animals/photo-backlog',
+    path: '/api/admin/animals/photo-backlog',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAdminAnimalsPhotoFramingRoute =
   ApiAdminAnimalsPhotoFramingRouteImport.update({
     id: '/api/admin/animals/photo-framing',
@@ -2168,6 +2175,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
+  '/api/admin/animals/photo-backlog': typeof ApiAdminAnimalsPhotoBacklogRoute
   '/api/admin/animals/photo-framing': typeof ApiAdminAnimalsPhotoFramingRoute
   '/api/admin/animals/photo-upload-url': typeof ApiAdminAnimalsPhotoUploadUrlRoute
   '/api/admin/animals/review-bulk': typeof ApiAdminAnimalsReviewBulkRoute
@@ -2475,6 +2483,7 @@ export interface FileRoutesByTo {
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
+  '/api/admin/animals/photo-backlog': typeof ApiAdminAnimalsPhotoBacklogRoute
   '/api/admin/animals/photo-framing': typeof ApiAdminAnimalsPhotoFramingRoute
   '/api/admin/animals/photo-upload-url': typeof ApiAdminAnimalsPhotoUploadUrlRoute
   '/api/admin/animals/review-bulk': typeof ApiAdminAnimalsReviewBulkRoute
@@ -2784,6 +2793,7 @@ export interface FileRoutesById {
   '/api/admin/adoptions/statuses': typeof ApiAdminAdoptionsStatusesRouteWithChildren
   '/api/admin/adoptions/tasks': typeof ApiAdminAdoptionsTasksRouteWithChildren
   '/api/admin/animals/list': typeof ApiAdminAnimalsListRoute
+  '/api/admin/animals/photo-backlog': typeof ApiAdminAnimalsPhotoBacklogRoute
   '/api/admin/animals/photo-framing': typeof ApiAdminAnimalsPhotoFramingRoute
   '/api/admin/animals/photo-upload-url': typeof ApiAdminAnimalsPhotoUploadUrlRoute
   '/api/admin/animals/review-bulk': typeof ApiAdminAnimalsReviewBulkRoute
@@ -3094,6 +3104,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
+    | '/api/admin/animals/photo-backlog'
     | '/api/admin/animals/photo-framing'
     | '/api/admin/animals/photo-upload-url'
     | '/api/admin/animals/review-bulk'
@@ -3401,6 +3412,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
+    | '/api/admin/animals/photo-backlog'
     | '/api/admin/animals/photo-framing'
     | '/api/admin/animals/photo-upload-url'
     | '/api/admin/animals/review-bulk'
@@ -3709,6 +3721,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoptions/statuses'
     | '/api/admin/adoptions/tasks'
     | '/api/admin/animals/list'
+    | '/api/admin/animals/photo-backlog'
     | '/api/admin/animals/photo-framing'
     | '/api/admin/animals/photo-upload-url'
     | '/api/admin/animals/review-bulk'
@@ -3978,6 +3991,7 @@ export interface RootRouteChildren {
   ApiAdminAdoptionsStatusesRoute: typeof ApiAdminAdoptionsStatusesRouteWithChildren
   ApiAdminAdoptionsTasksRoute: typeof ApiAdminAdoptionsTasksRouteWithChildren
   ApiAdminAnimalsListRoute: typeof ApiAdminAnimalsListRoute
+  ApiAdminAnimalsPhotoBacklogRoute: typeof ApiAdminAnimalsPhotoBacklogRoute
   ApiAdminAnimalsPhotoFramingRoute: typeof ApiAdminAnimalsPhotoFramingRoute
   ApiAdminAnimalsPhotoUploadUrlRoute: typeof ApiAdminAnimalsPhotoUploadUrlRoute
   ApiAdminAnimalsReviewBulkRoute: typeof ApiAdminAnimalsReviewBulkRoute
@@ -5142,6 +5156,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/animals/list'
       fullPath: '/api/admin/animals/list'
       preLoaderRoute: typeof ApiAdminAnimalsListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/animals/photo-backlog': {
+      id: '/api/admin/animals/photo-backlog'
+      path: '/api/admin/animals/photo-backlog'
+      fullPath: '/api/admin/animals/photo-backlog'
+      preLoaderRoute: typeof ApiAdminAnimalsPhotoBacklogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/animals/photo-framing': {
@@ -7130,6 +7151,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminAdoptionsStatusesRoute: ApiAdminAdoptionsStatusesRouteWithChildren,
   ApiAdminAdoptionsTasksRoute: ApiAdminAdoptionsTasksRouteWithChildren,
   ApiAdminAnimalsListRoute: ApiAdminAnimalsListRoute,
+  ApiAdminAnimalsPhotoBacklogRoute: ApiAdminAnimalsPhotoBacklogRoute,
   ApiAdminAnimalsPhotoFramingRoute: ApiAdminAnimalsPhotoFramingRoute,
   ApiAdminAnimalsPhotoUploadUrlRoute: ApiAdminAnimalsPhotoUploadUrlRoute,
   ApiAdminAnimalsReviewBulkRoute: ApiAdminAnimalsReviewBulkRoute,

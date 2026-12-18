@@ -105,7 +105,11 @@ export type ContentListSearch = Partial<
     | "quality",
     string
   >
-> & { page?: number; qualityPage?: number };
+> & { page?: number; qualityPage?: number; backlog?: "content" };
+
+export function isContentBacklog(search: ContentListSearch) {
+  return search.quality === "expired" && search.backlog === "content";
+}
 
 export function isContentTimingReview(quality: unknown): quality is "expired" | "scheduled" {
   return quality === "expired" || quality === "scheduled";
@@ -123,6 +127,7 @@ export function contentListSearch(
   page: number,
   quality?: string | null,
   qualityPage = 1,
+  backlog?: string | null,
 ): ContentListSearch {
   const params = new URLSearchParams();
   CONTENT_ROUTE.write(params, filters, 1);
@@ -132,6 +137,7 @@ export function contentListSearch(
     search.quality = quality;
     if (qualityPage > 1) search.qualityPage = qualityPage;
   }
+  if (quality === "expired" && backlog === "content") search.backlog = "content";
   return search;
 }
 
@@ -150,5 +156,6 @@ export function parseContentListSearch(search: Record<string, unknown>): Content
     page,
     params.get("quality"),
     parseListPage(params.get("qualityPage")),
+    params.get("backlog"),
   );
 }
