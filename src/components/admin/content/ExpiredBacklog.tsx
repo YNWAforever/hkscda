@@ -97,9 +97,7 @@ export function ExpiredBacklog() {
           {detail.error && (
             <LoadFailure error={detail.error} onRetry={() => void detail.refetch()} />
           )}
-          {content && (
-            <p>{content.summary || content.body}</p>
-          )}
+          {content && <p>{content.summary || content.body}</p>}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

@@ -2115,16 +2115,16 @@ describe("clear today's backlog", () => {
         });
         await signIn(`${role}@e2e.test`);
         await page.waitForURL(SIGN_IN_LANDING);
-        await page.goto(
-          `${APP}/admin?section=cat&missingPhoto=true&combined=true&backlog=photo`,
-        );
+        await page.goto(`${APP}/admin?section=cat&missingPhoto=true&combined=true&backlog=photo`);
         await page.getByRole("heading", { name: /Fixture Cat/ }).waitFor();
         await page
           .getByRole("button", { name: english ? "Skip for now" : "\u66ab\u6642\u8df3\u904e" })
           .press("Enter");
         await page.getByRole("heading", { name: "Fixture Dog" }).waitFor();
         await page
-          .getByRole("button", { name: english ? "No public photo" : "\u6c92\u6709\u516c\u958b\u76f8\u7247" })
+          .getByRole("button", {
+            name: english ? "No public photo" : "\u6c92\u6709\u516c\u958b\u76f8\u7247",
+          })
           .press("Enter");
         await page
           .getByText(english ? "No animals are waiting" : "\u6c92\u6709\u5f85\u88dc\u76f8\u7247")
