@@ -27,8 +27,9 @@ export function getDefaultMatchStatusId(statuses: CoordinatorStatus[]) {
  */
 export function codedMatchErrorMessage(
   error: unknown,
-  copy: { animalArchived: string },
+  copy: { animalArchived: string; matchConflict: string },
 ): string | null {
   if (!error || typeof error !== "object" || !("code" in error)) return null;
-  return error.code === "animal_archived" ? copy.animalArchived : null;
+  if (error.code === "animal_archived") return copy.animalArchived;
+  return error.code === "match_conflict" ? copy.matchConflict : null;
 }

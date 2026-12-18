@@ -7,6 +7,7 @@ export const backlogCopy = defineAdminCopy({
       intro:
         "\u6bcf\u6b21\u8655\u7406\u4e00\u9805\u6700\u65e9\u903e\u671f\u7684\u5167\u5bb9\u3002\u66f4\u65b0\u3001\u6539\u671f\u6216\u5c01\u5b58\u5f8c\uff0c\u6703\u8fd4\u56de\u4e0b\u4e00\u9805\u3002",
       dashboard: "\u8fd4\u56de\u5f85\u8fa6\u7e3d\u89bd",
+      restart: "\u91cd\u982d\u5be9\u95b1\u5df2\u8df3\u904e\u7684\u9805\u76ee",
       loading: "\u6b63\u5728\u8f09\u5165\u4e0b\u4e00\u9805\u2026",
       empty: "\u6c92\u6709\u903e\u671f\u5167\u5bb9\u3002",
       remaining: (count: number) => `\u5c1a\u9918 ${count} \u9805`,
@@ -31,6 +32,7 @@ export const backlogCopy = defineAdminCopy({
       intro:
         "\u4e0a\u8f09\u53ea\u5132\u5b58\u70ba\u79c1\u4eba\u8349\u7a3f\uff0c\u4e0d\u6703\u767c\u5e03\u52d5\u7269\u3002\u4e5f\u53ef\u6a19\u8a18\u6c92\u6709\u516c\u958b\u76f8\u7247\uff0c\u6216\u66ab\u6642\u8df3\u904e\u3002",
       dashboard: "\u8fd4\u56de\u5f85\u8fa6\u7e3d\u89bd",
+      restart: "\u91cd\u982d\u5be9\u95b1\u5df2\u8df3\u904e\u7684\u52d5\u7269",
       loading: "\u6b63\u5728\u8f09\u5165\u4e0b\u4e00\u96bb\u52d5\u7269\u2026",
       empty: "\u6c92\u6709\u5f85\u88dc\u76f8\u7247\u7684\u52d5\u7269\u3002",
       remaining: (count: number) => `\u5c1a\u9918 ${count} \u96bb`,
@@ -56,6 +58,7 @@ export const backlogCopy = defineAdminCopy({
       intro:
         "Review the oldest expired item. Updating, rescheduling, or archiving returns to the next item.",
       dashboard: "Back to task overview",
+      restart: "Restart skipped items",
       loading: "Loading the next item\u2026",
       empty: "No expired content remains.",
       remaining: (count: number) => `${count} remaining`,
@@ -77,6 +80,7 @@ export const backlogCopy = defineAdminCopy({
       intro:
         "An upload is saved as a private draft and does not publish the animal. You can also mark it as having no public photo or skip it.",
       dashboard: "Back to task overview",
+      restart: "Restart skipped items",
       loading: "Loading the next animal\u2026",
       empty: "No animals are waiting for a photo.",
       remaining: (count: number) => `${count} remaining`,

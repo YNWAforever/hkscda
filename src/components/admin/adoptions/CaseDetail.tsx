@@ -676,6 +676,18 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
           <RefreshCw className="h-4 w-4" />
           {copy.refresh}
         </Button>
+        <a
+          href={`/admin/applications/${encodeURIComponent(caseId)}?${(() => {
+            const params = new URLSearchParams(
+              typeof window === "undefined" ? "" : window.location.search,
+            );
+            params.set("workflow", "case");
+            return params.toString();
+          })()}`}
+          className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white"
+        >
+          {copy.guidedCase}
+        </a>
       </div>
 
       {/* admin-load-failure-ok: CaseDetailStatusesError renders a LoadFailure with the retry */}

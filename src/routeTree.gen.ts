@@ -288,6 +288,7 @@ import { Route as ApiAdminVolunteersSourcesIndexRouteImport } from './routes/api
 import { Route as ApiAdminAccessInvitesIdResendRouteImport } from './routes/api/admin/access/invites/$id/resend'
 import { Route as ApiAdminAdoptionsAnimalsIdInternalRouteImport } from './routes/api/admin/adoptions/animals/$id/internal'
 import { Route as ApiAdminAdoptionsAnimalsIdStatusRouteImport } from './routes/api/admin/adoptions/animals/$id/status'
+import { Route as ApiAdminAdoptionsCasesIdAssessmentRouteImport } from './routes/api/admin/adoptions/cases/$id/assessment'
 import { Route as ApiAdminAdoptionsCasesIdFinalizeRouteImport } from './routes/api/admin/adoptions/cases/$id/finalize'
 import { Route as ApiAdminAdoptionsCasesIdFollowupsRouteImport } from './routes/api/admin/adoptions/cases/$id/followups'
 import { Route as ApiAdminAdoptionsCasesIdMatchesRouteImport } from './routes/api/admin/adoptions/cases/$id/matches'
@@ -1849,6 +1850,12 @@ const ApiAdminAdoptionsAnimalsIdStatusRoute =
     path: '/api/admin/adoptions/animals/$id/status',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAdminAdoptionsCasesIdAssessmentRoute =
+  ApiAdminAdoptionsCasesIdAssessmentRouteImport.update({
+    id: '/assessment',
+    path: '/assessment',
+    getParentRoute: () => ApiAdminAdoptionsCasesIdRoute,
+  } as any)
 const ApiAdminAdoptionsCasesIdFinalizeRoute =
   ApiAdminAdoptionsCasesIdFinalizeRouteImport.update({
     id: '/finalize',
@@ -2298,6 +2305,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/access/invites/$id/resend': typeof ApiAdminAccessInvitesIdResendRoute
   '/api/admin/adoptions/animals/$id/internal': typeof ApiAdminAdoptionsAnimalsIdInternalRoute
   '/api/admin/adoptions/animals/$id/status': typeof ApiAdminAdoptionsAnimalsIdStatusRoute
+  '/api/admin/adoptions/cases/$id/assessment': typeof ApiAdminAdoptionsCasesIdAssessmentRoute
   '/api/admin/adoptions/cases/$id/finalize': typeof ApiAdminAdoptionsCasesIdFinalizeRoute
   '/api/admin/adoptions/cases/$id/followups': typeof ApiAdminAdoptionsCasesIdFollowupsRoute
   '/api/admin/adoptions/cases/$id/matches': typeof ApiAdminAdoptionsCasesIdMatchesRoute
@@ -2606,6 +2614,7 @@ export interface FileRoutesByTo {
   '/api/admin/access/invites/$id/resend': typeof ApiAdminAccessInvitesIdResendRoute
   '/api/admin/adoptions/animals/$id/internal': typeof ApiAdminAdoptionsAnimalsIdInternalRoute
   '/api/admin/adoptions/animals/$id/status': typeof ApiAdminAdoptionsAnimalsIdStatusRoute
+  '/api/admin/adoptions/cases/$id/assessment': typeof ApiAdminAdoptionsCasesIdAssessmentRoute
   '/api/admin/adoptions/cases/$id/finalize': typeof ApiAdminAdoptionsCasesIdFinalizeRoute
   '/api/admin/adoptions/cases/$id/followups': typeof ApiAdminAdoptionsCasesIdFollowupsRoute
   '/api/admin/adoptions/cases/$id/matches': typeof ApiAdminAdoptionsCasesIdMatchesRoute
@@ -2916,6 +2925,7 @@ export interface FileRoutesById {
   '/api/admin/access/invites/$id/resend': typeof ApiAdminAccessInvitesIdResendRoute
   '/api/admin/adoptions/animals/$id/internal': typeof ApiAdminAdoptionsAnimalsIdInternalRoute
   '/api/admin/adoptions/animals/$id/status': typeof ApiAdminAdoptionsAnimalsIdStatusRoute
+  '/api/admin/adoptions/cases/$id/assessment': typeof ApiAdminAdoptionsCasesIdAssessmentRoute
   '/api/admin/adoptions/cases/$id/finalize': typeof ApiAdminAdoptionsCasesIdFinalizeRoute
   '/api/admin/adoptions/cases/$id/followups': typeof ApiAdminAdoptionsCasesIdFollowupsRoute
   '/api/admin/adoptions/cases/$id/matches': typeof ApiAdminAdoptionsCasesIdMatchesRoute
@@ -3227,6 +3237,7 @@ export interface FileRouteTypes {
     | '/api/admin/access/invites/$id/resend'
     | '/api/admin/adoptions/animals/$id/internal'
     | '/api/admin/adoptions/animals/$id/status'
+    | '/api/admin/adoptions/cases/$id/assessment'
     | '/api/admin/adoptions/cases/$id/finalize'
     | '/api/admin/adoptions/cases/$id/followups'
     | '/api/admin/adoptions/cases/$id/matches'
@@ -3535,6 +3546,7 @@ export interface FileRouteTypes {
     | '/api/admin/access/invites/$id/resend'
     | '/api/admin/adoptions/animals/$id/internal'
     | '/api/admin/adoptions/animals/$id/status'
+    | '/api/admin/adoptions/cases/$id/assessment'
     | '/api/admin/adoptions/cases/$id/finalize'
     | '/api/admin/adoptions/cases/$id/followups'
     | '/api/admin/adoptions/cases/$id/matches'
@@ -3844,6 +3856,7 @@ export interface FileRouteTypes {
     | '/api/admin/access/invites/$id/resend'
     | '/api/admin/adoptions/animals/$id/internal'
     | '/api/admin/adoptions/animals/$id/status'
+    | '/api/admin/adoptions/cases/$id/assessment'
     | '/api/admin/adoptions/cases/$id/finalize'
     | '/api/admin/adoptions/cases/$id/followups'
     | '/api/admin/adoptions/cases/$id/matches'
@@ -6019,6 +6032,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminAdoptionsAnimalsIdStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/adoptions/cases/$id/assessment': {
+      id: '/api/admin/adoptions/cases/$id/assessment'
+      path: '/assessment'
+      fullPath: '/api/admin/adoptions/cases/$id/assessment'
+      preLoaderRoute: typeof ApiAdminAdoptionsCasesIdAssessmentRouteImport
+      parentRoute: typeof ApiAdminAdoptionsCasesIdRoute
+    }
     '/api/admin/adoptions/cases/$id/finalize': {
       id: '/api/admin/adoptions/cases/$id/finalize'
       path: '/finalize'
@@ -6771,6 +6791,7 @@ const ApiAdminAdoptionsAdoptersRouteWithChildren =
   )
 
 interface ApiAdminAdoptionsCasesIdRouteChildren {
+  ApiAdminAdoptionsCasesIdAssessmentRoute: typeof ApiAdminAdoptionsCasesIdAssessmentRoute
   ApiAdminAdoptionsCasesIdFinalizeRoute: typeof ApiAdminAdoptionsCasesIdFinalizeRoute
   ApiAdminAdoptionsCasesIdFollowupsRoute: typeof ApiAdminAdoptionsCasesIdFollowupsRoute
   ApiAdminAdoptionsCasesIdMatchesRoute: typeof ApiAdminAdoptionsCasesIdMatchesRoute
@@ -6779,6 +6800,8 @@ interface ApiAdminAdoptionsCasesIdRouteChildren {
 
 const ApiAdminAdoptionsCasesIdRouteChildren: ApiAdminAdoptionsCasesIdRouteChildren =
   {
+    ApiAdminAdoptionsCasesIdAssessmentRoute:
+      ApiAdminAdoptionsCasesIdAssessmentRoute,
     ApiAdminAdoptionsCasesIdFinalizeRoute:
       ApiAdminAdoptionsCasesIdFinalizeRoute,
     ApiAdminAdoptionsCasesIdFollowupsRoute:

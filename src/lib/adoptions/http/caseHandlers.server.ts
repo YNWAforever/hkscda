@@ -15,6 +15,8 @@ export type CaseService = Pick<
   | "getCaseDetail"
   | "changeCaseStatus"
   | "createMatch"
+  | "saveAssessment"
+  | "reviseMatch"
   | "createFollowup"
   | "finalizeAdoption"
   | "recordAdoptionReturn"
@@ -37,6 +39,8 @@ export function createCaseHandlers({
   getCase(context: HandlerContext): Promise<Response>;
   changeCaseStatus(context: HandlerContext): Promise<Response>;
   createMatch(context: HandlerContext): Promise<Response>;
+  saveAssessment(context: HandlerContext): Promise<Response>;
+  reviseMatch(context: HandlerContext): Promise<Response>;
   createFollowup(context: HandlerContext): Promise<Response>;
   finalizeAdoption(context: HandlerContext): Promise<Response>;
   recordAdoptionReturn(context: HandlerContext): Promise<Response>;
@@ -123,6 +127,32 @@ export function createCaseHandlers({
           input: await jsonBody(request),
         });
         return jsonResponse({ match }, { status: 201 });
+      });
+    },
+
+    saveAssessment({ request, params }: HandlerContext) {
+      return withErrors(async () => {
+        const caseId = requiredUuid(params, "id");
+        const admin = await requireCoordinator(request);
+        const assessment = await service.saveAssessment({
+          actorUserId: admin.authUserId,
+          caseId,
+          input: await jsonBody(request),
+        });
+        return jsonResponse({ case: assessment });
+      });
+    },
+
+    reviseMatch({ request, params }: HandlerContext) {
+      return withErrors(async () => {
+        const caseId = requiredUuid(params, "id");
+        const admin = await requireCoordinator(request);
+        const match = await service.reviseMatch({
+          actorUserId: admin.authUserId,
+          caseId,
+          input: await jsonBody(request),
+        });
+        return jsonResponse({ match });
       });
     },
 

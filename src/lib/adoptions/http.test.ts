@@ -216,6 +216,27 @@ function createFakeService(overrides: Partial<AdoptionCoordinatorService> = {}) 
       calls.push({ name: "createMatch", payload });
       return { id: matchId };
     },
+    async saveAssessment(payload) {
+      calls.push({ name: "saveAssessment", payload });
+      const input = payload.input as Record<string, unknown>;
+      return {
+        id: caseId,
+        statusId: typeof input.statusId === "string" ? input.statusId : statusId,
+        assessmentRevision: 1,
+        assessment: {
+          summary: typeof input.summary === "string" ? input.summary : "",
+        },
+      };
+    },
+    async reviseMatch(payload) {
+      calls.push({ name: "reviseMatch", payload });
+      const input = payload.input as Record<string, unknown>;
+      return {
+        id: typeof input.matchId === "string" ? input.matchId : "match-1",
+        statusId: typeof input.statusId === "string" ? input.statusId : statusId,
+        revision: 1,
+      };
+    },
     async createFollowup(payload) {
       calls.push({ name: "createFollowup", payload });
       return { id: followupId };
@@ -285,6 +306,8 @@ describe("createAdoptionCoordinatorHandlers", () => {
         // BUG-33: recording an adoption return.
         "recordAdoptionReturn",
         "regenerateCoordinatorExport",
+        "reviseMatch",
+        "saveAssessment",
         "searchManualCaseIdentity",
         "updateStatus",
         "updateTask",

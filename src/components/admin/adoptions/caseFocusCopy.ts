@@ -9,6 +9,7 @@ export const caseFocusCopy = defineAdminCopy({
     overdueIntro:
       "\u6bcf\u6b21\u8655\u7406\u6700\u65e9\u5230\u671f\u7684\u4e00\u9805\u8ddf\u9032\u3002\u5b8c\u6210\u6216\u6539\u671f\u5f8c\u6703\u986f\u793a\u4e0b\u4e00\u9805\u3002",
     dashboard: "\u8fd4\u56de\u5f85\u8fa6\u7e3d\u89bd",
+    restart: "\u91cd\u982d\u5be9\u95b1\u5df2\u8df3\u904e\u7684\u500b\u6848",
     loading: "\u6b63\u5728\u8f09\u5165\u4e0b\u4e00\u500b\u500b\u6848\u2026",
     empty: "\u6c92\u6709\u5f85\u8655\u7406\u7684\u500b\u6848\u3002",
     unavailable: "\u6b64\u5de5\u4f5c\u5340\u4e0d\u9069\u7528\u65bc\u4f60\u7684\u89d2\u8272\u3002",
@@ -27,6 +28,7 @@ export const caseFocusCopy = defineAdminCopy({
     invalidDue:
       "\u8acb\u8f38\u5165\u4e00\u500b\u5c07\u4f86\u7684\u65e5\u671f\u53ca\u6642\u9593\u3002",
     fullCase: "\u67e5\u770b\u5b8c\u6574\u500b\u6848\u8cc7\u6599",
+    continueCase: "\u7e7c\u7e8c\u8655\u7406\u500b\u6848",
     openList: "\u958b\u555f\u5b8c\u6574\u6e05\u55ae",
     history: "\u5b8c\u6574\u500b\u6848\u7d00\u9304\u8207\u80cc\u666f\u8cc7\u6599",
     assignSaved:
@@ -42,6 +44,7 @@ export const caseFocusCopy = defineAdminCopy({
     overdueIntro:
       "Handle the follow-up that is longest overdue. Completing or rescheduling it shows the next one.",
     dashboard: "Back to task overview",
+    restart: "Restart skipped cases",
     loading: "Loading the next case\u2026",
     empty: "No cases are waiting.",
     unavailable: "This workspace is not available for your role.",
@@ -59,6 +62,7 @@ export const caseFocusCopy = defineAdminCopy({
     cancel: "Cancel",
     invalidDue: "Enter a future date and time.",
     fullCase: "Open the full case",
+    continueCase: "Continue this case",
     openList: "Open the full list",
     history: "Full case record and background",
     assignSaved: "Case assigned. Loading the next one.",

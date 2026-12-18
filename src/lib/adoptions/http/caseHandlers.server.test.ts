@@ -41,6 +41,12 @@ function createService(overrides: Partial<CaseService> = {}) {
     async createMatch() {
       return undefined as never;
     },
+    async saveAssessment() {
+      return undefined as never;
+    },
+    async reviseMatch() {
+      return undefined as never;
+    },
     async createFollowup() {
       return undefined as never;
     },

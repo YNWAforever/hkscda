@@ -70,6 +70,12 @@ export const badRequestDomainErrors = new Set([
   "Closing case status not allowed at intake",
   "reason_required",
   "Invalid match status",
+  "Invalid assessment payload",
+  "Assessment summary required",
+  "Assessment note required",
+  "Assessment field too long",
+  "Invalid assessment next status",
+  "Match notes too long",
   "Inactive match status",
   "Invalid followup status",
   "Inactive followup status",
@@ -95,6 +101,7 @@ export const notFoundDomainErrors = new Set([
   "Supporter not found",
   "Export audit not found",
   "Match not found for adoption case",
+  "Match not found",
 ]);
 
 export const conflictDomainErrors = new Set([
@@ -159,6 +166,8 @@ export async function responseError(error: Response) {
 export const codedConflictDomainErrors = new Map([
   // match-create refusal (migration 20261125170000): an archived animal cannot be matched.
   ["Archived animal cannot be matched", "animal_archived"],
+  ["assessment_conflict", "assessment_conflict"],
+  ["match_conflict", "match_conflict"],
 ]);
 
 export function domainError(error: { message: string }) {

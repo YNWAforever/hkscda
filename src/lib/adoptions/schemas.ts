@@ -175,6 +175,31 @@ export const matchInputSchema = z.object({
   notes: optionalTrimmed,
 });
 
+const assessmentOptionalText = z
+  .string()
+  .trim()
+  .max(2000)
+  .optional()
+  .transform((value) => value ?? "");
+
+export const caseAssessmentSchema = z.object({
+  statusId: z.string().uuid(),
+  expectedRevision: z.coerce.number().int().min(0),
+  summary: z.string().trim().min(1).max(4000),
+  homeEnvironment: assessmentOptionalText,
+  householdAgreement: assessmentOptionalText,
+  petExperience: assessmentOptionalText,
+  carePlan: assessmentOptionalText,
+  note: z.string().trim().min(1).max(4000),
+});
+
+export const matchRevisionSchema = z.object({
+  matchId: z.string().uuid(),
+  statusId: z.string().uuid(),
+  expectedRevision: z.coerce.number().int().min(0),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+
 const linkedTaskEntitySchema = z
   .object({
     adoptionCaseId: z.string().uuid().optional(),

@@ -4,6 +4,7 @@ import { defineAdminCopy } from "../i18n/copy";
 export const caseDetailCopy = defineAdminCopy({
   zh: {
     backToCases: "返回個案",
+    guidedCase: "繼續處理這個個案",
     notFound: "找不到個案",
     refresh: "重新整理",
     statusesError: (message: string) => `無法載入狀態: ${message}`,
@@ -111,6 +112,7 @@ export const caseDetailCopy = defineAdminCopy({
   },
   en: {
     backToCases: "Back to cases",
+    guidedCase: "Continue this case",
     notFound: "Case not found. Go back to the cases list and choose another case.",
     refresh: "Refresh",
     statusesError: (message: string) =>

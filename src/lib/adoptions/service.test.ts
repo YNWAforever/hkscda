@@ -265,6 +265,23 @@ function createRepo(
       calls.push({ name: "createMatch", payload: input });
       return { id: "match-1" };
     },
+    async saveAssessment(input) {
+      calls.push({ name: "saveAssessment", payload: input });
+      return {
+        id: input.caseId,
+        statusId: input.statusId,
+        assessmentRevision: input.expectedRevision + 1,
+        assessment: { summary: input.summary },
+      };
+    },
+    async reviseMatch(input) {
+      calls.push({ name: "reviseMatch", payload: input });
+      return {
+        id: input.matchId,
+        statusId: input.statusId,
+        revision: input.expectedRevision + 1,
+      };
+    },
     async createCaseFromPublicApplication(input) {
       calls.push({ name: "createCaseFromPublicApplication", payload: input });
       return { id: caseId };
@@ -1302,6 +1319,90 @@ describe("createAdoptionCoordinatorService", () => {
         service.createFollowup({ actorUserId: adminId, caseId, input: body }),
       ).rejects.toThrow();
     }
+  });
+
+  test("saveAssessment parses the structured fields and forwards the expected revision", async () => {
+    const { service, calls } = setup();
+
+    const result = await service.saveAssessment({
+      actorUserId: adminId,
+      caseId,
+      input: {
+        statusId: statusId,
+        expectedRevision: 3,
+        summary: "  Suitable home  ",
+        homeEnvironment: "  Spacious  ",
+        householdAgreement: "Agreed",
+        petExperience: "Cared for cats",
+        carePlan: "Daily care",
+        note: "Proceed to home visit",
+      },
+    });
+
+    expect(result.assessmentRevision).toBe(4);
+    expect(calls.find((call) => call.name === "saveAssessment")?.payload).toMatchObject({
+      actorUserId: adminId,
+      caseId,
+      statusId,
+      expectedRevision: 3,
+      summary: "Suitable home",
+      note: "Proceed to home visit",
+    });
+  });
+
+  test("saveAssessment refuses a blank summary or note before repository mutation", async () => {
+    const { service, calls } = setup();
+    const base = {
+      statusId,
+      expectedRevision: 0,
+      summary: "Suitable",
+      homeEnvironment: "",
+      householdAgreement: "",
+      petExperience: "",
+      carePlan: "",
+      note: "Proceed",
+    };
+
+    await expect(
+      service.saveAssessment({
+        actorUserId: adminId,
+        caseId,
+        input: { ...base, summary: "  " },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      service.saveAssessment({
+        actorUserId: adminId,
+        caseId,
+        input: { ...base, note: "" },
+      }),
+    ).rejects.toThrow();
+    expect(calls.map((call) => call.name)).not.toContain("saveAssessment");
+  });
+
+  test("reviseMatch forwards the match id, status, revision and nullable notes", async () => {
+    const { service, calls } = setup();
+
+    const result = await service.reviseMatch({
+      actorUserId: adminId,
+      caseId,
+      input: {
+        matchId: "44444444-5555-4333-8444-555555555555",
+        statusId: matchStatusId,
+        expectedRevision: 2,
+        notes: "  ",
+      },
+    });
+
+    expect(result.revision).toBe(3);
+    expect(calls.find((call) => call.name === "reviseMatch")?.payload).toMatchObject({
+      actorUserId: adminId,
+      caseId,
+      matchId: "44444444-5555-4333-8444-555555555555",
+      statusId: matchStatusId,
+      expectedRevision: 2,
+      notes: null,
+    });
   });
 
   test("createFollowup delegates a valid body to createTask with the case id injected", async () => {
