@@ -148,6 +148,11 @@ describe("admin nav active state", () => {
     for (const language of ["zh", "en"] as const) {
       expect(Object.keys(adminCopy[language].navGroups).sort()).toEqual(groups);
       expect(Object.keys(adminCopy[language].navDescriptions).sort()).toEqual(groups);
+      expect(Object.keys(adminCopy[language].navSections).sort()).toEqual([
+        "administration",
+        "daily",
+        "setup",
+      ]);
     }
   });
 

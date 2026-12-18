@@ -5,6 +5,9 @@ export const caseDetailCopy = defineAdminCopy({
   zh: {
     backToCases: "返回個案",
     guidedCase: "繼續處理這個個案",
+    advancedRecordTitle: "進階個案紀錄",
+    advancedRecordDetail:
+      "日常審閱及下一步請使用「繼續處理這個個案」。此頁保留完整欄位、審核摘要及進階操作。",
     notFound: "找不到個案",
     refresh: "重新整理",
     statusesError: (message: string) => `無法載入狀態: ${message}`,
@@ -113,6 +116,9 @@ export const caseDetailCopy = defineAdminCopy({
   en: {
     backToCases: "Back to cases",
     guidedCase: "Continue this case",
+    advancedRecordTitle: "Advanced case record",
+    advancedRecordDetail:
+      "Use Continue this case for the day-to-day review and next action. This page keeps the full fields, audit summary and advanced controls.",
     notFound: "Case not found. Go back to the cases list and choose another case.",
     refresh: "Refresh",
     statusesError: (message: string) =>

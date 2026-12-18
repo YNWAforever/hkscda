@@ -13,6 +13,42 @@ export type AdoptionWorkflowStage =
   | "completed"
   | "closed";
 
+/** The primary path shown by the guided workflow's non-interactive progress indicator. */
+export const ADOPTION_WORKFLOW_PROGRESS_STAGES = [
+  "assign",
+  "review",
+  "assessment",
+  "followup",
+  "matching",
+  "adoption",
+  "completed",
+] as const;
+
+export type AdoptionWorkflowProgressStage = (typeof ADOPTION_WORKFLOW_PROGRESS_STAGES)[number];
+
+export function workflowProgressIndex(stage: AdoptionWorkflowStage): number | null {
+  switch (stage) {
+    case "assign":
+    case "waiting_assignment":
+      return 0;
+    case "review":
+      return 1;
+    case "assessment":
+      return 2;
+    case "followup":
+      return 3;
+    case "matching":
+      return 4;
+    case "adoption":
+      return 5;
+    case "completed":
+    case "closed":
+      return 6;
+    case "hidden":
+      return null;
+  }
+}
+
 const FOLLOWUP_PRIORITY: Record<string, number> = {
   urgent: 0,
   high: 1,
@@ -149,4 +185,20 @@ export function adoptionWorkflowStage({
   if (status.key === "matching") return "matching";
   if (hasApprovedMatch(adoptionCase)) return "matching";
   return "assessment";
+}
+
+/** The guided stage a case will show once a coordinator is assigned. */
+export function nextStageAfterAssignment({
+  role,
+  adoptionCase,
+}: {
+  role: AdminRole;
+  adoptionCase: AdoptionCaseDetail;
+}): AdoptionWorkflowStage {
+  if (role === "treasurer") return "hidden";
+  if (adoptionCase.assignedTo) return adoptionWorkflowStage({ role, adoptionCase });
+  return adoptionWorkflowStage({
+    role,
+    adoptionCase: { ...adoptionCase, assignedTo: "assigned-preview" },
+  });
 }

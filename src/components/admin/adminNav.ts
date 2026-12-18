@@ -45,6 +45,23 @@ export type AdminNavGroup =
   | "promotion"
   | "system";
 
+export type AdminNavSectionId = "daily" | "administration" | "setup";
+
+export const ADMIN_NAV_SECTION_ORDER: readonly AdminNavSectionId[] = [
+  "daily",
+  "administration",
+  "setup",
+];
+
+const NAV_GROUP_SECTION: Record<AdminNavGroup, AdminNavSectionId> = {
+  animals: "daily",
+  adoptions: "daily",
+  volunteers: "daily",
+  donations: "daily",
+  promotion: "administration",
+  system: "setup",
+};
+
 /**
  * Every navigation item id. The shared copy (`adminCommonCopy.navItems`) is keyed by this
  * union, so `tsc` fails when an item has no label in either language. Item and group names
@@ -394,6 +411,7 @@ export function getAdminNavChild(item: AdminNavItem, pathname: string): AdminNav
 
 export type AdminNavigationGroup = {
   id: AdminNavGroup;
+  section: AdminNavSectionId;
   icon: LucideIcon;
   to: string;
   items: AdminNavItem[];
@@ -409,7 +427,17 @@ export function getAdminNavigation(
   const groups = ADMIN_NAV_GROUPS.flatMap((group) => {
     const items = allowed.filter((item) => item.group === group.id);
     const destination = items.find((item) => item.id === group.defaultItemId) ?? items[0];
-    return destination ? [{ id: group.id, icon: group.icon, to: destination.to, items }] : [];
+    return destination
+      ? [
+          {
+            id: group.id,
+            section: NAV_GROUP_SECTION[group.id],
+            icon: group.icon,
+            to: destination.to,
+            items,
+          },
+        ]
+      : [];
   });
   const activeId = getActiveAdminNavItemIds(allowed, pathname, activeSection)[0];
   return { groups, activeGroupId: allowed.find((item) => item.id === activeId)?.group ?? null };

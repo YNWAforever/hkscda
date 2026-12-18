@@ -563,6 +563,40 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         )}
       </div>
       {notice && <p role="status">{notice}</p>}
+      {owner === "unassigned" && statusId === "all" && data && !error && cases.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label={selection.unassignedStages}
+        >
+          <span className="text-sm font-medium text-[var(--color-text-muted)]">
+            {selection.unassignedStages}
+          </span>
+          {caseStatuses.map((status) => {
+            const count = cases.filter((item) => item.status.id === status.id).length;
+            if (count === 0) return null;
+            return (
+              <Button
+                key={status.id}
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setNotice("");
+                  changeFilter({ statusId: status.id });
+                }}
+              >
+                {statusDisplayName(status, language)}
+                <span className="ml-2 rounded-full bg-[var(--color-surface-2)] px-2 py-0.5 text-xs font-bold tabular-nums">
+                  {count}
+                </span>
+              </Button>
+            );
+          })}
+          {total > cases.length && (
+            <span className="text-xs text-[var(--color-text-muted)]">{selection.onThisPage}</span>
+          )}
+        </div>
+      )}
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
         {/* Two columns until xl: at 1024px beside the sidebar the four fixed columns clipped the last one. */}
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[minmax(260px,1fr)_220px_180px_auto]">

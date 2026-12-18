@@ -21,7 +21,7 @@ import {
   adminPageTitleLabel,
   useAdminDocumentTitle,
 } from "./adminDocumentTitle";
-import { getAdminNavigation, getActiveAdminNavItemIds } from "./adminNav";
+import { ADMIN_NAV_SECTION_ORDER, getAdminNavigation, getActiveAdminNavItemIds } from "./adminNav";
 import type { AdminNavigationGroup, AdminSection } from "./adminNav";
 import { adminLanguageTag } from "./i18n/pageLanguage";
 import { focusPageHeading } from "./focusPageHeading";
@@ -73,28 +73,42 @@ function NavList({
         <ListTodo className="h-[18px] w-[18px] shrink-0" aria-hidden />
         <span className={cn(collapsed && "md:hidden")}>{copy.layout.taskOverview}</span>
       </Link>
-      {groups.map((group) => {
-        const Icon = group.icon;
-        const label = copy.navGroups[group.id];
+      {ADMIN_NAV_SECTION_ORDER.map((section) => {
+        const sectionGroups = groups.filter((group) => group.section === section);
+        if (sectionGroups.length === 0) return null;
+        const sectionLabel = copy.navSections[section];
         return (
-          <Link
-            key={group.id}
-            to={group.to}
-            onClick={onNavigate ? (event) => onNavigate(event, group.to) : undefined}
-            title={collapsed ? label : undefined}
-            aria-label={label}
-            aria-current={activeGroupId === group.id ? "page" : undefined}
-            className={cn(
-              "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-inverse)]",
-              collapsed && "md:justify-center md:px-0",
-              activeGroupId === group.id
-                ? "bg-[var(--color-panel-2)] text-[var(--color-text-inverse)]"
-                : "text-[var(--color-text-inverse)] hover:bg-[var(--color-panel-2)]",
+          <div key={section} role="group" aria-label={sectionLabel} className="space-y-1">
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-inverse)] opacity-70">
+                {sectionLabel}
+              </p>
             )}
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            <span className={cn(collapsed && "md:hidden")}>{label}</span>
-          </Link>
+            {sectionGroups.map((group) => {
+              const Icon = group.icon;
+              const label = copy.navGroups[group.id];
+              return (
+                <Link
+                  key={group.id}
+                  to={group.to}
+                  onClick={onNavigate ? (event) => onNavigate(event, group.to) : undefined}
+                  title={collapsed ? label : undefined}
+                  aria-label={label}
+                  aria-current={activeGroupId === group.id ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-inverse)]",
+                    collapsed && "md:justify-center md:px-0",
+                    activeGroupId === group.id
+                      ? "bg-[var(--color-panel-2)] text-[var(--color-text-inverse)]"
+                      : "text-[var(--color-text-inverse)] hover:bg-[var(--color-panel-2)]",
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                  <span className={cn(collapsed && "md:hidden")}>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
         );
       })}
     </nav>

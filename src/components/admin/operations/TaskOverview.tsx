@@ -145,19 +145,15 @@ export function TaskOverview() {
   const actions = pickAdminCopy(operationsCopy, language).shortcuts;
   const links = [
     ...(admin.role === "treasurer"
-      ? []
+      ? [[actions.transfers, "/admin?section=payments#unmatched-transfers"]]
       : [
           [actions.mine, "/admin/applications?owner=mine"],
           [actions.cases, "/admin/applications"],
           [actions.intake, "/admin/coordinator/intake"],
-          [actions.animal, "/admin/animals/new"],
-          [actions.volunteers, "/admin/volunteers"],
-          [actions.content, "/admin/content/new"],
-          [actions.scheduled, "/admin/content?quality=scheduled"],
+          admin.role === "admin"
+            ? [actions.transfers, "/admin?section=payments#unmatched-transfers"]
+            : [actions.volunteers, "/admin/volunteers"],
         ]),
-    ...(admin.role === "staff"
-      ? []
-      : [[actions.transfers, "/admin?section=payments#unmatched-transfers"]]),
   ];
   return (
     <>
@@ -173,15 +169,16 @@ export function TaskOverview() {
           </a>
         ))}
       </nav>
-      {query.data?.personal && (
+      {query.data?.personal ? (
         <PersonalWorkOverviewView
           role={admin.role}
           data={query.data.personal}
           cards={query.data.cards}
           progress={progress}
         />
+      ) : (
+        <TaskOverviewView cards={query.data?.cards ?? []} />
       )}
-      <TaskOverviewView cards={query.data?.cards ?? []} />
     </>
   );
 }

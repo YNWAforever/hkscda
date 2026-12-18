@@ -690,6 +690,16 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
         </a>
       </div>
 
+      <div
+        role="note"
+        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+      >
+        <p className="text-sm font-semibold text-[var(--color-panel)]">
+          {copy.advancedRecordTitle}
+        </p>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.advancedRecordDetail}</p>
+      </div>
+
       {/* admin-load-failure-ok: CaseDetailStatusesError renders a LoadFailure with the retry */}
       {statusesError && (
         <CaseDetailStatusesError

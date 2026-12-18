@@ -5,17 +5,21 @@ import type { ReactNode } from "react";
 import { AdminApiError, adminErrorMessage } from "../../../lib/admin/session";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
+  ADOPTION_WORKFLOW_PROGRESS_STAGES,
   adoptionApprovalReady,
   adoptionWorkflowStage,
   approvedCaseStatus,
   assessmentNextCaseStatuses,
   completedFollowupStatus,
+  nextStageAfterAssignment,
   nextOpenFollowup,
   recommendedNextCaseStatus,
+  workflowProgressIndex,
 } from "../../../lib/adoptions/adoptionWorkflow";
 import type { AdoptionCaseDetail, CoordinatorStatus } from "../../../lib/adoptions/types";
 import { readStaffJointAdoption } from "../../../lib/adoptions/jointAdoption";
 import { futureDueIso } from "../../../lib/adoptions/caseFocus";
+import { cn } from "../../../lib/utils";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
@@ -143,6 +147,9 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
 
   const stage =
     role && adoptionCase ? adoptionWorkflowStage({ role, adoptionCase }) : ("hidden" as const);
+  const nextAssignedStage =
+    role && adoptionCase ? nextStageAfterAssignment({ role, adoptionCase }) : ("hidden" as const);
+  const progressIndex = workflowProgressIndex(stage);
   const nextFollowup = useMemo(
     () => (adoptionCase ? nextOpenFollowup(adoptionCase.followups) : null),
     [adoptionCase],
@@ -182,13 +189,26 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
     );
   }
 
+  async function announceAfterRefresh(
+    format: (stageLabel: string, guidance: string) => string,
+    fallback: string,
+  ) {
+    await invalidateCase();
+    const updated = queryClient.getQueryData<CaseDetailResponse>(["adoption-case", caseId])?.case;
+    if (updated && role) {
+      const nextStage = adoptionWorkflowStage({ role, adoptionCase: updated });
+      setMessage(format(copy.stages[nextStage], copy.guidance[nextStage]));
+    } else {
+      setMessage(fallback);
+    }
+  }
+
   async function postStatus(status: CoordinatorStatus, note: string | undefined, success: string) {
     await fetchCoordinatorJson(`/api/admin/adoptions/cases/${encodeURIComponent(caseId)}/status`, {
       method: "POST",
       body: JSON.stringify({ statusId: status.id, ...(note ? { note } : {}) }),
     });
-    setMessage(success);
-    await invalidateCase();
+    await announceAfterRefresh(copy.savedNextStep, success);
   }
 
   async function patchTask(taskId: string, body: Record<string, string>) {
@@ -196,8 +216,7 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
       method: "PATCH",
       body: JSON.stringify(body),
     });
-    setMessage(copy.followupSaved);
-    await invalidateCase();
+    await announceAfterRefresh(copy.savedNextStep, copy.followupSaved);
   }
 
   const [pending, setPending] = useState(false);
@@ -356,8 +375,7 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
                 }),
               },
             );
-            setMessage(copy.assessmentSaved);
-            await invalidateCase();
+            await announceAfterRefresh(copy.savedNextStep, copy.assessmentSaved);
           });
         }}
       >
@@ -715,6 +733,32 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
       {message && <p role="status">{message}</p>}
 
       <section aria-labelledby="workflow-stage-title" className="space-y-3">
+        {progressIndex !== null && (
+          <nav aria-label={copy.progressLabel}>
+            <ol className="flex list-none gap-2 overflow-x-auto pb-1">
+              {ADOPTION_WORKFLOW_PROGRESS_STAGES.map((progressStage, index) => {
+                const current = index === progressIndex;
+                const done = index < progressIndex;
+                return (
+                  <li
+                    key={progressStage}
+                    aria-current={current ? "step" : undefined}
+                    className={cn(
+                      "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium",
+                      current
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
+                        : done
+                          ? "border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]"
+                          : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)]",
+                    )}
+                  >
+                    <span className="tabular-nums">{index + 1}.</span> {copy.stages[progressStage]}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
         <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
           <h2 id="workflow-stage-title" className="text-xl font-semibold">
             {copy.stages[stage]}
@@ -725,7 +769,32 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
         {stage === "waiting_assignment" && <p>{copy.guidance.waiting_assignment}</p>}
         {stage === "closed" && <p>{copy.guidance.closed}</p>}
         {stage === "assign" && (
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <div className="space-y-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-[var(--color-border)] p-3">
+                <dt className="text-xs text-[var(--color-text-muted)]">{copy.currentCaseStage}</dt>
+                <dd className="mt-1">
+                  <StatusBadge status={adoptionCase.status} />
+                </dd>
+              </div>
+              <div className="rounded-md border border-[var(--color-border)] p-3">
+                <dt className="text-xs text-[var(--color-text-muted)]">{copy.requestedAnimal}</dt>
+                <dd className="mt-1 text-sm text-[var(--color-panel)]">
+                  {formatFallback(adoptionCase.requestedAnimalName)}
+                </dd>
+              </div>
+              <div className="rounded-md border border-[var(--color-border)] p-3 sm:col-span-2">
+                <dt className="text-xs text-[var(--color-text-muted)]">
+                  {copy.nextAfterAssignment}
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-[var(--color-panel)]">
+                  {copy.stages[nextAssignedStage]}
+                </dd>
+                <dd className="mt-1 text-sm text-[var(--color-text-muted)]">
+                  {copy.guidance[nextAssignedStage]}
+                </dd>
+              </div>
+            </dl>
             <Button type="button" onClick={() => setAssigning(true)}>
               {copy.assignAction}
             </Button>
@@ -766,11 +835,14 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
         <CaseAssignment
           item={adoptionCase}
           actor={admin.authUserId}
-          onClose={(saved) => {
+          onClose={(saved, ownerLabel) => {
             setAssigning(false);
             if (saved) {
-              setMessage(copy.assignmentSaved);
-              void invalidateCase();
+              void announceAfterRefresh(
+                (stageLabel, guidance) =>
+                  copy.assignmentHandoff(ownerLabel ?? copy.aCoordinator, stageLabel, guidance),
+                copy.assignmentSaved,
+              );
             }
           }}
         />

@@ -8,14 +8,16 @@ import type {
 } from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
+import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime, formatAdminMoney } from "../i18n/format";
 import { activityActionText, activityCopy } from "./activityCopy";
-import { activityItemHref, waitingItemHref } from "./personalWorkHrefs";
-import { orderTaskCards } from "./taskOverviewState";
 import { personalWorkCopy } from "./personalWorkCopy";
+import { activityItemHref, waitingItemHref } from "./personalWorkHrefs";
+import { buildDoNowEntries, remainingTaskCards } from "./personalWorkQueue";
+import { orderTaskCards } from "./taskOverviewState";
 
 export function PersonalWorkOverviewView({
   role,
@@ -33,15 +35,26 @@ export function PersonalWorkOverviewView({
   const { language } = useAdminLanguage();
   const { pageCopy } = useAdminPageCopy();
   const showAdoptionWork = role === "admin" || role === "staff";
-  const urgent =
-    data.urgentFollowups.state === "ready" && data.urgentFollowups.count > 0
-      ? data.urgentFollowups
+  const doNowEntries = buildDoNowEntries(data.urgentFollowups, data.waitingOnMe);
+  const otherCards = orderTaskCards(remainingTaskCards(cards, data.waitingOnMe));
+  const hasUnavailable =
+    data.waitingOnMe.state === "unavailable" ||
+    data.urgentFollowups.state === "unavailable" ||
+    cards.some((card) => card.metric.state === "unavailable");
+  const myWorkCounts =
+    data.myCases.state === "ready" && data.myFollowups.state === "ready"
+      ? { cases: data.myCases.count, followups: data.myFollowups.count }
       : null;
-  const attentionCards = orderTaskCards(cards).filter(
-    (card) => card.metric.state === "ready" && card.metric.count > 0,
-  );
-  const hasUnavailableCards = cards.some((card) => card.metric.state === "unavailable");
-  const hasAttention = Boolean(urgent) || attentionCards.length > 0;
+  const myWorkTotal = myWorkCounts ? myWorkCounts.cases + myWorkCounts.followups : null;
+
+  function followupDetails(item: PersonalFollowupItem) {
+    const priority = item.priority
+      ? (pageCopy.priority[item.priority as keyof typeof pageCopy.priority] ?? item.priority)
+      : null;
+    return [priority, item.dueAt ? copy.due(formatAdminDateTime(item.dueAt, language)) : null]
+      .filter(Boolean)
+      .join(" · ");
+  }
 
   function waitingSubject(item: PersonalWaitingItem) {
     if (item.kind === "payment_pending" || item.kind === "sponsorship_proof_pending") {
@@ -51,35 +64,24 @@ export function PersonalWorkOverviewView({
         : null;
       const amount =
         item.amountCents === null ? null : formatAdminMoney(item.amountCents / 100, language);
-      return [provider, amount].filter(Boolean).join(" · ") || item.label;
+      const details = [provider, amount].filter(Boolean).join(" · ") || item.label;
+      return item.at
+        ? `${details} · ${copy.since(formatAdminDateTime(item.at, language))}`
+        : details;
     }
     if (item.kind === "followup_due" && item.at) {
       return `${item.label} · ${copy.due(formatAdminDateTime(item.at, language))}`;
     }
-    return item.label;
-  }
-
-  function followupLine(item: PersonalFollowupItem) {
-    const priority = item.priority
-      ? (pageCopy.priority[item.priority as keyof typeof pageCopy.priority] ?? item.priority)
-      : null;
-    return (
-      <>
-        <a href={item.href} className="font-medium underline underline-offset-4">
-          {item.title}
-        </a>
-        <span className="text-[var(--color-text-muted)]">
-          {[priority, item.dueAt ? copy.due(formatAdminDateTime(item.dueAt, language)) : null]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </>
-    );
+    return item.at
+      ? `${item.label} · ${copy.since(formatAdminDateTime(item.at, language))}`
+      : item.label;
   }
 
   function collectionState<T>(collection: PersonalCollection<T>) {
     return collection.state === "ready" ? null : (
-      <p className="text-sm text-[var(--color-warning)]">{copy.unavailable}</p>
+      <p role="alert" className="text-sm text-[var(--color-warning)]">
+        {copy.unavailable}
+      </p>
     );
   }
 
@@ -87,187 +89,222 @@ export function PersonalWorkOverviewView({
     <div className="space-y-5">
       {showAdoptionWork && (
         <section aria-labelledby="my-work-heading" className="space-y-3">
-          <h2 id="my-work-heading" className="text-xl font-semibold text-[var(--color-panel)]">
-            {copy.myWork}
-          </h2>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <article className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-base font-semibold text-[var(--color-panel)]">
-                  {copy.myCases}
-                </h3>
-                <p className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
-                  {data.myCases.state === "ready" ? data.myCases.count : copy.unavailable}
-                </p>
-              </div>
-              {collectionState(data.myCases)}
-              {data.myCases.state === "ready" && data.myCases.count === 0 && (
-                <p className="mt-2 text-sm text-[var(--color-text-muted)]">{copy.myCasesEmpty}</p>
-              )}
-              {data.myCases.state === "ready" && data.myCases.items.length > 0 && (
-                <ul className="mt-3 space-y-2 text-sm">
-                  {data.myCases.items.map((item) => (
-                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
-                      <a href={item.href} className="font-medium underline underline-offset-4">
-                        {item.applicantName}
-                      </a>
-                      <span className="text-[var(--color-text-muted)]">
-                        {pageCopy.animalTypes[
-                          item.animalType as keyof typeof pageCopy.animalTypes
-                        ] ?? item.animalType}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="my-work-heading" className="text-xl font-semibold text-[var(--color-panel)]">
+              {copy.myWork}
+            </h2>
+            <p className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
+              {myWorkCounts
+                ? copy.myWorkSummary(myWorkCounts.cases, myWorkCounts.followups)
+                : copy.unavailable}
+            </p>
+          </div>
+          {collectionState(data.myCases)}
+          {collectionState(data.myFollowups)}
+          {myWorkTotal === 0 && (
+            <p className="text-sm text-[var(--color-text-muted)]">{copy.myWorkEmpty}</p>
+          )}
+          {(data.myCases.state === "ready" && data.myCases.items.length > 0) ||
+          (data.myFollowups.state === "ready" && data.myFollowups.items.length > 0) ? (
+            <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+              {data.myCases.state === "ready" &&
+                data.myCases.items.map((item) => (
+                  <li key={`case:${item.id}`}>
+                    <a
+                      href={item.href}
+                      className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-medium text-[var(--color-panel)]">
+                          {item.applicantName}
+                        </span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">
+                          {pageCopy.animalTypes[
+                            item.animalType as keyof typeof pageCopy.animalTypes
+                          ] ?? item.animalType}{" "}
+                          · {copy.since(formatAdminDateTime(item.createdAt, language))}
+                        </span>
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                      <span className="shrink-0 text-sm font-medium text-[var(--color-primary)]">
+                        {copy.actionContinueCase}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              {data.myFollowups.state === "ready" &&
+                data.myFollowups.items.map((item) => (
+                  <li key={`followup:${item.id}`}>
+                    <a
+                      href={item.href}
+                      className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-medium text-[var(--color-panel)]">
+                          {item.title}
+                        </span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">
+                          {followupDetails(item)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium text-[var(--color-primary)]">
+                        {copy.actionWorkFollowup}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+          {(data.myCases.state === "ready" && data.myCases.count > data.myCases.items.length) ||
+          (data.myFollowups.state === "ready" &&
+            data.myFollowups.count > data.myFollowups.items.length) ? (
+            <div className="flex flex-wrap gap-4 text-sm">
               {data.myCases.state === "ready" && data.myCases.count > data.myCases.items.length && (
-                <a href="/admin/applications?owner=mine" className="mt-3 inline-flex underline">
-                  {copy.openWorkspace}
+                <a href="/admin/applications?owner=mine" className="underline">
+                  {copy.allCases}
                 </a>
-              )}
-            </article>
-            <article className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-base font-semibold text-[var(--color-panel)]">
-                  {copy.myFollowups}
-                </h3>
-                <p className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
-                  {data.myFollowups.state === "ready" ? data.myFollowups.count : copy.unavailable}
-                </p>
-              </div>
-              {collectionState(data.myFollowups)}
-              {data.myFollowups.state === "ready" && data.myFollowups.count === 0 && (
-                <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                  {copy.myFollowupsEmpty}
-                </p>
-              )}
-              {data.myFollowups.state === "ready" && data.myFollowups.items.length > 0 && (
-                <ul className="mt-3 space-y-2 text-sm">
-                  {data.myFollowups.items.map((item) => (
-                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
-                      {followupLine(item)}
-                    </li>
-                  ))}
-                </ul>
               )}
               {data.myFollowups.state === "ready" &&
                 data.myFollowups.count > data.myFollowups.items.length && (
-                  <a href="/admin/coordinator/tasks" className="mt-3 inline-flex underline">
-                    {copy.openWorkspace}
+                  <a href="/admin/coordinator/tasks" className="underline">
+                    {copy.allFollowups}
                   </a>
                 )}
-            </article>
-          </div>
+            </div>
+          ) : null}
         </section>
       )}
 
-      <section aria-labelledby="waiting-on-me-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id="waiting-on-me-heading"
-            className="text-xl font-semibold text-[var(--color-panel)]"
-          >
-            {copy.waitingOnMe}
-          </h2>
-          <p className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
-            {data.waitingOnMe.state === "ready" ? data.waitingOnMe.count : copy.unavailable}
-          </p>
-        </div>
-        {data.waitingOnMe.state === "unavailable" ? (
-          <p role="alert" className="text-sm text-[var(--color-warning)]">
-            {copy.waitingUnavailable}
-          </p>
-        ) : data.waitingOnMe.count === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">{copy.waitingEmpty}</p>
-        ) : (
-          <ul className="grid gap-2 lg:grid-cols-2">
-            {data.waitingOnMe.items.map((item) => (
-              <li key={`${item.kind}:${item.id}`}>
-                <a
-                  href={waitingItemHref(item)}
-                  className="flex min-h-16 items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 hover:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                >
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-[var(--color-panel)]">
-                      {copy.waitingTitles[item.kind] ?? item.kind}
-                    </span>
-                    <span className="mt-0.5 block break-words text-sm text-[var(--color-text-muted)]">
-                      {waitingSubject(item)}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">
-                      {copy.waitingDescriptions[item.kind] ?? ""}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-sm font-medium text-[var(--color-primary)]">
-                    {copy.waitingOpen}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="needs-attention-heading" className="space-y-3">
-        <h2
-          id="needs-attention-heading"
-          className="text-xl font-semibold text-[var(--color-panel)]"
-        >
-          {copy.attention}
+      <section aria-labelledby="work-queue-heading" className="space-y-3">
+        <h2 id="work-queue-heading" className="text-xl font-semibold text-[var(--color-panel)]">
+          {copy.workQueue}
         </h2>
-        {!hasAttention && !hasUnavailableCards && (
-          <p className="text-sm text-[var(--color-text-muted)]">{copy.attentionEmpty}</p>
-        )}
-        {!hasAttention && hasUnavailableCards && (
+        {hasUnavailable && (
           <p role="alert" className="text-sm text-[var(--color-warning)]">
-            {copy.attentionUnavailable}
+            {copy.queueUnavailable}
           </p>
         )}
-        {hasAttention && (
-          <ul className="grid gap-2 lg:grid-cols-2">
-            {urgent && (
-              <li className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-semibold text-[var(--color-panel)]">
-                    {copy.urgentFollowups}
-                  </h3>
-                  <span className="shrink-0 rounded-full bg-[var(--color-surface)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-warning)]">
-                    {urgent.count}
-                  </span>
-                </div>
-                <ul className="mt-2 space-y-2 text-sm">
-                  {urgent.items.map((item) => (
-                    <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
-                      {followupLine(item)}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            )}
-            {attentionCards.map((card) => {
-              const text = taskCardTextFor(card, language);
-              const count = card.metric.state === "ready" ? card.metric.count : 0;
-              return (
-                <li
-                  key={card.key}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3"
-                >
-                  <a
-                    href={card.href}
-                    className="font-medium text-[var(--color-panel)] underline-offset-4 hover:underline"
-                  >
-                    {text.label}
-                  </a>
-                  <span className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
-                    {count}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        {doNowEntries.length === 0 && otherCards.length === 0 && !hasUnavailable && (
+          <p className="text-sm text-[var(--color-text-muted)]">{copy.queueEmpty}</p>
         )}
-        {hasAttention && hasUnavailableCards && (
-          <p className="text-xs text-[var(--color-text-muted)]">{copy.attentionPartial}</p>
+        {doNowEntries.length > 0 && (
+          <div aria-labelledby="do-now-heading" className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="do-now-heading" className="text-lg font-semibold text-[var(--color-panel)]">
+                {copy.doNow}
+              </h3>
+              <span className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
+                {doNowEntries.length}
+              </span>
+            </div>
+            <ul className="grid gap-2 lg:grid-cols-2">
+              {doNowEntries.map((entry) =>
+                entry.type === "urgent_followup" ? (
+                  <li key={`urgent:${entry.item.id}`}>
+                    <article className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4">
+                      <a
+                        href={entry.item.href}
+                        className="flex min-h-11 items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-[var(--color-panel)]">
+                            {entry.item.title}
+                          </span>
+                          <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">
+                            {followupDetails(entry.item)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-medium text-[var(--color-primary)]">
+                          {copy.waitingOpen}
+                        </span>
+                      </a>
+                    </article>
+                  </li>
+                ) : (
+                  <li key={`waiting:${entry.item.kind}:${entry.item.id}`}>
+                    <article className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+                      <a
+                        href={waitingItemHref(entry.item)}
+                        onClick={() => clearDashboardQueueSearch(waitingItemHref(entry.item))}
+                        className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 hover:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-[var(--color-panel)]">
+                            {copy.waitingTitles[entry.item.kind] ?? entry.item.kind}
+                          </span>
+                          <span className="mt-0.5 block break-words text-sm text-[var(--color-text-muted)]">
+                            {waitingSubject(entry.item)}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">
+                            {copy.waitingDescriptions[entry.item.kind] ?? ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-medium text-[var(--color-primary)]">
+                          {copy.waitingOpen}
+                        </span>
+                      </a>
+                    </article>
+                  </li>
+                ),
+              )}
+            </ul>
+          </div>
+        )}
+        {otherCards.length > 0 && (
+          <div aria-labelledby="other-queues-heading" className="space-y-2">
+            <h3
+              id="other-queues-heading"
+              className="text-lg font-semibold text-[var(--color-panel)]"
+            >
+              {copy.otherQueues}
+            </h3>
+            <ul className="grid gap-2 lg:grid-cols-2">
+              {otherCards.map((card) => {
+                const text = taskCardTextFor(card, language);
+                const unavailable = card.metric.state === "unavailable";
+                const count = card.metric.state === "ready" ? card.metric.count : null;
+                return (
+                  <li key={card.key}>
+                    <article
+                      className={
+                        unavailable
+                          ? "rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] p-4"
+                          : "rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+                      }
+                    >
+                      <a
+                        href={card.href}
+                        onClick={() => clearDashboardQueueSearch(card.href)}
+                        className="flex min-h-11 items-start justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-[var(--color-panel)]">
+                            {text.label}
+                          </span>
+                          <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">
+                            {text.guidance}
+                          </span>
+                          {card.metric.state === "ready" && card.metric.oldestAt && (
+                            <span className="mt-1 block text-xs font-medium text-[var(--color-text-muted)]">
+                              {copy.oldest(formatAdminDateTime(card.metric.oldestAt, language))}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={
+                            unavailable
+                              ? "shrink-0 rounded-full bg-[var(--color-surface)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-warning)]"
+                              : "shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]"
+                          }
+                        >
+                          {unavailable ? copy.unavailable : count}
+                        </span>
+                      </a>
+                    </article>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
 
