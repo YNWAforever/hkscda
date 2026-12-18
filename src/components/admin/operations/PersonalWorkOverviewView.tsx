@@ -8,6 +8,7 @@ import type {
 } from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
+import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { useAdminCopy } from "../i18n/copy";
@@ -223,6 +224,7 @@ export function PersonalWorkOverviewView({
                     <article className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
                       <a
                         href={waitingItemHref(entry.item)}
+                        onClick={() => clearDashboardQueueSearch(waitingItemHref(entry.item))}
                         className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 hover:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                       >
                         <span className="min-w-0">
@@ -271,6 +273,7 @@ export function PersonalWorkOverviewView({
                     >
                       <a
                         href={card.href}
+                        onClick={() => clearDashboardQueueSearch(card.href)}
                         className="flex min-h-11 items-start justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                       >
                         <span className="min-w-0">
