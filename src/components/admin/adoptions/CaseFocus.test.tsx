@@ -16,6 +16,7 @@ const handlers = {
   onComplete: () => {},
   onReschedule: () => {},
   onSkip: () => {},
+  onRestart: () => {},
 };
 
 test("English copy has no Chinese text", () => {
@@ -33,6 +34,7 @@ test("admin sees only the assignment action for the oldest unassigned case", () 
         pending={false}
         message=""
         canSkip={false}
+        skippedCount={0}
         {...handlers}
       />
     );
@@ -60,6 +62,7 @@ test("staff cannot assign an unassigned case and can skip to another", () => {
       pending={false}
       message=""
       canSkip
+      skippedCount={1}
       {...handlers}
     />,
   );
@@ -78,6 +81,7 @@ test("overdue follow-up shows complete and reschedule actions", () => {
       pending={false}
       message=""
       canSkip={false}
+      skippedCount={0}
       {...handlers}
     />,
   );
@@ -97,6 +101,7 @@ test("treasurer sees no case content", () => {
       pending={false}
       message=""
       canSkip={false}
+      skippedCount={0}
       {...handlers}
     />,
   );

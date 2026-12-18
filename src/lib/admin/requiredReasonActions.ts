@@ -148,6 +148,8 @@ export const REQUIRED_REASON_ACTIONS: readonly RequiredReasonAction[] = [
     ui: ["adoptions/CaseDetail.tsx"],
     routes: [{ method: "POST", path: "/api/admin/adoptions/cases/:id/status" }],
     helpers: ["adoptions/caseStatusChange.ts"],
+    sentBy: ["adoptions/AdoptionCaseWorkflow.tsx"],
+    note: "The guided workflow sends non-closing stage moves and the guarded approval transition; the close and reopen dialog remains in CaseDetail.",
   },
   {
     id: "successful_adoption.return",

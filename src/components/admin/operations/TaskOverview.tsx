@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import { readBacklogProgress, type BacklogProgress } from "../../../lib/operations/backlogProgress";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
@@ -12,6 +13,7 @@ import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { operationsCopy } from "./copy";
+import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
 import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
 
 export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
@@ -122,6 +124,12 @@ export function TaskOverview() {
   // the session watcher; the task API still checks the role on every read.
   const enabled = admin?.status === "active";
   const query = useQuery(taskOverviewQueryOptions(admin));
+  const [progress, setProgress] = useState<BacklogProgress | null>(null);
+  const actorId = admin?.authUserId;
+  const actorRole = admin?.role;
+  useEffect(() => {
+    setProgress(actorId && actorRole ? readBacklogProgress(actorRole, actorId) : null);
+  }, [actorId, actorRole]);
   if (identity.isPending) return <p role="status">{copy.checkingIdentity}</p>;
   if (!enabled) return <p role="alert">{copy.identityUnconfirmed}</p>;
   if (query.isLoading) return <p role="status">{copy.loading}</p>;
@@ -165,6 +173,14 @@ export function TaskOverview() {
           </a>
         ))}
       </nav>
+      {query.data?.personal && (
+        <PersonalWorkOverviewView
+          role={admin.role}
+          data={query.data.personal}
+          cards={query.data.cards}
+          progress={progress}
+        />
+      )}
       <TaskOverviewView cards={query.data?.cards ?? []} />
     </>
   );

@@ -1,9 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Check, Pencil, Plus } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import type { AnimalMatchSummary, CoordinatorStatus } from "../../../lib/adoptions/types";
-import { adminErrorMessage } from "../../../lib/admin/session";
+import { AdminApiError, adminErrorMessage } from "../../../lib/admin/session";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Label } from "../../ui/label";
@@ -38,6 +38,13 @@ type CreateMatchResponse = {
   };
 };
 
+type MatchRevisionVariables = {
+  matchId: string;
+  statusId: string;
+  notes: string | null;
+  expectedRevision: number;
+};
+
 export function MatchPanelAsyncError({ message }: { message: string }) {
   return (
     <div
@@ -62,8 +69,16 @@ export function MatchPanel({
   const [animalId, setAnimalId] = useState("");
   const [statusId, setStatusId] = useState("");
   const [notes, setNotes] = useState("");
+  const [editing, setEditing] = useState<{
+    matchId: string;
+    statusId: string;
+    notes: string;
+    expectedRevision: number;
+  } | null>(null);
+  const [savedMessage, setSavedMessage] = useState("");
 
   const matchStatuses = useMemo(() => filterStatusesByCategory(statuses, "match"), [statuses]);
+  const approvedStatus = matchStatuses.find((status) => status.key === "approved") ?? null;
 
   const { error: animalsError, refetch: refetchAnimals } = useMatchableAnimals();
 
@@ -96,6 +111,31 @@ export function MatchPanel({
       if (codedMatchErrorMessage(error, copy)) {
         setAnimalId("");
         void refetchAnimals();
+      }
+    },
+  });
+
+  const updateMutation = useMutation<
+    { match: { id: string; revision: number } },
+    Error,
+    MatchRevisionVariables
+  >({
+    mutationFn: (input) =>
+      fetchCoordinatorJson<{ match: { id: string; revision: number } }>(
+        `/api/admin/adoptions/cases/${encodeURIComponent(caseId)}/matches`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        },
+      ),
+    onSuccess: async () => {
+      setEditing(null);
+      setSavedMessage(copy.saved);
+      await onChanged?.();
+    },
+    onError: (error) => {
+      if (error instanceof AdminApiError && error.code === "match_conflict") {
+        void onChanged?.();
       }
     },
   });
@@ -188,6 +228,23 @@ export function MatchPanel({
               }
             />
           )}
+          {savedMessage && !updateMutation.error && (
+            <p
+              role="status"
+              className="border-b border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-success)]"
+            >
+              {savedMessage}
+            </p>
+          )}
+          {updateMutation.error && (
+            <MatchPanelAsyncError
+              message={
+                codedMatchErrorMessage(updateMutation.error, copy) ??
+                adminErrorMessage(updateMutation.error, language) ??
+                ""
+              }
+            />
+          )}
         </>
       )}
 
@@ -198,36 +255,146 @@ export function MatchPanel({
             <TableHead className="text-[var(--color-text-muted)]">{copy.status}</TableHead>
             <TableHead className="text-[var(--color-text-muted)]">{copy.approved}</TableHead>
             <TableHead className="text-[var(--color-text-muted)]">{copy.notes}</TableHead>
+            <TableHead className="px-4 text-[var(--color-text-muted)]">{copy.actions}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {matches.length === 0 && (
             <TableRow className="h-16">
-              <TableCell colSpan={4} className="px-4 text-[var(--color-text-muted)]">
+              <TableCell colSpan={5} className="px-4 text-[var(--color-text-muted)]">
                 {copy.noMatches}
               </TableCell>
             </TableRow>
           )}
           {matches.map((match) => (
-            <TableRow key={match.id} className="h-16">
-              <TableCell className="px-4 font-medium text-[var(--color-panel)]">
-                {formatFallback(match.animalName)}
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={match.status} />
-              </TableCell>
-              <TableCell>
-                <Badge
-                  variant="outline"
-                  className="border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]"
-                >
-                  {match.isApproved ? copy.approved : copy.no}
-                </Badge>
-              </TableCell>
-              <TableCell className="max-w-md text-[var(--color-text-muted)]">
-                {formatFallback(match.notes)}
-              </TableCell>
-            </TableRow>
+            <Fragment key={match.id}>
+              <TableRow className="h-16">
+                <TableCell className="px-4 font-medium text-[var(--color-panel)]">
+                  {formatFallback(match.animalName)}
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={match.status} />
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant="outline"
+                    className="border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-panel)]"
+                  >
+                    {match.isApproved ? copy.approved : copy.no}
+                  </Badge>
+                </TableCell>
+                <TableCell className="max-w-md text-[var(--color-text-muted)]">
+                  {formatFallback(match.notes)}
+                </TableCell>
+                <TableCell className="px-4">
+                  {!locked && editing?.matchId !== match.id && (
+                    <div className="flex flex-wrap gap-2">
+                      {approvedStatus && !match.isApproved && (
+                        <Button
+                          type="button"
+                          disabled={updateMutation.isPending}
+                          onClick={() => {
+                            setSavedMessage("");
+                            updateMutation.mutate({
+                              matchId: match.id,
+                              statusId: approvedStatus.id,
+                              notes: match.notes,
+                              expectedRevision: match.revision ?? 0,
+                            });
+                          }}
+                          className="min-h-9 px-3"
+                        >
+                          <Check className="h-4 w-4" />
+                          {copy.approveMatch}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={updateMutation.isPending}
+                        onClick={() => {
+                          setSavedMessage("");
+                          setEditing({
+                            matchId: match.id,
+                            statusId: match.status.id,
+                            notes: match.notes ?? "",
+                            expectedRevision: match.revision ?? 0,
+                          });
+                        }}
+                        className="min-h-9 px-3"
+                      >
+                        <Pencil className="h-4 w-4" />
+                        {copy.edit}
+                      </Button>
+                    </div>
+                  )}
+                </TableCell>
+              </TableRow>
+              {!locked && editing?.matchId === match.id && (
+                <TableRow>
+                  <TableCell colSpan={5} className="bg-[var(--color-surface-2)] p-4">
+                    <form
+                      className="grid gap-3 lg:grid-cols-[220px_minmax(240px,1fr)_auto]"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!editing) return;
+                        updateMutation.mutate(editing);
+                      }}
+                    >
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`edit-match-status-${match.id}`}>{copy.matchStatus}</Label>
+                        <Select
+                          value={editing.statusId}
+                          onValueChange={(value) =>
+                            setEditing((current) =>
+                              current ? { ...current, statusId: value } : current,
+                            )
+                          }
+                        >
+                          <SelectTrigger id={`edit-match-status-${match.id}`} className="h-10">
+                            <SelectValue placeholder={copy.chooseStatus} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {matchStatuses.map((status) => (
+                              <SelectItem key={status.id} value={status.id}>
+                                {statusDisplayName(status, language)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`edit-match-notes-${match.id}`}>{copy.notes}</Label>
+                        <Textarea
+                          id={`edit-match-notes-${match.id}`}
+                          value={editing.notes}
+                          onChange={(event) =>
+                            setEditing((current) =>
+                              current ? { ...current, notes: event.target.value } : current,
+                            )
+                          }
+                          className="min-h-10"
+                          placeholder={copy.optionalNote}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-end gap-2">
+                        <Button type="submit" disabled={updateMutation.isPending}>
+                          {copy.save}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setEditing(null)}
+                          disabled={updateMutation.isPending}
+                        >
+                          {copy.cancel}
+                        </Button>
+                      </div>
+                    </form>
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
           ))}
         </TableBody>
       </Table>

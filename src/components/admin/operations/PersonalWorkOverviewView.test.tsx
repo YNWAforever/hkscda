@@ -1,0 +1,253 @@
+import { expect, test } from "bun:test";
+
+import type { BacklogProgress } from "../../../lib/operations/backlogProgress";
+import type { PersonalWorkOverview } from "../../../lib/operations/personalWork.server";
+import type { TaskCard } from "../../../lib/operations/taskOverview.server";
+import { expectNoChineseInCopy, renderAdminInChinese, renderAdminInEnglish } from "../i18n/testing";
+import { personalWorkCopy } from "./personalWorkCopy";
+import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
+
+const cards: TaskCard[] = [
+  {
+    key: "adoption_unassigned",
+    label: "待分派領養個案",
+    guidance: "按等候時間檢查未分派個案，先指派跟進人。",
+    href: "/admin/applications?owner=unassigned&backlog=case",
+    metric: { state: "ready", count: 5, oldestAt: "2026-12-01T00:00:00Z" },
+  },
+  {
+    key: "followup_overdue",
+    label: "逾期待跟進",
+    guidance: "檢查到期任務，記錄下一步及跟進日期。",
+    href: "/admin/coordinator/tasks?due=overdue&backlog=case",
+    metric: { state: "ready", count: 4, oldestAt: "2026-12-01T00:00:00Z" },
+  },
+  {
+    key: "content_drafts",
+    label: "待審內容草稿",
+    guidance: "核對資料來源及內容預覽，再安排送審。",
+    href: "/admin/content?status=draft",
+    metric: { state: "ready", count: 0, oldestAt: null },
+  },
+];
+
+const personal: PersonalWorkOverview = {
+  role: "staff",
+  myCases: {
+    state: "ready",
+    count: 2,
+    items: [
+      {
+        id: "case-1",
+        applicantName: "Fixture applicant",
+        animalType: "cat",
+        createdAt: "2026-12-17T08:00:00Z",
+        href: "/admin/applications/case-1?workflow=case",
+      },
+    ],
+  },
+  myFollowups: {
+    state: "ready",
+    count: 1,
+    items: [
+      {
+        id: "task-1",
+        caseId: "case-1",
+        title: "Call applicant",
+        dueAt: "2026-12-18T01:00:00Z",
+        priority: "urgent",
+        href: "/admin/applications/case-1?workflow=case",
+      },
+    ],
+  },
+  urgentFollowups: {
+    state: "ready",
+    count: 1,
+    items: [
+      {
+        id: "task-1",
+        caseId: "case-1",
+        title: "Call applicant",
+        dueAt: "2026-12-18T01:00:00Z",
+        priority: "urgent",
+        href: "/admin/applications/case-1?workflow=case",
+      },
+    ],
+  },
+  waitingOnMe: {
+    state: "ready",
+    count: 2,
+    items: [
+      {
+        kind: "adoption_assignment",
+        id: "case-1",
+        label: "Fixture applicant",
+        at: "2026-12-17T08:00:00Z",
+        amountCents: null,
+        provider: null,
+      },
+      {
+        kind: "followup_due",
+        id: "task-1",
+        label: "Call applicant",
+        at: "2026-12-18T01:00:00Z",
+        amountCents: null,
+        provider: null,
+      },
+    ],
+  },
+  activityTrail: {
+    state: "ready",
+    count: 2,
+    items: [
+      {
+        id: "audit-1",
+        action: "adoption_case.assessment_save",
+        entity: "adoption_case",
+        entityId: "case-1",
+        occurredAt: "2026-12-18T02:00:00Z",
+        caseId: "case-1",
+      },
+      {
+        id: "audit-2",
+        action: "custom.event",
+        entity: "unknown",
+        entityId: "not-a-uuid",
+        occurredAt: "2026-12-18T01:00:00Z",
+        caseId: null,
+      },
+    ],
+  },
+  completedToday: {
+    state: "ready",
+    total: 3,
+    categories: [
+      { key: "adoption", count: 2 },
+      { key: "finance", count: 1 },
+    ],
+  },
+};
+
+const progress: BacklogProgress = {
+  key: "photo-missing",
+  href: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
+  updatedAt: "2026-12-18T09:00:00Z",
+  skipped: ["animal-2"],
+};
+
+test("English personal dashboard copy has no Chinese text", () => {
+  expectNoChineseInCopy(personalWorkCopy.en);
+});
+
+test("shows my cases, follow-ups, prioritized attention, completed today and resume link", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,
+  );
+  expect(markup).toContain("My work");
+  expect(markup).toContain("My adoption cases");
+  expect(markup).toContain("Fixture applicant");
+  expect(markup).toContain('href="/admin/applications/case-1?workflow=case"');
+  expect(markup).toContain("My follow-ups");
+  expect(markup).toContain("Call applicant");
+  expect(markup).toContain("Urgent or high-priority follow-ups");
+  expect(markup).toContain("Overdue follow-ups");
+  expect(markup).toContain("Adoption cases to assign");
+  expect(markup.indexOf("Overdue follow-ups")).toBeLessThan(
+    markup.indexOf("Adoption cases to assign"),
+  );
+  expect(markup).not.toContain("Content drafts to review");
+  expect(markup).toContain("3 completed actions recorded today.");
+  expect(markup).toContain("Adoption: 2");
+  expect(markup).toContain("Finance and sponsorship: 1");
+  expect(markup).toContain("Waiting on me");
+  expect(markup).toContain("Assign a coordinator");
+  expect(markup).toContain("Follow-up due soon or overdue");
+  expect(markup).toContain("Recent activity");
+  expect(markup).toContain("Saved assessment and updated stage");
+  expect(markup).toContain("custom event");
+  expect(markup).toContain("Continue reviewing");
+  expect(markup).toContain(
+    'href="/admin?section=cat&amp;missingPhoto=true&amp;combined=true&amp;backlog=photo"',
+  );
+});
+
+test("treasurer sees role queues without adoption personal work or resume link", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="treasurer"
+      data={{
+        ...personal,
+        role: "treasurer",
+        waitingOnMe: {
+          state: "ready",
+          count: 1,
+          items: [
+            {
+              kind: "payment_pending",
+              id: "payment-1",
+              label: "manual",
+              at: "2026-12-17T08:00:00Z",
+              amountCents: 125000,
+              provider: "manual",
+            },
+          ],
+        },
+      }}
+      cards={[
+        {
+          key: "payment_pending",
+          label: "待對帳款項",
+          guidance: "核對付款證據及對帳資料，再逐筆確認款項。",
+          href: "/admin?section=payments#manual-confirmations",
+          metric: { state: "ready", count: 2, oldestAt: null },
+        },
+      ]}
+      progress={progress}
+    />,
+  );
+  expect(markup).not.toContain("My work");
+  expect(markup).toContain("Needs attention");
+  expect(markup).toContain("Payments to reconcile");
+  expect(markup).toContain("Completed today");
+  expect(markup).toContain("Confirm a pending payment");
+  expect(markup).toContain("Manual · HK$1,250.00");
+  expect(markup).not.toContain("Continue reviewing");
+});
+
+test("unavailable personal sources do not show a real zero", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="admin"
+      data={{
+        ...personal,
+        role: "admin",
+        myCases: { state: "unavailable" },
+        urgentFollowups: { state: "unavailable" },
+        completedToday: { state: "unavailable" },
+      }}
+      cards={[
+        {
+          ...cards[1]!,
+          metric: { state: "unavailable" },
+        },
+      ]}
+      progress={null}
+    />,
+  );
+  expect(markup).toContain("Could not be read");
+  expect(markup).toContain("Could not read today&#x27;s completed actions.");
+  expect(markup).toContain(
+    "Some sources could not be read, so we cannot confirm that the queue is clear.",
+  );
+  expect(markup).not.toContain("Nothing needs immediate attention right now.");
+});
+
+test("renders Traditional Chinese labels", () => {
+  const markup = renderAdminInChinese(
+    <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,
+  );
+  expect(markup).toContain("我的工作");
+  expect(markup).toContain("需要處理");
+  expect(markup).toContain("今日已完成");
+  expect(markup).toContain("繼續審閱");
+});

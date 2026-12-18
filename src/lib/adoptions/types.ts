@@ -259,6 +259,8 @@ export type AdoptionCaseDetail = AdoptionCaseSummary & {
   supporterId: string | null;
   adopterProfileId: string | null;
   assessment: Record<string, unknown>;
+  /** Increments on each audited assessment save for optimistic UI updates. */
+  assessmentRevision?: number;
   preferences: Record<string, unknown>;
   matches: AnimalMatchSummary[];
   followups: AdoptionFollowup[];
@@ -274,6 +276,8 @@ export type AnimalMatchSummary = {
   status: CoordinatorStatus;
   isApproved: boolean;
   notes: string | null;
+  /** Increments on each audited match revision. */
+  revision?: number;
 };
 
 export type AdoptionFollowup = CoordinatorTask;

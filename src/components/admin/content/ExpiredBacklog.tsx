@@ -3,6 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import { rememberBacklogProgress } from "../../../lib/operations/backlogProgress";
 import type { ContentDetail } from "../../../lib/content/types";
 import { expiredVisibility, oldestExpiredItem } from "../../../lib/content/expiredBacklog";
 import type { ReviewQueueRow } from "../../../lib/contentReview/service";
@@ -23,6 +25,8 @@ export function ExpiredBacklog() {
   const { language } = useAdminLanguage();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const identity = useQuery(adminIdentityQueryOptions());
+  const actorId = identity.data?.admin.authUserId ?? "";
   const [mode, setMode] = useState<"review" | "schedule" | "archive">("review");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -61,6 +65,7 @@ export function ExpiredBacklog() {
         body: JSON.stringify(body),
       });
       await queryClient.invalidateQueries({ queryKey: ["editorial-review", "content", "expired"] });
+      rememberBacklogProgress("content-expired", { actorId });
       setMode("review");
       setMessage(copy.saved);
     } catch {
@@ -101,14 +106,15 @@ export function ExpiredBacklog() {
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                rememberBacklogProgress("content-expired", { actorId });
                 void navigate({
                   to: "/admin/content/$id",
                   params: { id: item.entity_id },
                   search: { quality: "expired", backlog: "content" },
                   hash: "content-panel-basic",
-                })
-              }
+                });
+              }}
             >
               {copy.update}
             </Button>

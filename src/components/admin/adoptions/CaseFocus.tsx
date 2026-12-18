@@ -3,6 +3,12 @@ import { useEffect, useState } from "react";
 
 import type { AdminRole } from "../../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import {
+  clearBacklogSkips,
+  readBacklogSkipped,
+  rememberBacklogProgress,
+  type BacklogKey,
+} from "../../../lib/operations/backlogProgress";
 import { fetchCoordinatorJson } from "./api";
 import {
   caseFocusAction,
@@ -37,10 +43,12 @@ export type CaseFocusViewProps = {
   pending: boolean;
   message: string;
   canSkip: boolean;
+  skippedCount: number;
   onAssign: () => void;
   onComplete: () => void;
   onReschedule: (iso: string) => void;
   onSkip: () => void;
+  onRestart: () => void;
 };
 
 export function CaseFocusView({
@@ -51,10 +59,12 @@ export function CaseFocusView({
   pending,
   message,
   canSkip,
+  skippedCount,
   onAssign,
   onComplete,
   onReschedule,
   onSkip,
+  onRestart,
 }: CaseFocusViewProps) {
   const copy = useAdminCopy(caseFocusCopy);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -172,6 +182,19 @@ export function CaseFocusView({
                   )}
                 </div>
               )}
+              {item.caseId && (
+                <a
+                  href={`/admin/applications/${encodeURIComponent(item.caseId)}?workflow=case`}
+                  className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline"
+                >
+                  {copy.continueCase}
+                </a>
+              )}
+              {skippedCount > 0 && (
+                <Button type="button" variant="outline" onClick={onRestart}>
+                  {copy.restart}
+                </Button>
+              )}
               <details className="rounded-lg border border-[var(--color-border)] p-4">
                 <summary className="min-h-11 cursor-pointer font-medium">{copy.history}</summary>
                 <div className="mt-3 flex flex-wrap gap-3">
@@ -234,12 +257,17 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
   const queryClient = useQueryClient();
   const identity = useQuery(adminIdentityQueryOptions());
   const role: AdminRole | undefined = identity.data?.admin.role;
+  const actorId = identity.data?.admin.authUserId ?? "";
   const action: ReturnType<typeof caseFocusAction> = role ? caseFocusAction(queue, role) : "hidden";
+  const backlogKey: BacklogKey = queue === "unassigned" ? "case-unassigned" : "case-overdue";
   const [assigning, setAssigning] = useState<{
     item: AdoptionCaseSummary;
     actor: string;
   } | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    setSkipped(actorId ? readBacklogSkipped(backlogKey, actorId) : []);
+  }, [actorId, backlogKey]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const casesQuery = useQuery({
@@ -280,7 +308,12 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
         ? taskFocusItem(oldestTask, formatAdminDateTime(oldestTask.dueAt ?? "", language), copy)
         : null;
   const total = activeQuery.data?.total ?? 0;
-  const remaining = Math.max(item ? 1 : 0, total - skipped.length);
+  const skippedInQueue = skipped.filter((id) =>
+    queue === "unassigned"
+      ? cases.some((candidate) => candidate.id === id)
+      : tasks.some((task) => task.id === id),
+  ).length;
+  const remaining = Math.max(item ? 1 : 0, total - skippedInQueue);
   const canSkip =
     queue === "unassigned" &&
     role === "staff" &&
@@ -333,6 +366,7 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
         { method: "PATCH", body: JSON.stringify(body) },
       );
       setSkipped([]);
+      rememberBacklogProgress(backlogKey, { actorId, skipped: [] });
       await invalidate();
       setMessage(copy.followupSaved);
     } catch {
@@ -352,12 +386,21 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
         pending={pending}
         message={message}
         canSkip={canSkip}
+        skippedCount={skipped.length}
         onAssign={() => {
           if (!oldestCase || !identity.data?.admin.authUserId) return;
           setAssigning({ item: oldestCase, actor: identity.data.admin.authUserId });
         }}
         onSkip={() => {
-          if (item) setSkipped((current) => [...current, item.id]);
+          if (item) {
+            const next = [...skipped, item.id].slice(-100);
+            setSkipped(next);
+            rememberBacklogProgress(backlogKey, { actorId, skipped: next });
+          }
+        }}
+        onRestart={() => {
+          setSkipped([]);
+          clearBacklogSkips(backlogKey, { actorId });
         }}
         onComplete={() => void updateTask({ completedAt: new Date().toISOString() })}
         onReschedule={(iso) => void updateTask({ dueAt: iso })}
@@ -370,6 +413,7 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
             setAssigning(null);
             if (saved) {
               setSkipped([]);
+              rememberBacklogProgress("case-unassigned", { actorId, skipped: [] });
               setMessage(copy.assignSaved);
               void invalidate();
             }

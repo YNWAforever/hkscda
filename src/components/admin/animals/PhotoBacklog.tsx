@@ -1,8 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import {
+  clearBacklogSkips,
+  readBacklogSkipped,
+  rememberBacklogProgress,
+} from "../../../lib/operations/backlogProgress";
 import { uploadAnimalPhoto } from "../animalPhotoUpload";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
@@ -21,7 +27,12 @@ type BacklogResponse = { remaining: number; animal: BacklogAnimal | null };
 export function PhotoBacklog() {
   const copy = useAdminCopy(backlogCopy).photos;
   const queryClient = useQueryClient();
+  const identity = useQuery(adminIdentityQueryOptions());
+  const actorId = identity.data?.admin.authUserId ?? "";
   const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    setSkipped(actorId ? readBacklogSkipped("photo-missing", actorId) : []);
+  }, [actorId]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const query = useQuery({
@@ -46,6 +57,7 @@ export function PhotoBacklog() {
       });
       setMessage(success);
       await queryClient.invalidateQueries({ queryKey: ["admin-photo-backlog"] });
+      rememberBacklogProgress("photo-missing", { actorId, skipped });
     } catch {
       setMessage(copy.failed);
     } finally {
@@ -126,12 +138,26 @@ export function PhotoBacklog() {
               variant="outline"
               disabled={pending}
               onClick={() => {
-                setSkipped((current) => [...current, animal.id].slice(-100));
+                const next = [...skipped, animal.id].slice(-100);
+                setSkipped(next);
+                rememberBacklogProgress("photo-missing", { actorId, skipped: next });
                 setMessage("");
               }}
             >
               {copy.skip}
             </Button>
+            {skipped.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setSkipped([]);
+                  clearBacklogSkips("photo-missing", { actorId });
+                }}
+              >
+                {copy.restart}
+              </Button>
+            )}
           </div>
         </article>
       )}

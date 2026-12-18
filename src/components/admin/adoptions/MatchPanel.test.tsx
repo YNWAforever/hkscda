@@ -81,6 +81,20 @@ describe("MatchPanel helpers", () => {
     ).toBe(null);
   });
 
+  test("translates a stale match revision in both languages", () => {
+    const conflict = new AdminApiError({
+      status: 409,
+      code: "match_conflict",
+      message: "match_conflict",
+    });
+    expect(codedMatchErrorMessage(conflict, matchPanelCopy.zh)).toBe(
+      matchPanelCopy.zh.matchConflict,
+    );
+    expect(codedMatchErrorMessage(conflict, matchPanelCopy.en)).toBe(
+      matchPanelCopy.en.matchConflict,
+    );
+  });
+
   test("prefers proposed as the default match status", () => {
     expect(typeof getDefaultMatchStatusId).toBe("function");
     expect(

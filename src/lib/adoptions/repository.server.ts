@@ -110,6 +110,7 @@ type AdoptionCaseRow = {
   supporter_id: string | null;
   adopter_profile_id: string | null;
   assessment: Record<string, unknown>;
+  assessment_revision?: number | null;
   preferences: Record<string, unknown>;
   closed_at: string | null;
   created_at: string;
@@ -161,6 +162,7 @@ type AnimalMatchRow = {
   status_id: string;
   is_approved: boolean;
   notes: string | null;
+  revision?: number | null;
 };
 
 type FollowupRow = {
@@ -552,6 +554,7 @@ function mapMatchSummary(
     status: requireStatus(statuses, row.status_id),
     isApproved: row.is_approved,
     notes: row.notes,
+    revision: typeof row.revision === "number" ? row.revision : 0,
   };
 }
 
@@ -2145,6 +2148,8 @@ export function createSupabaseAdoptionCoordinatorRepository(
         supporterId: row.supporter_id,
         adopterProfileId: row.adopter_profile_id,
         assessment: row.assessment,
+        assessmentRevision:
+          typeof row.assessment_revision === "number" ? row.assessment_revision : 0,
         preferences: row.preferences,
         matches: matchRows.map((match) => mapMatchSummary(match, statuses, animals)),
         followups: followupRows.map((followup) =>
@@ -2726,6 +2731,45 @@ export function createSupabaseAdoptionCoordinatorRepository(
       });
       if (error) throw error;
       return { id: (data as { id: string }).id };
+    },
+
+    async saveAssessment(input) {
+      const { data, error } = await client.rpc("save_adoption_case_assessment", {
+        p_case_id: input.caseId,
+        p_actor_user_id: input.actorUserId,
+        p_status_id: input.statusId,
+        p_note: input.note,
+        p_assessment: {
+          version: 1,
+          summary: input.summary,
+          homeEnvironment: input.homeEnvironment,
+          householdAgreement: input.householdAgreement,
+          petExperience: input.petExperience,
+          carePlan: input.carePlan,
+        },
+        p_expected_revision: input.expectedRevision,
+      });
+      if (error) throw error;
+      return data as {
+        id: string;
+        statusId: string;
+        assessmentRevision: number;
+        assessment: Record<string, unknown>;
+      };
+    },
+
+    async reviseMatch(input) {
+      const { data, error } = await client.rpc("revise_adoption_case_match", {
+        p_case_id: input.caseId,
+        p_match_id: input.matchId,
+        p_actor_user_id: input.actorUserId,
+        p_status_id: input.statusId,
+        p_expected_revision: input.expectedRevision,
+        p_notes: input.notes,
+      });
+      if (error) throw error;
+      const row = data as { id: string; revision: number; status_id: string };
+      return { id: row.id, revision: row.revision, statusId: row.status_id };
     },
 
     async recordAdoptionReturn(input) {

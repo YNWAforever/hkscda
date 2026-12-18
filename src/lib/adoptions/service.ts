@@ -21,7 +21,9 @@ import {
   coordinatorTaskInputSchema,
   coordinatorTaskUpdateSchema,
   finalizeAdoptionSchema,
+  caseAssessmentSchema,
   matchInputSchema,
+  matchRevisionSchema,
   adoptionReturnSchema,
   manualCaseIdentitySearchSchema,
   manualCaseIntakeSchema,
@@ -164,6 +166,12 @@ export type AdoptionCoordinatorRepository = {
 };
 
 export type CoordinatorOpsRepositoryMethods = {
+  saveAssessment(
+    input: CaseAssessmentInput & { caseId: string; actorUserId: string },
+  ): Promise<AssessmentSaveResult>;
+  reviseMatch(
+    input: MatchRevisionInput & { caseId: string; actorUserId: string },
+  ): Promise<MatchRevisionResult>;
   recordAdoptionReturn(input: {
     actorUserId: string;
     successfulAdoptionId: string;
@@ -184,6 +192,16 @@ export type CoordinatorOpsRepositoryMethods = {
   ): Promise<CoordinatorMonthlySummary>;
   getCoordinatorExportAuditRow(id: string): Promise<CoordinatorExportAuditRow | null>;
 };
+
+export type CaseAssessmentInput = z.infer<typeof caseAssessmentSchema>;
+export type MatchRevisionInput = z.infer<typeof matchRevisionSchema>;
+export type AssessmentSaveResult = {
+  id: string;
+  statusId: string;
+  assessmentRevision: number;
+  assessment: Record<string, unknown>;
+};
+export type MatchRevisionResult = { id: string; revision: number; statusId: string };
 
 type AdoptionCoordinatorServiceRepository = AdoptionCoordinatorRepository &
   Partial<CoordinatorOpsRepositoryMethods>;
@@ -744,6 +762,36 @@ export function createAdoptionCoordinatorService({
           },
         });
       return match;
+    },
+
+    async saveAssessment(args: { actorUserId: string; caseId: string; input: unknown }) {
+      const input = caseAssessmentSchema.parse(args.input);
+      const saveAssessment = requireCoordinatorOpsMethod(repo, "saveAssessment");
+      return saveAssessment({
+        actorUserId: args.actorUserId,
+        caseId: args.caseId,
+        statusId: input.statusId,
+        expectedRevision: input.expectedRevision,
+        note: input.note,
+        summary: input.summary,
+        homeEnvironment: input.homeEnvironment,
+        householdAgreement: input.householdAgreement,
+        petExperience: input.petExperience,
+        carePlan: input.carePlan,
+      });
+    },
+
+    async reviseMatch(args: { actorUserId: string; caseId: string; input: unknown }) {
+      const input = matchRevisionSchema.parse(args.input);
+      const reviseMatch = requireCoordinatorOpsMethod(repo, "reviseMatch");
+      return reviseMatch({
+        actorUserId: args.actorUserId,
+        caseId: args.caseId,
+        matchId: input.matchId,
+        statusId: input.statusId,
+        expectedRevision: input.expectedRevision,
+        notes: input.notes ? input.notes : null,
+      });
     },
 
     async createFollowup(args: { actorUserId: string; caseId: string; input: unknown }) {

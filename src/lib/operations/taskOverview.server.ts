@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole } from "../admin/access";
+import { createSupabasePersonalWorkLoader, type PersonalWorkLoader } from "./personalWork.server";
 import { taskCardText, type TaskKey } from "./taskCardText";
 import { measureRequestStage } from "./requestTiming.server";
 
@@ -23,6 +24,7 @@ type TaskCount = { count: number; oldestAt: string | null };
 export type TaskRepository = {
   count(key: TaskKey): Promise<TaskCount>;
   overview?(role: AdminRole): Promise<Map<TaskKey, TaskCount>>;
+  personal?: PersonalWorkLoader;
 };
 
 const hrefs: Record<TaskKey, string> = {
@@ -282,5 +284,6 @@ export function createSupabaseTaskRepository(
       return metrics;
     },
     count,
+    personal: createSupabasePersonalWorkLoader(client, now),
   };
 }
