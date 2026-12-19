@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { animalListCopy } from "./animalListCopy";
 import { backlogCopy } from "./content/backlogCopy";
+import { FocusShell, FocusStateMessage } from "./FocusShell";
 import { useAdminCopy } from "./i18n/copy";
 import { LoadFailure } from "./LoadFailure";
 
@@ -159,15 +160,23 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
     const skippedOnPage =
       failedItems.length > 0 &&
       failedItems.every((item) => focus.skipped.includes(`${item.kind}:${item.itemId}`));
+    const remainingCount = failedItems.filter(
+      (item) => !focus.skipped.includes(`${item.kind}:${item.itemId}`),
+    ).length;
     return (
-      <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-        <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-          {focusCopy.dashboard}
-        </a>
-        <h1 tabIndex={-1} className="text-2xl font-bold">
-          {focusCopy.title}
-        </h1>
-        <p>{focusCopy.intro}</p>
+      <FocusShell
+        backLabel={focusCopy.dashboard}
+        title={focusCopy.title}
+        intro={focusCopy.intro}
+        remainingLabel={
+          nextFocusItem ? focusCopy.remaining(Math.max(1, remainingCount)) : undefined
+        }
+        skippedCount={focus.skipped.length}
+        restartLabel={focusCopy.restart}
+        onRestart={focus.onRestart}
+        footerHref="/admin?section=cat#media-repairs"
+        footerLabel={focusCopy.openAll}
+      >
         {queue.isLoading ? <p role="status">{focusCopy.loading}</p> : null}
         {queue.isError ? (
           <LoadFailure
@@ -181,9 +190,6 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
           <>
             {nextFocusItem ? (
               <article className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
-                <p role="status" className="text-sm text-[var(--color-text-muted)]">
-                  {focusCopy.remaining(Math.max(1, backlog.failed - focus.skipped.length))}
-                </p>
                 {renderItem(nextFocusItem)}
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -193,40 +199,16 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
                   >
                     {focusCopy.skip}
                   </button>
-                  {focus.skipped.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={focus.onRestart}
-                      className="min-h-11 rounded border border-[var(--color-border)] px-3"
-                    >
-                      {focusCopy.restart}
-                    </button>
-                  ) : null}
                 </div>
               </article>
             ) : (
-              <div className="space-y-3">
-                <p role="status">{skippedOnPage ? focusCopy.pageSkipped : focusCopy.empty}</p>
-                {focus.skipped.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={focus.onRestart}
-                    className="min-h-11 rounded border border-[var(--color-border)] px-3"
-                  >
-                    {focusCopy.restart}
-                  </button>
-                ) : null}
-              </div>
+              <FocusStateMessage kind={skippedOnPage ? "skipped" : "empty"}>
+                {skippedOnPage ? focusCopy.pageSkipped : focusCopy.empty}
+              </FocusStateMessage>
             )}
           </>
         ) : null}
-        <a
-          href="/admin?section=cat#media-repairs"
-          className="inline-flex min-h-11 items-center underline"
-        >
-          {focusCopy.openAll}
-        </a>
-      </section>
+      </FocusShell>
     );
   }
 

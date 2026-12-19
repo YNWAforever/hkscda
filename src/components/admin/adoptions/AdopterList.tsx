@@ -3,7 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw, Search } from "lucide-react";
 import { useMemo } from "react";
 
-import { useListQueryState } from "../../../lib/admin/useListQueryState";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import {
+  parseListPage,
+  useListQueryState,
+  type ListRouteState,
+} from "../../../lib/admin/useListQueryState";
 import type { AdopterSummary } from "../../../lib/adoptions/types";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
@@ -14,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { formatAdminNumber, statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { STAT_UNAVAILABLE } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { TablePager } from "../TablePager";
 import { fetchCoordinatorJson } from "./api";
 import { formatFallback } from "./caseWorkflowLogic";
@@ -31,6 +37,49 @@ type BlacklistFilter = "all" | "yes" | "no";
 const ADOPTER_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 
 const BLACKLIST_FILTER_OPTIONS: BlacklistFilter[] = ["all", "yes", "no"];
+
+type AdopterFilters = {
+  blacklisted: BlacklistFilter;
+  hasOpenCases: boolean;
+  hasOpenTasks: boolean;
+  pageSize: (typeof ADOPTER_PAGE_SIZE_OPTIONS)[number];
+};
+const ADOPTER_DEFAULTS: AdopterFilters = {
+  blacklisted: "all",
+  hasOpenCases: false,
+  hasOpenTasks: false,
+  pageSize: 25,
+};
+const ADOPTER_ROUTE: ListRouteState<AdopterFilters> = {
+  key: "coordinator-adopters",
+  read(params) {
+    const blacklisted = params.get("blacklisted");
+    const size = Number(params.get("pageSize"));
+    return {
+      filters: {
+        blacklisted: blacklisted === "yes" || blacklisted === "no" ? blacklisted : "all",
+        hasOpenCases: params.get("hasOpenCases") === "true",
+        hasOpenTasks: params.get("hasOpenTasks") === "true",
+        pageSize: ADOPTER_PAGE_SIZE_OPTIONS.includes(size as AdopterFilters["pageSize"])
+          ? (size as AdopterFilters["pageSize"])
+          : 25,
+      },
+      page: parseListPage(params.get("page")),
+    };
+  },
+  write(params, filters, page) {
+    if (filters.blacklisted === "all") params.delete("blacklisted");
+    else params.set("blacklisted", filters.blacklisted);
+    if (filters.hasOpenCases) params.set("hasOpenCases", "true");
+    else params.delete("hasOpenCases");
+    if (filters.hasOpenTasks) params.set("hasOpenTasks", "true");
+    else params.delete("hasOpenTasks");
+    if (filters.pageSize === 25) params.delete("pageSize");
+    else params.set("pageSize", String(filters.pageSize));
+    if (page === 1) params.delete("page");
+    else params.set("page", String(page));
+  },
+};
 
 function BlacklistBadge({ isBlacklisted }: { isBlacklisted: boolean }) {
   const { pageCopy } = useAdminPageCopy();
@@ -99,13 +148,11 @@ function LatestCaseCell({ latestCase }: { latestCase: AdopterSummary["latestCase
 export function AdopterList() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.adopters;
+  const identity = useQuery(adminIdentityQueryOptions());
   const list = useListQueryState({
-    initialFilters: {
-      blacklisted: "all" as BlacklistFilter,
-      hasOpenCases: false,
-      hasOpenTasks: false,
-      pageSize: 25 as (typeof ADOPTER_PAGE_SIZE_OPTIONS)[number],
-    },
+    key: "coordinator-adopters",
+    initialFilters: ADOPTER_DEFAULTS,
+    routeState: ADOPTER_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = list;
   const { blacklisted, hasOpenCases, hasOpenTasks, pageSize } = filters;
@@ -344,6 +391,19 @@ export function AdopterList() {
           </label>
         </div>
       </section>
+      <SavedFilterControls
+        screen="coordinator-adopters"
+        actorId={identity?.data?.admin?.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          ADOPTER_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          list.clearQuery();
+          changeFilter(ADOPTER_ROUTE.read(new URLSearchParams(preset), ADOPTER_DEFAULTS).filters);
+        }}
+      />
 
       <section
         aria-busy={isLoading || isFetching}

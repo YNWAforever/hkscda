@@ -21,7 +21,13 @@ import { formatAdminDateTime, formatAdminMoney } from "../i18n/format";
 import { activityActionText, activityCopy } from "./activityCopy";
 import { personalWorkCopy } from "./personalWorkCopy";
 import { activityItemHref, waitingItemHref } from "./personalWorkHrefs";
-import { buildDoNowEntries, remainingTaskCards } from "./personalWorkQueue";
+import {
+  buildDoNowEntries,
+  doNowEntryHref,
+  nextActionable,
+  remainingTaskCards,
+  uniqueTaskCards,
+} from "./personalWorkQueue";
 import { orderTaskCards } from "./taskOverviewState";
 
 export function PersonalWorkOverviewView({
@@ -41,24 +47,24 @@ export function PersonalWorkOverviewView({
   const { pageCopy } = useAdminPageCopy();
   const showAdoptionWork = role === "admin" || role === "staff";
   const doNowEntries = buildDoNowEntries(data.urgentFollowups, data.waitingOnMe);
-  const otherCards = orderTaskCards(remainingTaskCards(cards, data.waitingOnMe));
+  const otherCards = uniqueTaskCards(orderTaskCards(remainingTaskCards(cards, data.waitingOnMe)));
+  const next = nextActionable(doNowEntries, otherCards);
   const otherCardKeys = new Set(otherCards.map((card) => card.key));
-  const doNowHrefs = new Set(
-    doNowEntries.map((entry) =>
-      entry.type === "urgent_followup" ? entry.item.href : waitingItemHref(entry.item),
-    ),
+  const doNowHrefs = new Set(doNowEntries.map((entry) => doNowEntryHref(entry)));
+  const hiddenFocusCards = uniqueTaskCards(
+    cards.filter((card) => {
+      if (otherCardKeys.has(card.key) || card.metric.state !== "ready" || card.metric.count < 1)
+        return false;
+      const key = BACKLOG_FOR_TASK_KEY[card.key];
+      return Boolean(
+        key &&
+        BACKLOG_TARGETS[key].roles.includes(role) &&
+        progress?.key !== key &&
+        !doNowHrefs.has(BACKLOG_TARGETS[key].href),
+      );
+    }),
   );
-  const hiddenFocusCards = cards.filter((card) => {
-    if (otherCardKeys.has(card.key) || card.metric.state !== "ready" || card.metric.count < 1)
-      return false;
-    const key = BACKLOG_FOR_TASK_KEY[card.key];
-    return Boolean(
-      key &&
-      BACKLOG_TARGETS[key].roles.includes(role) &&
-      progress?.key !== key &&
-      !doNowHrefs.has(BACKLOG_TARGETS[key].href),
-    );
-  });
+  const resumeAvailable = Boolean(progress && BACKLOG_TARGETS[progress.key].roles.includes(role));
   const hasUnavailable =
     data.waitingOnMe.state === "unavailable" ||
     data.urgentFollowups.state === "unavailable" ||
@@ -158,6 +164,28 @@ export function PersonalWorkOverviewView({
     );
   }
 
+  const nextTarget = next
+    ? next.kind === "entry"
+      ? {
+          href: doNowEntryHref(next.entry),
+          title:
+            next.entry.type === "urgent_followup"
+              ? next.entry.item.title
+              : (copy.waitingTitles[next.entry.item.kind] ?? next.entry.item.kind),
+          detail:
+            next.entry.type === "urgent_followup"
+              ? followupDetails(next.entry.item)
+              : [waitingSubject(next.entry.item), copy.waitingDescriptions[next.entry.item.kind]]
+                  .filter(Boolean)
+                  .join(" · "),
+        }
+      : {
+          href: next.card.href,
+          title: taskCardTextFor(next.card, language).label,
+          detail: taskCardTextFor(next.card, language).guidance,
+        }
+    : null;
+
   return (
     <div className="space-y-5">
       {cards.length > 0 && (
@@ -184,6 +212,52 @@ export function PersonalWorkOverviewView({
               {copy.clearTodayUnavailable}
             </p>
           )}
+        </section>
+      )}
+      <section aria-labelledby="start-next-heading" className="space-y-3">
+        <h2 id="start-next-heading" className="text-xl font-semibold text-[var(--color-panel)]">
+          {copy.startNext}
+        </h2>
+        {nextTarget ? (
+          <article className="rounded-lg border border-[var(--color-primary)] bg-[var(--color-surface)] p-4">
+            <p className="text-xs text-[var(--color-text-muted)]">{copy.startNextContext}</p>
+            <h3 className="mt-1 text-lg font-semibold text-[var(--color-panel)]">
+              {nextTarget.title}
+            </h3>
+            {nextTarget.detail && (
+              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{nextTarget.detail}</p>
+            )}
+            <a
+              href={nextTarget.href}
+              onClick={() => clearDashboardQueueSearch(nextTarget.href)}
+              className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-primary-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              {copy.startNextAction}
+            </a>
+          </article>
+        ) : (
+          <p className="text-sm text-[var(--color-text-muted)]">{copy.startNextEmpty}</p>
+        )}
+      </section>
+      {resumeAvailable && progress && (
+        <section aria-labelledby="continue-review-heading" className="space-y-3">
+          <h2
+            id="continue-review-heading"
+            className="text-xl font-semibold text-[var(--color-panel)]"
+          >
+            {copy.continueReview}
+          </h2>
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+            <a
+              href={progress.href}
+              className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline underline-offset-4"
+            >
+              {copy.continueAction(copy.backlogs[progress.key])}
+            </a>
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+              {copy.lastReviewed(formatAdminDateTime(progress.updatedAt, language))}
+            </p>
+          </div>
         </section>
       )}
       {showAdoptionWork && (
@@ -405,7 +479,7 @@ export function PersonalWorkOverviewView({
                           aria-label={copy.queuePreviews(text.label)}
                           className="mt-3 space-y-1 border-t border-[var(--color-border)] pt-2"
                         >
-                          {card.previews.map((preview, index) => {
+                          {card.previews.slice(0, 2).map((preview, index) => {
                             const href = taskPreviewHref(card.key, preview);
                             const presented = previewPresentation(card.key, preview);
                             const body = (
@@ -560,28 +634,6 @@ export function PersonalWorkOverviewView({
           </ol>
         )}
       </section>
-
-      {progress && BACKLOG_TARGETS[progress.key].roles.includes(role) && (
-        <section aria-labelledby="continue-review-heading" className="space-y-3">
-          <h2
-            id="continue-review-heading"
-            className="text-xl font-semibold text-[var(--color-panel)]"
-          >
-            {copy.continueReview}
-          </h2>
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-            <a
-              href={progress.href}
-              className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline underline-offset-4"
-            >
-              {copy.continueAction(copy.backlogs[progress.key])}
-            </a>
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              {copy.lastReviewed(formatAdminDateTime(progress.updatedAt, language))}
-            </p>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
-import { rememberBacklogProgress } from "../../../lib/operations/backlogProgress";
+import {
+  clearBacklogSkips,
+  readBacklogSkipped,
+  rememberBacklogProgress,
+} from "../../../lib/operations/backlogProgress";
 import type { ContentDetail } from "../../../lib/content/types";
 import {
   expiredVisibility,
@@ -15,6 +19,7 @@ import type { ReviewQueueRow } from "../../../lib/contentReview/service";
 import { Button } from "../../ui/button";
 import { useAdminLanguage } from "../adminI18n";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
 import { LoadFailure } from "../LoadFailure";
@@ -42,6 +47,16 @@ export function ExpiredBacklog({
   const [mode, setMode] = useState<"review" | "schedule" | "archive">("review");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped(progressKey, actorId);
+    setSkipped(stored);
+    rememberBacklogProgress(progressKey, { actorId, skipped: stored });
+  }, [actorId, progressKey]);
   const queue = useQuery({
     queryKey: ["editorial-review", "content", quality, "backlog"],
     queryFn: ({ signal }) =>
@@ -50,10 +65,13 @@ export function ExpiredBacklog({
         { signal },
       ),
   });
+  const availableItems = (queue.data?.items ?? []).filter(
+    (row) => !skipped.includes(row.entity_id),
+  );
   const item =
     quality === "scheduled"
-      ? soonestScheduledItem(queue.data?.items ?? [])
-      : oldestExpiredItem(queue.data?.items ?? []);
+      ? soonestScheduledItem(availableItems)
+      : oldestExpiredItem(availableItems);
   const detail = useQuery({
     queryKey: ["admin-content-detail", item?.entity_id, "backlog"],
     enabled: item != null,
@@ -80,7 +98,7 @@ export function ExpiredBacklog({
         body: JSON.stringify(body),
       });
       await queryClient.invalidateQueries({ queryKey: ["editorial-review", "content", quality] });
-      rememberBacklogProgress(progressKey, { actorId });
+      rememberBacklogProgress(progressKey, { actorId, skipped });
       setMode("review");
       setMessage(copy.saved);
     } catch {
@@ -92,23 +110,41 @@ export function ExpiredBacklog({
 
   const content = detail.data?.content;
   const visibility = item ? expiredVisibility(item) : null;
+  const remaining = Math.max(item ? 1 : 0, (queue.data?.total ?? 0) - skipped.length);
+  const skipCurrent = () => {
+    if (!item) return;
+    const next = [...skipped, item.entity_id].slice(-100);
+    setSkipped(next);
+    rememberBacklogProgress(progressKey, { actorId, skipped: next });
+    setMessage("");
+  };
+  const restart = () => {
+    setSkipped([]);
+    clearBacklogSkips(progressKey, { actorId });
+  };
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <Link to="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-        {copy.dashboard}
-      </Link>
-      <h1 tabIndex={-1} className="text-2xl font-bold">
-        {copy.title}
-      </h1>
-      <p>{copy.intro}</p>
+    <FocusShell
+      backLabel={copy.dashboard}
+      title={copy.title}
+      intro={copy.intro}
+      remainingLabel={item ? copy.remaining(remaining) : undefined}
+      skippedCount={skipped.length}
+      restartLabel={copy.restart}
+      onRestart={restart}
+    >
       {queue.isPending && <p role="status">{copy.loading}</p>}
       {queue.error && <LoadFailure error={queue.error} onRetry={() => void queue.refetch()} />}
-      {queue.data && !item && <p role="status">{copy.empty}</p>}
+      {queue.data && !item && (
+        <FocusStateMessage
+          kind={skipped.length > 0 && (queue.data.total ?? 0) > 0 ? "skipped" : "empty"}
+        >
+          {skipped.length > 0 && (queue.data.total ?? 0) > 0 ? copy.pageSkipped : copy.empty}
+        </FocusStateMessage>
+      )}
       {message && <p role="status">{message}</p>}
       {item && (
         <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
-          <p>{copy.remaining(queue.data?.total ?? 1)}</p>
           <h2 className="text-xl font-semibold">{item.title}</h2>
           <p className="font-medium">{visibility ? copy.visibility[visibility] : ""}</p>
           {quality === "scheduled"
@@ -142,6 +178,9 @@ export function ExpiredBacklog({
             </Button>
             <Button type="button" variant="outline" onClick={() => setMode("archive")}>
               {copy.archive}
+            </Button>
+            <Button type="button" variant="outline" onClick={skipCurrent}>
+              {copy.skip}
             </Button>
           </div>
           {mode === "schedule" && content && (
@@ -178,6 +217,6 @@ export function ExpiredBacklog({
         reason="none"
         onConfirm={() => complete("archive", { expectedVersion: content?.version })}
       />
-    </section>
+    </FocusShell>
   );
 }

@@ -12,6 +12,7 @@ import {
 import type { ContentSummary } from "../../../lib/content/types";
 import { Button } from "../../ui/button";
 import { useAdminLanguage } from "../adminI18n";
+import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
 import { LoadFailure } from "../LoadFailure";
@@ -32,7 +33,13 @@ export function ContentDraftBacklog() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   useEffect(() => {
-    setSkipped(actorId ? readBacklogSkipped("content-drafts", actorId) : []);
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped("content-drafts", actorId);
+    setSkipped(stored);
+    rememberBacklogProgress("content-drafts", { actorId, skipped: stored });
   }, [actorId]);
   const query = useQuery({
     queryKey: ["admin-content", "draft-backlog", page],
@@ -65,29 +72,24 @@ export function ContentDraftBacklog() {
   }
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <Link to="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-        {copy.dashboard}
-      </Link>
-      <h1 tabIndex={-1} className="text-2xl font-bold">
-        {copy.title}
-      </h1>
-      <p>{copy.intro}</p>
+    <FocusShell
+      backLabel={copy.dashboard}
+      title={copy.title}
+      intro={copy.intro}
+      remainingLabel={item ? copy.remaining(remaining) : undefined}
+      skippedCount={skipped.length}
+      restartLabel={copy.restart}
+      onRestart={restart}
+    >
       {query.isPending && <p role="status">{copy.loading}</p>}
       {query.error && <LoadFailure error={query.error} onRetry={() => void query.refetch()} />}
       {query.data && !item && (
-        <div className="space-y-3">
-          <p role="status">{skippedOnPage ? copy.pageSkipped : copy.empty}</p>
-          {skipped.length > 0 && (
-            <Button type="button" variant="outline" onClick={restart}>
-              {copy.restart}
-            </Button>
-          )}
-        </div>
+        <FocusStateMessage kind={skippedOnPage ? "skipped" : "empty"}>
+          {skippedOnPage ? copy.pageSkipped : copy.empty}
+        </FocusStateMessage>
       )}
       {item && (
         <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
-          <p role="status">{copy.remaining(remaining)}</p>
           <h2 className="text-xl font-semibold">{item.title}</h2>
           <p className="text-sm text-[var(--color-text-muted)]">
             {formatContentTypeLabel(item.type, language)} · {common.statuses[item.status]} ·{" "}
@@ -112,11 +114,6 @@ export function ContentDraftBacklog() {
             <Button type="button" variant="outline" onClick={skipCurrent}>
               {copy.skip}
             </Button>
-            {skipped.length > 0 && (
-              <Button type="button" variant="outline" onClick={restart}>
-                {copy.restart}
-              </Button>
-            )}
           </div>
         </article>
       )}
@@ -137,6 +134,6 @@ export function ContentDraftBacklog() {
       >
         {copy.openAll}
       </Link>
-    </section>
+    </FocusShell>
   );
 }

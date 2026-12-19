@@ -369,3 +369,47 @@ test("shows bounded queue previews with direct links only for supported records"
   expect(markup).toContain("HK$1,250.00 · FPS");
   expect(markup).toContain("Payments to reconcile item previews");
 });
+
+test("shows a next-step action and keeps at most two previews per queue", () => {
+  const preview = (id: string, title: string) => ({
+    id,
+    title,
+    subtitle: "draft",
+    at: "2026-12-17T08:00:00Z",
+    caseId: null,
+    amountCents: null,
+    provider: null,
+    kind: null,
+  });
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="admin"
+      data={{
+        ...personal,
+        role: "admin",
+        urgentFollowups: { state: "ready", count: 0, items: [] },
+        waitingOnMe: { state: "ready", count: 0, items: [] },
+      }}
+      cards={[
+        {
+          key: "content_drafts",
+          label: "待審內容草稿",
+          guidance: "Check drafts.",
+          href: "/admin/content?status=draft",
+          metric: { state: "ready", count: 4, oldestAt: "2026-12-17T08:00:00Z" },
+          previews: [
+            preview("00000000-0000-4000-8000-000000000011", "Draft one"),
+            preview("00000000-0000-4000-8000-000000000012", "Draft two"),
+            preview("00000000-0000-4000-8000-000000000013", "Draft three"),
+          ],
+        },
+      ]}
+      progress={null}
+    />,
+  );
+  expect(markup).toContain("Next step");
+  expect(markup).toContain("Start this item");
+  expect(markup).toContain("Draft one");
+  expect(markup).toContain("Draft two");
+  expect(markup).not.toContain("Draft three");
+});

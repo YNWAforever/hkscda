@@ -2,8 +2,10 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAdminJson } from "../../../lib/admin/http";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import type { ReviewQueueRow } from "../../../lib/contentReview/service";
 import { useAdminLanguage } from "../adminI18n";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
 import { LoadFailure } from "../LoadFailure";
@@ -21,6 +23,7 @@ export function ContentTimingQueue({
   const copy = useAdminCopy(timingReviewCopy);
   const { language } = useAdminLanguage();
   const navigate = useNavigate();
+  const identity = useQuery(adminIdentityQueryOptions());
   const focusResults = useLocation({
     select: (location) => location.hash === "content-timing-results",
   });
@@ -67,6 +70,32 @@ export function ContentTimingQueue({
           </Link>
         ))}
       </nav>
+      <SavedFilterControls
+        screen="content-review"
+        actorId={identity?.data?.admin?.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          params.set("review_kind", "content");
+          params.set("review_quality", quality);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          const next = new URLSearchParams(preset).get("review_quality");
+          const nextQuality =
+            next === "all" || next === "demo" || next === "expired" || next === "missing_source"
+              ? next
+              : "all";
+          void navigate({
+            to: "/admin/content",
+            search: {
+              ...tabSearch,
+              quality: undefined,
+              review_kind: "content",
+              review_quality: nextQuality,
+            },
+          });
+        }}
+      />
       {query.isPending && <p role="status">{copy.loading}</p>}
       {query.error && <LoadFailure error={query.error} onRetry={() => void query.refetch()} />}
       {query.data?.items.length === 0 && <p>{copy.empty}</p>}

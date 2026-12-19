@@ -6,12 +6,18 @@ import {
 
 export type SavedViewScreen =
   | "content"
+  | "content-review"
   | "payments"
   | "animals-cat"
   | "animals-dog"
   | "animals-sponsor"
   | "volunteer-tasks"
-  | "adoption-cases";
+  | "adoption-cases"
+  | "supporters"
+  | "coordinator-animals"
+  | "coordinator-adopters"
+  | "coordinator-tasks"
+  | "sponsorship-pledges";
 
 type SavedViewDefinition = {
   area: AdminAccessArea;
@@ -35,6 +41,17 @@ const ANIMAL_ATTENTION = ["any", "photo", "framing", "profile", "publish"] as co
 const ANIMAL_TYPES = ["all", "cat", "dog", "sponsor", "unknown"] as const;
 const CASE_OWNERS = ["all", "mine", "unassigned"] as const;
 const CASE_PAGE_SIZES = ["10", "25", "50"] as const;
+const SUPPORTER_ROLES = ["donor", "adopter", "volunteer", "foster"] as const;
+const PIPELINE_PAGE_SIZES = ["10", "25", "50"] as const;
+const POSITION_ID = /^(all|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const PLEDGE_STATUSES = [
+  "all",
+  "pending_payment",
+  "provisional",
+  "active",
+  "needs_followup",
+  "cancelled",
+] as const;
 
 const ANIMAL_PARAMS: SavedViewDefinition["params"] = {
   archived: ["true"],
@@ -57,6 +74,14 @@ export const SAVED_VIEW_DEFINITIONS: Record<SavedViewScreen, SavedViewDefinition
       map: ["on", "off"],
       hasUpdate: ["yes", "no"],
       draftState: CONTENT_DRAFT_STATES,
+    },
+  },
+  "content-review": {
+    area: "contentManagement",
+    baseHref: "/admin/content",
+    params: {
+      review_kind: ["content", "animal"],
+      review_quality: ["all", "demo", "expired", "missing_source"],
     },
   },
   payments: {
@@ -97,6 +122,57 @@ export const SAVED_VIEW_DEFINITIONS: Record<SavedViewScreen, SavedViewDefinition
       animal: ANIMAL_TYPES,
       open: ["false"],
       pageSize: CASE_PAGE_SIZES,
+    },
+  },
+  supporters: {
+    area: "supporters",
+    baseHref: "/admin/supporters",
+    queryStorageKey: "supporters",
+    params: { role: SUPPORTER_ROLES },
+  },
+  "coordinator-animals": {
+    area: "animals",
+    baseHref: "/admin/coordinator/animals",
+    queryStorageKey: "coordinator-animals",
+    params: {
+      status: ANIMAL_STATUSES,
+      type: ["all", "cat", "dog", "sponsor"],
+      adoptable: ["all", "adoptable", "not_adoptable"],
+      supportPool: ["all", "inside", "outside"],
+      positionId: POSITION_ID,
+      groupBy: ["status", "position"],
+      pageSize: PIPELINE_PAGE_SIZES,
+    },
+  },
+  "coordinator-adopters": {
+    area: "adopters",
+    baseHref: "/admin/coordinator/adopters",
+    queryStorageKey: "coordinator-adopters",
+    params: {
+      blacklisted: ["all", "yes", "no"],
+      hasOpenCases: ["true"],
+      hasOpenTasks: ["true"],
+      pageSize: PIPELINE_PAGE_SIZES,
+    },
+  },
+  "coordinator-tasks": {
+    area: "coordinatorTasks",
+    baseHref: "/admin/coordinator/tasks",
+    queryStorageKey: "coordinator-tasks",
+    params: {
+      due: ["all", "overdue", "today", "upcoming", "none"],
+      priority: ["all", "urgent", "high", "normal", "low"],
+      openOnly: ["false"],
+    },
+  },
+  "sponsorship-pledges": {
+    area: "sponsorshipRead",
+    baseHref: "/admin/sponsorships",
+    queryStorageKey: "sponsorship-pledges",
+    params: {
+      status: PLEDGE_STATUSES,
+      proof: ["all", "pending"],
+      pageSize: PIPELINE_PAGE_SIZES,
     },
   },
 };
@@ -148,12 +224,16 @@ export function clearSavedViewQuery(screen: SavedViewScreen) {
 }
 
 const PIN_STORAGE_PREFIX = "hkscda.admin.pinned-views";
-const MAX_PINNED_VIEWS = 12;
+const MAX_PINNED_VIEWS = 20;
+const MAX_PINNED_PER_SCREEN = 5;
 export const PINNED_VIEWS_EVENT = "hkscda-admin-pinned-views";
 
 export type PinnedView = {
+  id: string;
   screen: SavedViewScreen;
   preset: string;
+  name: string | null;
+  isDefault: boolean;
   pinnedAt: string;
 };
 
@@ -181,7 +261,8 @@ function storedPinnedViews(actorId: string, storage: PinnedViewStorage | null): 
     if (!parsed || typeof parsed !== "object") return [];
     const record = parsed as Record<string, unknown>;
     if (record.actorId !== actorId || !Array.isArray(record.views)) return [];
-    const seen = new Set<SavedViewScreen>();
+    const seenIds = new Set<string>();
+    const perScreen = new Map<SavedViewScreen, number>();
     const views: PinnedView[] = [];
     for (const item of record.views.slice(0, MAX_PINNED_VIEWS)) {
       if (!item || typeof item !== "object") continue;
@@ -189,70 +270,67 @@ function storedPinnedViews(actorId: string, storage: PinnedViewStorage | null): 
       if (
         !isSavedViewScreen(candidate.screen) ||
         typeof candidate.preset !== "string" ||
-        typeof candidate.pinnedAt !== "string" ||
-        seen.has(candidate.screen)
+        typeof candidate.pinnedAt !== "string"
       )
         continue;
-      seen.add(candidate.screen);
+      const safePreset = sanitizeSavedViewPreset(candidate.screen, candidate.preset);
+      const id =
+        typeof candidate.id === "string" && candidate.id.trim()
+          ? candidate.id.trim().slice(0, 320)
+          : pinnedViewId(candidate.screen, safePreset);
+      if (!id || seenIds.has(id)) continue;
+      const screenCount = perScreen.get(candidate.screen) ?? 0;
+      if (screenCount >= MAX_PINNED_PER_SCREEN) continue;
+      seenIds.add(id);
+      perScreen.set(candidate.screen, screenCount + 1);
       views.push({
+        id,
         screen: candidate.screen,
-        preset: sanitizeSavedViewPreset(candidate.screen, candidate.preset),
+        preset: safePreset,
+        name:
+          typeof candidate.name === "string" && candidate.name.trim()
+            ? candidate.name.trim().slice(0, 80)
+            : null,
+        isDefault: candidate.isDefault === true,
         pinnedAt: candidate.pinnedAt,
       });
     }
-    return views;
+    return normalizeDefaults(views);
   } catch {
     return [];
   }
 }
 
-export function readPinnedViews(
-  role: AdminRole,
-  actorId: string,
-  storage: PinnedViewStorage | null = defaultPinnedStorage(),
-): PinnedView[] {
-  return storedPinnedViews(actorId, storage).filter((view) =>
-    savedViewAllowedForRole(view.screen, role),
-  );
+function canonicalPreset(screen: SavedViewScreen, preset: string) {
+  return [...new URLSearchParams(sanitizeSavedViewPreset(screen, preset))]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
 }
 
-function notifyPinnedViewsChanged() {
-  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
-  window.dispatchEvent(new Event(PINNED_VIEWS_EVENT));
+function pinnedViewId(screen: SavedViewScreen, preset: string) {
+  return `${screen}:${canonicalPreset(screen, preset) || "default"}`;
 }
 
-export function writePinnedView(
-  screen: SavedViewScreen,
-  actorId: string,
-  preset: string,
-  options: { storage?: PinnedViewStorage | null; now?: number } = {},
-) {
-  const storage = options.storage === undefined ? defaultPinnedStorage() : options.storage;
-  if (!actorId || !storage || !isSavedViewScreen(screen)) return false;
-  const safe = sanitizeSavedViewPreset(screen, preset);
-  if (safe.length > 4000) return false;
-  const existing = storedPinnedViews(actorId, storage).filter((view) => view.screen !== screen);
-  const views = [
-    { screen, preset: safe, pinnedAt: new Date(options.now ?? Date.now()).toISOString() },
-    ...existing,
-  ].slice(0, MAX_PINNED_VIEWS);
-  try {
-    storage.setItem(pinnedStorageKey(actorId), JSON.stringify({ actorId, views }));
-  } catch {
-    return false;
+function normalizeDefaults(views: PinnedView[]) {
+  const defaults = new Set<SavedViewScreen>();
+  const normalized = views.map((view) => {
+    const copy = { ...view };
+    const isDefault = view.isDefault && !defaults.has(view.screen);
+    if (isDefault) defaults.add(view.screen);
+    copy.isDefault = isDefault;
+    return copy;
+  });
+  for (const view of normalized) {
+    if (defaults.has(view.screen)) continue;
+    defaults.add(view.screen);
+    view.isDefault = true;
   }
-  notifyPinnedViewsChanged();
-  return true;
+  return normalized;
 }
 
-export function removePinnedView(
-  screen: SavedViewScreen,
-  actorId: string,
-  storage: PinnedViewStorage | null = defaultPinnedStorage(),
-) {
-  if (!actorId || !storage) return false;
+function persistPinnedViews(actorId: string, storage: PinnedViewStorage, views: PinnedView[]) {
   try {
-    const views = storedPinnedViews(actorId, storage).filter((view) => view.screen !== screen);
     if (views.length === 0) storage.removeItem(pinnedStorageKey(actorId));
     else storage.setItem(pinnedStorageKey(actorId), JSON.stringify({ actorId, views }));
   } catch {
@@ -262,10 +340,191 @@ export function removePinnedView(
   return true;
 }
 
-export function isPinnedView(
+export function readPinnedViews(
+  role: AdminRole,
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+): PinnedView[] {
+  return normalizeDefaults(
+    storedPinnedViews(actorId, storage).filter((view) =>
+      savedViewAllowedForRole(view.screen, role),
+    ),
+  );
+}
+
+/** Actor-scoped pins without a role filter, for controls that already sit on an allowed screen. */
+export function readActorPinnedViews(
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+): PinnedView[] {
+  return storedPinnedViews(actorId, storage);
+}
+
+function notifyPinnedViewsChanged() {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+  window.dispatchEvent(new Event(PINNED_VIEWS_EVENT));
+}
+
+export function pinView(
   screen: SavedViewScreen,
+  actorId: string,
+  preset: string,
+  options: { storage?: PinnedViewStorage | null; now?: number } = {},
+): PinnedView | null {
+  const storage = options.storage === undefined ? defaultPinnedStorage() : options.storage;
+  if (!actorId || !storage || !isSavedViewScreen(screen)) return null;
+  const safe = sanitizeSavedViewPreset(screen, preset);
+  if (safe.length > 4000) return null;
+  const existing = storedPinnedViews(actorId, storage);
+  const id = pinnedViewId(screen, safe);
+  const pinnedAt = new Date(options.now ?? Date.now()).toISOString();
+  const current = existing.find((view) => view.id === id);
+  if (current) {
+    const updated = { ...current, pinnedAt };
+    const views = existing.map((view) => (view.id === id ? updated : view));
+    return persistPinnedViews(actorId, storage, views) ? updated : null;
+  }
+  if (
+    existing.length >= MAX_PINNED_VIEWS ||
+    existing.filter((view) => view.screen === screen).length >= MAX_PINNED_PER_SCREEN
+  ) {
+    return null;
+  }
+  const view: PinnedView = {
+    id,
+    screen,
+    preset: safe,
+    name: null,
+    isDefault: !existing.some((candidate) => candidate.screen === screen && candidate.isDefault),
+    pinnedAt,
+  };
+  return persistPinnedViews(actorId, storage, [view, ...existing]) ? view : null;
+}
+
+export function writePinnedView(
+  screen: SavedViewScreen,
+  actorId: string,
+  preset: string,
+  options: { storage?: PinnedViewStorage | null; now?: number } = {},
+) {
+  return pinView(screen, actorId, preset, options) !== null;
+}
+
+export function removePinnedView(
+  viewId: string,
   actorId: string,
   storage: PinnedViewStorage | null = defaultPinnedStorage(),
 ) {
-  return storedPinnedViews(actorId, storage).some((view) => view.screen === screen);
+  if (!actorId || !storage) return false;
+  const existing = storedPinnedViews(actorId, storage);
+  const views = existing.filter((view) =>
+    view.id === viewId ? false : isSavedViewScreen(viewId) ? view.screen !== viewId : true,
+  );
+  if (views.length === existing.length) return false;
+  return persistPinnedViews(actorId, storage, views);
+}
+
+export function renamePinnedView(
+  viewId: string,
+  name: string,
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+) {
+  if (!actorId || !storage) return false;
+  const existing = storedPinnedViews(actorId, storage);
+  if (!existing.some((view) => view.id === viewId)) return false;
+  const clean = name.trim().slice(0, 80) || null;
+  const views = existing.map((view) => (view.id === viewId ? { ...view, name: clean } : view));
+  return persistPinnedViews(actorId, storage, views);
+}
+
+export function setDefaultPinnedView(
+  viewId: string,
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+) {
+  if (!actorId || !storage) return false;
+  const existing = storedPinnedViews(actorId, storage);
+  const target = existing.find((view) => view.id === viewId);
+  if (!target) return false;
+  const views = existing.map((view) =>
+    view.screen === target.screen ? { ...view, isDefault: view.id === viewId } : view,
+  );
+  return persistPinnedViews(actorId, storage, normalizeDefaults(views));
+}
+
+export function movePinnedView(
+  viewId: string,
+  direction: "up" | "down",
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+) {
+  if (!actorId || !storage) return false;
+  const views = [...storedPinnedViews(actorId, storage)];
+  const index = views.findIndex((view) => view.id === viewId);
+  if (index < 0) return false;
+  const screen = views[index].screen;
+  let target = -1;
+  if (direction === "up") {
+    for (let cursor = index - 1; cursor >= 0; cursor--) {
+      if (views[cursor].screen === screen) {
+        target = cursor;
+        break;
+      }
+    }
+  } else {
+    for (let cursor = index + 1; cursor < views.length; cursor++) {
+      if (views[cursor].screen === screen) {
+        target = cursor;
+        break;
+      }
+    }
+  }
+  if (target < 0) return false;
+  [views[index], views[target]] = [views[target], views[index]];
+  return persistPinnedViews(actorId, storage, views);
+}
+
+export function pinnedViewsForScreen(screen: SavedViewScreen, views: readonly PinnedView[]) {
+  return views.filter((view) => view.screen === screen);
+}
+
+export function defaultPinnedView(screen: SavedViewScreen, views: readonly PinnedView[]) {
+  return (
+    views.find((view) => view.screen === screen && view.isDefault) ??
+    views.find((view) => view.screen === screen) ??
+    null
+  );
+}
+
+export function findPinnedView(
+  screen: SavedViewScreen,
+  preset: string,
+  actorId: string,
+  storage: PinnedViewStorage | null = defaultPinnedStorage(),
+) {
+  const id = pinnedViewId(screen, preset);
+  return storedPinnedViews(actorId, storage).find((view) => view.id === id) ?? null;
+}
+
+export function isPinnedView(
+  screen: SavedViewScreen,
+  actorId: string,
+  presetOrStorage?: string | PinnedViewStorage | null,
+  storage?: PinnedViewStorage | null,
+) {
+  const preset = typeof presetOrStorage === "string" ? presetOrStorage : undefined;
+  const selectedStorage =
+    typeof presetOrStorage === "string"
+      ? storage
+      : presetOrStorage === undefined
+        ? undefined
+        : presetOrStorage;
+  const views = storedPinnedViews(
+    actorId,
+    selectedStorage === undefined ? defaultPinnedStorage() : selectedStorage,
+  );
+  if (preset === undefined) return views.some((view) => view.screen === screen);
+  const id = pinnedViewId(screen, preset);
+  return views.some((view) => view.id === id);
 }

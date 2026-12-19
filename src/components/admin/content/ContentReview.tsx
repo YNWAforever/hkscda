@@ -17,11 +17,12 @@ import type { ReviewInput, ReviewQueueRow } from "../../../lib/contentReview/ser
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { TablePager } from "../TablePager";
 import { managementCopy } from "./managementCopy";
 import { reviewCopy } from "./reviewCopy";
 import { CONTENT_SOURCE_FIELD_ID } from "./contentAdminLogic";
-import type { ContentListSearch } from "./ContentManagement";
+import type { ContentListSearch } from "./contentListSearch";
 import { recordContentReview, type ReviewResult } from "./recordContentReview";
 import {
   selectionErrorFrom,
@@ -298,7 +299,10 @@ export function ContentReviewQueue({
     ? selectionErrorText(selectionError, copy.queue, language)
     : "";
   return (
-    <details open={initialQuality !== "all"} className="space-y-3 rounded-lg border p-3">
+    <details
+      open={initialKind !== "content" || initialQuality !== "all"}
+      className="space-y-3 rounded-lg border p-3"
+    >
       <summary className="cursor-pointer font-semibold">
         {query.data ? pending.badgeCount(query.data.total) : pending.badge}
       </summary>
@@ -343,6 +347,35 @@ export function ContentReviewQueue({
         </label>
       )}
       {kind === "content" && quality !== "all" && <p>{copy.queue.qualityNote}</p>}
+      <SavedFilterControls
+        screen="content-review"
+        actorId={identity?.data?.admin?.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          params.set("review_kind", kind);
+          params.set("review_quality", kind === "animal" ? "all" : quality);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          const restored = new URLSearchParams(preset);
+          const nextKind = restored.get("review_kind") === "animal" ? "animal" : "content";
+          const nextQuality = restored.get("review_quality");
+          selectionGeneration.current++;
+          setKind(nextKind);
+          setQuality(
+            nextKind === "content" &&
+              (nextQuality === "all" ||
+                nextQuality === "demo" ||
+                nextQuality === "expired" ||
+                nextQuality === "missing_source")
+              ? nextQuality
+              : "all",
+          );
+          setPage(1);
+          setSelectedIds([]);
+          setSelectionError(null);
+        }}
+      />
       {query.error && (
         <LoadFailure
           error={query.error}

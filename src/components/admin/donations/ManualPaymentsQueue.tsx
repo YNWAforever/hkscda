@@ -104,7 +104,13 @@ export function ManualPaymentsQueue({
           </article>
         ) : (
           <div className="space-y-3">
-            <p role="status">{total > payments.length ? focusCopy.pageSkipped : focusCopy.empty}</p>
+            <p role="status">
+              {total > payments.length ||
+              (payments.length > 0 &&
+                payments.every((payment) => focus.skipped.includes(payment.id)))
+                ? focusCopy.pageSkipped
+                : focusCopy.empty}
+            </p>
             {focus.skipped.length > 0 && (
               <Button variant="outline" type="button" onClick={focus.onRestart}>
                 {focusCopy.restart}

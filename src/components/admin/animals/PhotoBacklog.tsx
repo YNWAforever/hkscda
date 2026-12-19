@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -10,6 +9,7 @@ import {
   rememberBacklogProgress,
 } from "../../../lib/operations/backlogProgress";
 import { uploadAnimalPhoto } from "../animalPhotoUpload";
+import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { Button } from "../../ui/button";
@@ -31,7 +31,13 @@ export function PhotoBacklog() {
   const actorId = identity.data?.admin.authUserId ?? "";
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
-    setSkipped(actorId ? readBacklogSkipped("photo-missing", actorId) : []);
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped("photo-missing", actorId);
+    setSkipped(stored);
+    rememberBacklogProgress("photo-missing", { actorId, skipped: stored });
   }, [actorId]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -45,6 +51,10 @@ export function PhotoBacklog() {
       }),
   });
   const animal = query.data?.animal ?? null;
+  const restart = () => {
+    setSkipped([]);
+    clearBacklogSkips("photo-missing", { actorId });
+  };
 
   async function command(body: unknown, success: string) {
     if (pending) return;
@@ -66,27 +76,31 @@ export function PhotoBacklog() {
   }
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <Link to="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-        {copy.dashboard}
-      </Link>
-      <h1 tabIndex={-1} className="text-2xl font-bold">
-        {copy.title}
-      </h1>
-      <p>{copy.intro}</p>
+    <FocusShell
+      backLabel={copy.dashboard}
+      title={copy.title}
+      intro={copy.intro}
+      remainingLabel={animal ? copy.remaining(query.data?.remaining ?? 1) : undefined}
+      skippedCount={skipped.length}
+      restartLabel={copy.restart}
+      onRestart={restart}
+    >
       {query.isPending && <p role="status">{copy.loading}</p>}
       {query.error && <LoadFailure error={query.error} onRetry={() => void query.refetch()} />}
-      {query.data && !animal && <p role="status">{copy.empty}</p>}
+      {query.data && !animal && (
+        <FocusStateMessage kind={skipped.length > 0 ? "skipped" : "empty"}>
+          {skipped.length > 0 ? copy.pageSkipped : copy.empty}
+        </FocusStateMessage>
+      )}
       {message && <p role="status">{message}</p>}
       {animal && (
         <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
-          <p>{copy.remaining(query.data?.remaining ?? 1)}</p>
           <h2 className="text-xl font-semibold">
             {animal.name}
             {animal.nameEn ? ` / ${animal.nameEn}` : ""}
           </h2>
           <p>
-            {copy.types[animal.type]} \u00b7 {copy.states[animal.publicationState]}
+            {copy.types[animal.type]} · {copy.states[animal.publicationState]}
           </p>
           <div className="flex flex-wrap gap-2">
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded border border-[var(--color-primary)] px-3 font-semibold">
@@ -146,21 +160,9 @@ export function PhotoBacklog() {
             >
               {copy.skip}
             </Button>
-            {skipped.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setSkipped([]);
-                  clearBacklogSkips("photo-missing", { actorId });
-                }}
-              >
-                {copy.restart}
-              </Button>
-            )}
           </div>
         </article>
       )}
-    </section>
+    </FocusShell>
   );
 }

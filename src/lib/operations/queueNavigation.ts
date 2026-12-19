@@ -2,6 +2,11 @@ const queueSearchKeys = new Map([
   ["/admin/applications", "adoption-cases"],
   ["/admin/volunteers/tasks", "volunteer-tasks"],
   ["/admin/content", "admin-content"],
+  ["/admin/coordinator/adopters", "coordinator-adopters"],
+  ["/admin/coordinator/animals", "coordinator-animals"],
+  ["/admin/coordinator/tasks", "coordinator-tasks"],
+  ["/admin/supporters", "supporters"],
+  ["/admin/sponsorships", "sponsorship-pledges"],
 ]);
 
 export function clearDashboardQueueSearch(destination: string) {

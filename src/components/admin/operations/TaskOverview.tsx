@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { readBacklogProgress, type BacklogProgress } from "../../../lib/operations/backlogProgress";
+import { unavailablePersonalWork } from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
@@ -171,16 +172,12 @@ export function TaskOverview() {
         ))}
       </nav>
       <PinnedViewsSection role={admin.role} actorId={admin.authUserId} />
-      {query.data?.personal ? (
-        <PersonalWorkOverviewView
-          role={admin.role}
-          data={query.data.personal}
-          cards={query.data.cards}
-          progress={progress}
-        />
-      ) : (
-        <TaskOverviewView cards={query.data?.cards ?? []} />
-      )}
+      <PersonalWorkOverviewView
+        role={admin.role}
+        data={query.data?.personal ?? unavailablePersonalWork(admin.role)}
+        cards={query.data?.cards ?? []}
+        progress={progress}
+      />
     </>
   );
 }

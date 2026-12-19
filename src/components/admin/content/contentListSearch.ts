@@ -105,7 +105,13 @@ export type ContentListSearch = Partial<
     | "quality",
     string
   >
-> & { page?: number; qualityPage?: number; backlog?: "content" | "draft" };
+> & {
+  page?: number;
+  qualityPage?: number;
+  backlog?: "content" | "draft";
+  review_kind?: "content" | "animal";
+  review_quality?: "all" | "demo" | "expired" | "missing_source";
+};
 
 export function isContentBacklog(search: ContentListSearch) {
   return (
@@ -161,11 +167,23 @@ export function parseContentListSearch(search: Record<string, unknown>): Content
       params.set(key, String(value));
   }
   const { filters, page } = CONTENT_ROUTE.read(params, DEFAULT_FILTERS);
-  return contentListSearch(
+  const result = contentListSearch(
     filters,
     page,
     params.get("quality"),
     parseListPage(params.get("qualityPage")),
     params.get("backlog"),
   );
+  const reviewKind = params.get("review_kind");
+  if (reviewKind === "content" || reviewKind === "animal") result.review_kind = reviewKind;
+  const reviewQuality = params.get("review_quality");
+  if (
+    reviewQuality === "all" ||
+    reviewQuality === "demo" ||
+    reviewQuality === "expired" ||
+    reviewQuality === "missing_source"
+  ) {
+    result.review_quality = reviewQuality;
+  }
+  return result;
 }

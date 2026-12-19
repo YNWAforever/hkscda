@@ -268,7 +268,7 @@ export async function loadDestinations() {
    * they are not navigation items, so the count check below leaves them out.
    */
   const EXTRA_DESTINATIONS: Record<"task-overview", Destination> = {
-    "task-overview": { page: () => <TaskOverviewPage />, shows: "Open tasks" },
+    "task-overview": { page: () => <TaskOverviewPage />, shows: "Priority work" },
   };
 
   const RECORD_PAGES: Record<string, RecordPage> = {

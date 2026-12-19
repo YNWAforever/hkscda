@@ -23,6 +23,7 @@ import { Input } from "../../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchAdminJson } from "./api";
 import { supporterListCopy } from "./copy";
@@ -324,6 +325,23 @@ export function SupporterList() {
           </SelectContent>
         </Select>
       </div>
+      <SavedFilterControls
+        screen="supporters"
+        actorId={identity?.admin.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          SUPPORTER_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          listState.clearQuery();
+          changeFilter(
+            SUPPORTER_ROUTE.read(new URLSearchParams(preset), {
+              roleFilter: "all",
+            }).filters,
+          );
+        }}
+      />
 
       {(isFetching || listState.isDebouncing) && data && (
         <p role="status" className="text-xs text-[var(--color-text-muted)]">

@@ -23,6 +23,7 @@ import { Label } from "../../ui/label";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
+import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { LoadFailure } from "../LoadFailure";
 import { CaseAssignment } from "./CaseAssignment";
 import { caseFocusCopy } from "./caseFocusCopy";
@@ -84,22 +85,22 @@ export function CaseFocusView({
   }, [item?.id]);
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-        {copy.dashboard}
-      </a>
-      <h1 tabIndex={-1} className="text-2xl font-bold">
-        {title}
-      </h1>
+    <FocusShell
+      backLabel={copy.dashboard}
+      title={title}
+      intro={action === "hidden" ? undefined : intro}
+      remainingLabel={action !== "hidden" && item ? copy.remaining(remaining) : undefined}
+      skippedCount={skippedCount}
+      restartLabel={copy.restart}
+      onRestart={onRestart}
+    >
       {action === "hidden" ? (
-        <p role="status">{copy.unavailable}</p>
+        <FocusStateMessage kind="unavailable">{copy.unavailable}</FocusStateMessage>
       ) : (
         <>
-          <p>{intro}</p>
           {message && <p role="status">{message}</p>}
           {item ? (
             <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
-              <p>{copy.remaining(remaining)}</p>
               <h2 className="text-xl font-semibold">{item.title}</h2>
               {item.subtitle && (
                 <p className="text-sm text-[var(--color-text-muted)]">{item.subtitle}</p>
@@ -190,11 +191,6 @@ export function CaseFocusView({
                   {copy.continueCase}
                 </a>
               )}
-              {skippedCount > 0 && (
-                <Button type="button" variant="outline" onClick={onRestart}>
-                  {copy.restart}
-                </Button>
-              )}
               <details className="rounded-lg border border-[var(--color-border)] p-4">
                 <summary className="min-h-11 cursor-pointer font-medium">{copy.history}</summary>
                 <div className="mt-3 flex flex-wrap gap-3">
@@ -213,11 +209,13 @@ export function CaseFocusView({
               </details>
             </article>
           ) : (
-            <p role="status">{copy.empty}</p>
+            <FocusStateMessage kind={remaining > 0 && skippedCount > 0 ? "skipped" : "empty"}>
+              {remaining > 0 && skippedCount > 0 ? copy.pageSkipped : copy.empty}
+            </FocusStateMessage>
           )}
         </>
       )}
-    </section>
+    </FocusShell>
   );
 }
 
@@ -266,18 +264,41 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
   } | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
-    setSkipped(actorId ? readBacklogSkipped(backlogKey, actorId) : []);
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped(backlogKey, actorId);
+    setSkipped(stored);
+    rememberBacklogProgress(backlogKey, { actorId, skipped: stored });
   }, [actorId, backlogKey]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const casesQuery = useQuery({
-    queryKey: ["adoption-case-focus", "unassigned", identity.data?.admin.id],
+    queryKey: ["adoption-case-focus", "unassigned", identity.data?.admin.id, skipped],
     enabled: queue === "unassigned" && role != null && role !== "treasurer",
-    queryFn: ({ signal }) =>
-      fetchCoordinatorJson<{ cases: AdoptionCaseSummary[]; total: number }>(
-        "/api/admin/adoptions/cases?owner=unassigned&openOnly=true&page=1&pageSize=25",
-        { signal },
-      ),
+    queryFn: async ({ signal }) => {
+      const collected: AdoptionCaseSummary[] = [];
+      let total = 0;
+      for (let page = 1; page <= 5; page++) {
+        const response = await fetchCoordinatorJson<{
+          cases: AdoptionCaseSummary[];
+          total: number;
+        }>(`/api/admin/adoptions/cases?owner=unassigned&openOnly=true&page=${page}&pageSize=100`, {
+          signal,
+        });
+        total = response.total;
+        collected.push(...response.cases);
+        if (
+          response.cases.length === 0 ||
+          collected.length >= total ||
+          collected.some((candidate) => !skipped.includes(candidate.id))
+        ) {
+          break;
+        }
+      }
+      return { cases: collected, total };
+    },
   });
   const tasksQuery = useQuery({
     queryKey: ["adoption-case-focus", "overdue", identity.data?.admin.id],

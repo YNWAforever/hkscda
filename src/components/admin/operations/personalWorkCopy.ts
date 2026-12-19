@@ -97,6 +97,10 @@ export const personalWorkCopy = defineAdminCopy({
     clearTodayUnavailable: "部分隊列未能讀取，清單可能不完整。",
     clearTodayProgress: "已清空的隊列",
     startFocus: "立即處理",
+    startNext: "下一步",
+    startNextAction: "開始處理",
+    startNextEmpty: "目前沒有可立即開始的項目。",
+    startNextContext: "由最高優先的項目開始，完成後再返回清單。",
   },
   en: {
     myWork: "My work",
@@ -200,5 +204,9 @@ export const personalWorkCopy = defineAdminCopy({
     clearTodayUnavailable: "Some queues could not be read, so this summary may be incomplete.",
     clearTodayProgress: "Clear queues",
     startFocus: "Start now",
+    startNext: "Next step",
+    startNextAction: "Start this item",
+    startNextEmpty: "Nothing is ready to start right now.",
+    startNextContext: "Start with the highest-priority item, then return to the list.",
   },
 });

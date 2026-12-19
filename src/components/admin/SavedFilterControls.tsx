@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { useAdminCopy } from "./i18n/copy";
+import { useSharedAdminCopy } from "./i18n/copy";
 import { clearSavedFilter, readSavedFilter, writeSavedFilter } from "./savedFilters";
 import { savedFiltersCopy } from "./savedFiltersCopy";
 import {
-  isPinnedView,
+  PINNED_VIEWS_EVENT,
+  defaultPinnedView,
+  findPinnedView,
+  pinView,
+  readActorPinnedViews,
   removePinnedView,
-  writePinnedView,
+  sanitizeSavedViewPreset,
   type SavedViewScreen,
 } from "./savedViewCatalog";
 
@@ -27,16 +31,29 @@ export function SavedFilterControls({
   onRestore: (preset: string) => void;
   className?: string;
 }) {
-  const copy = useAdminCopy(savedFiltersCopy);
+  const copy = useSharedAdminCopy(savedFiltersCopy);
   const [preset, setPreset] = useState<string | null>(null);
-  const [pinned, setPinned] = useState(false);
   const [notice, setNotice] = useState("");
+  const [, setPinRevision] = useState(0);
+  const currentPreset = buildPreset();
+  const safeCurrentPreset = sanitizeSavedViewPreset(screen, currentPreset);
+  const currentPin = actorId ? findPinnedView(screen, safeCurrentPreset, actorId) : null;
+  const defaultView = actorId ? defaultPinnedView(screen, readActorPinnedViews(actorId)) : null;
 
   useEffect(() => {
     setPreset(actorId ? readSavedFilter(screen, actorId) : null);
-    setPinned(actorId ? isPinnedView(screen, actorId) : false);
     setNotice("");
   }, [screen, actorId]);
+
+  useEffect(() => {
+    const refresh = () => setPinRevision((current) => current + 1);
+    window.addEventListener(PINNED_VIEWS_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(PINNED_VIEWS_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
 
   function save() {
     if (!actorId) return;
@@ -64,21 +81,26 @@ export function SavedFilterControls({
 
   function togglePin() {
     if (!actorId) return;
-    if (pinned) {
-      if (!removePinnedView(screen, actorId)) {
+    if (currentPin) {
+      if (!removePinnedView(currentPin.id, actorId)) {
         setNotice(copy.pinStorageError);
         return;
       }
-      setPinned(false);
       setNotice(copy.viewUnpinned);
       return;
     }
-    if (!writePinnedView(screen, actorId, buildPreset())) {
+    const view = pinView(screen, actorId, currentPreset);
+    if (!view) {
       setNotice(copy.pinStorageError);
       return;
     }
-    setPinned(true);
     setNotice(copy.viewPinned);
+  }
+
+  function restoreDefault() {
+    if (!defaultView) return;
+    onRestore(defaultView.preset);
+    setNotice(copy.defaultRestored);
   }
 
   return (
@@ -94,11 +116,16 @@ export function SavedFilterControls({
         type="button"
         className={BUTTON_CLASS}
         disabled={!actorId}
-        aria-pressed={pinned}
+        aria-pressed={currentPin !== null}
         onClick={togglePin}
       >
-        {pinned ? copy.unpinView : copy.pinView}
+        {currentPin !== null ? copy.unpinView : copy.pinView}
       </button>
+      {defaultView && currentPin?.id !== defaultView.id && (
+        <button type="button" className={BUTTON_CLASS} onClick={restoreDefault}>
+          {copy.restoreDefaultView}
+        </button>
+      )}
       {preset !== null && (
         <>
           <button type="button" className={BUTTON_CLASS} onClick={restore}>

@@ -1746,6 +1746,383 @@ describe("sprint 6a focus flows, previews, filters and pinned views", () => {
   );
 });
 
+describe("sprint 7 today and universal views", () => {
+  const personal = (role: "admin" | "staff" | "treasurer", waiting = false) => ({
+    role,
+    myCases: { state: "ready", count: 0, items: [] },
+    myFollowups: { state: "ready", count: 0, items: [] },
+    urgentFollowups: { state: "ready", count: 0, items: [] },
+    waitingOnMe: waiting
+      ? {
+          state: "ready",
+          count: 1,
+          items: [
+            {
+              kind: "adoption_assignment",
+              id: crypto.randomUUID(),
+              label: "Fixture applicant",
+              at: "2026-12-17T08:00:00Z",
+              amountCents: null,
+              provider: null,
+            },
+          ],
+        }
+      : { state: "ready", count: 0, items: [] },
+    activityTrail: { state: "ready", count: 0, items: [] },
+    completedToday: { state: "ready", total: 0, categories: [] },
+  });
+  const contentItem = (status: "draft" | "published") => ({
+    id: crypto.randomUUID(),
+    slug: `s7-${status}`,
+    title: `Sprint 7 ${status} story`,
+    subtitle: null,
+    summary: "Fixture content",
+    coverMediaId: null,
+    coverImageUrl: null,
+    status,
+    type: "event",
+    publishedAt: status === "published" ? "2026-12-18T02:00:00Z" : null,
+    ctaLabel: null,
+    ctaUrl: null,
+    storyProfile: null,
+    latestPublicUpdate: null,
+    createdAt: "2026-12-18T02:00:00Z",
+    updatedAt: "2026-12-18T02:00:00Z",
+  });
+
+  test(
+    "Sprint 7 admin uses one Today view and manages, reorders and opens multiple pinned views",
+    async () => {
+      await page.route("**/api/admin/content?*", async (route) => {
+        const status =
+          new URL(route.request().url()).searchParams.get("status") === "published"
+            ? "published"
+            : "draft";
+        const item = contentItem(status);
+        await route.fulfill({
+          json: {
+            items: [item],
+            total: 1,
+            summary: {
+              published: status === "published" ? 1 : 0,
+              drafts: status === "draft" ? 1 : 0,
+              rescueStories: 0,
+            },
+          },
+        });
+      });
+      await page.route("**/api/admin/task-overview", (route) =>
+        route.fulfill({
+          json: {
+            personal: personal("admin", true),
+            cards: [
+              {
+                key: "content_drafts",
+                label: "待審內容草稿",
+                guidance: "Check drafts.",
+                href: "/admin/content?status=draft",
+                metric: { state: "ready", count: 4, oldestAt: "2026-12-17T08:00:00Z" },
+                previews: [
+                  {
+                    id: crypto.randomUUID(),
+                    title: "Preview one",
+                    subtitle: "draft",
+                    at: "2026-12-17T08:00:00Z",
+                    caseId: null,
+                    amountCents: null,
+                    provider: null,
+                    kind: null,
+                  },
+                  {
+                    id: crypto.randomUUID(),
+                    title: "Preview two",
+                    subtitle: "draft",
+                    at: "2026-12-17T08:00:00Z",
+                    caseId: null,
+                    amountCents: null,
+                    provider: null,
+                    kind: null,
+                  },
+                  {
+                    id: crypto.randomUUID(),
+                    title: "Preview three",
+                    subtitle: "draft",
+                    at: "2026-12-17T08:00:00Z",
+                    caseId: null,
+                    amountCents: null,
+                    provider: null,
+                    kind: null,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "下一步", exact: true }).waitFor();
+      await page.getByRole("link", { name: "開始處理", exact: true }).first().waitFor();
+      await page.getByText("Preview one", { exact: true }).waitFor();
+      await page.getByText("Preview two", { exact: true }).waitFor();
+      expect(await page.getByText("Preview three", { exact: true }).count()).toBe(0);
+
+      await page.goto(`${APP}/admin/content?status=draft`);
+      const pinDraft = page.getByRole("button", { name: "釘選此檢視", exact: true });
+      await pinDraft.waitFor();
+      await pinDraft.click();
+      await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+      await page.goto(`${APP}/admin/content?status=published`);
+      const pinPublished = page.getByRole("button", { name: "釘選此檢視", exact: true });
+      await pinPublished.waitFor();
+      await pinPublished.click();
+      await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { name: "已釘選檢視", exact: true }).waitFor();
+      expect(await page.getByRole("link", { name: "宣傳內容篩選", exact: true }).count()).toBe(2);
+
+      await page.keyboard.press("Control+k");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "管理釘選檢視", exact: true }).click();
+      await dialog.getByRole("heading", { name: "管理釘選檢視", exact: true }).waitFor();
+      const names = dialog.getByRole("textbox", { name: /重新命名檢視/ });
+      expect(await names.count()).toBe(2);
+      await names.first().fill("Published queue");
+      await names.first().press("Enter");
+      await dialog.getByText("已更新檢視名稱。", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "上移檢視：宣傳內容篩選", exact: true }).click();
+      await dialog.getByText("已調整檢視次序。", { exact: true }).waitFor();
+      await dialog
+        .getByRole("button", { name: "設為預設檢視：Published queue", exact: true })
+        .click();
+      await dialog.getByText("已更新預設檢視。", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "取消釘選：宣傳內容篩選", exact: true }).click();
+      await dialog.getByText("已取消釘選。", { exact: true }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]') !== null);
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("searchbox").waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("type") === "search");
+      expect(
+        await dialog
+          .getByRole("link", { name: "Published queue", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/content?status=published");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+
+      await page.keyboard.press("Control+k");
+      await dialog.waitFor();
+      await dialog.getByRole("searchbox").fill("Published queue");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\?status=published$/);
+      await page.locator('select[aria-label="狀態"]').waitFor();
+
+      await page.goto(`${APP}/admin/content?status=draft`);
+      const useDefault = page.getByRole("button", { name: "套用預設檢視", exact: true });
+      await useDefault.waitFor();
+      await useDefault.click();
+      await page.waitForFunction(
+        () => new URL(location.href).searchParams.get("status") === "published",
+      );
+      await page.getByText("已套用預設檢視。", { exact: true }).waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 7 admin pins allow-listed views from coordinator, supporter and content review screens",
+    async () => {
+      await page.route("**/api/admin/task-overview", (route) =>
+        route.fulfill({ json: { personal: personal("admin"), cards: [] } }),
+      );
+      await page.route("**/api/admin/adoptions/animals/pipeline?*", (route) =>
+        route.fulfill({ json: { animals: [], total: 0, page: 1, pageSize: 50 } }),
+      );
+      await page.route("**/api/admin/adoptions/reference-data", (route) =>
+        route.fulfill({
+          json: {
+            positions: { ok: true, data: [] },
+            arrivalSources: { ok: true, data: [] },
+            statuses: { ok: true, data: [] },
+          },
+        }),
+      );
+      await page.route("**/api/admin/adoptions/tasks?*", (route) =>
+        route.fulfill({ json: { tasks: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/adoptions/statuses", (route) =>
+        route.fulfill({ json: { statuses: [] } }),
+      );
+      await page.route("**/api/admin/supporters?*", (route) =>
+        route.fulfill({ json: { supporters: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: {
+            items: [],
+            total: 0,
+            summary: { published: 0, drafts: 0, rescueStories: 0 },
+          },
+        }),
+      );
+      await page.route("**/api/admin/content-review?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      const dialog = page.getByRole("dialog");
+
+      async function pinAndCheck(
+        path: string,
+        heading: string,
+        linkName: string,
+        expectedHref: string,
+        reviewQueue = false,
+      ) {
+        await page.goto(`${APP}${path}`);
+        await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+        const controls = reviewQueue
+          ? page.locator("details[open]").getByRole("group", { name: "已儲存篩選", exact: true })
+          : page.getByRole("group", { name: "已儲存篩選", exact: true });
+        await controls.waitFor();
+        await controls.getByRole("button", { name: "釘選此檢視", exact: true }).click();
+        await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+        await page.keyboard.press("Control+k");
+        await dialog.waitFor();
+        const link = dialog.getByRole("link", { name: linkName, exact: true });
+        await link.waitFor();
+        expect(await link.getAttribute("href")).toBe(expectedHref);
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      }
+
+      await pinAndCheck(
+        "/admin/coordinator/animals?type=cat&positionId=none&groupBy=position&pageSize=50",
+        "動物流程",
+        "協調員動物流程篩選",
+        "/admin/coordinator/animals?type=cat&positionId=none&groupBy=position&pageSize=50",
+      );
+      await pinAndCheck(
+        "/admin/coordinator/tasks?due=overdue&priority=high&openOnly=false",
+        "協調員工作中心",
+        "協調員工作篩選",
+        "/admin/coordinator/tasks?due=overdue&priority=high&openOnly=false",
+      );
+      await pinAndCheck(
+        "/admin/supporters?role=donor",
+        "支持者",
+        "支持者篩選",
+        "/admin/supporters?role=donor",
+      );
+      await page.goto(`${APP}/admin/content?review_kind=animal&review_quality=all`);
+      const reviewDetails = page.locator("details[open]").filter({ hasText: "資料類型" });
+      await reviewDetails.waitFor();
+      const reviewControls = reviewDetails.getByRole("group", { name: "已儲存篩選", exact: true });
+      await reviewControls.waitFor();
+      await reviewControls.getByRole("button", { name: "釘選此檢視", exact: true }).click();
+      await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+      await page.keyboard.press("Control+k");
+      await dialog.waitFor();
+      expect(
+        await dialog.getByRole("link", { name: "內容審核隊列", exact: true }).getAttribute("href"),
+      ).toBe("/admin/content?review_kind=animal&review_quality=all");
+    },
+    TEST_TIMEOUT,
+  );
+
+  for (const role of ["staff", "treasurer"] as const) {
+    test(
+      `Sprint 7 ${role} gets a role-safe Today view and can pin an allowed list view`,
+      async () => {
+        if (role === "staff") await page.setViewportSize({ width: 390, height: 844 });
+        await page.route("**/api/admin/task-overview", (route) =>
+          route.fulfill({
+            json: {
+              personal: personal(role),
+              cards: [
+                role === "treasurer"
+                  ? {
+                      key: "payment_pending",
+                      label: "待對帳款項",
+                      guidance: "Check payments.",
+                      href: "/admin?section=payments",
+                      metric: { state: "ready", count: 1, oldestAt: null },
+                    }
+                  : {
+                      key: "animal_missing_photo",
+                      label: "待補相片動物",
+                      guidance: "Check photos.",
+                      href: "/admin?section=cat&missingPhoto=true",
+                      metric: { state: "ready", count: 1, oldestAt: null },
+                    },
+              ],
+            },
+          }),
+        );
+        await page.route("**/api/admin/adoptions/adopters?*", (route) =>
+          route.fulfill({ json: { adopters: [], total: 0 } }),
+        );
+        await page.route("**/api/admin/sponsorships/pledges?*", (route) =>
+          route.fulfill({ json: { pledges: [], total: 0 } }),
+        );
+
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.getByRole("heading", { name: "下一步", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "優先工作", exact: true }).waitFor();
+        if (role === "staff") {
+          const widths = await page.evaluate(() => ({
+            scroll: document.documentElement.scrollWidth,
+            inner: window.innerWidth,
+          }));
+          expect(widths.scroll <= widths.inner + 1).toBe(true);
+        }
+        await page.keyboard.press("Control+k");
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        await dialog.getByRole("searchbox").waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+
+        if (role === "staff") {
+          await page.goto(`${APP}/admin/coordinator/adopters?hasOpenCases=true&pageSize=50`);
+          await page.getByRole("heading", { name: "領養人", exact: true }).waitFor();
+          await page.getByRole("button", { name: "釘選此檢視", exact: true }).click();
+          await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+          await page.keyboard.press("Control+k");
+          await dialog.waitFor();
+          const link = dialog.getByRole("link", { name: "領養人篩選", exact: true });
+          await link.waitFor();
+          expect(await link.getAttribute("href")).toBe(
+            "/admin/coordinator/adopters?hasOpenCases=true&pageSize=50",
+          );
+          await page.keyboard.press("Escape");
+        } else {
+          await page.goto(
+            `${APP}/admin/sponsorships?status=needs_followup&proof=pending&pageSize=50`,
+          );
+          await page.getByRole("button", { name: "釘選此檢視", exact: true }).waitFor();
+          await page.getByRole("button", { name: "釘選此檢視", exact: true }).click();
+          await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+          await page.keyboard.press("Control+k");
+          await dialog.waitFor();
+          const link = dialog.getByRole("link", { name: "助養承諾篩選", exact: true });
+          await link.waitFor();
+          expect(await link.getAttribute("href")).toBe(
+            "/admin/sponsorships?status=needs_followup&proof=pending&pageSize=50",
+          );
+          await page.keyboard.press("Escape");
+        }
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
+
 describe("supporter bulk selection", () => {
   test(
     "changing filters releases a slow select-all and returning keeps only the new selection",

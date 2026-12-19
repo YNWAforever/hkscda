@@ -2,6 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import {
+  parseListPage,
+  useListQueryState,
+  type ListRouteState,
+} from "../../../lib/admin/useListQueryState";
 import type { CoordinatorTask, CoordinatorTaskPriority } from "../../../lib/adoptions/types";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { Button } from "../../ui/button";
@@ -11,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "../../ui/switch";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { TablePager } from "../TablePager";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
@@ -37,20 +44,60 @@ const EMPTY_TASKS: CoordinatorTask[] = [];
 
 const SUMMARY_ITEMS = ["overdue", "today", "upcoming", "none", "done", "urgent"] as const;
 
+type TaskCenterListFilters = {
+  due: TaskCenterDueFilter;
+  priority: TaskCenterPriorityFilter;
+  openOnly: boolean;
+};
+const TASK_CENTER_DEFAULTS: TaskCenterListFilters = {
+  due: "all",
+  priority: "all",
+  openOnly: true,
+};
+const TASK_CENTER_DUE_VALUES = ["all", "overdue", "today", "upcoming", "none"] as const;
+const TASK_CENTER_PRIORITY_VALUES = ["all", "urgent", "high", "normal", "low"] as const;
+const TASK_CENTER_ROUTE: ListRouteState<TaskCenterListFilters> = {
+  key: "coordinator-tasks",
+  read(params) {
+    const due = params.get("due");
+    const priority = params.get("priority");
+    return {
+      filters: {
+        due: TASK_CENTER_DUE_VALUES.includes(due as TaskCenterDueFilter)
+          ? (due as TaskCenterDueFilter)
+          : "all",
+        priority: TASK_CENTER_PRIORITY_VALUES.includes(priority as CoordinatorTaskPriority | "all")
+          ? (priority as TaskCenterPriorityFilter)
+          : "all",
+        openOnly: params.get("openOnly") !== "false",
+      },
+      page: parseListPage(params.get("page")),
+    };
+  },
+  write(params, filters, page) {
+    if (filters.due === "all") params.delete("due");
+    else params.set("due", filters.due);
+    if (filters.priority === "all" || filters.priority === "") params.delete("priority");
+    else params.set("priority", filters.priority);
+    if (filters.openOnly) params.delete("openOnly");
+    else params.set("openOnly", "false");
+    if (page === 1) params.delete("page");
+    else params.set("page", String(page));
+  },
+};
+
 export function TaskCenter() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.taskCenter;
-  const [q, setQ] = useState("");
-  const [due, setDue] = useState<TaskCenterDueFilter>(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("due") === "overdue"
-      ? "overdue"
-      : "all",
-  );
-  const [priority, setPriority] = useState<TaskCenterPriorityFilter>("all");
+  const identity = useQuery(adminIdentityQueryOptions());
+  const listState = useListQueryState({
+    key: "coordinator-tasks",
+    initialFilters: TASK_CENTER_DEFAULTS,
+    routeState: TASK_CENTER_ROUTE,
+  });
+  const { query: q, page, setPage, filters, changeFilter } = listState;
+  const { due, priority, openOnly } = filters;
   const [assignedTo, setAssignedTo] = useState("");
-  const [openOnly, setOpenOnly] = useState(true);
-  const [page, setPage] = useState(1);
 
   const searchParams = useMemo(
     () =>
@@ -71,6 +118,7 @@ export function TaskCenter() {
     queryKey: ["coordinator-tasks", searchParams.toString()],
     queryFn: () =>
       fetchCoordinatorJson<TaskListResponse>(`/api/admin/adoptions/tasks?${searchParams}`),
+    enabled: listState.hydrated,
   });
 
   const statuses = statusesQuery.data?.statuses ?? [];
@@ -81,22 +129,9 @@ export function TaskCenter() {
 
   useEffect(() => {
     if (!tasksQuery.data) return;
-    setPage((current) => clampTaskCenterPage(current, tasksQuery.data.total));
-  }, [tasksQuery.data]);
-
-  function resetToFirstPage() {
-    setPage(1);
-  }
-
-  function handlePriorityChange(value: string) {
-    setPriority(value as CoordinatorTaskPriority | "all");
-    resetToFirstPage();
-  }
-
-  function handleDueChange(value: string) {
-    setDue(value as TaskCenterDueFilter);
-    resetToFirstPage();
-  }
+    const next = clampTaskCenterPage(page, tasksQuery.data.total);
+    if (next !== page) setPage(next);
+  }, [page, setPage, tasksQuery.data]);
 
   return (
     <div className="space-y-5 p-6">
@@ -124,18 +159,17 @@ export function TaskCenter() {
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
-              value={q}
-              onChange={(event) => {
-                setQ(event.target.value);
-                resetToFirstPage();
-              }}
+              {...listState.queryInput}
               aria-label={copy.searchLabel}
               className="h-9 pl-9"
               placeholder={copy.searchPlaceholder}
             />
           </label>
 
-          <Select value={due} onValueChange={handleDueChange}>
+          <Select
+            value={due}
+            onValueChange={(value) => changeFilter({ due: value as TaskCenterDueFilter })}
+          >
             <SelectTrigger aria-label={copy.dueLabel} className="h-9">
               <SelectValue />
             </SelectTrigger>
@@ -148,7 +182,12 @@ export function TaskCenter() {
             </SelectContent>
           </Select>
 
-          <Select value={priority} onValueChange={handlePriorityChange}>
+          <Select
+            value={priority || "all"}
+            onValueChange={(value) =>
+              changeFilter({ priority: value as CoordinatorTaskPriority | "all" })
+            }
+          >
             <SelectTrigger aria-label={copy.priorityLabel} className="h-9">
               <SelectValue />
             </SelectTrigger>
@@ -165,7 +204,7 @@ export function TaskCenter() {
             value={assignedTo}
             onChange={(event) => {
               setAssignedTo(event.target.value);
-              resetToFirstPage();
+              setPage(1);
             }}
             aria-label={copy.assignedToLabel}
             className="h-9"
@@ -177,8 +216,7 @@ export function TaskCenter() {
             <Switch
               checked={openOnly}
               onCheckedChange={(checked) => {
-                setOpenOnly(checked);
-                resetToFirstPage();
+                changeFilter({ openOnly: checked });
               }}
               aria-label={copy.openOnlyLabel}
             />
@@ -188,12 +226,9 @@ export function TaskCenter() {
             type="button"
             variant="outline"
             onClick={() => {
-              setQ("");
-              setDue("all");
-              setPriority("all");
+              listState.clearQuery();
+              changeFilter(TASK_CENTER_DEFAULTS);
               setAssignedTo("");
-              setOpenOnly(true);
-              setPage(1);
             }}
             disabled={isFetching}
           >
@@ -208,6 +243,22 @@ export function TaskCenter() {
           />
         )}
       </section>
+      <SavedFilterControls
+        screen="coordinator-tasks"
+        actorId={identity?.data?.admin?.authUserId || undefined}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          TASK_CENTER_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          listState.clearQuery();
+          changeFilter(
+            TASK_CENTER_ROUTE.read(new URLSearchParams(preset), TASK_CENTER_DEFAULTS).filters,
+          );
+          setAssignedTo("");
+        }}
+      />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6" aria-label={copy.summaryLabel}>
         {SUMMARY_ITEMS.map((item) => (
@@ -229,7 +280,9 @@ export function TaskCenter() {
       </section>
 
       <section>
-        {tasksQuery.error ? (
+        {!listState.hydrated && !tasksQuery.data && !tasksQuery.error ? (
+          <p role="status">{pageCopy.common.loading}</p>
+        ) : tasksQuery.error ? (
           <LoadFailure
             error={tasksQuery.error}
             onRetry={() => void tasksQuery.refetch()}
