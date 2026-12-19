@@ -1398,7 +1398,7 @@ describe("daily dashboard and adoption queue", () => {
         await page.evaluate(() =>
           sessionStorage.setItem("hkscda.admin.list.query.adoption-cases", "Old search"),
         );
-        await adoptionLink.press("Enter");
+        await adoptionLink.first().press("Enter");
         await page.waitForURL((url) => url.searchParams.get("backlog") === "case");
         await page
           .getByRole("heading", {
