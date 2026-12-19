@@ -8,6 +8,7 @@ import { useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { STAT_UNAVAILABLE } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusPill } from "../StatusBadge";
 import { TablePager } from "../TablePager";
 import { Button } from "../../ui/button";
@@ -351,6 +352,25 @@ export function PledgeReviewLane() {
           </Select>
         </div>
       </section>
+      <SavedFilterControls
+        screen="sponsorship-pledges"
+        actorId={identity?.data?.admin?.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          PLEDGE_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          listState.clearQuery();
+          changeFilter(
+            PLEDGE_ROUTE.read(new URLSearchParams(preset), {
+              status: "all",
+              proof: "all",
+              pageSize: 25,
+            }).filters,
+          );
+        }}
+      />
 
       {canAssign && (
         <section

@@ -24,6 +24,7 @@ import { useAdminLanguage } from "./adminI18n";
 import type { AdminNavigationGroup } from "./adminNav";
 import { contentWorkspaceCopy } from "./content/contentWorkspaceCopy";
 import { useAdminCopy } from "./i18n/copy";
+import { PinnedViewsManager } from "./PinnedViewsManager";
 import { pinnedViewsCopy } from "./pinnedViewsCopy";
 import { buildSavedViewHref, clearSavedViewQuery, type SavedViewScreen } from "./savedViewCatalog";
 import { usePinnedViews } from "./usePinnedViews";
@@ -87,13 +88,16 @@ export function AdminQuickNav({
   const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [managing, setManaging] = useState(false);
   const quickAdminId = admin?.authUserId ?? "";
   const hasAdmin = Boolean(admin);
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const openRef = useRef(open);
   const onOpenChangeRef = useRef(onOpenChange);
+  const managingRef = useRef(managing);
   openRef.current = open;
   onOpenChangeRef.current = onOpenChange;
+  managingRef.current = managing;
 
   useEffect(() => {
     if (!quickAdminId) {
@@ -132,6 +136,25 @@ export function AdminQuickNav({
 
   useEffect(() => {
     if (!open) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      if (managingRef.current) {
+        setManaging(false);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      } else {
+        setManaging(false);
+        onOpenChangeRef.current(false);
+        setQuery("");
+        setActiveIndex(0);
+      }
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -139,6 +162,18 @@ export function AdminQuickNav({
       document.body.style.overflow = previousOverflow;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (open || !managing) return;
+    setManaging(false);
+  }, [managing, open]);
+
+  useEffect(() => {
+    if (!managing) return;
+    requestAnimationFrame(() =>
+      panelRef.current?.querySelector<HTMLInputElement>("input")?.focus(),
+    );
+  }, [managing]);
 
   const tasksQuery = useQuery({
     ...taskOverviewQueryOptions(admin),
@@ -245,9 +280,11 @@ export function AdminQuickNav({
       ),
     ];
     const pinnedEntries: QuickEntry[] = pinnedViews.map((view) => ({
-      id: `pin:${view.screen}`,
-      label: pinnedCopy.screens[view.screen],
-      meta: pinnedCopy.hint,
+      id: `pin:${view.id}`,
+      label: view.name ?? pinnedCopy.screens[view.screen],
+      meta: view.isDefault
+        ? `${pinnedCopy.defaultMeta} · ${pinnedCopy.screens[view.screen]}`
+        : pinnedCopy.screens[view.screen],
       to: buildSavedViewHref(view.screen, view.preset),
       section: "pinned",
       pinScreen: view.screen,
@@ -292,6 +329,7 @@ export function AdminQuickNav({
   if (!open) return null;
 
   function close() {
+    setManaging(false);
     onOpenChange(false);
     setQuery("");
     setActiveIndex(0);
@@ -324,22 +362,10 @@ export function AdminQuickNav({
   function onPanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setActiveIndex((current) => Math.min(current + 1, visibleEntries.length - 1));
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActiveIndex((current) => Math.max(0, current - 1));
-      return;
-    }
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      openEntry(visibleEntries[activeIndex]);
+      if (managing) {
+        setManaging(false);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      } else close();
       return;
     }
     if (event.key === "Tab" && panelRef.current) {
@@ -358,6 +384,23 @@ export function AdminQuickNav({
         event.preventDefault();
         first.focus();
       }
+      return;
+    }
+    if (managing) return;
+    const isSearchInput = event.target === inputRef.current;
+    if (isSearchInput && event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.min(current + 1, visibleEntries.length - 1));
+      return;
+    }
+    if (isSearchInput && event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.max(0, current - 1));
+      return;
+    }
+    if (isSearchInput && event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      openEntry(visibleEntries[activeIndex]);
     }
   }
 
@@ -393,95 +436,122 @@ export function AdminQuickNav({
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <div className="border-b border-[var(--color-border)] p-3">
-          <label htmlFor={inputId} className="sr-only">
-            {quickCopy.placeholder}
-          </label>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
-              aria-hidden
-            />
-            <input
-              ref={inputRef}
-              id={inputId}
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActiveIndex(0);
-              }}
-              placeholder={quickCopy.placeholder}
-              autoComplete="off"
-              className="min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
-            />
+        {!managing && (
+          <div className="border-b border-[var(--color-border)] p-3">
+            <label htmlFor={inputId} className="sr-only">
+              {quickCopy.placeholder}
+            </label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                aria-hidden
+              />
+              <input
+                ref={inputRef}
+                id={inputId}
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveIndex(0);
+                }}
+                placeholder={quickCopy.placeholder}
+                autoComplete="off"
+                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
+              />
+            </div>
+            {pinnedViews.length > 0 && (
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setManaging(true)}
+                  className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] px-3 text-sm font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                >
+                  {pinnedCopy.manage}
+                </button>
+              </div>
+            )}
           </div>
-        </div>
+        )}
         <div className="max-h-[55vh] overflow-y-auto p-2">
-          {/* admin-load-failure-ok: optional pending-count hint; quick-jump page links still work */}
-          {tasksQuery.isError ? (
-            <p role="status" className="px-3 py-2 text-xs text-[var(--color-warning)]">
-              {quickCopy.pendingUnavailable}
-            </p>
-          ) : null}
-          {visibleEntries.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
-              {quickCopy.noResults}
-            </p>
+          {managing && admin ? (
+            <PinnedViewsManager
+              actorId={admin.authUserId}
+              views={pinnedViews}
+              onDone={() => {
+                setManaging(false);
+                requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+            />
           ) : (
-            <ul aria-label={quickCopy.title} className="space-y-1">
-              {visibleEntries.map((entry, index) => {
-                const sectionHeading: Record<QuickSection, string> = {
-                  pending: quickCopy.pendingHeading,
-                  pinned: quickCopy.pinnedHeading,
-                  recent: quickCopy.recentHeading,
-                  shortcut: quickCopy.shortcutsHeading,
-                  page: quickCopy.pagesHeading,
-                };
-                const showHeading =
-                  index === 0 || visibleEntries[index - 1].section !== entry.section;
-                return (
-                  <li key={`${entry.section}:${entry.id}`}>
-                    {showHeading ? (
-                      <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                        {sectionHeading[entry.section]}
-                      </p>
-                    ) : null}
-                    <a
-                      href={entry.to}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        openEntry(entry);
-                      }}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      className={cn(
-                        "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]",
-                        index === activeIndex
-                          ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
-                          : "text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)]",
-                      )}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{entry.label}</span>
-                        <span className="block truncate text-xs text-[var(--color-text-muted)]">
-                          {entry.meta}
-                        </span>
-                      </span>
-                      {entry.pendingCount ? (
-                        <span className="shrink-0 rounded-full bg-[var(--color-warning-highlight)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-warning)]">
-                          {entry.pendingCount}
-                        </span>
-                      ) : (
-                        <ArrowRight
-                          className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
-                          aria-hidden
-                        />
-                      )}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {/* admin-load-failure-ok: optional pending-count hint; quick-jump page links still work */}
+              {tasksQuery.isError ? (
+                <p role="status" className="px-3 py-2 text-xs text-[var(--color-warning)]">
+                  {quickCopy.pendingUnavailable}
+                </p>
+              ) : null}
+              {visibleEntries.length === 0 ? (
+                <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
+                  {quickCopy.noResults}
+                </p>
+              ) : (
+                <ul aria-label={quickCopy.title} className="space-y-1">
+                  {visibleEntries.map((entry, index) => {
+                    const sectionHeading: Record<QuickSection, string> = {
+                      pending: quickCopy.pendingHeading,
+                      pinned: quickCopy.pinnedHeading,
+                      recent: quickCopy.recentHeading,
+                      shortcut: quickCopy.shortcutsHeading,
+                      page: quickCopy.pagesHeading,
+                    };
+                    const showHeading =
+                      index === 0 || visibleEntries[index - 1].section !== entry.section;
+                    return (
+                      <li key={`${entry.section}:${entry.id}`}>
+                        {showHeading ? (
+                          <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                            {sectionHeading[entry.section]}
+                          </p>
+                        ) : null}
+                        <a
+                          href={entry.to}
+                          aria-label={entry.label}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            openEntry(entry);
+                          }}
+                          onMouseEnter={() => setActiveIndex(index)}
+                          className={cn(
+                            "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]",
+                            index === activeIndex
+                              ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
+                              : "text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)]",
+                          )}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium">{entry.label}</span>
+                            <span className="block truncate text-xs text-[var(--color-text-muted)]">
+                              {entry.meta}
+                            </span>
+                          </span>
+                          {entry.pendingCount ? (
+                            <span className="shrink-0 rounded-full bg-[var(--color-warning-highlight)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-warning)]">
+                              {entry.pendingCount}
+                            </span>
+                          ) : (
+                            <ArrowRight
+                              className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
+                              aria-hidden
+                            />
+                          )}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
           )}
         </div>
       </div>

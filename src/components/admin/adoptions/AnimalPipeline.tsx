@@ -4,6 +4,12 @@ import { Edit3, RefreshCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
+import {
+  parseListPage,
+  useListQueryState,
+  type ListRouteState,
+} from "../../../lib/admin/useListQueryState";
 import type {
   AnimalPipelineListResult,
   AnimalPositionRecord,
@@ -28,6 +34,7 @@ import {
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { confirmActionCopy } from "../confirmActionCopy";
 import { LoadFailure } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { useAdminCopy } from "../i18n/copy";
 import { localizedText } from "../i18n/localizedText";
 import { fetchCoordinatorJson } from "./api";
@@ -68,7 +75,6 @@ type TasksResponse = {
 const PIPELINE_QUERY_KEY = ["coordinator-animal-pipeline"] as const;
 const PIPELINE_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 const PIPELINE_REFERENCE_STALE_TIME_MS = 5 * 60 * 1000;
-const PIPELINE_SEARCH_DEBOUNCE_MS = 300;
 const animalTasksQueryKey = (animalId: string | null) => ["coordinator-animal-tasks", animalId];
 
 const EMPTY_POSITIONS: AnimalPositionRecord[] = [];
@@ -82,6 +88,79 @@ const LIFECYCLE_STATUSES = ["available", "fostered", "adopted"] as const;
 const TYPE_FILTERS = ["all", "cat", "dog", "sponsor"] as const;
 const ADOPTABLE_FILTERS = ["all", "adoptable", "not_adoptable"] as const;
 const SUPPORT_POOL_FILTERS = ["all", "inside", "outside"] as const;
+const POSITION_ID = /^(all|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+type AnimalPipelineListFilters = AnimalPipelineFilters & {
+  groupBy: "status" | "position";
+  pageSize: (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number];
+};
+const PIPELINE_DEFAULTS: AnimalPipelineListFilters = {
+  status: "all",
+  type: "all",
+  adoptable: "all",
+  supportPool: "all",
+  positionId: "all",
+  groupBy: "status",
+  pageSize: 25,
+};
+const PIPELINE_ROUTE: ListRouteState<AnimalPipelineListFilters> = {
+  key: "coordinator-animals",
+  read(params) {
+    const status = params.get("status");
+    const type = params.get("type");
+    const adoptable = params.get("adoptable");
+    const supportPool = params.get("supportPool");
+    const positionId = params.get("positionId");
+    const groupBy = params.get("groupBy");
+    const size = Number(params.get("pageSize"));
+    return {
+      filters: {
+        status: STATUS_FILTERS.includes(status as AnimalStatus | "all")
+          ? (status as AnimalStatus | "all")
+          : "all",
+        type: TYPE_FILTERS.includes(type as AnimalType | "all")
+          ? (type as AnimalType | "all")
+          : "all",
+        adoptable: ADOPTABLE_FILTERS.includes(adoptable as AnimalPipelineFilters["adoptable"])
+          ? (adoptable as AnimalPipelineFilters["adoptable"])
+          : "all",
+        supportPool: SUPPORT_POOL_FILTERS.includes(
+          supportPool as AnimalPipelineFilters["supportPool"],
+        )
+          ? (supportPool as AnimalPipelineFilters["supportPool"])
+          : "all",
+        positionId: positionId && POSITION_ID.test(positionId) ? positionId : "all",
+        groupBy: groupBy === "position" ? "position" : "status",
+        pageSize: PIPELINE_PAGE_SIZE_OPTIONS.includes(
+          size as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number],
+        )
+          ? (size as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number])
+          : 25,
+      },
+      page: parseListPage(params.get("page")),
+    };
+  },
+  write(params, filters, page) {
+    for (const [key, value] of [
+      ["status", filters.status],
+      ["type", filters.type],
+      ["adoptable", filters.adoptable],
+      ["supportPool", filters.supportPool],
+      ["positionId", filters.positionId],
+      ["groupBy", filters.groupBy],
+    ] as const) {
+      if (!value || value === "all" || (key === "groupBy" && value === "status")) {
+        params.delete(key);
+      } else {
+        params.set(key, value);
+      }
+    }
+    if (filters.pageSize === 25) params.delete("pageSize");
+    else params.set("pageSize", String(filters.pageSize));
+    if (page === 1) params.delete("page");
+    else params.set("page", String(page));
+  },
+};
 
 const STATUS_TONES: Record<AnimalStatus, StatusTone> = {
   available: "success",
@@ -112,17 +191,6 @@ async function readAnimalTasks(animalId: string) {
   return response.tasks;
 }
 
-function useDebouncedValue<T>(value: T, delayMs: number) {
-  const [debouncedValue, setDebouncedValue] = useState(value);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => setDebouncedValue(value), delayMs);
-    return () => window.clearTimeout(timeoutId);
-  }, [delayMs, value]);
-
-  return debouncedValue;
-}
-
 export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }) {
   const env = typeof import.meta.env === "undefined" ? undefined : import.meta.env;
   const transformsEnabled = publicImageTransformsEnabled(env?.VITE_PUBLIC_IMAGE_TRANSFORMS);
@@ -132,46 +200,42 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
   const format = useAdminCopy(adoptionFormatCopy);
   const queryClient = useQueryClient();
   const appliedInitialAnimalId = useRef<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [groupBy, setGroupBy] = useState<"status" | "position">("status");
-  const [filters, setFilters] = useState<AnimalPipelineFilters>({
-    status: "all",
-    type: "all",
-    adoptable: "all",
-    supportPool: "all",
-    positionId: "all",
+  const identity = useQuery(adminIdentityQueryOptions());
+  const listState = useListQueryState({
+    initialFilters: PIPELINE_DEFAULTS,
+    routeState: PIPELINE_ROUTE,
   });
+  const { query, page, setPage, filters, changeFilter, hydrated } = listState;
+  const { groupBy, pageSize } = filters;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState<AnimalInternalProfile | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PIPELINE_PAGE_SIZE_OPTIONS)[number]>(25);
-  const debouncedQuery = useDebouncedValue(query, PIPELINE_SEARCH_DEBOUNCE_MS);
 
   const searchParams = useMemo(
     () =>
       buildAnimalPipelineSearchParams({
-        q: debouncedQuery,
+        q: query,
         ...filters,
         page,
         pageSize,
       }),
-    [debouncedQuery, filters, page, pageSize],
+    [filters, page, pageSize, query],
   );
 
   const exportSearchParams = useMemo(
     () =>
       buildAnimalPipelineExportSearchParams({
-        q: debouncedQuery,
+        q: query,
         ...filters,
       }),
-    [debouncedQuery, filters],
+    [filters, query],
   );
 
   const pipelineQuery = useQuery<AnimalPipelineListResult, Error>({
     queryKey: [...PIPELINE_QUERY_KEY, searchParams.toString()],
     queryFn: () => readAnimalPipeline(searchParams),
+    enabled: hydrated,
     placeholderData: keepPreviousData,
   });
 
@@ -243,6 +307,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
   );
 
   const isFetching = pipelineQuery.isFetching || referenceQuery.isFetching;
+  const pipelineLoading = !hydrated || pipelineQuery.isLoading;
 
   const readFailures = [
     {
@@ -326,14 +391,16 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
       return;
     }
 
+    if (resolvedPageSize !== pageSize) {
+      changeFilter({
+        pageSize: resolvedPageSize as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number],
+      });
+    }
     if (resolvedPage !== page) {
       setPage(resolvedPage);
     }
-
-    if (resolvedPageSize !== pageSize) {
-      setPageSize(resolvedPageSize as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number]);
-    }
   }, [
+    changeFilter,
     pipelinePage,
     pipelinePageSize,
     pipelineQuery.isPlaceholderData,
@@ -341,6 +408,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     pageSize,
     resolvedPage,
     resolvedPageSize,
+    setPage,
   ]);
 
   function refetchAll() {
@@ -358,8 +426,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
     key: K,
     value: AnimalPipelineFilters[K],
   ) {
-    setFilters((current) => ({ ...current, [key]: value }));
-    setPage(1);
+    changeFilter({ [key]: value } as Partial<AnimalPipelineListFilters>);
   }
 
   function openProfileDialog(row: AnimalPipelineRow) {
@@ -748,6 +815,19 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
           </Button>
         </div>
       </div>
+      <SavedFilterControls
+        screen="coordinator-animals"
+        actorId={identity?.data?.admin?.authUserId}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          PIPELINE_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          listState.clearQuery();
+          changeFilter(PIPELINE_ROUTE.read(new URLSearchParams(preset), PIPELINE_DEFAULTS).filters);
+        }}
+      />
 
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-2 md:hidden">
@@ -776,11 +856,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPage(1);
-              }}
+              {...listState.queryInput}
               aria-label={copy.searchLabel}
               className="h-9 pl-9"
               placeholder={copy.searchPlaceholder}
@@ -890,7 +966,12 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
             <span>{copy.counts.adoptable(counts.adoptableOnPage)}</span>
             <span>{copy.counts.supportPool(counts.supportPoolOnPage)}</span>
           </div>
-          <Tabs value={groupBy} onValueChange={(value) => setGroupBy(value as typeof groupBy)}>
+          <Tabs
+            value={groupBy}
+            onValueChange={(value) =>
+              changeFilter({ groupBy: value === "position" ? "position" : "status" })
+            }
+          >
             <TabsList className="h-8 rounded-lg bg-[var(--color-lavender)] p-1">
               <TabsTrigger
                 value="status"
@@ -936,7 +1017,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
         />
       ) : (
         <div className="space-y-4">
-          {pipelineQuery.isLoading &&
+          {pipelineLoading &&
             Array.from({ length: 2 }, (_, groupIndex) => (
               <section
                 key={groupIndex}
@@ -953,7 +1034,7 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
               </section>
             ))}
 
-          {!pipelineQuery.isLoading && groups.length === 0 && (
+          {!pipelineLoading && groups.length === 0 && (
             <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-text-muted)]">
               {copy.empty}
             </section>
@@ -989,15 +1070,23 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
             </section>
           ))}
 
-          {!pipelineQuery.isLoading && (
+          {!pipelineLoading && (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-[var(--color-text-muted)]">
               <span>{copy.page(resolvedPage, totalPages)}</span>
               <div className="flex items-center gap-2">
                 <Select
                   value={String(resolvedPageSize)}
                   onValueChange={(value) => {
-                    setPageSize(Number(value) as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number]);
-                    setPage(1);
+                    const next = Number(value);
+                    if (
+                      PIPELINE_PAGE_SIZE_OPTIONS.includes(
+                        next as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number],
+                      )
+                    ) {
+                      changeFilter({
+                        pageSize: next as (typeof PIPELINE_PAGE_SIZE_OPTIONS)[number],
+                      });
+                    }
                   }}
                 >
                   <SelectTrigger aria-label={copy.rowsPerPage} className="h-8 w-20">

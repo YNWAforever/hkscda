@@ -91,7 +91,7 @@ async function renderContentManagement(initialData: ContentListResponse) {
 
 describe("ContentManagement", () => {
   test("round-trips list filters and page through the editor without including private search text", async () => {
-    const { parseContentListSearch } = await import("./ContentManagement");
+    const { parseContentListSearch } = await import("./contentListSearch");
     const search = parseContentListSearch({
       type: "event",
       status: "draft",

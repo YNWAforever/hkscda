@@ -85,7 +85,13 @@ export function VolunteerPendingBacklog() {
   const { page, setPage } = listState;
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
-    setSkipped(actorId ? readBacklogSkipped("volunteer-pending", actorId) : []);
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped("volunteer-pending", actorId);
+    setSkipped(stored);
+    rememberBacklogProgress("volunteer-pending", { actorId, skipped: stored });
   }, [actorId]);
   const query = useQuery({
     queryKey: volunteerQueryKeys.key("tasks", "backlog-focus", page, listState.query),

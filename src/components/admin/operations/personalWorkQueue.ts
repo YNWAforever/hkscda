@@ -5,6 +5,7 @@ import type {
   PersonalWaitingKind,
 } from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
+import { waitingItemHref } from "./personalWorkHrefs";
 
 export type DoNowEntry =
   | { type: "urgent_followup"; item: PersonalFollowupItem }
@@ -60,4 +61,38 @@ export function remainingTaskCards(
       card.metric.state === "unavailable" ||
       (card.metric.state === "ready" && card.metric.count > 0 && !covered.has(card.key)),
   );
+}
+
+export function doNowEntryHref(entry: DoNowEntry) {
+  return entry.type === "urgent_followup" ? entry.item.href : waitingItemHref(entry.item);
+}
+
+/** Keep the first queue card for each destination so the same workspace is not repeated. */
+export function uniqueTaskCards(cards: readonly TaskCard[]) {
+  const seen = new Set<string>();
+  return cards.filter((card) => {
+    const destination = card.href.split("#")[0];
+    if (seen.has(destination)) return false;
+    seen.add(destination);
+    return true;
+  });
+}
+
+export type NextActionable =
+  | { kind: "entry"; entry: DoNowEntry }
+  | { kind: "card"; card: TaskCard };
+
+/**
+ * The first actionable thing on the dashboard: the highest-priority concrete item,
+ * otherwise the first queue with work that was not already shown as an item.
+ */
+export function nextActionable(
+  entries: readonly DoNowEntry[],
+  cards: readonly TaskCard[],
+): NextActionable | null {
+  if (entries[0]) return { kind: "entry", entry: entries[0] };
+  const card = cards.find(
+    (candidate) => candidate.metric.state === "ready" && candidate.metric.count > 0,
+  );
+  return card ? { kind: "card", card } : null;
 }

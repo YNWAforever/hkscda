@@ -221,7 +221,9 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
   const [focusSkipped, setFocusSkipped] = useState<string[]>([]);
   useEffect(() => {
     if (focusPayment && financeActor) {
-      setFocusSkipped(readBacklogSkipped("payment-manual", financeActor));
+      const stored = readBacklogSkipped("payment-manual", financeActor);
+      setFocusSkipped(stored);
+      rememberBacklogProgress("payment-manual", { actorId: financeActor, skipped: stored });
     }
   }, [focusPayment, financeActor]);
   const summary = data?.summary ?? {

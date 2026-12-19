@@ -6,7 +6,13 @@ import type {
   PersonalWaitingItem,
 } from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
-import { buildDoNowEntries, remainingTaskCards } from "./personalWorkQueue";
+import {
+  buildDoNowEntries,
+  doNowEntryHref,
+  nextActionable,
+  remainingTaskCards,
+  uniqueTaskCards,
+} from "./personalWorkQueue";
 
 const followup = (id: string): PersonalFollowupItem => ({
   id,
@@ -68,4 +74,26 @@ test("other queues drop empty cards and queues already shown as concrete items",
     ready([waiting("adoption_assignment", "case-1"), waiting("followup_due", "task-1")]),
   );
   expect(remaining.map((item) => item.key)).toEqual(["animal_missing_photo", "media_failed"]);
+});
+
+test("deduplicates queue destinations and picks the next actionable item", () => {
+  const entries = buildDoNowEntries(
+    ready([followup("task-1")]),
+    ready([waiting("adoption_assignment", "case-1")]),
+  );
+  expect(entries.map((entry) => doNowEntryHref(entry))).toEqual([
+    "/admin/applications/case-1?workflow=case",
+    "/admin/applications/case-1?workflow=case",
+  ]);
+  expect(nextActionable(entries, [])).toEqual({ kind: "entry", entry: entries[0] });
+
+  const first = { ...card("animal_missing_photo", 3), href: "/admin/animals?missing" };
+  const duplicate = { ...card("content_drafts", 2), href: "/admin/animals?missing#extra" };
+  const other = { ...card("payment_pending", 1), href: "/admin/payments" };
+  expect(uniqueTaskCards([first, duplicate, other]).map((item) => item.key)).toEqual([
+    "animal_missing_photo",
+    "payment_pending",
+  ]);
+  expect(nextActionable([], [duplicate, other])).toEqual({ kind: "card", card: duplicate });
+  expect(nextActionable([], [card("content_drafts", 0)])).toBeNull();
 });

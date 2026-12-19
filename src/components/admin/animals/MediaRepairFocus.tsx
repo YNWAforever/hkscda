@@ -9,6 +9,7 @@ import {
 } from "../../../lib/operations/backlogProgress";
 import { MediaRepairQueue } from "../MediaRepairQueue";
 import { backlogCopy } from "../content/backlogCopy";
+import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 
@@ -18,7 +19,13 @@ export function MediaRepairFocus() {
   const actorId = identity.data?.admin.authUserId ?? "";
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
-    setSkipped(actorId ? readBacklogSkipped("media-failed", actorId) : []);
+    if (!actorId) {
+      setSkipped([]);
+      return;
+    }
+    const stored = readBacklogSkipped("media-failed", actorId);
+    setSkipped(stored);
+    rememberBacklogProgress("media-failed", { actorId, skipped: stored });
   }, [actorId]);
 
   if (identity.isLoading) return <p role="status">{focusCopy.loading}</p>;
@@ -27,13 +34,9 @@ export function MediaRepairFocus() {
   }
   if (identity.data?.admin.role !== "admin") {
     return (
-      <section className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-        <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-          {focusCopy.dashboard}
-        </a>
-        <h1 className="text-2xl font-bold">{focusCopy.title}</h1>
-        <p role="alert">{focusCopy.roleUnavailable}</p>
-      </section>
+      <FocusShell backLabel={focusCopy.dashboard} title={focusCopy.title}>
+        <FocusStateMessage kind="unavailable">{focusCopy.roleUnavailable}</FocusStateMessage>
+      </FocusShell>
     );
   }
 

@@ -10,6 +10,8 @@ export const backlogCopy = defineAdminCopy({
       restart: "\u91cd\u982d\u5be9\u95b1\u5df2\u8df3\u904e\u7684\u9805\u76ee",
       loading: "\u6b63\u5728\u8f09\u5165\u4e0b\u4e00\u9805\u2026",
       empty: "\u6c92\u6709\u903e\u671f\u5167\u5bb9\u3002",
+      pageSkipped: "本頁逾期內容已全部跳過，請重新開始。",
+      skip: "暫時跳過",
       remaining: (count: number) => `\u5c1a\u9918 ${count} \u9805`,
       expired: (date: string) => `\u65bc ${date} \u903e\u671f`,
       visibility: {
@@ -34,6 +36,8 @@ export const backlogCopy = defineAdminCopy({
       restart: "重頭審閱已跳過的項目",
       loading: "正在載入下一項…",
       empty: "沒有已排期內容。",
+      pageSkipped: "本頁已排期內容已全部跳過，請重新開始。",
+      skip: "暫時跳過",
       remaining: (count: number) => `尚餘 ${count} 項`,
       starts: (date: string) => `於 ${date} 開始`,
       visibility: {
@@ -68,6 +72,7 @@ export const backlogCopy = defineAdminCopy({
       restart: "\u91cd\u982d\u5be9\u95b1\u5df2\u8df3\u904e\u7684\u52d5\u7269",
       loading: "\u6b63\u5728\u8f09\u5165\u4e0b\u4e00\u96bb\u52d5\u7269\u2026",
       empty: "\u6c92\u6709\u5f85\u88dc\u76f8\u7247\u7684\u52d5\u7269\u3002",
+      pageSkipped: "本頁待補相片動物已全部跳過，請重新開始。",
       remaining: (count: number) => `\u5c1a\u9918 ${count} \u96bb`,
       upload: "\u4e0a\u8f09\u76f8\u7247",
       decline: "\u6c92\u6709\u516c\u958b\u76f8\u7247",
@@ -149,6 +154,8 @@ export const backlogCopy = defineAdminCopy({
       restart: "Restart skipped items",
       loading: "Loading the next item\u2026",
       empty: "No expired content remains.",
+      pageSkipped: "All expired content on this page was skipped. Restart to review it again.",
+      skip: "Skip for now",
       remaining: (count: number) => `${count} remaining`,
       expired: (date: string) => `Expired ${date}`,
       visibility: {
@@ -171,6 +178,8 @@ export const backlogCopy = defineAdminCopy({
       restart: "Restart skipped items",
       loading: "Loading the next item\u2026",
       empty: "No scheduled content remains.",
+      pageSkipped: "All scheduled content on this page was skipped. Restart to review it again.",
+      skip: "Skip for now",
       remaining: (count: number) => `${count} remaining`,
       starts: (date: string) => `Starts ${date}`,
       visibility: {
@@ -206,6 +215,7 @@ export const backlogCopy = defineAdminCopy({
       restart: "Restart skipped items",
       loading: "Loading the next animal\u2026",
       empty: "No animals are waiting for a photo.",
+      pageSkipped: "All animals on this page were skipped. Restart to review them again.",
       remaining: (count: number) => `${count} remaining`,
       upload: "Upload photo",
       decline: "No public photo",

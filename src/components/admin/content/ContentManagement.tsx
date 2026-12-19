@@ -13,11 +13,7 @@ import type {
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
-import {
-  parseListPage,
-  useListQueryState,
-  type ListRouteState,
-} from "../../../lib/admin/useListQueryState";
+import { parseListPage, useListQueryState } from "../../../lib/admin/useListQueryState";
 import { useAdminLanguage } from "../adminI18n";
 import { ActiveFilterChips, type ActiveFilterChip } from "../ActiveFilterChips";
 import { ContentBulkTable } from "./ContentBulkTable";
@@ -27,6 +23,16 @@ import { STAT_UNAVAILABLE, StatFigure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
 import { StatusPill, type StatusTone } from "../StatusBadge";
 import { SavedFilterControls } from "../SavedFilterControls";
+import {
+  CONTENT_ROUTE,
+  DEFAULT_FILTERS,
+  contentListSearch,
+  contentTypeOptions,
+  contentStatusOptions,
+  parseContentListSearch,
+  type ContentFilters,
+  type ContentListSearch,
+} from "./contentListSearch";
 import {
   buildContentSearchParams,
   contentStatusTone,
@@ -57,149 +63,11 @@ type ContentManagementProps = {
   initialData?: ContentListResponse;
 };
 
-const contentTypeOptions: Array<ContentType | "all"> = [
-  "all",
-  "rescue_story",
-  "event",
-  "charity_market",
-  "report",
-];
-const contentStatusOptions: Array<ContentStatus | "all"> = [
-  "all",
-  "draft",
-  "published",
-  "archived",
-];
-
 const toneMap: Record<ReturnType<typeof contentStatusTone>, StatusTone> = {
   success: "success",
   warning: "warning",
   muted: "neutral",
 };
-
-type ContentFilters = {
-  type: ContentType | "all";
-  status: ContentStatus | "all";
-  rescueRegion: string;
-  publishedFrom: string;
-  publishedTo: string;
-  mapVisibility: "all" | "on" | "off";
-  hasUpdate: "all" | "yes" | "no";
-  draftState: "all" | NotificationDraftStatus;
-};
-const DEFAULT_FILTERS: ContentFilters = {
-  type: "all",
-  status: "all",
-  rescueRegion: "",
-  publishedFrom: "",
-  publishedTo: "",
-  mapVisibility: "all",
-  hasUpdate: "all",
-  draftState: "all",
-};
-const CONTENT_ROUTE: ListRouteState<ContentFilters> = {
-  key: "admin-content",
-  read(params, defaults) {
-    const type = params.get("type");
-    const status = params.get("status");
-    const map = params.get("map");
-    const update = params.get("hasUpdate");
-    const draft = params.get("draftState");
-    const date = (value: string | null) =>
-      value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
-    return {
-      filters: {
-        ...defaults,
-        type: contentTypeOptions.includes(type as ContentType) ? (type as ContentType) : "all",
-        status: contentStatusOptions.includes(status as ContentStatus)
-          ? (status as ContentStatus)
-          : "all",
-        publishedFrom: date(params.get("publishedFrom")),
-        publishedTo: date(params.get("publishedTo")),
-        mapVisibility: map === "on" || map === "off" ? map : "all",
-        hasUpdate: update === "yes" || update === "no" ? update : "all",
-        draftState:
-          draft === "draft" ||
-          draft === "copied" ||
-          draft === "sent_manually" ||
-          draft === "dismissed"
-            ? draft
-            : "all",
-      },
-      page: parseListPage(params.get("page")),
-    };
-  },
-  write(params, filters, page) {
-    for (const [key, value] of [
-      ["type", filters.type],
-      ["status", filters.status],
-      ["publishedFrom", filters.publishedFrom],
-      ["publishedTo", filters.publishedTo],
-      ["map", filters.mapVisibility],
-      ["hasUpdate", filters.hasUpdate],
-      ["draftState", filters.draftState],
-    ] as const) {
-      if (!value || value === "all") params.delete(key);
-      else params.set(key, value);
-    }
-    if (page === 1) params.delete("page");
-    else params.set("page", String(page));
-    params.delete("rescueRegion");
-  },
-};
-
-export type ContentListSearch = Partial<
-  Record<
-    | "type"
-    | "status"
-    | "publishedFrom"
-    | "publishedTo"
-    | "map"
-    | "hasUpdate"
-    | "draftState"
-    | "quality",
-    string
-  >
-> & { page?: number; qualityPage?: number; backlog?: "content" | "draft" };
-
-function contentListSearch(
-  filters: ContentFilters,
-  page: number,
-  quality?: string | null,
-  qualityPage = 1,
-  backlog?: string | null,
-): ContentListSearch {
-  const params = new URLSearchParams();
-  CONTENT_ROUTE.write(params, filters, 1);
-  const search: ContentListSearch = Object.fromEntries(params);
-  // The router JSON-quotes numeric strings. Keep pages numeric so the list can read its URL.
-  if (page > 1) search.page = page;
-  if (quality === "demo" || quality === "expired" || quality === "missing_source") {
-    search.quality = quality;
-    if (qualityPage > 1) search.qualityPage = qualityPage;
-  }
-  if (filters.status === "draft" && backlog === "draft") search.backlog = "draft";
-  return search;
-}
-
-export function parseContentListSearch(search: Record<string, unknown>): ContentListSearch {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(search)) {
-    if (
-      typeof value === "string" ||
-      ((key === "page" || key === "qualityPage") && typeof value === "number")
-    )
-      params.set(key, String(value));
-  }
-  const { filters, page } = CONTENT_ROUTE.read(params, DEFAULT_FILTERS);
-  return contentListSearch(
-    filters,
-    page,
-    params.get("quality"),
-    parseListPage(params.get("qualityPage")),
-    params.get("backlog"),
-  );
-}
 
 export function ContentManagement({ initialData }: ContentManagementProps) {
   if (initialData) {
@@ -213,11 +81,20 @@ export function ContentManagement({ initialData }: ContentManagementProps) {
 function ContentManagementRuntime() {
   const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
   const qualityParam = params.get("quality");
+  const reviewKindParam = params.get("review_kind");
+  const reviewQualityParam = params.get("review_quality");
   const initialQualityPage = parseListPage(params.get("qualityPage"));
+  const initialKind = reviewKindParam === "animal" ? "animal" : "content";
   const initialQuality =
     qualityParam === "demo" || qualityParam === "expired" || qualityParam === "missing_source"
       ? qualityParam
-      : "all";
+      : reviewQualityParam === "all" ||
+          reviewQualityParam === "demo" ||
+          reviewQualityParam === "expired" ||
+          reviewQualityParam === "missing_source"
+        ? reviewQualityParam
+        : "all";
+  const hasReviewSearch = params.has("review_kind") || params.has("review_quality");
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const identity = useQuery(adminIdentityQueryOptions());
@@ -228,10 +105,14 @@ function ContentManagementRuntime() {
     routeState: CONTENT_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
-  const returnSearch = useMemo(
-    () => contentListSearch(filters, page, initialQuality, initialQualityPage),
-    [filters, page, initialQuality, initialQualityPage],
-  );
+  const returnSearch = useMemo(() => {
+    const search = contentListSearch(filters, page, initialQuality, initialQualityPage);
+    if (hasReviewSearch) {
+      search.review_kind = initialKind;
+      search.review_quality = initialQuality;
+    }
+    return search;
+  }, [filters, hasReviewSearch, initialKind, initialQuality, initialQualityPage, page]);
   const {
     type,
     status,
@@ -287,9 +168,10 @@ function ContentManagementRuntime() {
   return (
     <ContentManagementView
       review={
-        initialQuality !== "all" && (
+        (hasReviewSearch || initialQuality !== "all") && (
           <ContentReviewQueue
-            key={`${initialQuality}-${initialQualityPage}`}
+            key={`${initialKind}-${initialQuality}-${initialQualityPage}`}
+            initialKind={initialKind}
             initialQuality={initialQuality}
             initialPage={initialQualityPage}
             returnSearch={returnSearch}
