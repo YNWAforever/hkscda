@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
-import { cn } from "../../../lib/utils";
 import {
   addCaseSelection,
   collectMatchingCaseIds,
@@ -20,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
 import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusBadge } from "../StatusBadge";
@@ -659,18 +659,6 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
             >
               {bulkVisible ? selection.hideBulk : selection.showBulk}
             </Button>
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums",
-                effectiveSelectedIds.length > 0
-                  ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
-                  : "bg-[var(--color-surface-2)] text-[var(--color-text-muted)]",
-              )}
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {selection.selectedCount(effectiveSelectedIds.length)}
-            </span>
           </div>
           {!statusEligible && (
             <p className="text-xs text-[var(--color-text-muted)]">{selection.lockedRowsStage}</p>
@@ -683,39 +671,23 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
           id="case-bulk-assign"
           className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
         >
-          <p className="text-sm text-[var(--color-text-muted)]">{selection.selectionHint}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={selectVisible}
-              disabled={selectionDisabled || !statusEligible || cases.length === 0}
-            >
-              {selection.selectPage}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={selectAllMatching}
-              disabled={selectionDisabled || !statusEligible || total < 1 || total > 1000}
-            >
-              {selection.selectAllMatching}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSelectedIds([])}
-              disabled={selectionBusy || effectiveSelectedIds.length === 0}
-            >
-              {selection.clearSelection}
-            </Button>
-          </div>
-          {selectionBusy && <p role="status">{selection.lockingSelection}</p>}
-          {selectionError && (
-            <p role="alert" className="text-[var(--color-error)]">
-              {selectionError}
-            </p>
-          )}
+          <BulkSelectionBar
+            label={selection.showBulk}
+            selectedCountLabel={selection.selectedCount(effectiveSelectedIds.length)}
+            selectPageLabel={selection.selectPage}
+            onSelectPage={selectVisible}
+            selectPageDisabled={selectionDisabled || !statusEligible || cases.length === 0}
+            selectAllLabel={selection.selectAllMatching}
+            onSelectAllMatching={selectAllMatching}
+            selectAllDisabled={selectionDisabled || !statusEligible || total < 1 || total > 1000}
+            clearLabel={selection.clearSelection}
+            onClear={() => setSelectedIds([])}
+            clearDisabled={selectionBusy || effectiveSelectedIds.length === 0}
+            busy={selectionBusy}
+            busyLabel={selection.lockingSelection}
+            notice={selection.selectionHint}
+            error={selectionError || undefined}
+          />
           <AdoptionAssignmentBulkPanel
             selectedIds={effectiveSelectedIds}
             filterKey={filterKey}

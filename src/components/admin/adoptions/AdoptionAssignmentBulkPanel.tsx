@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { useAdminLanguage } from "../adminI18n";
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { BulkReview } from "../bulk/BulkReview";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -164,94 +165,83 @@ export function AdoptionAssignmentBulkPanel({
   const assigneeLabel = (id: string | null) =>
     id ? (users.data?.users.find((user) => user.authUserId === id)?.email ?? id) : copy.unassigned;
   return (
-    <section
-      aria-label={copy.panelLabel}
-      className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.panelLabel}
+      heading={copy.heading}
+      intro={copy.intro}
+      controls={
+        <>
+          <label className="block max-w-sm text-sm">
+            {copy.assignee}
+            <select
+              aria-label={copy.assignee}
+              className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+              disabled={busy}
+              value={assigneeUserId}
+              onChange={(event) => setAssigneeUserId(event.target.value)}
+            >
+              <option value="">{copy.chooseAssignee}</option>
+              {assignees.map((user) => (
+                <option key={user.authUserId} value={user.authUserId}>
+                  {user.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          {users.isError && (
+            <LoadFailure
+              error={users.error}
+              onRetry={() => void users.refetch()}
+              title={copy.usersLoadFailed}
+            />
+          )}
+          <label className="block max-w-sm text-sm">
+            {copy.minAgeDays}
+            <input
+              type="number"
+              min={0}
+              max={3650}
+              step={1}
+              aria-label={copy.minAgeDays}
+              className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+              disabled={busy}
+              value={minAgeDays}
+              onChange={(event) => onMinAgeDaysChange(Number(event.target.value))}
+            />
+          </label>
+        </>
+      }
+      hint={
+        <>
+          {!statusEligible && <p role="status">{copy.needStage}</p>}
+          {selectionDisabled && <p role="status">{copy.selectionPaused}</p>}
+          {!selectionDisabled && statusEligible && selectedIds.length === 0 && (
+            <p className="text-sm text-[var(--color-text-muted)]">{copy.noSelection}</p>
+          )}
+        </>
+      }
+      selectedCountLabel={copy.selectedCount(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.processing}
+      busy={busy}
+      previewDisabled={
+        busy ||
+        selectionDisabled ||
+        !assigneeUserId ||
+        !statusEligible ||
+        !Number.isInteger(minAgeDays) ||
+        minAgeDays < 0 ||
+        minAgeDays > 3650 ||
+        !users.data ||
+        selectedIds.length === 0 ||
+        selectedIds.length > 1000
+      }
+      onPreview={preview}
+      errorMessage={error || undefined}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-muted-foreground)]">{copy.intro}</p>
-      </div>
-      <label className="block max-w-sm text-sm">
-        {copy.assignee}
-        <select
-          aria-label={copy.assignee}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          disabled={busy}
-          value={assigneeUserId}
-          onChange={(event) => setAssigneeUserId(event.target.value)}
-        >
-          <option value="">{copy.chooseAssignee}</option>
-          {assignees.map((user) => (
-            <option key={user.authUserId} value={user.authUserId}>
-              {user.email}
-            </option>
-          ))}
-        </select>
-      </label>
-      {users.isError && (
-        <LoadFailure
-          error={users.error}
-          onRetry={() => void users.refetch()}
-          title={copy.usersLoadFailed}
-        />
-      )}
-      <label className="block max-w-sm text-sm">
-        {copy.minAgeDays}
-        <input
-          type="number"
-          min={0}
-          max={3650}
-          step={1}
-          aria-label={copy.minAgeDays}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          disabled={busy}
-          value={minAgeDays}
-          onChange={(event) => onMinAgeDaysChange(Number(event.target.value))}
-        />
-      </label>
-      {!statusEligible && <p role="status">{copy.needStage}</p>}
-      {selectionDisabled && <p role="status">{copy.selectionPaused}</p>}
-      {!selectionDisabled && statusEligible && selectedIds.length === 0 && (
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.noSelection}</p>
-      )}
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selectedCount(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          selectionDisabled ||
-          !assigneeUserId ||
-          !statusEligible ||
-          !Number.isInteger(minAgeDays) ||
-          minAgeDays < 0 ||
-          minAgeDays > 3650 ||
-          !users.data ||
-          selectedIds.length === 0 ||
-          selectedIds.length > 1000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.processing : copy.preview}
-      </button>
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {error}
-        </p>
-      )}
       {operation && (
         <BulkReview
           key={operation.operationId}
@@ -269,6 +259,6 @@ export function AdoptionAssignmentBulkPanel({
           onApply={apply}
         />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

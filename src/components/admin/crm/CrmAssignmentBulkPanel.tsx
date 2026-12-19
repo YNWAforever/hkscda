@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { BulkReview } from "../bulk/BulkReview";
 import type { CrmAssignmentBulkOperation } from "../../../routes/api/admin/supporters/assignment-bulk";
 import type { CrmAssignmentAssignee } from "../../../routes/api/admin/supporters/assignment-assignees";
@@ -227,69 +228,54 @@ export function CrmAssignmentBulkPanel({
     ? (adminErrorMessage(error.cause, language) ?? copy.errors[error.code])
     : "";
   return (
-    <section
-      aria-label={copy.panelLabel}
-      className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.panelLabel}
+      heading={copy.heading}
+      intro={copy.intro}
+      controls={
+        <>
+          <label className="block max-w-sm text-sm">
+            {copy.ownerLabel}
+            <select
+              aria-label={copy.ownerAria}
+              className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+              disabled={busy}
+              value={assigneeUserId}
+              onChange={(event) => setAssigneeUserId(event.target.value)}
+            >
+              <option value="">{copy.chooseOwner}</option>
+              {assignees.map((person) => (
+                <option key={person.authUserId} value={person.authUserId}>
+                  {copy.ownerOption(person.email, person.role)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {pickerFailed && (
+            <p role="alert" className="text-sm text-[var(--color-error)]">
+              {copy.pickerFailed}
+            </p>
+          )}
+        </>
+      }
+      selectedCountLabel={copy.selectedCount(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.processing}
+      busy={busy}
+      previewDisabled={
+        busy ||
+        readFailed ||
+        selectionDisabled ||
+        !assigneeUserId ||
+        selectedIds.length === 0 ||
+        selectedIds.length > 1000
+      }
+      onPreview={preview}
+      errorMessage={errorMessage}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      </div>
-      <label className="block max-w-sm text-sm">
-        {copy.ownerLabel}
-        <select
-          aria-label={copy.ownerAria}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          disabled={busy}
-          value={assigneeUserId}
-          onChange={(event) => setAssigneeUserId(event.target.value)}
-        >
-          <option value="">{copy.chooseOwner}</option>
-          {assignees.map((person) => (
-            <option key={person.authUserId} value={person.authUserId}>
-              {copy.ownerOption(person.email, person.role)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selectedCount(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          readFailed ||
-          selectionDisabled ||
-          !assigneeUserId ||
-          selectedIds.length === 0 ||
-          selectedIds.length > 1000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.processing : copy.preview}
-      </button>
-      {pickerFailed && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {copy.pickerFailed}
-        </p>
-      )}
-      {errorMessage && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {errorMessage}
-        </p>
-      )}
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
       {operation && (
         <BulkReview
           key={operation.operationId}
@@ -307,6 +293,6 @@ export function CrmAssignmentBulkPanel({
           onApply={apply}
         />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

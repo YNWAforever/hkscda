@@ -4,6 +4,7 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import type { AnimalReviewBulkOperation } from "../../../routes/api/admin/animals/review-bulk";
 import { useAdminLanguage } from "../adminI18n";
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { useAdminCopy } from "../i18n/copy";
 import { reviewCopy } from "./reviewCopy";
 import { ReviewBulkOperation } from "./ReviewBulkOperation";
@@ -148,57 +149,45 @@ export function AnimalReviewBulkPanel({
   const errorMessage = error
     ? (adminErrorMessage(error.cause, language) ?? copy.errors[error.code])
     : "";
+  const previewDisabled =
+    busy ||
+    selectionDisabled ||
+    selectedIds.length < 1 ||
+    selectedIds.length > 1000 ||
+    evidence.trim().length < 1 ||
+    evidence.trim().length > 2000;
 
   return (
-    <section aria-label={copy.animal.panelLabel} className="space-y-3 rounded-lg border p-4">
-      <h2 className="text-lg font-bold">{copy.animal.heading}</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">{copy.animal.intro}</p>
-      <label className="block text-sm">
-        {copy.evidenceLabel}
-        <textarea
-          disabled={busy}
-          maxLength={2000}
-          value={evidence}
-          onChange={(event) => setEvidence(event.target.value)}
-          className="mt-1 min-h-24 w-full rounded border p-2"
-        />
-      </label>
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selected(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          selectionDisabled ||
-          selectedIds.length < 1 ||
-          selectedIds.length > 1000 ||
-          evidence.trim().length < 1 ||
-          evidence.trim().length > 2000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.processing : copy.preview}
-      </button>
-      {errorMessage && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {errorMessage}
-        </p>
-      )}
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
+    <BulkActionPanel
+      panelLabel={copy.animal.panelLabel}
+      heading={copy.animal.heading}
+      intro={copy.animal.intro}
+      controls={
+        <label className="block text-sm">
+          {copy.evidenceLabel}
+          <textarea
+            disabled={busy}
+            maxLength={2000}
+            value={evidence}
+            onChange={(event) => setEvidence(event.target.value)}
+            className="mt-1 min-h-24 w-full rounded border p-2"
+          />
+        </label>
+      }
+      selectedCountLabel={copy.selected(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.processing}
+      busy={busy}
+      previewDisabled={previewDisabled}
+      onPreview={preview}
+      errorMessage={errorMessage}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
+    >
       {operation && (
         <ReviewBulkOperation kind="animal" operation={operation} busy={busy} onApply={apply} />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

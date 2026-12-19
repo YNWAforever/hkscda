@@ -92,7 +92,8 @@ describe("BulkReview", () => {
       ">After<",
       ">Result<",
       "I have checked the selected items and the changes before and after",
-      "Apply pending items",
+      "Retry pending items",
+      "Conflict and failed items are not retried automatically.",
       "Technical reference",
       "old tag",
       "new tag",
@@ -173,7 +174,7 @@ describe("BulkReview", () => {
       ">套用後<",
       ">結果<",
       "確認已核對所選範圍及套用前後差異",
-      "套用待處理項目",
+      "重試待處理項目",
       "技術參考",
     ]) {
       expect(markup, text).toContain(text);

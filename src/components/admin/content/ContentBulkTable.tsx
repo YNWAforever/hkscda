@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import type { ContentSummary } from "../../../lib/content/types";
 import { Button } from "../../ui/button";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { managementCopy } from "./managementCopy";
@@ -158,32 +159,19 @@ export function ContentBulkTable({
               className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
             >
               <p className="text-sm text-[var(--color-text-muted)]">{bulk.selectionHint}</p>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  className="btn-secondary min-h-11"
-                  onClick={() => {
-                    setSelected(eligible);
-                    setResult(null);
-                  }}
-                >
-                  {bulk.selectPage}
-                </button>
-                <button
-                  type="button"
-                  disabled={!selected.length}
-                  className="btn-secondary min-h-11"
-                  onClick={() => setSelected([])}
-                >
-                  {bulk.clear}
-                </button>
-                <span
-                  role="status"
-                  className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-xs font-semibold tabular-nums"
-                >
-                  {bulk.selected(selected.length)}
-                </span>
-              </div>
+              <BulkSelectionBar
+                label={bulk.edit}
+                selectedCountLabel={bulk.selected(selected.length)}
+                selectPageLabel={bulk.selectPage}
+                onSelectPage={() => {
+                  setSelected(eligible);
+                  setResult(null);
+                }}
+                selectPageDisabled={locked}
+                clearLabel={bulk.clear}
+                onClear={() => setSelected([])}
+                clearDisabled={selected.length === 0}
+              />
               {lockedRows > 0 && (
                 <p id={`${hintId}-locked`} className="text-xs text-[var(--color-text-muted)]">
                   {bulk.lockedCount(lockedRows)}

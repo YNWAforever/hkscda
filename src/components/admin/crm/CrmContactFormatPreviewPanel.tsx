@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ContactFormatPreviewResponse } from "../../../lib/crm/contactFormatPreview";
 import { adminErrorMessage } from "../../../lib/admin/session";
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { fetchAdminJson } from "./api";
@@ -84,34 +85,25 @@ export function CrmContactFormatPreviewPanel({
   const pageCount = previewResult ? Math.ceil(previewResult.items.length / pageSize) : 0;
   const pageItems = previewResult?.items.slice((page - 1) * pageSize, page * pageSize) ?? [];
   const label = copy.statuses;
+  const errorMessage = failure
+    ? (adminErrorMessage(failure.cause, language) ?? copy.previewFailed)
+    : "";
 
   return (
-    <section
-      aria-label={copy.panelLabel}
-      className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.panelLabel}
+      heading={copy.heading}
+      intro={copy.intro}
+      selectedCountLabel={copy.selectedCount(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.checking}
+      busy={busy}
+      previewDisabled={
+        busy || selectionDisabled || selectedIds.length === 0 || selectedIds.length > 1000
+      }
+      onPreview={preview}
+      errorMessage={errorMessage}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      </div>
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selectedCount(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy || selectionDisabled || selectedIds.length === 0 || selectedIds.length > 1000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.checking : copy.preview}
-      </button>
-      {failure && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {adminErrorMessage(failure.cause, language) ?? copy.previewFailed}
-        </p>
-      )}
       {previewResult && (
         <div className="space-y-3">
           <p role="status" className="text-sm">
@@ -187,6 +179,6 @@ export function CrmContactFormatPreviewPanel({
           )}
         </div>
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

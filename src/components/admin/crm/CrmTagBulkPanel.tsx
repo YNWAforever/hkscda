@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { BulkReview } from "../bulk/BulkReview";
 import type { CrmTagBulkOperation } from "../../../routes/api/admin/supporters/tag-bulk";
 import { adminErrorMessage } from "../../../lib/admin/session";
@@ -133,58 +134,41 @@ export function CrmTagBulkPanel({
   const errorMessage = error
     ? (adminErrorMessage(error.cause, language) ?? copy.errors[error.code])
     : "";
+  const previewDisabled =
+    busy ||
+    selectionDisabled ||
+    selectedIds.length === 0 ||
+    selectedIds.length > 1000 ||
+    !tag.trim();
 
   return (
-    <section
-      aria-label={copy.panelLabel}
-      className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.panelLabel}
+      heading={copy.heading}
+      intro={copy.intro}
+      controls={
+        <label className="block max-w-sm text-sm">
+          {copy.tagLabel}
+          <input
+            aria-label={copy.tagAria}
+            className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+            value={tag}
+            maxLength={40}
+            onChange={(event) => setTag(event.target.value)}
+          />
+        </label>
+      }
+      selectedCountLabel={copy.selectedCount(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.processing}
+      busy={busy}
+      previewDisabled={previewDisabled}
+      onPreview={preview}
+      errorMessage={errorMessage}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      </div>
-      <label className="block max-w-sm text-sm">
-        {copy.tagLabel}
-        <input
-          aria-label={copy.tagAria}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          value={tag}
-          maxLength={40}
-          onChange={(event) => setTag(event.target.value)}
-        />
-      </label>
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selectedCount(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          selectionDisabled ||
-          selectedIds.length === 0 ||
-          selectedIds.length > 1000 ||
-          !tag.trim()
-        }
-        onClick={preview}
-      >
-        {busy ? copy.processing : copy.preview}
-      </button>
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
-      {errorMessage && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {errorMessage}
-        </p>
-      )}
       {operation && (
         <BulkReview
           key={operation.operationId}
@@ -202,6 +186,6 @@ export function CrmTagBulkPanel({
           onApply={apply}
         />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

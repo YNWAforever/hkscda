@@ -47,3 +47,41 @@ test("bulk review disables Apply once the injected clock reaches the expiry", ()
   expect(before).not.toContain("已過期");
   expect(after).toContain("已過期");
 });
+
+test("bulk review offers retry for remaining pending items and reports completion", () => {
+  const retry = renderToStaticMarkup(
+    <BulkReview
+      title="Batch"
+      operationId="op1"
+      expiresAt="2099-09-28T01:00:00Z"
+      items={[
+        { entityId: "id1", status: "succeeded", reasonCode: null, before: "a", after: "b" },
+        { entityId: "id2", status: "pending", reasonCode: null, before: "a", after: "b" },
+        {
+          entityId: "id3",
+          status: "conflict",
+          reasonCode: "version_changed",
+          before: "a",
+          after: "b",
+        },
+      ]}
+      busy={false}
+      onApply={() => {}}
+    />,
+  );
+  expect(retry).toContain("重試待處理項目");
+  expect(retry).toContain("衝突及失敗項目不會自動重試");
+
+  const complete = renderToStaticMarkup(
+    <BulkReview
+      title="Batch"
+      operationId="op1"
+      expiresAt="2099-09-28T01:00:00Z"
+      items={[{ entityId: "id1", status: "succeeded", reasonCode: null, before: "a", after: "b" }]}
+      busy={false}
+      onApply={() => {}}
+    />,
+  );
+  expect(complete).toContain("已沒有待處理項目");
+  expect(complete).not.toContain("套用待處理項目");
+});

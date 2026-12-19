@@ -2123,6 +2123,215 @@ describe("sprint 7 today and universal views", () => {
   }
 });
 
+describe("sprint 8a shared bulk workflow", () => {
+  const supporter = (id: string, name: string) => ({
+    id,
+    name,
+    email: `${name.toLowerCase().replaceAll(" ", ".")}@example.test`,
+    phone: null,
+    language: "zh-HK",
+    tags: [],
+    roles: ["donor"],
+    deletedAt: null,
+    lastGiftAt: null,
+    lastGiftAmountCents: null,
+    lifetimeAmountCents: 0,
+    donationCount: 0,
+    receiptNeeded: false,
+    emailConsent: "opt_in",
+    whatsappConsent: null,
+  });
+
+  test(
+    "Sprint 8A admin previews, confirms, and retries a bulk tag without bypassing review",
+    async () => {
+      const ids = [crypto.randomUUID(), crypto.randomUUID()];
+      const operationId = crypto.randomUUID();
+      const createdAt = "2026-12-19T02:00:00Z";
+      const expiresAt = "2099-12-19T02:15:00Z";
+      const filterHash = "a".repeat(64);
+      const item = (id: string, status: "pending" | "succeeded") => ({
+        entityId: id,
+        status,
+        reasonCode: null,
+        beforeTags: [],
+        afterTags: status === "succeeded" ? ["VIP"] : [],
+        expectedVersion: 1,
+      });
+      const operation = (
+        state: "pending" | "partial" | "done",
+        items: ReturnType<typeof item>[],
+      ) => ({
+        operationId,
+        tag: "VIP",
+        filterHash,
+        createdAt,
+        expiresAt,
+        state,
+        items,
+      });
+      let applyCount = 0;
+      await page.route("**/api/admin/supporters?*", (route) =>
+        route.fulfill({
+          json: {
+            supporters: [supporter(ids[0], "Fixture One"), supporter(ids[1], "Fixture Two")],
+            total: 2,
+          },
+        }),
+      );
+      await page.route("**/api/admin/supporters/tag-bulk", async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({
+            json: operation(
+              "pending",
+              ids.map((id) => item(id, "pending")),
+            ),
+          });
+        }
+        const body = (await route.request().postDataJSON()) as {
+          action: string;
+          ids?: string[];
+          tag?: string;
+        };
+        if (body.action === "preview") {
+          expect(body.ids).toEqual(ids);
+          expect(body.tag).toBe("VIP");
+          return route.fulfill({
+            json: operation(
+              "pending",
+              ids.map((id) => item(id, "pending")),
+            ),
+          });
+        }
+        applyCount++;
+        if (applyCount === 1) {
+          return route.fulfill({
+            json: operation("partial", [item(ids[0], "succeeded"), item(ids[1], "pending")]),
+          });
+        }
+        return route.fulfill({
+          json: operation("done", [item(ids[0], "succeeded"), item(ids[1], "succeeded")]),
+        });
+      });
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/supporters`);
+      await page.getByRole("heading", { name: "支持者", exact: true }).waitFor();
+      await page.getByRole("group", { name: "支持者批量操作", exact: true }).waitFor();
+      await page.getByRole("group", { name: "選擇批量動作", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "批量加入支持者標籤", exact: true }).waitFor();
+
+      await page.getByRole("button", { name: "批量指派跟進負責人", exact: true }).click();
+      await page.getByRole("heading", { name: "批量指派跟進負責人", exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "批量加入支持者標籤", exact: true })
+        .waitFor({ state: "hidden" });
+      await page.getByRole("button", { name: "聯絡資料格式整理預覽", exact: true }).click();
+      await page.getByRole("heading", { name: "聯絡資料格式整理預覽", exact: true }).waitFor();
+      await page.getByRole("button", { name: "批量加入支持者標籤", exact: true }).click();
+      await page.getByRole("heading", { name: "批量加入支持者標籤", exact: true }).waitFor();
+
+      await page
+        .getByRole("group", { name: "支持者批量操作", exact: true })
+        .getByRole("button", { name: "選取本頁", exact: true })
+        .click();
+      await page.getByText("已選取 2 位支持者", { exact: true }).waitFor();
+      await page.getByLabel("批量標籤").fill("VIP");
+      await page.getByRole("button", { name: "建立預覽", exact: true }).click();
+      await page.getByRole("heading", { name: "標籤：VIP · 2 筆", exact: true }).waitFor();
+
+      const apply = page.getByRole("button", { name: "套用待處理項目", exact: true });
+      expect(await apply.isDisabled()).toBe(true);
+      await page
+        .getByRole("checkbox", {
+          name: "確認已核對所選範圍及套用前後差異",
+          exact: true,
+        })
+        .check();
+      await apply.click();
+      await page.getByRole("button", { name: "重試待處理項目", exact: true }).click();
+      await page.getByText("已沒有待處理項目，請核對逐筆結果。", { exact: true }).waitFor();
+      expect(applyCount).toBe(2);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 8A treasurer reuses the shared chooser on Supporters",
+    async () => {
+      const ids = [crypto.randomUUID(), crypto.randomUUID()];
+      await page.route("**/api/admin/supporters?*", (route) =>
+        route.fulfill({
+          json: {
+            supporters: [supporter(ids[0], "Fixture One"), supporter(ids[1], "Fixture Two")],
+            total: 2,
+          },
+        }),
+      );
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/supporters`);
+      await page.getByRole("group", { name: "支持者批量操作", exact: true }).waitFor();
+      await page.getByRole("button", { name: "批量指派跟進負責人", exact: true }).click();
+      await page.getByRole("heading", { name: "批量指派跟進負責人", exact: true }).waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 8A staff uses the shared pledge selection bar on mobile",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const pledgeId = crypto.randomUUID();
+      await page.route("**/api/admin/sponsorships/pledges?*", (route) =>
+        route.fulfill({
+          json: {
+            pledges: [
+              {
+                id: pledgeId,
+                supporterId: crypto.randomUUID(),
+                supporterName: "Fixture sponsor",
+                supporterEmail: null,
+                monthlyTier: "100",
+                amountCents: 10000,
+                currency: "HKD",
+                language: "zh-HK",
+                status: "needs_followup",
+                createdAt: "2026-12-18T02:00:00Z",
+                updatedAt: "2026-12-18T02:00:00Z",
+              },
+            ],
+            total: 1,
+          },
+        }),
+      );
+      await page.route("**/api/admin/sponsorships/followup-assignees", (route) =>
+        route.fulfill({
+          json: {
+            assignees: [
+              { authUserId: crypto.randomUUID(), email: "staff@e2e.test", role: "staff" },
+            ],
+          },
+        }),
+      );
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/sponsorships?status=needs_followup`);
+      await page.getByRole("group", { name: "助養跟進選取", exact: true }).waitFor();
+      await page.getByRole("button", { name: "選取本頁待跟進", exact: true }).click();
+      await page.getByText("已選取 1 個承諾", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "批量分派助養跟進", exact: true }).waitFor();
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        inner: window.innerWidth,
+      }));
+      expect(widths.scroll <= widths.inner + 1).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("supporter bulk selection", () => {
   test(
     "changing filters releases a slow select-all and returning keeps only the new selection",

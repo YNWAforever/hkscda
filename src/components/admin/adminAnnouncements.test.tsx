@@ -143,18 +143,9 @@ const LIVE_SITES: TagSite[] = [
     file: `${ADMIN}adoptions/AnimalPipeline.tsx`,
     before: /(?=<Badge[^>]*>\s*\{copy\.counts\.shown)/,
   },
-  // Bulk "N selected" counts.
-  { file: `${ADMIN}adoptions/AdoptionAssignmentBulkPanel.tsx`, before: /copy\.selectedCount\(/ },
-  { file: `${ADMIN}crm/CrmAssignmentBulkPanel.tsx`, before: /copy\.selectedCount\(/ },
-  { file: `${ADMIN}crm/CrmContactFormatPreviewPanel.tsx`, before: /copy\.selectedCount\(/ },
-  { file: `${ADMIN}crm/CrmTagBulkPanel.tsx`, before: /copy\.selectedCount\(/ },
-  { file: `${ADMIN}sponsorship/SponsorshipFollowupBulkPanel.tsx`, before: /copy\.selectedCount\(/ },
-  { file: `${ADMIN}content/CmsReviewBulkPanel.tsx`, before: /copy\.selected\(selectedIds/ },
-  { file: `${ADMIN}content/AnimalReviewBulkPanel.tsx`, before: /copy\.selected\(selectedIds/ },
-  {
-    file: `${ADMIN}volunteers/VolunteerReviewBulkPanel.tsx`,
-    before: /copy\.selected\(selectedIds/,
-  },
+  // Shared bulk "N selected" counts.
+  { file: `${ADMIN}bulk/BulkActionPanel.tsx`, before: /\{selectedCountLabel\}/ },
+  { file: `${ADMIN}bulk/BulkSelectionBar.tsx`, before: /\{selectedCountLabel\}/ },
 ];
 
 const ALERT_SITES: TagSite[] = [

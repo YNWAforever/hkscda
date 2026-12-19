@@ -22,6 +22,8 @@ import {
 import { Input } from "../../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { useAdminPageCopy } from "../adminPageCopy";
+import { BulkActionChooser } from "../bulk/BulkActionChooser";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { SavedFilterControls } from "../SavedFilterControls";
 import { useAdminCopy } from "../i18n/copy";
@@ -30,6 +32,7 @@ import { supporterListCopy } from "./copy";
 import { ExportBar } from "./ExportBar";
 import { crmFormatCopy } from "./formatCopy";
 import { SupporterFormDialog } from "./SupporterFormDialog";
+import { contactFormatCopy, supporterAssignmentCopy, tagBulkCopy } from "./bulkCopy";
 import { CrmTagBulkPanel } from "./CrmTagBulkPanel";
 import { CrmAssignmentBulkPanel } from "./CrmAssignmentBulkPanel";
 import { CrmContactFormatPreviewPanel } from "./CrmContactFormatPreviewPanel";
@@ -71,6 +74,9 @@ export function SupporterList() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.supporters;
   const listCopy = useAdminCopy(supporterListCopy);
+  const tagBulk = useAdminCopy(tagBulkCopy);
+  const assignmentBulk = useAdminCopy(supporterAssignmentCopy);
+  const formatBulk = useAdminCopy(contactFormatCopy);
   const format = useAdminCopy(crmFormatCopy);
   const listState = useListQueryState({
     key: "supporters",
@@ -82,6 +88,7 @@ export function SupporterList() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
   const [selectionError, setSelectionError] = useState<SelectionError | null>(null);
+  const [bulkAction, setBulkAction] = useState("tag");
   const selectionScope = JSON.stringify([query, roleFilter]);
   const effectiveSelectedIds = selectedScope === selectionScope ? selectedIds : [];
   const { selectionBusy, collectSelection } = useBulkSelectionRequest(selectionScope);
@@ -94,6 +101,24 @@ export function SupporterList() {
   if (query) search.set("q", query);
   if (roleFilter !== "all") search.set("role", roleFilter);
   const roleLabels = copy.roleLabels as Record<SupporterRole, string>;
+  const canAssignFollowup =
+    !identityError &&
+    identity?.admin.status === "active" &&
+    liveActor === identity.admin.authUserId &&
+    ["treasurer", "admin"].includes(identity.admin.role);
+  const assignmentActor = canAssignFollowup ? (identity?.admin.authUserId ?? null) : null;
+  const assignmentRole = canAssignFollowup ? (identity?.admin.role ?? null) : null;
+  const bulkOptions = [
+    { id: "tag", label: tagBulk.heading },
+    ...(canAssignFollowup ? [{ id: "assignment", label: assignmentBulk.heading }] : []),
+    { id: "format", label: formatBulk.heading },
+  ];
+  const activeBulkAction = bulkAction === "assignment" && !canAssignFollowup ? "tag" : bulkAction;
+  const selectionErrorMessage = selectionError
+    ? selectionError.code === "too_many"
+      ? listCopy.tooMany
+      : (adminErrorMessage(selectionError.cause, language) ?? listCopy.lockFailed)
+    : undefined;
 
   function renderRoles(roles: SupporterRole[]) {
     if (roles.length === 0)
@@ -349,73 +374,64 @@ export function SupporterList() {
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={selectionDisabled || !visibleData?.supporters.length}
-          onClick={selectVisible}
-        >
-          {listCopy.selectPage}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={
-            selectionDisabled ||
-            !visibleData ||
-            visibleData.total < 1 ||
-            visibleData.total > MAX_SELECTED_SUPPORTERS
-          }
-          onClick={selectAllMatching}
-        >
-          {listCopy.selectAllMatching}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={selectionBusy || effectiveSelectedIds.length === 0}
-          onClick={() => {
-            setSelectedIds([]);
-            setSelectionError(null);
-          }}
-        >
-          {listCopy.clearSelection}
-        </button>
-        {selectionBusy && <span role="status">{listCopy.lockingSelection}</span>}
-        {selectionError && (
-          <span role="alert" className="text-[var(--color-error)]">
-            {selectionError.code === "too_many"
-              ? listCopy.tooMany
-              : (adminErrorMessage(selectionError.cause, language) ?? listCopy.lockFailed)}
-          </span>
-        )}
-      </div>
-      <CrmTagBulkPanel
-        selectedIds={effectiveSelectedIds}
-        query={query}
-        roleFilter={roleFilter}
-        selectionDisabled={selectionDisabled}
+      <BulkSelectionBar
+        label={listCopy.bulkActionsLabel}
+        selectedCountLabel={listCopy.selectedCount(effectiveSelectedIds.length)}
+        selectPageLabel={listCopy.selectPage}
+        onSelectPage={selectVisible}
+        selectPageDisabled={selectionDisabled || !visibleData?.supporters.length}
+        selectAllLabel={listCopy.selectAllMatching}
+        onSelectAllMatching={selectAllMatching}
+        selectAllDisabled={
+          selectionDisabled ||
+          !visibleData ||
+          visibleData.total < 1 ||
+          visibleData.total > MAX_SELECTED_SUPPORTERS
+        }
+        clearLabel={listCopy.clearSelection}
+        onClear={() => {
+          setSelectedIds([]);
+          setSelectionError(null);
+        }}
+        clearDisabled={selectionBusy || effectiveSelectedIds.length === 0}
+        busy={selectionBusy}
+        busyLabel={listCopy.lockingSelection}
+        error={selectionErrorMessage}
       />
-      {!identityError &&
-        identity?.admin.status === "active" &&
-        liveActor === identity.admin.authUserId &&
-        ["treasurer", "admin"].includes(identity.admin.role) && (
+      <BulkActionChooser
+        label={listCopy.bulkActionLabel}
+        options={bulkOptions}
+        value={activeBulkAction}
+        onChange={setBulkAction}
+      />
+      <div hidden={activeBulkAction !== "tag"}>
+        <CrmTagBulkPanel
+          selectedIds={effectiveSelectedIds}
+          query={query}
+          roleFilter={roleFilter}
+          selectionDisabled={selectionDisabled}
+        />
+      </div>
+      {assignmentActor && (
+        <div hidden={activeBulkAction !== "assignment"}>
           <CrmAssignmentBulkPanel
-            key={`${identity.admin.authUserId}:${identity.admin.role}`}
-            actorUserId={identity.admin.authUserId}
+            key={`${assignmentActor}:${assignmentRole}`}
+            actorUserId={assignmentActor}
             selectedIds={effectiveSelectedIds}
             query={query}
             roleFilter={roleFilter}
             selectionDisabled={selectionDisabled}
           />
-        )}
-      <CrmContactFormatPreviewPanel
-        selectedIds={effectiveSelectedIds}
-        query={query}
-        roleFilter={roleFilter}
-        selectionDisabled={selectionDisabled}
-      />
+        </div>
+      )}
+      <div hidden={activeBulkAction !== "format"}>
+        <CrmContactFormatPreviewPanel
+          selectedIds={effectiveSelectedIds}
+          query={query}
+          roleFilter={roleFilter}
+          selectionDisabled={selectionDisabled}
+        />
+      </div>
       <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
         <DataTable<SupporterSummary>
           columns={supporterColumns}

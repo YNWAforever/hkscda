@@ -10,6 +10,7 @@ import {
 } from "../../../lib/admin/useListQueryState";
 import { VolunteerLink } from "./VolunteerLink";
 import { VolunteerPageHeading } from "../VolunteerPageHeading";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { volunteerWorkspaceCopy } from "../volunteerWorkspaceCopy";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
@@ -345,38 +346,22 @@ export function VolunteerDirectory({ search: initialSearch }: { search: Director
       )}
       {isAdmin && query.data && !query.isError && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <button
-              type="button"
-              className={link}
-              disabled={selectionDisabled || query.data.profiles.length === 0}
-              onClick={selectVisible}
-            >
-              {copy.selection.selectPage}
-            </button>
-            <button
-              type="button"
-              className={link}
-              disabled={selectionDisabled || query.data.total < 1 || query.data.total > 1000}
-              onClick={selectAllMatching}
-            >
-              {copy.selection.selectAll}
-            </button>
-            <button
-              type="button"
-              className={link}
-              disabled={selectionBusy || effectiveSelectedIds.length === 0}
-              onClick={() => setSelectedIds([])}
-            >
-              {copy.selection.clear}
-            </button>
-            {selectionBusy && <span role="status">{copy.selection.locking}</span>}
-            {selectionMessage && (
-              <span role="alert" className="text-[var(--color-error)]">
-                {selectionMessage}
-              </span>
-            )}
-          </div>
+          <BulkSelectionBar
+            label={copy.selection.label}
+            selectedCountLabel={copy.selection.selected(effectiveSelectedIds.length)}
+            selectPageLabel={copy.selection.selectPage}
+            onSelectPage={selectVisible}
+            selectPageDisabled={selectionDisabled || query.data.profiles.length === 0}
+            selectAllLabel={copy.selection.selectAll}
+            onSelectAllMatching={selectAllMatching}
+            selectAllDisabled={selectionDisabled || query.data.total < 1 || query.data.total > 1000}
+            clearLabel={copy.selection.clear}
+            onClear={() => setSelectedIds([])}
+            clearDisabled={selectionBusy || effectiveSelectedIds.length === 0}
+            busy={selectionBusy}
+            busyLabel={copy.selection.locking}
+            error={selectionMessage || undefined}
+          />
           <VolunteerReviewBulkPanel
             selectedIds={effectiveSelectedIds}
             filterKey={filterKey}
