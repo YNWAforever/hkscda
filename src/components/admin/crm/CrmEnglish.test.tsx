@@ -354,6 +354,17 @@ describe("supporter list in English", () => {
     expect(renderAdminInEnglish(<SupporterList />)).not.toContain("Bulk assign follow-up owners");
   });
 
+  test("offers one bulk action chooser and keeps inactive panels hidden", () => {
+    load();
+    const markup = renderAdminInEnglish(<SupporterList />);
+    expect(markup).toContain('aria-label="Choose a bulk action"');
+    expect(markup).toContain('aria-label="Supporter bulk actions"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect((markup.match(/hidden=""/g) ?? []).length).toBe(2);
+    load(2, "staff");
+    expect((renderAdminInEnglish(<SupporterList />).match(/hidden=""/g) ?? []).length).toBe(1);
+  });
+
   test("counts the supporters with a singular for one and a plural for the rest", () => {
     load(1);
     expect(renderAdminInEnglish(<SupporterList />)).toContain(">1 supporter<");

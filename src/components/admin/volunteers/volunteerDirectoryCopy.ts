@@ -57,9 +57,11 @@ export const volunteerDirectoryCopy = defineAdminCopy({
       next: "下一頁",
     },
     selection: {
+      label: "義工批量操作",
       selectPage: "選取本頁",
       selectAll: "選取全部符合條件（最多 1000 筆）",
       clear: "清除選取",
+      selected: (count: number) => `已選取 ${count} 位義工`,
       locking: "正在固定選取範圍…",
       /** What to say when a selection failed for a reason the error does not give. */
       errors: {
@@ -161,9 +163,12 @@ export const volunteerDirectoryCopy = defineAdminCopy({
       next: "Next page",
     },
     selection: {
+      label: "Volunteer bulk actions",
       selectPage: "Select this page",
       selectAll: "Select all matches (up to 1,000)",
       clear: "Clear selection",
+      selected: (count: number) =>
+        `${count === 1 ? "1 volunteer" : `${count} volunteers`} selected`,
       locking: "Locking the selection…",
       errors: {
         select_failed: "Could not select the profile. Try again.",

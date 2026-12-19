@@ -15,6 +15,7 @@ import {
 import { CmsReviewBulkPanel } from "./CmsReviewBulkPanel";
 import type { ReviewInput, ReviewQueueRow } from "../../../lib/contentReview/service";
 import { useAdminLanguage } from "../adminI18n";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { SavedFilterControls } from "../SavedFilterControls";
@@ -384,40 +385,24 @@ export function ContentReviewQueue({
         />
       )}
       {canBulk && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="min-h-11 rounded border px-4"
-            disabled={selectionDisabled || !query.data || query.data.items.length === 0}
-            onClick={selectVisible}
-          >
-            {copy.queue.selectPage}
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded border px-4"
-            disabled={
-              selectionDisabled || !query.data || query.data.total < 1 || query.data.total > 1000
-            }
-            onClick={selectAllMatching}
-          >
-            {copy.queue.selectAll(kind)}
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded border px-4"
-            disabled={selectionBusy || selectedIds.length === 0}
-            onClick={() => setSelectedIds([])}
-          >
-            {copy.queue.clear}
-          </button>
-        </div>
-      )}
-      {selectionBusy && <p role="status">{copy.queue.collecting}</p>}
-      {selectionMessage && (
-        <p role="alert" className="text-[var(--color-error)]">
-          {selectionMessage}
-        </p>
+        <BulkSelectionBar
+          label={copy.queue.bulkLabel}
+          selectedCountLabel={copy.queue.selected(selectedIds.length)}
+          selectPageLabel={copy.queue.selectPage}
+          onSelectPage={selectVisible}
+          selectPageDisabled={selectionDisabled || !query.data || query.data.items.length === 0}
+          selectAllLabel={copy.queue.selectAll(kind)}
+          onSelectAllMatching={selectAllMatching}
+          selectAllDisabled={
+            selectionDisabled || !query.data || query.data.total < 1 || query.data.total > 1000
+          }
+          clearLabel={copy.queue.clear}
+          onClear={() => setSelectedIds([])}
+          clearDisabled={selectionBusy || selectedIds.length === 0}
+          busy={selectionBusy}
+          busyLabel={copy.queue.collecting}
+          error={selectionMessage || undefined}
+        />
       )}
       <ul>
         {query.data?.items.map((row) => (

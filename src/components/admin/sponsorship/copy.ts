@@ -22,6 +22,7 @@ export const pledgeLaneCopy = defineAdminCopy({
     selectVisible: "選取本頁待跟進",
     selectAllMatching: "選取全部符合條件（最多 1000 筆）",
     clearSelection: "清除選取",
+    selectedCount: (count: number) => `已選取 ${count} 個承諾`,
     filterFirst: "選取全部前，請先篩選「待跟進」。",
     pinning: "正在固定選取範圍…",
     /** The message for each way the selection can fail, by the code the list keeps. */
@@ -48,6 +49,7 @@ export const pledgeLaneCopy = defineAdminCopy({
     selectVisible: "Select follow-ups on this page",
     selectAllMatching: "Select all matching (up to 1,000)",
     clearSelection: "Clear selection",
+    selectedCount: (count: number) => `${count === 1 ? "1 pledge" : `${count} pledges`} selected`,
     filterFirst: 'To select all matching pledges, first filter by the "Needs follow-up" status.',
     pinning: "Locking the selection…",
     errors: {

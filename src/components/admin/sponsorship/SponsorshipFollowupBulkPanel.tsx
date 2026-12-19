@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { BulkReview } from "../bulk/BulkReview";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminErrorMessage } from "../../../lib/admin/session";
@@ -159,71 +160,56 @@ export function SponsorshipFollowupBulkPanel({
     : "";
 
   return (
-    <section
-      aria-label={copy.panelLabel}
-      className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.panelLabel}
+      heading={copy.heading}
+      intro={copy.intro}
+      controls={
+        <>
+          <label className="block max-w-sm text-sm">
+            {copy.ownerLabel}
+            <select
+              disabled={busy}
+              aria-label={copy.ownerAria}
+              className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+              value={assigneeUserId}
+              onChange={(event) => setAssigneeUserId(event.target.value)}
+            >
+              <option value="">{copy.chooseOwner}</option>
+              {assignees.data?.assignees.map((user) => (
+                <option key={user.authUserId} value={user.authUserId}>
+                  {user.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          {assignees.isError && (
+            <LoadFailure
+              error={assignees.error}
+              onRetry={() => void assignees.refetch()}
+              title={copy.pickerFailed}
+            />
+          )}
+        </>
+      }
+      selectedCountLabel={copy.selectedCount(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.processing}
+      busy={busy}
+      previewDisabled={
+        busy ||
+        selectionDisabled ||
+        !assigneeUserId ||
+        !assignees.data ||
+        selectedIds.length === 0 ||
+        selectedIds.length > 1000
+      }
+      onPreview={preview}
+      errorMessage={errorMessage}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.heading}</h2>
-        <p className="text-sm text-[var(--color-text-muted)]">{copy.intro}</p>
-      </div>
-      <label className="block max-w-sm text-sm">
-        {copy.ownerLabel}
-        <select
-          disabled={busy}
-          aria-label={copy.ownerAria}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          value={assigneeUserId}
-          onChange={(event) => setAssigneeUserId(event.target.value)}
-        >
-          <option value="">{copy.chooseOwner}</option>
-          {assignees.data?.assignees.map((user) => (
-            <option key={user.authUserId} value={user.authUserId}>
-              {user.email}
-            </option>
-          ))}
-        </select>
-      </label>
-      {assignees.isError && (
-        <LoadFailure
-          error={assignees.error}
-          onRetry={() => void assignees.refetch()}
-          title={copy.pickerFailed}
-        />
-      )}
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selectedCount(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          selectionDisabled ||
-          !assigneeUserId ||
-          !assignees.data ||
-          selectedIds.length === 0 ||
-          selectedIds.length > 1000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.processing : copy.preview}
-      </button>
-      {errorMessage && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {errorMessage}
-        </p>
-      )}
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
       {operation && (
         <BulkReview
           key={operation.operationId}
@@ -241,6 +227,6 @@ export function SponsorshipFollowupBulkPanel({
           onApply={apply}
         />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchCoordinatorJson } from "../adoptions/api";
 import { useAdminPageCopy } from "../adminPageCopy";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { STAT_UNAVAILABLE } from "../LoadFailure";
@@ -373,51 +374,28 @@ export function PledgeReviewLane() {
       />
 
       {canAssign && (
-        <section
-          className="space-y-3 rounded-lg border border-[var(--color-border)] p-4"
-          aria-label={lane.selectionLabel}
-        >
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={selectVisible}
-              disabled={
-                selectionDisabled || !pledges.some((item) => item.status === "needs_followup")
-              }
-            >
-              {lane.selectVisible}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={selectAllMatching}
-              disabled={
-                selectionDisabled || status !== "needs_followup" || total < 1 || total > 1000
-              }
-            >
-              {lane.selectAllMatching}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSelectedIds([])}
-              disabled={selectionBusy || effectiveSelectedIds.length === 0}
-            >
-              {lane.clearSelection}
-            </Button>
-          </div>
-          {status !== "needs_followup" && (
-            <p role="status" className="text-sm">
-              {lane.filterFirst}
-            </p>
-          )}
-          {selectionBusy && <p role="status">{lane.pinning}</p>}
-          {selectionMessage && (
-            <p role="alert" className="text-[var(--color-error)]">
-              {selectionMessage}
-            </p>
-          )}
+        <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+          <BulkSelectionBar
+            label={lane.selectionLabel}
+            selectedCountLabel={lane.selectedCount(effectiveSelectedIds.length)}
+            selectPageLabel={lane.selectVisible}
+            onSelectPage={selectVisible}
+            selectPageDisabled={
+              selectionDisabled || !pledges.some((item) => item.status === "needs_followup")
+            }
+            selectAllLabel={lane.selectAllMatching}
+            onSelectAllMatching={selectAllMatching}
+            selectAllDisabled={
+              selectionDisabled || status !== "needs_followup" || total < 1 || total > 1000
+            }
+            clearLabel={lane.clearSelection}
+            onClear={() => setSelectedIds([])}
+            clearDisabled={selectionBusy || effectiveSelectedIds.length === 0}
+            busy={selectionBusy}
+            busyLabel={lane.pinning}
+            notice={status !== "needs_followup" ? lane.filterFirst : undefined}
+            error={selectionMessage || undefined}
+          />
           <SponsorshipFollowupBulkPanel
             selectedIds={effectiveSelectedIds}
             filterKey={filterKey}

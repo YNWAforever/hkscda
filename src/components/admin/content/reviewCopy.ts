@@ -56,10 +56,12 @@ export const reviewCopy = defineAdminCopy({
       qualityNote: "品質隊列供逐項核實；批量草稿送審請返回「全部內容」。",
       loadFailed: "未能載入審核佇列。",
       retry: "重試",
+      bulkLabel: "審核批量操作",
       selectPage: "選取本頁",
       selectAll: (kind: "animal" | "content") =>
         `選取全部符合篩選的${kind === "animal" ? "動物資料" : "宣傳內容"}（最多 1000 筆）`,
       clear: "清除選取",
+      selected: (count: number) => `已選取 ${count} 筆`,
       collecting: "正在固定選取範圍…",
       selectRow: (kind: "animal" | "content") => `選取此${kind === "animal" ? "動物" : "CMS"}草稿`,
       rowTitle: (title: string, classification: string) => `${title} · ${classification}`,
@@ -167,10 +169,12 @@ export const reviewCopy = defineAdminCopy({
         'The quality queue is for checking items one by one. To send drafts for review in bulk, go back to "All content".',
       loadFailed: "Could not load the review queue. Select Retry or refresh the page.",
       retry: "Retry",
+      bulkLabel: "Review bulk actions",
       selectPage: "Select this page",
       selectAll: (kind: "animal" | "content") =>
         `Select all matching ${kind === "animal" ? "animal records" : "content"} (up to ${formatAdminNumber(1000, "en")})`,
       clear: "Clear selection",
+      selected: (count: number) => `${count} selected`,
       collecting: "Collecting the selection…",
       selectRow: (kind: "animal" | "content") =>
         `Select this ${kind === "animal" ? "animal" : "CMS"} draft`,

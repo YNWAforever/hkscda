@@ -35,6 +35,9 @@ export const bulkCopy = defineAdminCopy({
       busy: "處理中…",
       applyNextBatch: "套用下一批 25 筆",
       applyPending: "套用待處理項目",
+      retryPending: "重試待處理項目",
+      complete: "已沒有待處理項目，請核對逐筆結果。",
+      issueNote: "衝突及失敗項目不會自動重試；請核對原因代碼，或重新預覽。",
       technicalReference: "技術參考",
       /** The result of one item: Chinese shows the stored code, as it always has. */
       status: {
@@ -76,6 +79,10 @@ export const bulkCopy = defineAdminCopy({
       busy: "In progress…",
       applyNextBatch: "Apply the next 25",
       applyPending: "Apply pending items",
+      retryPending: "Retry pending items",
+      complete: "No pending items remain. Review the results by item before leaving.",
+      issueNote:
+        "Conflict and failed items are not retried automatically. Check their reason codes or preview the remaining items again.",
       technicalReference: "Technical reference",
       /** The same words as the results summary. */
       status: {

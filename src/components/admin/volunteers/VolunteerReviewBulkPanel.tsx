@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { refreshVolunteerQueries } from "./refreshVolunteerQueries";
 import { useEffect, useState } from "react";
 
+import { BulkActionPanel } from "../bulk/BulkActionPanel";
 import { BulkReview } from "../bulk/BulkReview";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import type { VolunteerReviewBulkOperation } from "../../../routes/api/admin/volunteers/reviewer-bulk";
@@ -143,71 +144,56 @@ export function VolunteerReviewBulkPanel({
     id ? (users.data?.users.find((user) => user.authUserId === id)?.email ?? id) : copy.unassigned;
   const problemMessage = reviewPanelProblemMessage(problem, language);
   return (
-    <section
-      aria-label={copy.label}
-      className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+    <BulkActionPanel
+      panelLabel={copy.label}
+      heading={copy.title}
+      intro={copy.hint}
+      controls={
+        <>
+          <label className="block max-w-sm text-sm">
+            {copy.reviewer}
+            <select
+              aria-label={copy.reviewer}
+              className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
+              disabled={busy}
+              value={reviewerUserId}
+              onChange={(event) => setReviewerUserId(event.target.value)}
+            >
+              <option value="">{copy.chooseReviewer}</option>
+              {reviewers.map((user) => (
+                <option key={user.authUserId} value={user.authUserId}>
+                  {user.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          {users.isError && (
+            <LoadFailure
+              error={users.error}
+              onRetry={() => void users.refetch()}
+              title={copy.listFailed}
+            />
+          )}
+        </>
+      }
+      selectedCountLabel={copy.selected(selectedIds.length)}
+      previewLabel={copy.preview}
+      processingLabel={copy.busy}
+      busy={busy}
+      previewDisabled={
+        busy ||
+        selectionDisabled ||
+        !reviewerUserId ||
+        !users.data ||
+        selectedIds.length === 0 ||
+        selectedIds.length > 1000
+      }
+      onPreview={preview}
+      errorMessage={problemMessage}
+      recoveryId={recoveryId}
+      reloadLabel={copy.reload}
+      onReload={reloadOperation}
     >
-      <div>
-        <h2 className="text-lg font-bold">{copy.title}</h2>
-        <p className="text-sm text-[var(--color-muted-foreground)]">{copy.hint}</p>
-      </div>
-      <label className="block max-w-sm text-sm">
-        {copy.reviewer}
-        <select
-          aria-label={copy.reviewer}
-          className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] px-3"
-          disabled={busy}
-          value={reviewerUserId}
-          onChange={(event) => setReviewerUserId(event.target.value)}
-        >
-          <option value="">{copy.chooseReviewer}</option>
-          {reviewers.map((user) => (
-            <option key={user.authUserId} value={user.authUserId}>
-              {user.email}
-            </option>
-          ))}
-        </select>
-      </label>
-      {users.isError && (
-        <LoadFailure
-          error={users.error}
-          onRetry={() => void users.refetch()}
-          title={copy.listFailed}
-        />
-      )}
-      <p aria-live="polite" aria-atomic="true" className="text-sm">
-        {copy.selected(selectedIds.length)}
-      </p>
-      <button
-        type="button"
-        className="btn-secondary min-h-11"
-        disabled={
-          busy ||
-          selectionDisabled ||
-          !reviewerUserId ||
-          !users.data ||
-          selectedIds.length === 0 ||
-          selectedIds.length > 1000
-        }
-        onClick={preview}
-      >
-        {busy ? copy.busy : copy.preview}
-      </button>
-      {recoveryId && (
-        <button
-          type="button"
-          className="btn-secondary min-h-11"
-          disabled={busy}
-          onClick={reloadOperation}
-        >
-          {copy.reload}
-        </button>
-      )}
-      {problemMessage && (
-        <p role="alert" className="text-sm text-[var(--color-error)]">
-          {problemMessage}
-        </p>
-      )}
       {operation && (
         <BulkReview
           key={operation.operationId}
@@ -225,6 +211,6 @@ export function VolunteerReviewBulkPanel({
           onApply={apply}
         />
       )}
-    </section>
+    </BulkActionPanel>
   );
 }

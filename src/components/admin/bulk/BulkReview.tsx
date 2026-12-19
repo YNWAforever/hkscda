@@ -30,6 +30,8 @@ export function BulkReview({
   const [reviewed, setReviewed] = useState(false);
   const [page, setPage] = useState(1);
   const pending = items.filter((item) => item.status === "pending").length;
+  const hasApplied = items.some((item) => item.status !== "pending");
+  const hasIssues = items.some((item) => item.status === "conflict" || item.status === "failed");
   const expired = useExpiryReached(expiresAt, now);
   const pageCount = Math.max(1, Math.ceil(items.length / 25));
   const shown = items.slice((page - 1) * 25, page * 25);
@@ -41,6 +43,11 @@ export function BulkReview({
         {expired ? copy.expiredNotice : ""}
       </p>
       <BulkResults items={items} />
+      {hasIssues ? (
+        <p role="note" className="text-sm text-[var(--color-text-muted)]">
+          {copy.issueNote}
+        </p>
+      ) : null}
       <div
         className="max-h-96 overflow-auto"
         role="region"
@@ -106,22 +113,36 @@ export function BulkReview({
           </Button>
         </nav>
       )}
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={reviewed}
-          onChange={(event) => setReviewed(event.target.checked)}
-        />
-        {copy.confirmChecked}
-      </label>
-      <button
-        type="button"
-        className="btn-primary min-h-11"
-        disabled={!reviewed || busy || expired || pending === 0}
-        onClick={onApply}
-      >
-        {busy ? copy.busy : pending > 25 ? copy.applyNextBatch : copy.applyPending}
-      </button>
+      {pending === 0 ? (
+        <p role="status" className="text-sm font-medium text-[var(--color-panel)]">
+          {copy.complete}
+        </p>
+      ) : (
+        <>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={reviewed}
+              onChange={(event) => setReviewed(event.target.checked)}
+            />
+            {copy.confirmChecked}
+          </label>
+          <button
+            type="button"
+            className="btn-primary min-h-11"
+            disabled={!reviewed || busy || expired}
+            onClick={onApply}
+          >
+            {busy
+              ? copy.busy
+              : pending > 25
+                ? copy.applyNextBatch
+                : hasApplied
+                  ? copy.retryPending
+                  : copy.applyPending}
+          </button>
+        </>
+      )}
       <details className="text-xs text-[var(--color-text-muted)]">
         <summary>{copy.technicalReference}</summary>
         <code className="break-all">{operationId}</code>

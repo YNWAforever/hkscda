@@ -76,6 +76,7 @@ Object.defineProperty(globalThis, "sessionStorage", {
 let request: () => Promise<unknown>;
 mock.module("../../../lib/admin/http", () => ({ fetchAdminJson: () => request() }));
 const { SponsorshipFollowupBulkPanel } = await import("./SponsorshipFollowupBulkPanel");
+const { BulkActionPanel } = await import("../bulk/BulkActionPanel");
 type Props = {
   children?: ReactNode;
   disabled?: boolean;
@@ -87,7 +88,11 @@ function walk(n: ReactNode, out: ReactElement<Props>[] = []): ReactElement<Props
   if (Array.isArray(n)) for (const x of n) walk(x, out);
   else if (React.isValidElement<Props>(n)) {
     out.push(n);
-    walk(n.props.children, out);
+    if (n.type === BulkActionPanel) {
+      walk(BulkActionPanel(n.props as Parameters<typeof BulkActionPanel>[0]), out);
+    } else {
+      walk(n.props.children, out);
+    }
   }
   return out;
 }
