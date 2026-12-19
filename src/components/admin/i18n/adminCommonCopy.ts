@@ -1,4 +1,5 @@
 import type { AdminNavGroup, AdminNavItemId, AdminNavSectionId } from "../adminNav";
+import type { QuickNavRecordKind } from "../../../lib/operations/quickNavRecords";
 import { defineAdminCopy } from "./copyModule";
 
 /**
@@ -60,6 +61,11 @@ export interface AdminCopy {
       recentHeading: string;
       shortcutsHeading: string;
       pagesHeading: string;
+      recordHeading: string;
+      recordSearching: string;
+      recordUnavailable: string;
+      recordMinimumHint: string;
+      recordKinds: Record<QuickNavRecordKind, string>;
       pendingCount: (count: number) => string;
       pendingUnavailable: string;
       taskMeta: string;
@@ -290,15 +296,26 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       quickNav: {
         trigger: "快速前往",
         title: "快速前往",
-        hint: "搜尋頁面名稱，使用上下方向鍵選擇，按 Enter 開啟。",
-        placeholder: "搜尋後台頁面…",
-        noResults: "沒有符合的頁面",
+        hint: "搜尋頁面、佇列或紀錄；紀錄需輸入至少 2 個字。使用上下方向鍵選擇，按 Enter 開啟。",
+        placeholder: "搜尋頁面或紀錄…",
+        noResults: "沒有符合的頁面或紀錄",
         close: "關閉快速前往",
         pendingHeading: "有待辦的工作",
         pinnedHeading: "已釘選檢視",
         recentHeading: "最近開啟",
         shortcutsHeading: "快捷動作",
         pagesHeading: "所有頁面",
+        recordHeading: "紀錄",
+        recordSearching: "正在搜尋紀錄…",
+        recordUnavailable: "暫時未能搜尋紀錄，頁面與佇列仍可使用。",
+        recordMinimumHint: "輸入至少 2 個字可搜尋個案、動物、內容及相關紀錄。",
+        recordKinds: {
+          adoption_case: "領養個案",
+          animal: "動物",
+          content: "內容",
+          supporter: "支持者",
+          volunteer: "義工",
+        },
         pendingCount: (count: number) => `${count} 項待辦`,
         pendingUnavailable: "暫時未能讀取待辦數量，頁面導覽仍可使用。",
         taskMeta: "所有工作區",
@@ -495,15 +512,27 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       quickNav: {
         trigger: "Quick jump",
         title: "Quick jump",
-        hint: "Search for a page, use the arrow keys to choose and press Enter to open it.",
-        placeholder: "Search admin pages…",
-        noResults: "No matching pages",
+        hint: "Search pages, queues or records (records need at least 2 characters). Use the arrow keys and press Enter.",
+        placeholder: "Search pages or records…",
+        noResults: "No matching pages or records",
         close: "Close quick jump",
         pendingHeading: "Work waiting",
         pinnedHeading: "Pinned views",
         recentHeading: "Recently opened",
         shortcutsHeading: "Shortcuts",
         pagesHeading: "All pages",
+        recordHeading: "Records",
+        recordSearching: "Searching records…",
+        recordUnavailable: "Record search is temporarily unavailable; pages and queues still work.",
+        recordMinimumHint:
+          "Type at least 2 characters to search cases, animals, content and related records.",
+        recordKinds: {
+          adoption_case: "Adoption case",
+          animal: "Animal",
+          content: "Content",
+          supporter: "Supporter",
+          volunteer: "Volunteer",
+        },
         pendingCount: (count: number) =>
           count === 1 ? "1 item waiting" : `${count} items waiting`,
         pendingUnavailable: "Task counts are temporarily unavailable; page navigation still works.",

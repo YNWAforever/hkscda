@@ -191,6 +191,7 @@ import { Route as ApiAdminFinanceBankMatchOperationsRouteImport } from './routes
 import { Route as ApiAdminFinanceBankStatementPreviewRouteImport } from './routes/api/admin/finance/bank-statement-preview'
 import { Route as ApiAdminFinanceDeliveryJobsRouteImport } from './routes/api/admin/finance/delivery-jobs'
 import { Route as ApiAdminPaymentMethodsIdRouteImport } from './routes/api/admin/payment-methods/$id'
+import { Route as ApiAdminQuickNavSearchRouteImport } from './routes/api/admin/quick-nav/search'
 import { Route as ApiAdminSessionBootstrapRouteImport } from './routes/api/admin/session/bootstrap'
 import { Route as ApiAdminSessionLoginRouteImport } from './routes/api/admin/session/login'
 import { Route as ApiAdminSessionLogoutRouteImport } from './routes/api/admin/session/logout'
@@ -1281,6 +1282,11 @@ const ApiAdminPaymentMethodsIdRoute =
     path: '/$id',
     getParentRoute: () => ApiAdminPaymentMethodsRoute,
   } as any)
+const ApiAdminQuickNavSearchRoute = ApiAdminQuickNavSearchRouteImport.update({
+  id: '/api/admin/quick-nav/search',
+  path: '/api/admin/quick-nav/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminSessionBootstrapRoute =
   ApiAdminSessionBootstrapRouteImport.update({
     id: '/api/admin/session/bootstrap',
@@ -2238,6 +2244,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/finance/bank-statement-preview': typeof ApiAdminFinanceBankStatementPreviewRoute
   '/api/admin/finance/delivery-jobs': typeof ApiAdminFinanceDeliveryJobsRoute
   '/api/admin/payment-methods/$id': typeof ApiAdminPaymentMethodsIdRouteWithChildren
+  '/api/admin/quick-nav/search': typeof ApiAdminQuickNavSearchRoute
   '/api/admin/session/bootstrap': typeof ApiAdminSessionBootstrapRoute
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
@@ -2552,6 +2559,7 @@ export interface FileRoutesByTo {
   '/api/admin/finance/bank-statement-preview': typeof ApiAdminFinanceBankStatementPreviewRoute
   '/api/admin/finance/delivery-jobs': typeof ApiAdminFinanceDeliveryJobsRoute
   '/api/admin/payment-methods/$id': typeof ApiAdminPaymentMethodsIdRouteWithChildren
+  '/api/admin/quick-nav/search': typeof ApiAdminQuickNavSearchRoute
   '/api/admin/session/bootstrap': typeof ApiAdminSessionBootstrapRoute
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
@@ -2868,6 +2876,7 @@ export interface FileRoutesById {
   '/api/admin/finance/bank-statement-preview': typeof ApiAdminFinanceBankStatementPreviewRoute
   '/api/admin/finance/delivery-jobs': typeof ApiAdminFinanceDeliveryJobsRoute
   '/api/admin/payment-methods/$id': typeof ApiAdminPaymentMethodsIdRouteWithChildren
+  '/api/admin/quick-nav/search': typeof ApiAdminQuickNavSearchRoute
   '/api/admin/session/bootstrap': typeof ApiAdminSessionBootstrapRoute
   '/api/admin/session/login': typeof ApiAdminSessionLoginRoute
   '/api/admin/session/logout': typeof ApiAdminSessionLogoutRoute
@@ -3185,6 +3194,7 @@ export interface FileRouteTypes {
     | '/api/admin/finance/bank-statement-preview'
     | '/api/admin/finance/delivery-jobs'
     | '/api/admin/payment-methods/$id'
+    | '/api/admin/quick-nav/search'
     | '/api/admin/session/bootstrap'
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
@@ -3499,6 +3509,7 @@ export interface FileRouteTypes {
     | '/api/admin/finance/bank-statement-preview'
     | '/api/admin/finance/delivery-jobs'
     | '/api/admin/payment-methods/$id'
+    | '/api/admin/quick-nav/search'
     | '/api/admin/session/bootstrap'
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
@@ -3814,6 +3825,7 @@ export interface FileRouteTypes {
     | '/api/admin/finance/bank-statement-preview'
     | '/api/admin/finance/delivery-jobs'
     | '/api/admin/payment-methods/$id'
+    | '/api/admin/quick-nav/search'
     | '/api/admin/session/bootstrap'
     | '/api/admin/session/login'
     | '/api/admin/session/logout'
@@ -4080,6 +4092,7 @@ export interface RootRouteChildren {
   ApiAdminFinanceBankMatchOperationsRoute: typeof ApiAdminFinanceBankMatchOperationsRoute
   ApiAdminFinanceBankStatementPreviewRoute: typeof ApiAdminFinanceBankStatementPreviewRoute
   ApiAdminFinanceDeliveryJobsRoute: typeof ApiAdminFinanceDeliveryJobsRoute
+  ApiAdminQuickNavSearchRoute: typeof ApiAdminQuickNavSearchRoute
   ApiAdminSessionBootstrapRoute: typeof ApiAdminSessionBootstrapRoute
   ApiAdminSessionLoginRoute: typeof ApiAdminSessionLoginRoute
   ApiAdminSessionLogoutRoute: typeof ApiAdminSessionLogoutRoute
@@ -5415,6 +5428,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/admin/payment-methods/$id'
       preLoaderRoute: typeof ApiAdminPaymentMethodsIdRouteImport
       parentRoute: typeof ApiAdminPaymentMethodsRoute
+    }
+    '/api/admin/quick-nav/search': {
+      id: '/api/admin/quick-nav/search'
+      path: '/api/admin/quick-nav/search'
+      fullPath: '/api/admin/quick-nav/search'
+      preLoaderRoute: typeof ApiAdminQuickNavSearchRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/admin/session/bootstrap': {
       id: '/api/admin/session/bootstrap'
@@ -7294,6 +7314,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminFinanceBankStatementPreviewRoute:
     ApiAdminFinanceBankStatementPreviewRoute,
   ApiAdminFinanceDeliveryJobsRoute: ApiAdminFinanceDeliveryJobsRoute,
+  ApiAdminQuickNavSearchRoute: ApiAdminQuickNavSearchRoute,
   ApiAdminSessionBootstrapRoute: ApiAdminSessionBootstrapRoute,
   ApiAdminSessionLoginRoute: ApiAdminSessionLoginRoute,
   ApiAdminSessionLogoutRoute: ApiAdminSessionLogoutRoute,

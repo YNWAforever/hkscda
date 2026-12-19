@@ -49,6 +49,7 @@ export const pledgeDrawerCopy = defineAdminCopy({
     /** A stored activity code is shown as it is, as it always has been. */
     auditAction: (code: string) => code,
     periodsTitle: "助養月份",
+    moreActions: "更多操作",
     paid: "已付",
     unpaid: "待付",
     periodLine: (committed: string, allocated: string, outstanding: string | null) =>
@@ -69,6 +70,7 @@ export const pledgeDrawerCopy = defineAdminCopy({
     paymentMethodName: (code: string) => EN_PAYMENT_METHODS[code] ?? plainPhrase(code),
     auditAction: (code: string) => EN_AUDIT_ACTIONS[code] ?? plainPhrase(code),
     periodsTitle: "Sponsorship months",
+    moreActions: "More actions",
     paid: "Paid",
     unpaid: "Unpaid",
     periodLine: (committed: string, allocated: string, outstanding: string | null) =>

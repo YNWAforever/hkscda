@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -12,10 +12,12 @@ import type {
 } from "../../../lib/volunteers/types";
 import { useAdminLanguage } from "../adminI18n";
 import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
+import { Button } from "../../ui/button";
 import { DestinationHeading } from "../DestinationHeading";
 import { failureClass, isLapsedSession } from "../failureClass";
 import { pickAdminCopy } from "../i18n/copy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure } from "../LoadFailure";
 import {
@@ -87,6 +89,7 @@ export function VolunteerRegistrationDetail({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [reviewOutcome, setReviewOutcome] = useState<RegistrationReviewOutcome | null>(null);
   const [reviewTargetStatus, setReviewTargetStatus] = useState<string | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: volunteerQueryKeys.key("registration", registrationId),
     queryFn: ({ signal }) =>
@@ -181,6 +184,17 @@ export function VolunteerRegistrationDetail({
     },
   });
 
+  useEffect(() => {
+    if (
+      reviewOutcome === "saved" ||
+      reviewOutcome === "recovered" ||
+      reviewOutcome === "failed" ||
+      reviewOutcome === "unknown"
+    ) {
+      resultRef.current?.focus();
+    }
+  }, [reviewOutcome]);
+
   if (isLoading)
     return (
       <div className="space-y-3 p-6">
@@ -247,11 +261,54 @@ export function VolunteerRegistrationDetail({
   const attendanceActions = correctionEnabled
     ? correctionAttendanceActions
     : ordinaryAttendanceActions;
+  const primaryStatus = statusActions.find((status) => status === "approved") ?? null;
+  const primaryAttendance = primaryStatus
+    ? null
+    : (attendanceActions.find((status) => status === "attended") ?? attendanceActions[0] ?? null);
+  const secondaryStatuses = statusActions.filter((status) => status !== primaryStatus);
+  const secondaryAttendance = attendanceActions.filter((status) => status !== primaryAttendance);
+  const nextStepMessage = primaryStatus
+    ? text.nextStepPending
+    : primaryAttendance
+      ? text.nextStepAttendance
+      : text.nextStepDone;
   const reviewActionsLocked =
     updateStatus.isPending || updateAttendance.isPending || reviewOutcome === "unknown";
   const activityTime = registration.activity.endsAt
     ? `${format.registrationDateTime(registration.activity.startsAt)} – ${format.registrationDateTime(registration.activity.endsAt)}`
     : format.registrationDateTime(registration.activity.startsAt);
+  const statusButton = (status: (typeof statusActions)[number], primary: boolean) => (
+    <Button
+      key={status}
+      type="button"
+      variant={primary ? "default" : isDestructiveTransition(status) ? "destructive" : "outline"}
+      disabled={reviewActionsLocked}
+      onClick={() => {
+        if (isDestructiveTransition(status)) {
+          setRejectStatus(status);
+          return;
+        }
+        updateStatus.mutate({ status });
+      }}
+    >
+      {copy.transitions[status]}
+    </Button>
+  );
+  const attendanceButton = (status: (typeof attendanceActions)[number], primary: boolean) => (
+    <Button
+      key={status}
+      type="button"
+      variant={primary ? "default" : "outline"}
+      disabled={
+        reviewActionsLocked ||
+        updateAttendance.isPending ||
+        (correctionEnabled && !correctionReason.trim())
+      }
+      onClick={() => updateAttendance.mutate(status)}
+    >
+      {copy.attendanceActions[status]}
+    </Button>
+  );
 
   return (
     <div className="space-y-5 p-6">
@@ -293,6 +350,14 @@ export function VolunteerRegistrationDetail({
           </div>
         </div>
 
+        <section
+          aria-label={text.nextStep}
+          className="mt-4 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-sm"
+        >
+          <p className="font-semibold text-[var(--color-panel)]">{text.nextStep}</p>
+          <p className="mt-0.5 text-[var(--color-text-muted)]">{nextStepMessage}</p>
+        </section>
+
         <RegistrationProfileLink profileId={registration.profileId} />
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <DetailItem label={text.activity} value={registration.activity.title} />
@@ -312,28 +377,30 @@ export function VolunteerRegistrationDetail({
         >
           {reviewCopy.reload}
         </button>
-        {updateStatus.isPending && <p role="status">{text.reviewSubmitting}</p>}
-        {(reviewOutcome === "saved" || updateStatus.isSuccess) && (
-          <p role="status">{text.reviewSaved}</p>
-        )}
-        {reviewOutcome === "recovered" && <p role="status">{text.reviewRecovered}</p>}
-        {reviewOutcome === "unknown" && <p role="alert">{text.reviewUnknown}</p>}
-        {reviewOutcome === "failed" && !updateStatus.error && (
-          <p role="alert">{text.reviewReloadedNotSaved}</p>
-        )}
-        {updateStatus.error &&
-          updateStatus.variables?.status !== "rejected" &&
-          reviewOutcome !== "unknown" &&
-          reviewOutcome !== "recovered" && (
-            <p role="alert" className="mt-4 text-sm text-[var(--color-error)]">
-              {volunteerAdminErrorMessage(updateStatus.error, language)}
+        <div ref={resultRef} tabIndex={-1} className="mt-4 space-y-2 outline-none">
+          {updateStatus.isPending && <p role="status">{text.reviewSubmitting}</p>}
+          {(reviewOutcome === "saved" || updateStatus.isSuccess) && (
+            <p role="status">{text.reviewSaved}</p>
+          )}
+          {reviewOutcome === "recovered" && <p role="status">{text.reviewRecovered}</p>}
+          {reviewOutcome === "unknown" && <p role="alert">{text.reviewUnknown}</p>}
+          {reviewOutcome === "failed" && !updateStatus.error && (
+            <p role="alert">{text.reviewReloadedNotSaved}</p>
+          )}
+          {updateStatus.error &&
+            updateStatus.variables?.status !== "rejected" &&
+            reviewOutcome !== "unknown" &&
+            reviewOutcome !== "recovered" && (
+              <p role="alert" className="text-sm text-[var(--color-error)]">
+                {volunteerAdminErrorMessage(updateStatus.error, language)}
+              </p>
+            )}
+          {updateAttendance.error && (
+            <p role="alert" className="text-sm text-[var(--color-error)]">
+              {volunteerAdminErrorMessage(updateAttendance.error, language)}
             </p>
           )}
-        {updateAttendance.error && (
-          <p role="alert" className="mt-4 text-sm text-[var(--color-error)]">
-            {volunteerAdminErrorMessage(updateAttendance.error, language)}
-          </p>
-        )}
+        </div>
         {registration.attendanceStatus !== "not_marked" ? (
           <label className="mt-4 flex items-center gap-2 text-sm">
             <input
@@ -360,45 +427,15 @@ export function VolunteerRegistrationDetail({
           label={text.placesLeft}
           value={format.number(registration.activity.remainingCapacity)}
         />
-        <div className="mt-5 flex flex-wrap gap-2">
-          {statusActions.map((status) => (
-            <button
-              key={status}
-              type="button"
-              disabled={reviewActionsLocked}
-              onClick={() => {
-                if (isDestructiveTransition(status)) {
-                  setRejectStatus(status);
-                  return;
-                }
-                updateStatus.mutate({ status });
-              }}
-              className={
-                status === "approved"
-                  ? "min-h-11 rounded-md bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-primary-foreground)] disabled:opacity-50"
-                  : isDestructiveTransition(status)
-                    ? "min-h-11 rounded-md border border-[var(--color-error)] px-3 py-2 text-sm font-medium text-[var(--color-error)] disabled:opacity-50"
-                    : "min-h-11 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-medium disabled:opacity-50"
-              }
-            >
-              {copy.transitions[status]}
-            </button>
-          ))}
-          {attendanceActions.map((attendanceStatus) => (
-            <button
-              key={attendanceStatus}
-              type="button"
-              disabled={
-                reviewActionsLocked ||
-                updateAttendance.isPending ||
-                (correctionEnabled && !correctionReason.trim())
-              }
-              onClick={() => updateAttendance.mutate(attendanceStatus)}
-              className="rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-medium"
-            >
-              {copy.attendanceActions[attendanceStatus]}
-            </button>
-          ))}
+        <div className="mt-5 flex flex-wrap items-start gap-2">
+          {primaryStatus ? statusButton(primaryStatus, true) : null}
+          {primaryAttendance ? attendanceButton(primaryAttendance, true) : null}
+          {secondaryStatuses.length > 0 || secondaryAttendance.length > 0 ? (
+            <RecordMoreActions label={text.moreActions}>
+              {secondaryStatuses.map((status) => statusButton(status, false))}
+              {secondaryAttendance.map((status) => attendanceButton(status, false))}
+            </RecordMoreActions>
+          ) : null}
           {statusActions.length === 0 && attendanceActions.length === 0 ? (
             <span className="text-sm text-[var(--color-text-muted)]">{copy.nothingToDo}</span>
           ) : null}

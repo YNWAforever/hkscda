@@ -10,6 +10,7 @@ import { fetchCoordinatorJson } from "../adoptions/api";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { useAdminCopy } from "../i18n/copy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { requiredReasonDialog } from "../confirmActionState";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -717,7 +718,7 @@ export function PledgeDetailDrawer({
             )}
 
             {canMatch && canCancelPledge(pledge.status) && (
-              <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+              <RecordMoreActions label={drawer.moreActions}>
                 <Button
                   type="button"
                   variant="outline"
@@ -726,7 +727,7 @@ export function PledgeDetailDrawer({
                 >
                   {copy.cancel.action}
                 </Button>
-              </section>
+              </RecordMoreActions>
             )}
 
             <section className="space-y-2">
