@@ -1,5 +1,6 @@
 import { useLiveAdminActor } from "../../../lib/admin/useLiveAdminActor";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -24,6 +25,11 @@ import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
 import { useListQueryState } from "../../../lib/admin/useListQueryState";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import {
+  clearBacklogSkips,
+  readBacklogSkipped,
+  rememberBacklogProgress,
+} from "../../../lib/operations/backlogProgress";
+import {
   isPaymentSearchTooBroad,
   PAYMENT_RECONCILE_PAGE_SIZE,
   PAYMENT_SEARCH_CANDIDATE_LIMIT,
@@ -43,6 +49,7 @@ import { cn } from "../../../lib/utils";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure, StatFigure } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusPill } from "../StatusBadge";
 import { BankStatementDryRunPanel } from "./BankStatementDryRunPanel";
 import { paymentsCopy, reconcileDialogCopy } from "./copy";
@@ -53,6 +60,7 @@ import { donationFormatCopy } from "./formatCopy";
 import { ReconcileDialog } from "./ReconcileDialog";
 import { ManualPaymentsQueue } from "./ManualPaymentsQueue";
 import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
+import { paymentsWorkspaceCopy } from "./paymentsWorkspaceCopy";
 import { sendReceiptVoid } from "./receiptVoid";
 import { openPendingReceiptWindow, showReceipt } from "./receiptWindow";
 import {
@@ -98,7 +106,9 @@ const STATUS_VALUES: PaymentFilters["status"][] = [
 const PROVIDER_VALUES: PaymentFilters["provider"][] = ["all", ...paymentProviders];
 const SORT_VALUES: PaymentSort[] = [...paymentSorts];
 
-export function PaymentsReconcile() {
+export type PaymentsView = "all" | "exceptions" | "records" | "tools";
+
+export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}) {
   const liveActor = useLiveAdminActor();
   const reconcileCopy = useAdminCopy(reconcileDialogCopy);
   const [reconcileTarget, setReconcileTarget] = useState<{
@@ -110,19 +120,28 @@ export function PaymentsReconcile() {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
   const exceptions = useAdminCopy(paymentExceptionsCopy);
+  const workspace = useAdminCopy(paymentsWorkspaceCopy);
+  const exceptionsOnly = view === "exceptions";
   const [exceptionView, setExceptionView] = useState<"manual" | "transfers" | null>(() =>
     typeof window === "undefined"
-      ? null
+      ? exceptionsOnly
+        ? "manual"
+        : null
       : window.location.hash === "#manual-confirmations"
         ? "manual"
         : window.location.hash === "#unmatched-transfers"
           ? "transfers"
-          : null,
+          : exceptionsOnly
+            ? "manual"
+            : null,
   );
+  useEffect(() => {
+    if (view === "exceptions" && exceptionView === null) setExceptionView("manual");
+  }, [view, exceptionView]);
   const [bankMounted, setBankMounted] = useState(exceptionView === "transfers");
   const manualTab = useRef<HTMLButtonElement>(null);
   const format = useAdminCopy(donationFormatCopy);
-  const { filters, query, queryInput, page, setPage, changeFilter, isDebouncing } =
+  const { filters, query, queryInput, page, setPage, changeFilter, clearQuery, isDebouncing } =
     useListQueryState<PaymentUiFilters>({
       key: PAYMENTS_ROUTE.key,
       initialFilters: PAYMENT_FILTER_DEFAULTS,
@@ -195,6 +214,15 @@ export function PaymentsReconcile() {
     liveActor === identityData.admin.authUserId
       ? identityData.admin.authUserId
       : null;
+  const focusPayment =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("backlog") === "payment";
+  const [focusSkipped, setFocusSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    if (focusPayment && financeActor) {
+      setFocusSkipped(readBacklogSkipped("payment-manual", financeActor));
+    }
+  }, [focusPayment, financeActor]);
   const summary = data?.summary ?? {
     awaitingReconcile: 0,
     awaitingReceipt: 0,
@@ -215,6 +243,19 @@ export function PaymentsReconcile() {
     queryClient.invalidateQueries({ queryKey: ["admin-finance-activity"] });
     queryClient.invalidateQueries({ queryKey: ["finance-delivery-worklist"] });
     queryClient.invalidateQueries({ queryKey: ["crm-supporter"] });
+  }
+
+  function skipFocusPayment(paymentId: string) {
+    if (!financeActor) return;
+    const next = [...focusSkipped, paymentId].filter(Boolean).slice(-100);
+    setFocusSkipped(next);
+    rememberBacklogProgress("payment-manual", { actorId: financeActor, skipped: next });
+  }
+
+  function restartFocusPayments() {
+    if (!financeActor) return;
+    setFocusSkipped([]);
+    clearBacklogSkips("payment-manual", { actorId: financeActor });
   }
 
   const issueReceipt = useMutation({
@@ -600,6 +641,16 @@ export function PaymentsReconcile() {
     (filters.createdTo ? 1 : 0);
 
   const activity = activityQuery.data?.activity;
+  const financeTools = (
+    <>
+      <DonationDeliveryWorklist />
+      <ExternalDonationImportPanel
+        onPaymentsChanged={refresh}
+        key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
+        actorUserId={identityData?.admin.authUserId}
+      />
+    </>
+  );
 
   return (
     <div className="space-y-5">
@@ -610,7 +661,15 @@ export function PaymentsReconcile() {
           amountLabel={format.money(reconcileTarget.payment.amount_cents)}
           savedBankReference={reconcileTarget.payment.bank_reference}
           onClose={() => setReconcileTarget(null)}
-          onReconciled={refresh}
+          onReconciled={() => {
+            refresh();
+            if (focusPayment && financeActor) {
+              rememberBacklogProgress("payment-manual", {
+                actorId: financeActor,
+                skipped: focusSkipped,
+              });
+            }
+          }}
           restoreFocus={() =>
             (reconcileTarget.trigger.isConnected
               ? reconcileTarget.trigger
@@ -637,7 +696,7 @@ export function PaymentsReconcile() {
           if (request) await voidReceipt.mutateAsync(request);
         }}
       />
-      {financeActor && (
+      {financeActor && view !== "records" && view !== "tools" && (
         <section
           aria-label={exceptions.heading}
           className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
@@ -664,7 +723,7 @@ export function PaymentsReconcile() {
             >
               {exceptions.transfers}
             </Button>
-            {exceptionView && (
+            {view === "all" && exceptionView && (
               <Button type="button" variant="ghost" onClick={() => setExceptionView(null)}>
                 {exceptions.records}
               </Button>
@@ -675,6 +734,15 @@ export function PaymentsReconcile() {
               key={financeActor}
               actorUserId={financeActor}
               onReview={(payment, trigger) => setReconcileTarget({ payment, trigger })}
+              focus={
+                focusPayment
+                  ? {
+                      skipped: focusSkipped,
+                      onSkip: skipFocusPayment,
+                      onRestart: restartFocusPayments,
+                    }
+                  : undefined
+              }
             />
           )}
           {bankMounted && (
@@ -689,7 +757,14 @@ export function PaymentsReconcile() {
           )}
         </section>
       )}
-      <div hidden={exceptionView !== null && Boolean(financeActor)} className="space-y-5">
+      <div
+        hidden={
+          view === "exceptions" ||
+          view === "tools" ||
+          (view === "all" && exceptionView !== null && Boolean(financeActor))
+        }
+        className="space-y-5"
+      >
         <section className="grid gap-3 sm:grid-cols-3">
           {summaryCards.map((card) => {
             const active = Boolean(card.filterStatus && filters.status === card.filterStatus);
@@ -741,6 +816,22 @@ export function PaymentsReconcile() {
             );
           })}
         </section>
+
+        <SavedFilterControls
+          screen="payments"
+          actorId={identityData?.admin.authUserId}
+          buildPreset={() => {
+            const params = new URLSearchParams();
+            PAYMENTS_ROUTE.write(params, filters, 1);
+            return params.toString();
+          }}
+          onRestore={(preset) => {
+            clearQuery();
+            changeFilter(
+              PAYMENTS_ROUTE.read(new URLSearchParams(preset), PAYMENT_FILTER_DEFAULTS).filters,
+            );
+          }}
+        />
 
         <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] p-3 md:hidden">
@@ -998,15 +1089,8 @@ export function PaymentsReconcile() {
 
         {/* The payment list comes first; the reconcile, failed job and import tools sit
           below it, collapsed, for the treasurer and admin roles that can use them. */}
-        {financeRole && (
-          <FinanceToolsDisclosure>
-            <DonationDeliveryWorklist />
-            <ExternalDonationImportPanel
-              onPaymentsChanged={refresh}
-              key={`imports:${identityData?.admin.authUserId ?? "unknown"}`}
-              actorUserId={identityData?.admin.authUserId}
-            />
-          </FinanceToolsDisclosure>
+        {financeRole && view === "all" && (
+          <FinanceToolsDisclosure>{financeTools}</FinanceToolsDisclosure>
         )}
 
         <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
@@ -1039,6 +1123,39 @@ export function PaymentsReconcile() {
           </div>
         </section>
       </div>
+      {view === "tools" && financeRole && (
+        <div className="space-y-5">
+          <section
+            aria-label={workspace.relatedTools}
+            className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+          >
+            <h2 className="text-lg font-semibold text-[var(--color-panel)]">
+              {workspace.relatedTools}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/admin/payment-methods"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] px-3 text-sm font-semibold text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              >
+                {workspace.paymentMethods}
+              </Link>
+              <Link
+                to="/admin/sponsorships"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] px-3 text-sm font-semibold text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              >
+                {workspace.sponsorships}
+              </Link>
+              <Link
+                to="/admin/supporters"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] px-3 text-sm font-semibold text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              >
+                {workspace.supporters}
+              </Link>
+            </div>
+          </section>
+          <FinanceToolsDisclosure defaultOpen>{financeTools}</FinanceToolsDisclosure>
+        </div>
+      )}
     </div>
   );
 }

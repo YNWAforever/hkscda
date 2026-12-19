@@ -13,6 +13,7 @@ import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
 import { volunteerTasksCopy } from "./volunteerTasksCopy";
 import { LoadFailure } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import {
   useListQueryState,
   parseListPage,
@@ -233,6 +234,18 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
             </button>
           ))}
         </div>
+        <SavedFilterControls
+          screen="volunteer-tasks"
+          actorId={identity.data?.admin.authUserId}
+          buildPreset={() => `pending_scope=${listState.filters.scope}`}
+          onRestore={(preset) => {
+            const scope = new URLSearchParams(preset).get("pending_scope");
+            if (scope === "all" || scope === "upcoming" || scope === "overdue") {
+              listState.clearQuery();
+              listState.changeFilter({ scope });
+            }
+          }}
+        />
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {

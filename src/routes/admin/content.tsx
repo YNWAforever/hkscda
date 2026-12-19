@@ -50,8 +50,8 @@ function AdminContentPlaceholder() {
   return (
     <Suspense fallback={<AdminRouteFallback />}>
       {isContentTimingReview(search.quality) ? (
-        search.backlog === "content" && search.quality === "expired" ? (
-          <ExpiredBacklog />
+        search.backlog === "content" ? (
+          <ExpiredBacklog quality={search.quality} />
         ) : (
           <ContentTimingQueue quality={search.quality} search={search} />
         )

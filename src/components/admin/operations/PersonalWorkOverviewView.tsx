@@ -1,5 +1,9 @@
 import type { AdminRole } from "../../../lib/admin/access";
-import type { BacklogProgress } from "../../../lib/operations/backlogProgress";
+import {
+  BACKLOG_FOR_TASK_KEY,
+  BACKLOG_TARGETS,
+  type BacklogProgress,
+} from "../../../lib/operations/backlogProgress";
 import type {
   PersonalCollection,
   PersonalFollowupItem,
@@ -46,6 +50,12 @@ export function PersonalWorkOverviewView({
       ? { cases: data.myCases.count, followups: data.myFollowups.count }
       : null;
   const myWorkTotal = myWorkCounts ? myWorkCounts.cases + myWorkCounts.followups : null;
+  const readyCards = cards.filter((card) => card.metric.state === "ready");
+  const clearQueues = readyCards.filter(
+    (card) => card.metric.state === "ready" && card.metric.count === 0,
+  ).length;
+  const openQueues = readyCards.length - clearQueues;
+  const hasUnavailableCards = cards.some((card) => card.metric.state === "unavailable");
 
   function followupDetails(item: PersonalFollowupItem) {
     const priority = item.priority
@@ -87,6 +97,32 @@ export function PersonalWorkOverviewView({
 
   return (
     <div className="space-y-5">
+      {cards.length > 0 && (
+        <section
+          aria-labelledby="clear-today-heading"
+          className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+        >
+          <h2 id="clear-today-heading" className="text-lg font-semibold text-[var(--color-panel)]">
+            {copy.clearToday}
+          </h2>
+          <p className="text-sm text-[var(--color-panel)]">
+            {copy.clearTodaySummary(openQueues, clearQueues)}
+          </p>
+          {readyCards.length > 0 && (
+            <progress
+              className="h-2 w-full max-w-md"
+              value={clearQueues}
+              max={Math.max(1, readyCards.length)}
+              aria-label={copy.clearTodayProgress}
+            />
+          )}
+          {hasUnavailableCards && (
+            <p role="status" className="text-xs text-[var(--color-warning)]">
+              {copy.clearTodayUnavailable}
+            </p>
+          )}
+        </section>
+      )}
       {showAdoptionWork && (
         <section aria-labelledby="my-work-heading" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -262,6 +298,8 @@ export function PersonalWorkOverviewView({
                 const text = taskCardTextFor(card, language);
                 const unavailable = card.metric.state === "unavailable";
                 const count = card.metric.state === "ready" ? card.metric.count : null;
+                const backlogKey = BACKLOG_FOR_TASK_KEY[card.key];
+                const backlog = backlogKey ? BACKLOG_TARGETS[backlogKey] : null;
                 return (
                   <li key={card.key}>
                     <article
@@ -299,6 +337,15 @@ export function PersonalWorkOverviewView({
                           {unavailable ? copy.unavailable : count}
                         </span>
                       </a>
+                      {backlog && (
+                        <a
+                          href={backlog.href}
+                          onClick={() => clearDashboardQueueSearch(backlog.href)}
+                          className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                        >
+                          {copy.startFocus}
+                        </a>
+                      )}
                     </article>
                   </li>
                 );
@@ -383,7 +430,7 @@ export function PersonalWorkOverviewView({
         )}
       </section>
 
-      {progress && showAdoptionWork && (
+      {progress && BACKLOG_TARGETS[progress.key].roles.includes(role) && (
         <section aria-labelledby="continue-review-heading" className="space-y-3">
           <h2
             id="continue-review-heading"

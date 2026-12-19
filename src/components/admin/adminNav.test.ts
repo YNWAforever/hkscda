@@ -147,7 +147,6 @@ describe("admin nav active state", () => {
     const groups = ADMIN_NAV_GROUPS.map((group) => group.id).sort();
     for (const language of ["zh", "en"] as const) {
       expect(Object.keys(adminCopy[language].navGroups).sort()).toEqual(groups);
-      expect(Object.keys(adminCopy[language].navDescriptions).sort()).toEqual(groups);
       expect(Object.keys(adminCopy[language].navSections).sort()).toEqual([
         "administration",
         "daily",
@@ -215,7 +214,8 @@ describe("grouped admin navigation", () => {
     expect(getAdminNavigation(null, "/admin", "cat")).toEqual({ groups: [], activeGroupId: null });
     const groups = getAdminNavigation("admin", "/admin", "cat").groups;
     expect(groups.find((group) => group.id === "volunteers")?.to).toBe("/admin/volunteers");
-    expect(groups.find((group) => group.id === "donations")?.to).toBe("/admin?section=payments");
+    expect(groups.find((group) => group.id === "donations")?.to).toBe("/admin/payments");
+    expect(groups.find((group) => group.id === "promotion")?.to).toBe("/admin/content/pages");
     for (const group of ADMIN_NAV_GROUPS) {
       expect(adminCopy.zh.navGroups[group.id]).toBeTruthy();
       expect(adminCopy.en.navGroups[group.id]).toBeTruthy();
@@ -253,9 +253,9 @@ describe("the volunteer workspace pages in the navigation model", () => {
       "calendar",
       "activities",
       "operations",
-      "group-enquiries",
       "people",
       "qualifications",
+      "group-enquiries",
       "settings",
       "daily-settings",
       "assessments",

@@ -562,6 +562,599 @@ describe("adoption figures CSV import", () => {
   );
 });
 
+describe("workspace consolidation and keyboard navigation", () => {
+  const activeText = () => page.evaluate(() => (document.activeElement?.textContent ?? "").trim());
+
+  async function mockUnavailable(pattern: string) {
+    await page.route(pattern, (route) =>
+      route.fulfill({ status: 503, json: { error: "unavailable" } }),
+    );
+  }
+
+  async function mockPaymentsApis() {
+    await page.route("**/api/admin/payments?*", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("exception") === "manual") {
+        return route.fulfill({ json: { payments: [], total: 0 } });
+      }
+      return route.fulfill({
+        json: {
+          payments: [],
+          receipts: [],
+          total: 0,
+          summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+        },
+      });
+    });
+    await page.route("**/api/admin/finance/activity", (route) =>
+      route.fulfill({ json: { activity: [] } }),
+    );
+    await page.route("**/api/admin/finance/delivery-jobs?*", (route) =>
+      route.fulfill({ json: { jobs: [], total: 0, page: 1, pageSize: 25 } }),
+    );
+    await page.route("**/api/admin/donations/imports", (route) =>
+      route.fulfill({ json: { batches: [] } }),
+    );
+  }
+
+  test(
+    "admin keyboard-navigates the volunteer settings tools and adoption tabs",
+    async () => {
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await mockUnavailable("**/api/admin/volunteers/**");
+      await mockUnavailable("**/api/admin/adoptions/**");
+      await mockUnavailable("**/api/admin/coordinator/**");
+      await page.goto(`${APP}/admin/volunteers`);
+      const nav = page.getByRole("navigation", { name: "工作區導覽", exact: true });
+      await nav.waitFor();
+      expect(
+        (await nav.getByRole("link").allTextContents()).map((text) => text.trim()).slice(0, 4),
+      ).toEqual(["今日", "排班", "人員", "設定"]);
+
+      await nav.getByRole("link", { name: "今日", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("排班");
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("人員");
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("設定");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/volunteers\/settings$/);
+      expect(
+        await page.getByRole("link", { name: "設定", exact: true }).getAttribute("aria-current"),
+      ).toBe("page");
+      expect(
+        (
+          await page
+            .getByRole("group", { name: "工作區頁面", exact: true })
+            .getByRole("link")
+            .allTextContents()
+        )
+          .map((text) => text.trim())
+          .slice(0, 2),
+      ).toEqual(["場次政策", "全日配額"]);
+
+      const advanced = page.locator("summary", { hasText: "進階工具" });
+      await advanced.waitFor();
+      expect(await page.getByRole("link", { name: "政策模擬", exact: true }).isVisible()).toBe(
+        false,
+      );
+      await advanced.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("link", { name: "政策模擬", exact: true }).waitFor({ state: "visible" });
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("級別評核");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/volunteers\/assessments$/);
+      expect(
+        await page
+          .getByRole("link", { name: "級別評核", exact: true })
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      expect(
+        await page.getByRole("link", { name: "設定", exact: true }).getAttribute("aria-current"),
+      ).toBe("page");
+
+      await page.goto(`${APP}/admin/applications`);
+      const adoptionNav = page.getByRole("navigation", { name: "工作區導覽", exact: true });
+      await adoptionNav.waitFor();
+      expect(
+        (await adoptionNav.getByRole("link").allTextContents()).map((text) => text.trim()),
+      ).toEqual(["申請", "收件箱", "工作跟進", "手動建案", "領養人", "報表紀錄"]);
+      expect(await page.getByText("處理申請個案、領養配對與工作跟進。").count()).toBe(0);
+      await adoptionNav.getByRole("link", { name: "申請", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("收件箱");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees only operational volunteer tabs and no finance tools at mobile width",
+    async () => {
+      await mockPaymentsApis();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await mockUnavailable("**/api/admin/volunteers/**");
+      await mockUnavailable("**/api/admin/internships**");
+      await page.goto(`${APP}/admin/volunteers`);
+      const nav = page.getByRole("navigation", { name: "工作區導覽", exact: true });
+      await nav.waitFor();
+      expect(
+        (await nav.getByRole("link").allTextContents()).map((text) => text.trim()).slice(0, 3),
+      ).toEqual(["今日", "排班", "人員"]);
+      expect(await nav.getByRole("link", { name: "設定", exact: true }).count()).toBe(0);
+      expect(await page.getByText("進階工具", { exact: true }).count()).toBe(0);
+      expect(await page.getByRole("link", { name: "政策模擬", exact: true }).count()).toBe(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      ).toBe(true);
+
+      await nav.getByRole("link", { name: "今日", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("排班");
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("人員");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/volunteers\/people(?:\?.*)?$/);
+      await page.getByRole("link", { name: "義工名冊", exact: true }).waitFor();
+      expect(await page.getByRole("link", { name: "設定", exact: true }).count()).toBe(0);
+
+      await page.goto(`${APP}/admin/internships`);
+      await page.getByRole("link", { name: "實習計劃", exact: true }).waitFor();
+      expect(
+        await page.getByRole("link", { name: "人員", exact: true }).getAttribute("aria-current"),
+      ).toBe("page");
+      expect(
+        await page
+          .getByRole("link", { name: "實習計劃", exact: true })
+          .getAttribute("aria-current"),
+      ).toBe("page");
+
+      await page.goto(`${APP}/admin/content/pages`);
+      await page.getByRole("heading", { name: "頁面", level: 1 }).waitFor();
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(0);
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
+
+      await page.goto(`${APP}/admin/payments`);
+      await page.getByRole("heading", { name: "收款", level: 1 }).waitFor();
+      await page.getByText("沒有收款紀錄", { exact: true }).waitFor();
+      expect(await page.getByRole("navigation", { name: "收款頁面", exact: true }).count()).toBe(0);
+      expect(await page.getByRole("region", { name: "待處理收款", exact: true }).count()).toBe(0);
+      expect(await page.getByText("相關頁面", { exact: true }).count()).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer keyboard-switches payment exceptions, records and tools",
+    async () => {
+      await mockPaymentsApis();
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/payments`);
+      await page.getByRole("heading", { name: "收款", level: 1 }).waitFor();
+      const tabs = page.getByRole("navigation", { name: "收款頁面", exact: true });
+      await tabs.waitFor();
+      expect((await tabs.getByRole("link").allTextContents()).map((text) => text.trim())).toEqual([
+        "待處理收款",
+        "款項紀錄",
+        "財務工具",
+      ]);
+      await page.getByRole("region", { name: "待處理收款", exact: true }).waitFor();
+      await page.getByText("沒有待確認的手動收款。", { exact: true }).waitFor();
+      expect(await page.getByText("最近收款活動", { exact: true }).isVisible()).toBe(false);
+
+      await tabs.getByRole("link", { name: "待處理收款", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("款項紀錄");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/payments\?view=records$/);
+      await page.getByText("沒有收款紀錄", { exact: true }).waitFor();
+      expect(await page.getByRole("region", { name: "待處理收款", exact: true }).count()).toBe(0);
+
+      await tabs.getByRole("link", { name: "款項紀錄", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("財務工具");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/payments\?view=tools$/);
+      const related = page.getByRole("region", { name: "相關頁面", exact: true });
+      await related.getByRole("heading", { name: "相關頁面", exact: true }).waitFor();
+      expect(
+        await related.getByRole("link", { name: "付款方式設定", exact: true }).getAttribute("href"),
+      ).toBe("/admin/payment-methods");
+      expect(
+        await related
+          .getByRole("link", { name: "助養收款及配對", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/sponsorships");
+      expect(
+        await related.getByRole("link", { name: "支持者", exact: true }).getAttribute("href"),
+      ).toBe("/admin/supporters");
+      await page.getByRole("heading", { name: "對帳及匯入工具", exact: true }).waitFor();
+
+      await page.goto(`${APP}/admin?section=payments#manual-confirmations`);
+      await page.getByRole("region", { name: "待處理收款", exact: true }).waitFor();
+      await page.getByText("沒有待確認的手動收款。", { exact: true }).waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin keyboard-navigates the content hub pages, library and review queue",
+    async () => {
+      await page.route("**/api/admin/content-review?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/pages`);
+      await page.getByRole("heading", { name: "頁面", level: 1 }).waitFor();
+      const nav = page.getByRole("navigation", { name: "工作區導覽", exact: true });
+      await nav.waitFor();
+      expect((await nav.getByRole("link").allTextContents()).map((text) => text.trim())).toEqual([
+        "頁面",
+        "文件與媒體",
+        "待處理",
+      ]);
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/content/documents"]').count()).toBe(0);
+
+      await nav.getByRole("link", { name: "頁面", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("文件與媒體");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\/library$/);
+      await page.getByRole("heading", { name: "文件與媒體", level: 1 }).waitFor();
+      expect(await page.locator('main a[href="/admin/content/documents"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/content/annual-reports"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/site/partner-logos"]').count()).toBe(1);
+
+      await nav.getByRole("link", { name: "文件與媒體", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("待處理");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\?.*quality=expired/);
+      await page.getByRole("heading", { name: "發布日期待審", level: 1 }).waitFor();
+      expect(
+        await nav.getByRole("link", { name: "待處理", exact: true }).getAttribute("aria-current"),
+      ).toBe("page");
+      expect(await page.getByText("沒有符合條件的內容。", { exact: true }).count()).toBe(1);
+      expect(await nav.getByRole("link").count()).toBe(3);
+      expect(
+        await page
+          .getByRole("navigation", { name: "後台主要導覽", exact: true })
+          .getByRole("link", { name: "網站內容", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/content/pages");
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("sprint 5b actionable queues and saved views", () => {
+  async function mockPaymentRoutes(payers: Record<string, unknown>[] = []) {
+    await page.route("**/api/admin/payments?*", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("exception") === "manual") {
+        return route.fulfill({ json: { payments: payers, total: payers.length } });
+      }
+      return route.fulfill({
+        json: {
+          payments: [],
+          receipts: [],
+          total: 0,
+          summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+        },
+      });
+    });
+    await page.route("**/api/admin/finance/activity", (route) =>
+      route.fulfill({ json: { activity: [] } }),
+    );
+    await page.route("**/api/admin/finance/delivery-jobs?*", (route) =>
+      route.fulfill({ json: { jobs: [], total: 0, page: 1, pageSize: 25 } }),
+    );
+    await page.route("**/api/admin/donations/imports", (route) =>
+      route.fulfill({ json: { batches: [] } }),
+    );
+  }
+
+  test(
+    "dashboard clear-today starts manual payment focus and remembers progress",
+    async () => {
+      const cards = [
+        {
+          key: "payment_pending",
+          label: "待對帳款項",
+          guidance: "核對付款證據及對帳資料，再逐筆確認款項。",
+          href: "/admin?section=payments#manual-confirmations",
+          metric: { state: "ready", count: 2, oldestAt: "2026-12-18T02:00:00Z" },
+        },
+        {
+          key: "content_expired",
+          label: "已過期內容",
+          guidance: "檢查過期內容及公開影響，再安排更新。",
+          href: "/admin/content?quality=expired&backlog=content",
+          metric: { state: "ready", count: 0, oldestAt: null },
+        },
+        {
+          key: "animal_missing_photo",
+          label: "待補相片動物",
+          guidance: "補上已核實的動物相片及資料，再交內容審核。",
+          href: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
+          metric: { state: "ready", count: 1, oldestAt: "2026-12-18T02:00:00Z" },
+        },
+      ];
+      const personal = {
+        role: "admin",
+        myCases: { state: "ready", count: 0, items: [] },
+        myFollowups: { state: "ready", count: 0, items: [] },
+        urgentFollowups: { state: "ready", count: 0, items: [] },
+        waitingOnMe: { state: "ready", count: 0, items: [] },
+        activityTrail: { state: "ready", count: 0, items: [] },
+        completedToday: { state: "ready", total: 0, categories: [] },
+      };
+      const payers = ["Fixture payer A", "Fixture payer B"].map((name, index) => ({
+        id: `payment-focus-${index + 1}`,
+        provider: "manual",
+        provider_ref: null,
+        status: "pending",
+        amount_cents: 1000 * (index + 1),
+        bank_reference: null,
+        created_at: "2026-12-18T02:00:00Z",
+        donation: {
+          id: `donation-focus-${index + 1}`,
+          status: "pending",
+          purpose: "general",
+          receipt_requested: false,
+          supporter: { name },
+        },
+      }));
+      await page.route("**/api/admin/task-overview", (route) =>
+        route.fulfill({ json: { cards, personal } }),
+      );
+      await mockPaymentRoutes(payers);
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByText("今日清單", { exact: true }).waitFor();
+      await page.getByText("2 個隊列有待辦 · 1 個隊列已清空", { exact: true }).waitFor();
+      const paymentCard = page.locator("article").filter({ hasText: "待對帳款項" });
+      const focusLink = paymentCard.getByRole("link", { name: "立即處理", exact: true });
+      expect(await focusLink.getAttribute("href")).toBe("/admin/payments?backlog=payment");
+      await focusLink.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/payments\?backlog=payment/);
+      await page.getByRole("heading", { name: "收款", level: 1 }).waitFor();
+      await page.getByRole("heading", { name: "清理今日待確認收款", exact: true }).waitFor();
+      await page.getByText("Fixture payer A", { exact: true }).waitFor();
+      await page.getByText("尚餘 2 項", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+      await page.getByText("Fixture payer B", { exact: true }).waitFor();
+      await page.getByText("尚餘 1 項", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "重頭審閱已跳過的項目", exact: true }).click();
+      await page.getByText("Fixture payer A", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+      await page.goto(`${APP}/admin/tasks`);
+      const resume = page.getByRole("link", { name: "繼續確認手動收款", exact: true });
+      await resume.waitFor();
+      expect(await resume.getAttribute("href")).toBe("/admin/payments?backlog=payment");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "content hub counts open scheduled focus and Quick Jump shows hubs and recent pages",
+    async () => {
+      const scheduledId = "11111111-1111-4111-8111-111111111111";
+      await page.route("**/api/admin/content-review?*", (route) => {
+        const quality = new URL(route.request().url()).searchParams.get("quality");
+        if (quality === "scheduled") {
+          return route.fulfill({
+            json: {
+              items: [
+                {
+                  entity_kind: "content",
+                  entity_id: scheduledId,
+                  revision_key: "r1",
+                  title: "Fixture scheduled item",
+                  publication_state: "published",
+                  classification: "approved",
+                  evidence: null,
+                  effective_from: "2026-12-21T02:00:00Z",
+                  effective_until: null,
+                  content_class: "verified",
+                },
+              ],
+              total: 1,
+            },
+          });
+        }
+        return route.fulfill({ json: { items: [], total: 2 } });
+      });
+      await page.route("**/api/admin/content?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.get("status") === "draft") {
+          return route.fulfill({ json: { items: [], total: 3 } });
+        }
+        return route.fulfill({
+          json: { items: [], total: 0, summary: { published: 0, drafts: 0, rescueStories: 0 } },
+        });
+      });
+      await page.route(`**/api/admin/content/${scheduledId}`, (route) =>
+        route.fulfill({
+          json: {
+            content: {
+              id: scheduledId,
+              title: "Fixture scheduled item",
+              summary: "Fixture scheduled body",
+              body: "Fixture scheduled body",
+              status: "published",
+              version: 1,
+              effectiveFrom: "2026-12-21T02:00:00Z",
+              effectiveUntil: null,
+              contentClass: "verified",
+              sourceReference: null,
+              contentOwner: null,
+            },
+          },
+        }),
+      );
+      await page.route("**/api/admin/task-overview", (route) =>
+        route.fulfill({ json: { cards: [] } }),
+      );
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/pages`);
+      await page.getByRole("heading", { name: "頁面", level: 1 }).waitFor();
+      const summary = page.getByRole("region", { name: "待處理內容", exact: true });
+      await summary.waitFor();
+      const expiredTile = summary.locator('a[href*="quality=expired"]');
+      const scheduledTile = summary.locator('a[href*="quality=scheduled"]');
+      const draftTile = summary.locator('a[href*="status=draft"]');
+      await expiredTile.waitFor();
+      expect(await expiredTile.innerText()).toContain("2");
+      expect(await expiredTile.innerText()).toContain("處理最舊項目");
+      expect(await scheduledTile.innerText()).toContain("1");
+      expect(await draftTile.innerText()).toContain("3");
+      expect(await scheduledTile.getAttribute("href")).toContain("backlog=content");
+      await scheduledTile.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\?.*quality=scheduled/);
+      await page.getByRole("heading", { name: "清理今日已排期內容", level: 1 }).waitFor();
+      await page.getByText("Fixture scheduled item", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "更改發布日期", exact: true }).waitFor();
+      await page.getByRole("button", { name: "更新內容", exact: true }).waitFor();
+
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("button", { name: "快速前往", exact: true }).first().waitFor();
+      await page.keyboard.press("Control+k");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      for (const text of [
+        "快捷動作",
+        "新增動物",
+        "手動建案",
+        "新增內容",
+        "所有頁面",
+        "文件與媒體",
+      ]) {
+        expect((await dialog.getByText(text, { exact: true }).count()) > 0).toBe(true);
+      }
+      expect(await dialog.getByText("首頁伙伴標誌", { exact: true }).count()).toBe(0);
+      expect(await dialog.getByText("常見問題", { exact: true }).count()).toBe(0);
+      const quickInput = dialog.getByRole("searchbox");
+      await quickInput.fill("文件與媒體");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\/library$/);
+      await page.keyboard.press("Control+k");
+      const reopened = page.getByRole("dialog");
+      await reopened.getByText("最近開啟", { exact: true }).waitFor();
+      expect((await reopened.getByRole("link", { name: /文件與媒體/ }).count()) > 0).toBe(true);
+      await page.keyboard.press("Escape");
+      await reopened.waitFor({ state: "hidden" });
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "saved filters round-trip on content, payments, animals and volunteer tasks",
+    async () => {
+      await mockPaymentRoutes();
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: { items: [], total: 0, summary: { published: 0, drafts: 0, rescueStories: 0 } },
+        }),
+      );
+      await page.route("**/api/admin/animals/list?*", (route) =>
+        route.fulfill({ json: { animals: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/volunteers/tasks", (route) =>
+        route.fulfill({
+          json: {
+            tasks: [],
+            pending: [],
+            notifications: [],
+            pendingCounts: { upcoming: 0, overdue: 0, total: 0, asOf: "2026-12-19T00:00:00Z" },
+            page: 1,
+            pageSize: 25,
+            filteredTotal: 0,
+          },
+        }),
+      );
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+
+      await page.goto(`${APP}/admin/content?status=draft`);
+      await page.locator('select[aria-label="狀態"]').waitFor();
+      expect(await page.locator('select[aria-label="狀態"]').inputValue()).toBe("draft");
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).click();
+      await page.getByText("已儲存目前的篩選。", { exact: true }).waitFor();
+      const contentPreset = await page.evaluate(() =>
+        Object.entries(sessionStorage)
+          .filter(([key]) => key.includes(".saved-filters.content."))
+          .map(([, value]) => value)
+          .join("|"),
+      );
+      expect(contentPreset).toContain("status=draft");
+      expect(contentPreset.includes("q=")).toBe(false);
+      await page.goto(`${APP}/admin/content`);
+      await page.getByRole("button", { name: "套用已儲存篩選", exact: true }).click();
+      await page.waitForFunction(
+        () => new URL(location.href).searchParams.get("status") === "draft",
+      );
+      expect(await page.locator('select[aria-label="狀態"]').inputValue()).toBe("draft");
+
+      await page.goto(`${APP}/admin/payments?view=records&pstatus=pending`);
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).waitFor();
+      await page.waitForTimeout(500);
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).click();
+      await page.getByText("已儲存目前的篩選。", { exact: true }).waitFor();
+      const paymentPreset = await page.evaluate(() =>
+        Object.entries(sessionStorage)
+          .filter(([key]) => key.includes(".saved-filters.payments."))
+          .map(([, value]) => value)
+          .join("|"),
+      );
+      expect(paymentPreset).toContain("pstatus=pending");
+      await page.goto(`${APP}/admin/payments?view=records`);
+      await page.getByRole("button", { name: "套用已儲存篩選", exact: true }).click();
+      await page.waitForFunction(
+        () => new URL(location.href).searchParams.get("pstatus") === "pending",
+      );
+
+      await page.goto(`${APP}/admin?section=cat&status=available`);
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).waitFor();
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).click();
+      await page.getByText("已儲存目前的篩選。", { exact: true }).waitFor();
+      await page.goto(`${APP}/admin?section=cat`);
+      await page.getByRole("button", { name: "套用已儲存篩選", exact: true }).click();
+      await page.waitForFunction(
+        () => new URL(location.href).searchParams.get("status") === "available",
+      );
+
+      await page.goto(`${APP}/admin/volunteers/tasks?pending_scope=overdue`);
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).waitFor();
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[role="group"][aria-label="待審批範圍"] button[aria-pressed="true"]')
+            ?.textContent?.includes("逾期未處理") ?? false,
+      );
+      await page.getByRole("button", { name: "儲存篩選", exact: true }).click();
+      await page.getByText("已儲存目前的篩選。", { exact: true }).waitFor();
+      await page.goto(`${APP}/admin/volunteers/tasks?pending_scope=all`);
+      await page.getByRole("button", { name: "套用已儲存篩選", exact: true }).click();
+      await page.waitForFunction(
+        () => new URL(location.href).searchParams.get("pending_scope") === "overdue",
+      );
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("supporter bulk selection", () => {
   test(
     "changing filters releases a slow select-all and returning keeps only the new selection",

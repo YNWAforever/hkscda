@@ -1,6 +1,13 @@
 import type { AdminRole } from "../admin/access";
+import type { TaskKey } from "./taskCardText";
 
-export type BacklogKey = "content-expired" | "photo-missing" | "case-unassigned" | "case-overdue";
+export type BacklogKey =
+  | "content-expired"
+  | "content-scheduled"
+  | "photo-missing"
+  | "case-unassigned"
+  | "case-overdue"
+  | "payment-manual";
 
 type BacklogTarget = {
   href: string;
@@ -10,6 +17,10 @@ type BacklogTarget = {
 export const BACKLOG_TARGETS: Record<BacklogKey, BacklogTarget> = {
   "content-expired": {
     href: "/admin/content?quality=expired&backlog=content",
+    roles: ["admin", "staff"],
+  },
+  "content-scheduled": {
+    href: "/admin/content?quality=scheduled&backlog=content",
     roles: ["admin", "staff"],
   },
   "photo-missing": {
@@ -24,6 +35,19 @@ export const BACKLOG_TARGETS: Record<BacklogKey, BacklogTarget> = {
     href: "/admin/coordinator/tasks?due=overdue&backlog=case",
     roles: ["admin", "staff"],
   },
+  "payment-manual": {
+    href: "/admin/payments?backlog=payment",
+    roles: ["admin", "treasurer"],
+  },
+};
+
+/** Task overview cards that have a one-at-a-time backlog focus flow. */
+export const BACKLOG_FOR_TASK_KEY: Partial<Record<TaskKey, BacklogKey>> = {
+  adoption_unassigned: "case-unassigned",
+  followup_overdue: "case-overdue",
+  content_expired: "content-expired",
+  animal_missing_photo: "photo-missing",
+  payment_pending: "payment-manual",
 };
 
 export const BACKLOG_PROGRESS_STORAGE_KEY = "hkscda.admin.backlog-progress";

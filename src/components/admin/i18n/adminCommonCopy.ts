@@ -44,7 +44,6 @@ export interface AdminCopy {
   navGroups: Record<AdminNavGroup, string>;
   navSections: Record<AdminNavSectionId, string>;
   navItems: Record<AdminNavItemId, string>;
-  navDescriptions: Record<AdminNavGroup, string>;
   layout: {
     taskOverview: string;
     languageToggle: string;
@@ -56,16 +55,25 @@ export interface AdminCopy {
       noResults: string;
       close: string;
       pendingHeading: string;
+      recentHeading: string;
+      shortcutsHeading: string;
+      pagesHeading: string;
       pendingCount: (count: number) => string;
       pendingUnavailable: string;
       taskMeta: string;
       shortcut: string;
+      shortcuts: {
+        addAnimal: string;
+        manualIntake: string;
+        addContent: string;
+      };
     };
     collapseSidebar: string;
     expandSidebar: string;
     openMenu: string;
     primaryNavigation: string;
     workspaceNavigation: string;
+    workspacePages: string;
     breadcrumb: string;
     /** The end of every admin tab title, after the page's name. */
     documentTitleSuffix: string;
@@ -244,14 +252,6 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       administration: "行政與內容",
       setup: "系統設定",
     },
-    navDescriptions: {
-      animals: "管理動物資料、領養狀態與助養動物名單。",
-      adoptions: "處理申請個案、領養配對與工作跟進。",
-      volunteers: "安排義工活動、團體查詢與實習申請。",
-      donations: "管理收款、助養承諾配對與支持者紀錄。",
-      promotion: "維護網站內容、領養資訊與團隊資料。",
-      system: "管理帳戶權限、付款方式與領養狀態設定。",
-    },
     navItems: {
       "partner-logos": "首頁伙伴標誌",
       "sponsorship-pledges": "助養收款及配對",
@@ -291,16 +291,25 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         noResults: "沒有符合的頁面",
         close: "關閉快速前往",
         pendingHeading: "有待辦的工作",
+        recentHeading: "最近開啟",
+        shortcutsHeading: "快捷動作",
+        pagesHeading: "所有頁面",
         pendingCount: (count: number) => `${count} 項待辦`,
         pendingUnavailable: "暫時未能讀取待辦數量，頁面導覽仍可使用。",
         taskMeta: "所有工作區",
         shortcut: "Ctrl / ⌘ K",
+        shortcuts: {
+          addAnimal: "新增動物",
+          manualIntake: "手動建案",
+          addContent: "新增內容",
+        },
       },
       collapseSidebar: "收合側欄",
       expandSidebar: "展開側欄",
       openMenu: "開啟選單",
       primaryNavigation: "後台主要導覽",
       workspaceNavigation: "工作區導覽",
+      workspacePages: "工作區頁面",
       breadcrumb: "導覽路徑",
       documentTitleSuffix: "HKSCDA 管理後台",
     },
@@ -472,14 +481,6 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       administration: "Administration",
       setup: "Setup",
     },
-    navDescriptions: {
-      animals: "Manage animal profiles, adoption status and animals eligible for sponsorship.",
-      adoptions: "Review applications, adoption matches and follow-up tasks.",
-      volunteers: "Coordinate volunteer activities, group enquiries and internships.",
-      donations: "Manage payments, sponsorship matching and supporter records.",
-      promotion: "Maintain website content, adoption information and team profiles.",
-      system: "Manage account access, payment methods and adoption status settings.",
-    },
     navItems: EN_NAV_ITEMS,
     layout: {
       taskOverview: "Task overview",
@@ -492,17 +493,26 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         noResults: "No matching pages",
         close: "Close quick jump",
         pendingHeading: "Work waiting",
+        recentHeading: "Recently opened",
+        shortcutsHeading: "Shortcuts",
+        pagesHeading: "All pages",
         pendingCount: (count: number) =>
           count === 1 ? "1 item waiting" : `${count} items waiting`,
         pendingUnavailable: "Task counts are temporarily unavailable; page navigation still works.",
         taskMeta: "All workspaces",
         shortcut: "Ctrl / ⌘ K",
+        shortcuts: {
+          addAnimal: "Add animal",
+          manualIntake: "Manual intake",
+          addContent: "Add content",
+        },
       },
       collapseSidebar: "Collapse sidebar",
       expandSidebar: "Expand sidebar",
       openMenu: "Open menu",
       primaryNavigation: "Admin primary navigation",
       workspaceNavigation: "Workspace navigation",
+      workspacePages: "Workspace pages",
       breadcrumb: "Breadcrumb",
       documentTitleSuffix: "HKSCDA admin",
     },

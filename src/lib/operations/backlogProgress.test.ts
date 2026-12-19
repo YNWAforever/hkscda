@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  BACKLOG_FOR_TASK_KEY,
   BACKLOG_PROGRESS_STORAGE_KEY,
   clearBacklogSkips,
   readBacklogProgress,
@@ -78,4 +79,30 @@ test("caps the remembered skipped list", () => {
   });
   expect(readBacklogSkipped("case-unassigned", "admin-1", storage)).toHaveLength(100);
   expect(readBacklogSkipped("case-unassigned", "admin-1", storage)[0]).toBe("case-30");
+});
+
+test("remembers payment and scheduled-content backlogs for their permitted roles", () => {
+  const storage = memoryStorage();
+  rememberBacklogProgress("payment-manual", {
+    actorId: "treasurer-1",
+    skipped: ["payment-1"],
+    now: Date.parse("2026-12-19T02:00:00Z"),
+    storage,
+  });
+  expect(readBacklogProgress("treasurer", "treasurer-1", storage)).toEqual({
+    key: "payment-manual",
+    href: "/admin/payments?backlog=payment",
+    updatedAt: "2026-12-19T02:00:00.000Z",
+    skipped: ["payment-1"],
+  });
+  expect(readBacklogProgress("staff", "treasurer-1", storage)).toBeNull();
+  rememberBacklogProgress("content-scheduled", {
+    actorId: "staff-1",
+    storage,
+    now: Date.parse("2026-12-19T02:00:00Z"),
+  });
+  expect(readBacklogProgress("staff", "staff-1", storage)?.href).toBe(
+    "/admin/content?quality=scheduled&backlog=content",
+  );
+  expect(BACKLOG_FOR_TASK_KEY.payment_pending).toBe("payment-manual");
 });

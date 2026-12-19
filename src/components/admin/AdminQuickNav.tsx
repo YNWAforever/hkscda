@@ -10,12 +10,19 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import type { AdminRole, AdminStatus } from "../../lib/admin/access";
+import {
+  canRoleAccessAdminArea,
+  type AdminAccessArea,
+  type AdminRole,
+  type AdminStatus,
+} from "../../lib/admin/access";
 import { taskCardTextFor } from "../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../lib/operations/queueNavigation";
 import { taskOverviewQueryOptions } from "../../lib/operations/taskOverviewQuery";
 import { useAdminLanguage } from "./adminI18n";
 import type { AdminNavigationGroup } from "./adminNav";
+import { contentWorkspaceCopy } from "./content/contentWorkspaceCopy";
+import { useAdminCopy } from "./i18n/copy";
 import { cn } from "../../lib/utils";
 
 type QuickAdmin = {
@@ -24,15 +31,29 @@ type QuickAdmin = {
   status: AdminStatus;
 };
 
+type QuickSection = "pending" | "recent" | "shortcut" | "page";
+
 type QuickEntry = {
   id: string;
   label: string;
   meta: string;
   to: string;
   pendingCount?: number;
+  section: QuickSection;
 };
 
 const QUICK_TASK_LIMIT = 8;
+const RECENT_LIMIT = 5;
+const RECENT_STORAGE_PREFIX = "hkscda.admin.quick-nav.recent";
+const CONTENT_PAGE_IDS = new Set([
+  "content",
+  "adoption-information",
+  "knowledge",
+  "governance",
+  "faq",
+  "about-pages",
+  "partner-logos",
+]);
 
 function includesQuery(value: string, query: string) {
   return value.toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -51,6 +72,7 @@ export function AdminQuickNav({
 }) {
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
+  const contentCopy = useAdminCopy(contentWorkspaceCopy);
   const quickCopy = copy.layout.quickNav;
   const inputId = useId();
   const titleId = useId();
@@ -58,6 +80,28 @@ export function AdminQuickNav({
   const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const quickAdminId = admin?.authUserId ?? "";
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!quickAdminId) {
+      setRecentIds([]);
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(`${RECENT_STORAGE_PREFIX}.${quickAdminId}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      setRecentIds(
+        Array.isArray(parsed)
+          ? parsed
+              .filter((value): value is string => typeof value === "string")
+              .slice(0, RECENT_LIMIT)
+          : [],
+      );
+    } catch {
+      setRecentIds([]);
+    }
+  }, [quickAdminId]);
 
   useEffect(() => {
     if (!admin) return;
@@ -89,7 +133,7 @@ export function AdminQuickNav({
   });
 
   const entries = useMemo<QuickEntry[]>(() => {
-    const pending =
+    const pending: QuickEntry[] =
       tasksQuery.data?.cards
         ?.slice()
         .filter((card) => card.metric.state === "ready" && card.metric.count > 0)
@@ -107,26 +151,93 @@ export function AdminQuickNav({
             meta: quickCopy.pendingCount(card.metric.state === "ready" ? card.metric.count : 0),
             to: card.href,
             pendingCount: card.metric.state === "ready" ? card.metric.count : 0,
+            section: "pending",
           };
         }) ?? [];
+    const shortcuts: QuickEntry[] = [];
+    const addShortcut = (area: AdminAccessArea, id: string, label: string, to: string) => {
+      if (admin && canRoleAccessAdminArea(admin.role, area)) {
+        shortcuts.push({
+          id,
+          label,
+          meta: quickCopy.shortcutsHeading,
+          to,
+          section: "shortcut",
+        });
+      }
+    };
+    addShortcut(
+      "animals",
+      "shortcut-add-animal",
+      quickCopy.shortcuts.addAnimal,
+      "/admin/animals/new",
+    );
+    addShortcut(
+      "manualIntake",
+      "shortcut-manual-intake",
+      quickCopy.shortcuts.manualIntake,
+      "/admin/coordinator/intake",
+    );
+    addShortcut(
+      "contentManagement",
+      "shortcut-add-content",
+      quickCopy.shortcuts.addContent,
+      "/admin/content/new",
+    );
+    const contentEntries: QuickEntry[] =
+      admin && canRoleAccessAdminArea(admin.role, "contentManagement")
+        ? [
+            {
+              id: "content-pages",
+              label: contentCopy.tabs.pages,
+              meta: copy.navGroups.promotion,
+              to: "/admin/content/pages",
+              section: "page",
+            },
+            {
+              id: "content-library",
+              label: contentCopy.tabs.library,
+              meta: copy.navGroups.promotion,
+              to: "/admin/content/library",
+              section: "page",
+            },
+            {
+              id: "content-review",
+              label: contentCopy.tabs.review,
+              meta: copy.navGroups.promotion,
+              to: "/admin/content?quality=expired",
+              section: "page",
+            },
+          ]
+        : [];
     const pages: QuickEntry[] = [
       {
         id: "task-overview",
         label: copy.layout.taskOverview,
         meta: quickCopy.taskMeta,
         to: "/admin/tasks",
+        section: "page",
       },
+      ...contentEntries,
       ...groups.flatMap((group) =>
-        group.items.map((item) => ({
-          id: item.id,
-          label: copy.navItems[item.id],
-          meta: copy.navGroups[group.id],
-          to: item.to,
-        })),
+        group.items
+          .filter((item) => !CONTENT_PAGE_IDS.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            label: copy.navItems[item.id],
+            meta: copy.navGroups[group.id],
+            to: item.to,
+            section: "page" as const,
+          })),
       ),
     ];
-    return [...pending, ...pages];
-  }, [copy, groups, language, quickCopy, tasksQuery.data?.cards]);
+    const knownEntries = [...shortcuts, ...pages];
+    const recentEntries = recentIds.flatMap((id) => {
+      const entry = knownEntries.find((candidate) => candidate.id === id);
+      return entry ? [{ ...entry, section: "recent" as const }] : [];
+    });
+    return [...pending, ...recentEntries, ...shortcuts, ...pages];
+  }, [admin, contentCopy, copy, groups, language, quickCopy, recentIds, tasksQuery.data?.cards]);
 
   const trimmedQuery = query.trim();
   const visibleEntries = useMemo(
@@ -156,6 +267,18 @@ export function AdminQuickNav({
 
   function openEntry(entry: QuickEntry | undefined) {
     if (!entry) return;
+    if (admin && !entry.id.startsWith("task:")) {
+      const next = [entry.id, ...recentIds.filter((id) => id !== entry.id)].slice(0, RECENT_LIMIT);
+      try {
+        window.localStorage.setItem(
+          `${RECENT_STORAGE_PREFIX}.${admin.authUserId}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        /* Local recents are optional. */
+      }
+      setRecentIds(next);
+    }
     close();
     if (entry.id.startsWith("task:") && entry.to.startsWith("/admin")) {
       clearDashboardQueueSearch(entry.to);
@@ -272,46 +395,56 @@ export function AdminQuickNav({
             </p>
           ) : (
             <ul aria-label={quickCopy.title} className="space-y-1">
-              {visibleEntries.map((entry, index) => (
-                <li key={entry.id}>
-                  {entry.pendingCount ? (
-                    <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                      {quickCopy.pendingHeading}
-                    </p>
-                  ) : null}
-                  <a
-                    href={entry.to}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      openEntry(entry);
-                    }}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    className={cn(
-                      "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]",
-                      index === activeIndex
-                        ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
-                        : "text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)]",
-                    )}
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{entry.label}</span>
-                      <span className="block truncate text-xs text-[var(--color-text-muted)]">
-                        {entry.meta}
+              {visibleEntries.map((entry, index) => {
+                const sectionHeading: Record<QuickSection, string> = {
+                  pending: quickCopy.pendingHeading,
+                  recent: quickCopy.recentHeading,
+                  shortcut: quickCopy.shortcutsHeading,
+                  page: quickCopy.pagesHeading,
+                };
+                const showHeading =
+                  index === 0 || visibleEntries[index - 1].section !== entry.section;
+                return (
+                  <li key={`${entry.section}:${entry.id}`}>
+                    {showHeading ? (
+                      <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                        {sectionHeading[entry.section]}
+                      </p>
+                    ) : null}
+                    <a
+                      href={entry.to}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        openEntry(entry);
+                      }}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      className={cn(
+                        "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]",
+                        index === activeIndex
+                          ? "bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
+                          : "text-[var(--color-panel)] hover:bg-[var(--color-surface-offset)]",
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{entry.label}</span>
+                        <span className="block truncate text-xs text-[var(--color-text-muted)]">
+                          {entry.meta}
+                        </span>
                       </span>
-                    </span>
-                    {entry.pendingCount ? (
-                      <span className="shrink-0 rounded-full bg-[var(--color-warning-highlight)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-warning)]">
-                        {entry.pendingCount}
-                      </span>
-                    ) : (
-                      <ArrowRight
-                        className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
-                        aria-hidden
-                      />
-                    )}
-                  </a>
-                </li>
-              ))}
+                      {entry.pendingCount ? (
+                        <span className="shrink-0 rounded-full bg-[var(--color-warning-highlight)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-warning)]">
+                          {entry.pendingCount}
+                        </span>
+                      ) : (
+                        <ArrowRight
+                          className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
+                          aria-hidden
+                        />
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

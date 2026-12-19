@@ -95,8 +95,8 @@ export type AdminNavItemId =
   | "about-pages"
   | "access-management";
 
-/** The three groups of the volunteer workspace sidebar, in the order it lists them. */
-export type AdminNavChildGroup = "daily" | "people" | "policy";
+/** The four tabs of the volunteer workspace, in the order the nav lists them. */
+export type AdminNavChildGroup = "today" | "schedule" | "people" | "settings";
 
 /**
  * A page that sits under a navigation item without being a destination of its own in the main
@@ -131,17 +131,11 @@ const VOLUNTEERS = "/admin/volunteers";
  * pages to administrators only (`volunteerPolicyManagement`).
  */
 const VOLUNTEER_CHILDREN: readonly AdminNavChild[] = [
-  { id: "overview", to: VOLUNTEERS, group: "daily", roles: DAILY_ROLES },
-  { id: "tasks", to: `${VOLUNTEERS}/tasks`, group: "daily", roles: DAILY_ROLES },
-  { id: "calendar", to: `${VOLUNTEERS}/calendar`, group: "daily", roles: DAILY_ROLES },
-  { id: "activities", to: `${VOLUNTEERS}/activities`, group: "daily", roles: DAILY_ROLES },
-  { id: "operations", to: `${VOLUNTEERS}/operations`, group: "daily", roles: DAILY_ROLES },
-  {
-    id: "group-enquiries",
-    to: `${VOLUNTEERS}/group-enquiries`,
-    group: "daily",
-    roles: DAILY_ROLES,
-  },
+  { id: "overview", to: VOLUNTEERS, group: "today", roles: DAILY_ROLES },
+  { id: "tasks", to: `${VOLUNTEERS}/tasks`, group: "today", roles: DAILY_ROLES },
+  { id: "calendar", to: `${VOLUNTEERS}/calendar`, group: "schedule", roles: DAILY_ROLES },
+  { id: "activities", to: `${VOLUNTEERS}/activities`, group: "schedule", roles: DAILY_ROLES },
+  { id: "operations", to: `${VOLUNTEERS}/operations`, group: "schedule", roles: DAILY_ROLES },
   { id: "people", to: `${VOLUNTEERS}/people`, group: "people", roles: DAILY_ROLES },
   {
     id: "qualifications",
@@ -149,28 +143,41 @@ const VOLUNTEER_CHILDREN: readonly AdminNavChild[] = [
     group: "people",
     roles: DAILY_ROLES,
   },
-  { id: "settings", to: `${VOLUNTEERS}/settings`, group: "policy", roles: POLICY_ROLES },
+  {
+    id: "group-enquiries",
+    to: `${VOLUNTEERS}/group-enquiries`,
+    group: "people",
+    roles: DAILY_ROLES,
+  },
+  { id: "settings", to: `${VOLUNTEERS}/settings`, group: "settings", roles: POLICY_ROLES },
   {
     id: "daily-settings",
     to: `${VOLUNTEERS}/daily-settings`,
-    group: "policy",
+    group: "settings",
     roles: POLICY_ROLES,
   },
-  { id: "assessments", to: `${VOLUNTEERS}/assessments`, group: "policy", roles: POLICY_ROLES },
-  { id: "sources", to: `${VOLUNTEERS}/sources`, group: "policy", roles: POLICY_ROLES },
-  { id: "simulation", to: `${VOLUNTEERS}/simulation`, group: "policy", roles: POLICY_ROLES },
+  { id: "assessments", to: `${VOLUNTEERS}/assessments`, group: "settings", roles: POLICY_ROLES },
+  { id: "sources", to: `${VOLUNTEERS}/sources`, group: "settings", roles: POLICY_ROLES },
+  { id: "simulation", to: `${VOLUNTEERS}/simulation`, group: "settings", roles: POLICY_ROLES },
 ];
 
 export const ADMIN_NAV_GROUPS: {
   id: AdminNavGroup;
   icon: LucideIcon;
   defaultItemId: AdminNavItemId;
+  /** Where the sidebar group opens when its default item is not the simplest overview. */
+  entryTo?: string;
 }[] = [
   { id: "animals", icon: Cat, defaultItemId: "cat" },
   { id: "adoptions", icon: ClipboardList, defaultItemId: "applications" },
   { id: "volunteers", icon: CalendarDays, defaultItemId: "volunteers" },
   { id: "donations", icon: HandCoins, defaultItemId: "payments" },
-  { id: "promotion", icon: Megaphone, defaultItemId: "content" },
+  {
+    id: "promotion",
+    icon: Megaphone,
+    defaultItemId: "content",
+    entryTo: "/admin/content/pages",
+  },
   { id: "system", icon: Settings2, defaultItemId: "access-management" },
 ];
 
@@ -297,7 +304,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     section: "payments",
     group: "donations",
     icon: Banknote,
-    to: "/admin?section=payments",
+    to: "/admin/payments",
   },
   {
     id: "payment-methods",
@@ -433,7 +440,7 @@ export function getAdminNavigation(
             id: group.id,
             section: NAV_GROUP_SECTION[group.id],
             icon: group.icon,
-            to: destination.to,
+            to: group.entryTo ?? destination.to,
             items,
           },
         ]

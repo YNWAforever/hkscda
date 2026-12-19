@@ -121,7 +121,7 @@ const NAV_ITEM_AREAS: Record<string, AdminAccessArea> = {
 
 const FIRST_ALLOWED_ROUTE: Record<AdminRole, string> = {
   staff: "/admin?section=cat",
-  treasurer: "/admin?section=payments",
+  treasurer: "/admin/payments",
   admin: "/admin?section=cat",
 };
 
@@ -153,6 +153,7 @@ export function getAdminAreaForLocation(input: {
   if (input.pathname === "/admin") {
     return input.section === "payments" ? "payments" : "animals";
   }
+  if (input.pathname.startsWith("/admin/payments")) return "payments";
   if (input.pathname.startsWith("/admin/sponsorships")) return "sponsorshipRead";
   if (input.pathname.startsWith("/admin/payment-methods")) return "payments";
   if (input.pathname.startsWith("/admin/animals")) return "animals";

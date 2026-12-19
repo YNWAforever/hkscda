@@ -42,7 +42,7 @@ describe("admin role access mapping", () => {
 
   test("selects the first useful landing route for each role", () => {
     expect(getFirstAllowedAdminRoute("staff")).toBe("/admin?section=cat");
-    expect(getFirstAllowedAdminRoute("treasurer")).toBe("/admin?section=payments");
+    expect(getFirstAllowedAdminRoute("treasurer")).toBe("/admin/payments");
     expect(getFirstAllowedAdminRoute("admin")).toBe("/admin?section=cat");
   });
 

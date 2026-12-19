@@ -12,3 +12,13 @@ test("finance tools are not mounted until they are opened", () => {
   expect(markup).toContain("<details");
   expect(markup).not.toContain("data-finance-tools-child");
 });
+
+test("finance tools can open immediately for the dedicated Tools view", () => {
+  const markup = renderAdminInChinese(
+    <FinanceToolsDisclosure defaultOpen>
+      <div data-finance-tools-child>Delivery jobs</div>
+    </FinanceToolsDisclosure>,
+  );
+  expect(markup).toMatch(/<details[^>]*open/);
+  expect(markup).toContain("data-finance-tools-child");
+});

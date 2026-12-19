@@ -10,80 +10,9 @@
 .volunteer-workspace * {
   box-sizing: border-box;
 }
-.vw-masthead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 28px;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-divider);
-}
-.vw-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--color-primary);
-  font-size: 18px;
-  font-weight: 750;
-}
-.vw-role {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  border: 1px solid var(--color-divider);
-  border-radius: 999px;
-  padding: 4px 12px;
-}
-.vw-layout {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
+.vw-page {
   max-width: 1600px;
   margin: 0 auto;
-}
-.vw-sidebar {
-  padding: 24px 12px;
-  border-right: 1px solid var(--color-divider);
-  background: var(--color-surface);
-}
-.vw-navigation {
-  position: sticky;
-  top: 20px;
-  display: grid;
-  gap: 28px;
-}
-.vw-nav-label {
-  padding: 0 12px 8px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-.vw-nav-link {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  text-decoration: none;
-}
-.vw-nav-link:hover {
-  color: var(--color-primary);
-  background: var(--color-primary-highlight);
-}
-.vw-nav-link[aria-current="page"] {
-  color: var(--color-primary);
-  background: var(--color-primary-highlight);
-  font-weight: 750;
-}
-.vw-nav-toggle {
-  display: none;
-}
-.vw-page {
   padding: 24px 32px 48px;
   min-width: 0;
 }
@@ -241,47 +170,11 @@
   top: 12px;
 }
 @media (max-width: 1199px) {
-  .vw-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vw-sidebar {
-    padding: 12px 24px;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-divider);
-  }
-  .vw-nav-toggle {
-    display: flex;
-    width: 100%;
-    min-height: 44px;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    color: var(--color-primary);
-    font-weight: 650;
-    font-size: 14px;
-    text-align: left;
-  }
-  .vw-navigation {
-    display: none;
-    position: static;
-    padding: 16px 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
-  }
-  .vw-navigation[data-open="true"] {
-    display: grid;
+  .vw-page {
+    padding: 20px 24px 40px;
   }
 }
 @media (max-width: 599px) {
-  .vw-masthead {
-    padding: 16px;
-  }
-  .vw-brand {
-    font-size: 16px;
-  }
-  .vw-sidebar {
-    padding: 8px 16px;
-  }
   .vw-page {
     padding: 16px 16px 32px;
   }
@@ -289,10 +182,6 @@
     flex-direction: column;
     padding: 18px 0 24px;
     gap: 12px;
-  }
-  .vw-navigation {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
   }
   .vw-content :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
     font-size: 16px;
