@@ -54,4 +54,18 @@ describe("saved filters", () => {
     expect(writeSavedFilter("content", "a1", "status=draft", blocked)).toBe(false);
     expect(clearSavedFilter("content", "a1", blocked)).toBe(false);
   });
+
+  test("strips free-text search and record identifiers from stored presets", () => {
+    const storage = memoryStorage();
+    expect(
+      writeSavedFilter(
+        "animals-cat",
+        "a1",
+        "status=available&q=private&id=00000000-0000-4000-8000-000000000001",
+        storage,
+      ),
+    ).toBe(true);
+    expect(readSavedFilter("animals-cat", "a1", storage)).toBe("status=available");
+    expect(writeSavedFilter("content", "a1", "q=private", storage)).toBe(false);
+  });
 });

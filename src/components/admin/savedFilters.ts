@@ -1,3 +1,5 @@
+import { isSavedViewScreen, sanitizeSavedViewPreset } from "./savedViewCatalog";
+
 export type SavedFilterStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const PREFIX = "hkscda.admin.saved-filters";
@@ -21,10 +23,12 @@ export function readSavedFilter(
   actorId: string,
   storage: SavedFilterStorage | null = defaultStorage(),
 ): string | null {
-  if (!actorId || !storage) return null;
+  if (!actorId || !storage || !isSavedViewScreen(screen)) return null;
   try {
     const value = storage.getItem(storageKey(screen, actorId));
-    return value && value.length <= MAX_PRESET_LENGTH ? value : null;
+    if (!value || value.length > MAX_PRESET_LENGTH) return null;
+    const safe = sanitizeSavedViewPreset(screen, value);
+    return safe || null;
   } catch {
     return null;
   }
@@ -36,10 +40,12 @@ export function writeSavedFilter(
   preset: string,
   storage: SavedFilterStorage | null = defaultStorage(),
 ): boolean {
-  if (!actorId || !storage) return false;
+  if (!actorId || !storage || !isSavedViewScreen(screen)) return false;
   if (!preset || preset.length > MAX_PRESET_LENGTH) return false;
+  const safe = sanitizeSavedViewPreset(screen, preset);
+  if (!safe) return false;
   try {
-    storage.setItem(storageKey(screen, actorId), preset);
+    storage.setItem(storageKey(screen, actorId), safe);
     return true;
   } catch {
     return false;

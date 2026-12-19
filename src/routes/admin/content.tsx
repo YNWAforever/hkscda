@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { AdminLayout } from "../../components/admin/AdminLayout";
 import { AdminRouteFallback } from "../../components/admin/AdminRouteFallback";
 import {
+  isContentDraftBacklog,
   isContentTimingReview,
   parseContentListSearch,
 } from "../../components/admin/content/contentListSearch";
@@ -22,6 +23,11 @@ const ContentTimingQueue = lazy(() =>
 const ExpiredBacklog = lazy(() =>
   import("../../components/admin/content/ExpiredBacklog").then((module) => ({
     default: module.ExpiredBacklog,
+  })),
+);
+const ContentDraftBacklog = lazy(() =>
+  import("../../components/admin/content/ContentDraftBacklog").then((module) => ({
+    default: module.ContentDraftBacklog,
   })),
 );
 
@@ -49,7 +55,9 @@ function AdminContentPlaceholder() {
   const search = Route.useSearch();
   return (
     <Suspense fallback={<AdminRouteFallback />}>
-      {isContentTimingReview(search.quality) ? (
+      {isContentDraftBacklog(search) ? (
+        <ContentDraftBacklog />
+      ) : isContentTimingReview(search.quality) ? (
         search.backlog === "content" ? (
           <ExpiredBacklog quality={search.quality} />
         ) : (

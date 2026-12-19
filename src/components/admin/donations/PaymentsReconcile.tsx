@@ -46,6 +46,7 @@ import { useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { cn } from "../../../lib/utils";
+import { ActiveFilterChips, type ActiveFilterChip } from "../ActiveFilterChips";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure, StatFigure } from "../LoadFailure";
@@ -639,6 +640,47 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
     (filters.provider !== "all" ? 1 : 0) +
     (filters.createdFrom ? 1 : 0) +
     (filters.createdTo ? 1 : 0);
+  const activeChips: ActiveFilterChip[] = [];
+  if (query.trim()) {
+    activeChips.push({
+      key: "query",
+      label: copy.filterLabels.search,
+      value: query.trim(),
+      onRemove: clearQuery,
+    });
+  }
+  if (filters.status !== "all") {
+    activeChips.push({
+      key: "status",
+      label: copy.filterLabels.status,
+      value: copy.paymentStatus[filters.status],
+      onRemove: () => changeFilter({ status: "all" }),
+    });
+  }
+  if (filters.provider !== "all") {
+    activeChips.push({
+      key: "provider",
+      label: copy.filterLabels.provider,
+      value: copy.providerNames[filters.provider],
+      onRemove: () => changeFilter({ provider: "all" }),
+    });
+  }
+  if (filters.createdFrom) {
+    activeChips.push({
+      key: "createdFrom",
+      label: copy.filterLabels.createdFrom,
+      value: filters.createdFrom,
+      onRemove: () => changeFilter({ createdFrom: "" }),
+    });
+  }
+  if (filters.createdTo) {
+    activeChips.push({
+      key: "createdTo",
+      label: copy.filterLabels.createdTo,
+      value: filters.createdTo,
+      onRemove: () => changeFilter({ createdTo: "" }),
+    });
+  }
 
   const activity = activityQuery.data?.activity;
   const financeTools = (
@@ -830,6 +872,18 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
             changeFilter(
               PAYMENTS_ROUTE.read(new URLSearchParams(preset), PAYMENT_FILTER_DEFAULTS).filters,
             );
+          }}
+        />
+        <ActiveFilterChips
+          chips={activeChips}
+          onClearAll={() => {
+            clearQuery();
+            changeFilter({
+              status: "all",
+              provider: "all",
+              createdFrom: "",
+              createdTo: "",
+            });
           }}
         />
 

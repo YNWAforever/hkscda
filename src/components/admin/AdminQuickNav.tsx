@@ -23,6 +23,9 @@ import { useAdminLanguage } from "./adminI18n";
 import type { AdminNavigationGroup } from "./adminNav";
 import { contentWorkspaceCopy } from "./content/contentWorkspaceCopy";
 import { useAdminCopy } from "./i18n/copy";
+import { pinnedViewsCopy } from "./pinnedViewsCopy";
+import { buildSavedViewHref, clearSavedViewQuery, type SavedViewScreen } from "./savedViewCatalog";
+import { usePinnedViews } from "./usePinnedViews";
 import { cn } from "../../lib/utils";
 
 type QuickAdmin = {
@@ -31,7 +34,7 @@ type QuickAdmin = {
   status: AdminStatus;
 };
 
-type QuickSection = "pending" | "recent" | "shortcut" | "page";
+type QuickSection = "pending" | "pinned" | "recent" | "shortcut" | "page";
 
 type QuickEntry = {
   id: string;
@@ -40,6 +43,7 @@ type QuickEntry = {
   to: string;
   pendingCount?: number;
   section: QuickSection;
+  pinScreen?: SavedViewScreen;
 };
 
 const QUICK_TASK_LIMIT = 8;
@@ -73,7 +77,9 @@ export function AdminQuickNav({
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
   const contentCopy = useAdminCopy(contentWorkspaceCopy);
+  const pinnedCopy = useAdminCopy(pinnedViewsCopy);
   const quickCopy = copy.layout.quickNav;
+  const pinnedViews = usePinnedViews(admin?.role, admin?.authUserId);
   const inputId = useId();
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -231,13 +237,32 @@ export function AdminQuickNav({
           })),
       ),
     ];
+    const pinnedEntries: QuickEntry[] = pinnedViews.map((view) => ({
+      id: `pin:${view.screen}`,
+      label: pinnedCopy.screens[view.screen],
+      meta: pinnedCopy.hint,
+      to: buildSavedViewHref(view.screen, view.preset),
+      section: "pinned",
+      pinScreen: view.screen,
+    }));
     const knownEntries = [...shortcuts, ...pages];
     const recentEntries = recentIds.flatMap((id) => {
       const entry = knownEntries.find((candidate) => candidate.id === id);
       return entry ? [{ ...entry, section: "recent" as const }] : [];
     });
-    return [...pending, ...recentEntries, ...shortcuts, ...pages];
-  }, [admin, contentCopy, copy, groups, language, quickCopy, recentIds, tasksQuery.data?.cards]);
+    return [...pending, ...pinnedEntries, ...recentEntries, ...shortcuts, ...pages];
+  }, [
+    admin,
+    contentCopy,
+    copy,
+    groups,
+    language,
+    pinnedCopy,
+    pinnedViews,
+    quickCopy,
+    recentIds,
+    tasksQuery.data?.cards,
+  ]);
 
   const trimmedQuery = query.trim();
   const visibleEntries = useMemo(
@@ -267,7 +292,7 @@ export function AdminQuickNav({
 
   function openEntry(entry: QuickEntry | undefined) {
     if (!entry) return;
-    if (admin && !entry.id.startsWith("task:")) {
+    if (admin && !entry.id.startsWith("task:") && !entry.id.startsWith("pin:")) {
       const next = [entry.id, ...recentIds.filter((id) => id !== entry.id)].slice(0, RECENT_LIMIT);
       try {
         window.localStorage.setItem(
@@ -280,7 +305,10 @@ export function AdminQuickNav({
       setRecentIds(next);
     }
     close();
-    if (entry.id.startsWith("task:") && entry.to.startsWith("/admin")) {
+    if (entry.pinScreen) {
+      clearSavedViewQuery(entry.pinScreen);
+      window.location.assign(entry.to);
+    } else if (entry.id.startsWith("task:") && entry.to.startsWith("/admin")) {
       clearDashboardQueueSearch(entry.to);
       window.location.assign(entry.to);
     } else void navigate({ to: entry.to });
@@ -398,6 +426,7 @@ export function AdminQuickNav({
               {visibleEntries.map((entry, index) => {
                 const sectionHeading: Record<QuickSection, string> = {
                   pending: quickCopy.pendingHeading,
+                  pinned: quickCopy.pinnedHeading,
                   recent: quickCopy.recentHeading,
                   shortcut: quickCopy.shortcutsHeading,
                   page: quickCopy.pagesHeading,

@@ -14,6 +14,7 @@ import { formatAdminNumber, pluralCount } from "../i18n/format";
 export const editorCopy = defineAdminCopy({
   zh: {
     back: "返回宣傳內容",
+    backToDrafts: "返回待審草稿",
     loading: "載入宣傳內容...",
     notFound: "找不到宣傳內容。",
     refresh: "重新整理",
@@ -220,6 +221,7 @@ export const editorCopy = defineAdminCopy({
   },
   en: {
     back: "Back to content",
+    backToDrafts: "Back to draft queue",
     loading: "Loading content...",
     notFound: "Content not found. Go back to the content list and choose another item.",
     refresh: "Refresh",

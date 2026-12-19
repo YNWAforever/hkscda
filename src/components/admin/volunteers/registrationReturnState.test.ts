@@ -52,3 +52,16 @@ test("roster detail page stays separate from the activity list page", () => {
   expect(back.searchParams.get("detail_page")).toBe("2");
   expect(back.searchParams.get("selected")).toBe(id);
 });
+
+test("volunteer backlog focus survives opening and returning from a registration", () => {
+  const state = readRegistrationReturnState(
+    new URLSearchParams("return_from=tasks&pending_scope=all&page=2&backlog=volunteer&q=private"),
+  );
+  const href = buildTaskRegistrationHref(id, state);
+  expect(href).toContain("backlog=volunteer");
+  expect(href).not.toContain("private");
+  const back = readRegistrationReturnState(new URL(href, "http://fixture.invalid").searchParams);
+  expect(buildRegistrationReturnHref(back)).toBe(
+    "/admin/volunteers/tasks?pending_scope=all&page=2&backlog=volunteer",
+  );
+});

@@ -1155,6 +1155,595 @@ describe("sprint 5b actionable queues and saved views", () => {
   );
 });
 
+describe("sprint 6a focus flows, previews, filters and pinned views", () => {
+  const emptyPersonal = (role: "admin" | "staff" | "treasurer"): Record<string, unknown> => ({
+    role,
+    myCases: { state: "ready", count: 0, items: [] },
+    myFollowups: { state: "ready", count: 0, items: [] },
+    urgentFollowups: { state: "ready", count: 0, items: [] },
+    waitingOnMe: { state: "ready", count: 0, items: [] },
+    activityTrail: { state: "ready", count: 0, items: [] },
+    completedToday: { state: "ready", total: 0, categories: [] },
+  });
+
+  async function mockTaskOverview(
+    cards: unknown[] = [],
+    role: "admin" | "staff" | "treasurer" = "admin",
+    personal = emptyPersonal(role),
+  ) {
+    await page.route("**/api/admin/task-overview", (route) =>
+      route.fulfill({ json: { cards, personal } }),
+    );
+  }
+
+  async function mockAnimalList() {
+    await page.route("**/api/admin/animals/list?*", (route) =>
+      route.fulfill({ json: { animals: [], total: 0 } }),
+    );
+  }
+
+  async function mockPayments() {
+    await page.route("**/api/admin/payments?*", (route) =>
+      route.fulfill({
+        json: {
+          payments: [],
+          receipts: [],
+          total: 0,
+          summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+        },
+      }),
+    );
+    await page.route("**/api/admin/finance/activity", (route) =>
+      route.fulfill({ json: { activity: [] } }),
+    );
+    await page.route("**/api/admin/finance/delivery-jobs?*", (route) =>
+      route.fulfill({ json: { jobs: [], total: 0, page: 1, pageSize: 25 } }),
+    );
+    await page.route("**/api/admin/donations/imports", (route) =>
+      route.fulfill({ json: { batches: [] } }),
+    );
+  }
+
+  for (const role of ["admin", "staff"] as const) {
+    test(
+      `Sprint 6A ${role} clears content drafts one at a time without publishing`,
+      async () => {
+        const first = crypto.randomUUID();
+        const second = crypto.randomUUID();
+        const stamp = "2026-12-18T02:00:00Z";
+        const drafts = [
+          {
+            id: first,
+            slug: "s6a-draft-one",
+            title: "Fixture draft one",
+            subtitle: null,
+            summary: "First draft summary",
+            coverMediaId: null,
+            coverImageUrl: null,
+            status: "draft",
+            type: "event",
+            publishedAt: null,
+            ctaLabel: null,
+            ctaUrl: null,
+            storyProfile: null,
+            latestPublicUpdate: null,
+            createdAt: stamp,
+            updatedAt: stamp,
+          },
+          {
+            id: second,
+            slug: "s6a-draft-two",
+            title: "Fixture draft two",
+            subtitle: null,
+            summary: "Second draft summary",
+            coverMediaId: null,
+            coverImageUrl: null,
+            status: "draft",
+            type: "event",
+            publishedAt: null,
+            ctaLabel: null,
+            ctaUrl: null,
+            storyProfile: null,
+            latestPublicUpdate: null,
+            createdAt: stamp,
+            updatedAt: stamp,
+          },
+        ];
+        await page.route("**/api/admin/content?*", (route) =>
+          route.fulfill({
+            json: {
+              items: drafts,
+              total: drafts.length,
+              summary: { published: 0, drafts: drafts.length, rescueStories: 0 },
+            },
+          }),
+        );
+        await mockTaskOverview();
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/content?status=draft&backlog=draft`);
+        await page.getByRole("heading", { name: "清理今日內容草稿", exact: true }).waitFor();
+        await page.getByText("Fixture draft one", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "檢視／編輯草稿", exact: true }).waitFor();
+        const skip = page.getByRole("button", { name: "暫時跳過", exact: true });
+        await skip.focus();
+        await page.keyboard.press("Enter");
+        await page.getByText("Fixture draft two", { exact: true }).waitFor();
+        await page
+          .getByRole("button", { name: "重頭審閱已跳過的草稿", exact: true })
+          .press("Enter");
+        await page.getByText("Fixture draft one", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page
+          .getByText("本頁草稿已全部跳過，請查看下一頁或重新開始。", { exact: true })
+          .waitFor();
+      },
+      TEST_TIMEOUT,
+    );
+
+    test(
+      `Sprint 6A ${role} clears pending volunteer registrations and keeps return context`,
+      async () => {
+        const first = crypto.randomUUID();
+        const second = crypto.randomUUID();
+        const activityId = crypto.randomUUID();
+        const stamp = "2026-12-18T02:00:00Z";
+        const pending = [
+          {
+            id: first,
+            activity_id: activityId,
+            contact_name: "Fixture volunteer A",
+            title: "Fixture shelter shift",
+            starts_at: stamp,
+            ends_at: "2026-12-18T04:00:00Z",
+            location: "Fixture shelter",
+            participant_count: 1,
+            capacity: 5,
+            approved_participants: 1,
+            remaining_capacity: 4,
+          },
+          {
+            id: second,
+            activity_id: activityId,
+            contact_name: "Fixture volunteer B",
+            title: "Fixture shelter shift",
+            starts_at: stamp,
+            ends_at: "2026-12-18T04:00:00Z",
+            location: "Fixture shelter",
+            participant_count: 2,
+            capacity: 5,
+            approved_participants: 1,
+            remaining_capacity: 4,
+          },
+        ];
+        await page.route("**/api/admin/volunteers/tasks", (route) =>
+          route.fulfill({
+            json: {
+              tasks: [],
+              pending,
+              notifications: [],
+              pendingCounts: {
+                upcoming: 0,
+                overdue: 0,
+                total: pending.length,
+                asOf: stamp,
+              },
+              page: 1,
+              pageSize: 25,
+              filteredTotal: pending.length,
+            },
+          }),
+        );
+        await mockTaskOverview();
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/volunteers/tasks?pending_scope=all&backlog=volunteer`);
+        await page
+          .getByRole("heading", { name: "清理今日待審批義工報名", exact: true })
+          .first()
+          .waitFor();
+        await page.getByText("Fixture volunteer A", { exact: true }).waitFor();
+        const process = page.getByRole("link", { name: "查看／處理申請", exact: true });
+        const href = await process.getAttribute("href");
+        expect(href).toContain(`/admin/volunteers/registrations/${first}`);
+        expect(href).toContain("backlog=volunteer");
+        expect(href).toContain("return_from=tasks");
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page.getByText("Fixture volunteer B", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page
+          .getByText("本頁報名已全部跳過，請查看下一頁或重新開始。", { exact: true })
+          .waitFor();
+        await page.getByRole("button", { name: "重頭審閱已跳過的報名", exact: true }).click();
+        await page.getByText("Fixture volunteer A", { exact: true }).waitFor();
+      },
+      TEST_TIMEOUT,
+    );
+
+    test(
+      `Sprint 6A ${role} access to media repair focus matches the role`,
+      async () => {
+        let writes = 0;
+        const failed = [
+          {
+            kind: "animal",
+            itemId: "animal-path-1",
+            entityId: "animal-entity-1",
+            status: "failed",
+            attempts: 3,
+            nextRetryAt: null,
+            lastErrorCode: "E_TIMEOUT",
+            createdAt: "2026-12-18T02:00:00Z",
+          },
+          {
+            kind: "content",
+            itemId: "content-path-2",
+            entityId: "content-entity-2",
+            status: "failed",
+            attempts: 1,
+            nextRetryAt: null,
+            lastErrorCode: "E_COPY",
+            createdAt: "2026-12-18T03:00:00Z",
+          },
+        ];
+        await mockAnimalList();
+        await page.route("**/api/admin/media-repairs", (route) => {
+          if (route.request().method() === "POST") {
+            writes++;
+            return route.fulfill({ json: { retried: true } });
+          }
+          return route.fulfill({
+            json: {
+              pending: 0,
+              claimed: 0,
+              failed: failed.length,
+              oldestAgeSeconds: 600,
+              items: failed,
+            },
+          });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        if (role === "staff") {
+          await page.goto(`${APP}/admin?section=cat&backlog=media`);
+          await page
+            .getByRole("alert")
+            .filter({ hasText: "只有管理員可以處理公開媒體修復。" })
+            .waitFor();
+          expect(writes).toBe(0);
+          return;
+        }
+        await page.goto(`${APP}/admin?section=cat&backlog=media`);
+        await page
+          .getByRole("heading", { name: "清理今日公開媒體修復失敗", exact: true })
+          .waitFor();
+        await page.getByText("動物相片 · 需要人手跟進", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "覆核並重試", exact: true }).press("Enter");
+        await page.getByLabel("已修復原因及重試理由").waitFor();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page.getByText("文章相片 · 需要人手跟進", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page
+          .getByText("本頁修復項目已全部跳過，請重新載入或重新開始。", { exact: true })
+          .waitFor();
+        await page.getByRole("button", { name: "重頭審閱已跳過的修復項目", exact: true }).click();
+        await page.getByText("動物相片 · 需要人手跟進", { exact: true }).waitFor();
+        expect(writes).toBe(0);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  for (const role of ["admin", "treasurer", "staff"] as const) {
+    test(
+      `Sprint 6A ${role} sponsorship proof focus respects role and does not approve on open`,
+      async () => {
+        const first = crypto.randomUUID();
+        const second = crypto.randomUUID();
+        const stamp = "2026-12-18T02:00:00Z";
+        const pledges = [
+          {
+            id: first,
+            supporterId: crypto.randomUUID(),
+            supporterName: "Fixture sponsor A",
+            supporterEmail: null,
+            monthlyTier: "100",
+            amountCents: 10000,
+            currency: "HKD",
+            language: "zh-HK",
+            status: "provisional",
+            createdAt: stamp,
+            updatedAt: stamp,
+          },
+          {
+            id: second,
+            supporterId: crypto.randomUUID(),
+            supporterName: "Fixture sponsor B",
+            supporterEmail: null,
+            monthlyTier: "100",
+            amountCents: 10000,
+            currency: "HKD",
+            language: "zh-HK",
+            status: "provisional",
+            createdAt: stamp,
+            updatedAt: stamp,
+          },
+        ];
+        let writes = 0;
+        await page.route("**/api/admin/sponsorships/pledges?*", (route) =>
+          route.fulfill({ json: { pledges, total: pledges.length } }),
+        );
+        await page.route(`**/api/admin/sponsorships/pledges/${first}`, (route) => {
+          if (route.request().method() !== "GET") {
+            writes++;
+            return route.fulfill({ status: 500, json: { error: "mutations disabled" } });
+          }
+          const proof = {
+            revision: 1,
+            id: crypto.randomUUID(),
+            pledgeId: first,
+            storagePath: null,
+            fileName: null,
+            fileType: null,
+            fileSize: null,
+            paymentMethod: "fps",
+            reference: "FIXTURE-PROOF",
+            amountCents: 10000,
+            paymentDate: "2026-12-18",
+            reviewStatus: "pending",
+            source: "public",
+            reviewedBy: null,
+            reviewedAt: null,
+            reviewNote: null,
+            createdAt: stamp,
+          };
+          return route.fulfill({
+            json: {
+              pledge: {
+                ...pledges[0],
+                notes: null,
+                supporterPhone: null,
+                contactSubmission: null,
+                preferences: [],
+                proofHistory: [proof],
+                currentProof: proof,
+                periods: [],
+                assignments: [],
+                needsAnimal: false,
+                recentAuditLog: [],
+              },
+            },
+          });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/sponsorships?proof=pending&backlog=proof`);
+        if (role === "staff") {
+          await page
+            .getByRole("alert")
+            .filter({ hasText: "只有管理員或財務人員可以核實助養憑證。" })
+            .waitFor();
+          expect(await page.getByRole("button", { name: "開啟憑證及承諾" }).count()).toBe(0);
+          expect(writes).toBe(0);
+          return;
+        }
+        await page.getByRole("heading", { name: "清理今日待核實助養憑證", exact: true }).waitFor();
+        await page.getByText("Fixture sponsor A", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "開啟憑證及承諾", exact: true }).press("Enter");
+        await page.getByText("承諾詳情", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "關閉", exact: true }).first().click();
+        await page.getByText("承諾詳情", { exact: true }).waitFor({ state: "hidden" });
+        await page.getByText("Fixture sponsor A", { exact: true }).waitFor();
+        expect(writes).toBe(0);
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page.getByText("Fixture sponsor B", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "暫時跳過", exact: true }).click();
+        await page
+          .getByText("本頁憑證已全部跳過，請查看下一頁或重新開始。", { exact: true })
+          .waitFor();
+        expect(writes).toBe(0);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  test(
+    "Sprint 6A admin uses content chips, pins a view, and opens it from Quick Jump",
+    async () => {
+      const draftId = crypto.randomUUID();
+      const stamp = "2026-12-18T02:00:00Z";
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: draftId,
+                slug: "s6a-draft",
+                title: "Fixture draft",
+                subtitle: null,
+                summary: "Draft summary",
+                coverMediaId: null,
+                coverImageUrl: null,
+                status: "draft",
+                type: "event",
+                publishedAt: null,
+                ctaLabel: null,
+                ctaUrl: null,
+                storyProfile: null,
+                latestPublicUpdate: null,
+                createdAt: stamp,
+                updatedAt: stamp,
+              },
+            ],
+            total: 1,
+            summary: { published: 0, drafts: 1, rescueStories: 0 },
+          },
+        }),
+      );
+      await mockTaskOverview();
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content?status=draft`);
+      await page.locator('select[aria-label="狀態"]').waitFor();
+      const chips = page.getByRole("group", { name: "已套用的篩選", exact: true });
+      await chips.waitFor();
+      const statusChip = chips.getByRole("button", {
+        name: "移除篩選：狀態：草稿",
+        exact: true,
+      });
+      await statusChip.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => {
+        const status = new URL(location.href).searchParams.get("status");
+        return status === null || status === "all";
+      });
+      await page.goto(`${APP}/admin/content?status=draft`);
+      await page.getByRole("button", { name: "釘選此檢視", exact: true }).click();
+      await page.getByText("已釘選至待辦總覽及快速前往。", { exact: true }).waitFor();
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { name: "已釘選檢視", exact: true }).waitFor();
+      const pinned = page.getByRole("link", { name: "宣傳內容篩選", exact: true });
+      expect(await pinned.getAttribute("href")).toBe("/admin/content?status=draft");
+      await page.keyboard.press("Control+k");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      expect((await dialog.getByText("已釘選檢視", { exact: true }).count()) > 0).toBe(true);
+      await dialog.getByRole("searchbox").fill("宣傳內容篩選");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\?status=draft$/);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("button", { name: "取消釘選：宣傳內容篩選", exact: true }).click();
+      await page
+        .getByRole("heading", { name: "已釘選檢視", exact: true })
+        .waitFor({ state: "hidden" });
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 6A staff removes animal filter chips and sees the denied sponsor-proof focus",
+    async () => {
+      await mockAnimalList();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin?section=cat&status=available&missingPhoto=true&combined=true`);
+      const chips = page.getByRole("group", { name: "已套用的篩選", exact: true });
+      await chips.waitFor();
+      await chips
+        .getByRole("button", { name: "移除篩選：狀態：可領養", exact: true })
+        .press("Enter");
+      await page.waitForFunction(() => {
+        const status = new URL(location.href).searchParams.get("status");
+        return status === null || status === "all";
+      });
+      await chips.getByRole("button", { name: "移除篩選：待補相片", exact: true }).waitFor();
+      await page.getByRole("button", { name: "清除全部篩選", exact: true }).click();
+      await page.waitForFunction(() => {
+        const params = new URL(location.href).searchParams;
+        return params.get("missingPhoto") !== "true" && params.get("combined") !== "true";
+      });
+      await page.goto(`${APP}/admin/sponsorships?proof=pending&backlog=proof`);
+      await page
+        .getByRole("alert")
+        .filter({ hasText: "只有管理員或財務人員可以核實助養憑證。" })
+        .waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 6A treasurer removes payment chips and uses the records view safely",
+    async () => {
+      await mockPayments();
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(
+        `${APP}/admin/payments?view=records&pstatus=pending&pprovider=fps&pfrom=2026-12-01`,
+      );
+      const chips = page.getByRole("group", { name: "已套用的篩選", exact: true });
+      await chips.waitFor();
+      await chips.getByRole("button", { name: "移除篩選：收款方式：FPS", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has("pprovider"));
+      await chips
+        .getByRole("button", { name: "移除篩選：收款狀態：待確認", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "清除全部篩選", exact: true }).click();
+      await page.waitForFunction(
+        () =>
+          !new URL(location.href).searchParams.has("pstatus") &&
+          !new URL(location.href).searchParams.has("pfrom"),
+      );
+      expect(new URL(page.url()).searchParams.get("view")).toBe("records");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "Sprint 6A dashboard shows queue previews and keeps a hidden queue focus link",
+    async () => {
+      const draftId = crypto.randomUUID();
+      const stamp = "2026-12-18T02:00:00Z";
+      const cards = [
+        {
+          key: "content_drafts",
+          label: "待審內容草稿",
+          guidance: "Check drafts.",
+          href: "/admin/content?status=draft",
+          metric: { state: "ready", count: 2, oldestAt: stamp },
+          previews: [
+            {
+              id: draftId,
+              title: "Preview draft",
+              subtitle: "draft",
+              at: stamp,
+              caseId: null,
+              amountCents: null,
+              provider: null,
+              kind: null,
+            },
+          ],
+        },
+        {
+          key: "adoption_unassigned",
+          label: "待分派領養個案",
+          guidance: "Check cases.",
+          href: "/admin/applications?owner=unassigned&backlog=case",
+          metric: { state: "ready", count: 3, oldestAt: stamp },
+          previews: [],
+        },
+      ];
+      await mockTaskOverview(cards, "admin", {
+        ...emptyPersonal("admin"),
+        waitingOnMe: {
+          state: "ready",
+          count: 1,
+          items: [
+            {
+              kind: "adoption_assignment",
+              id: crypto.randomUUID(),
+              label: "Fixture applicant",
+              at: stamp,
+              amountCents: null,
+              provider: null,
+            },
+          ],
+        },
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("link", { name: "Preview draft" }).waitFor();
+      expect(
+        await page.getByRole("link", { name: "Preview draft" }).getAttribute("href"),
+      ).toContain(`/admin/content/${draftId}?status=draft`);
+      await page.getByRole("link", { name: "立即處理 · 待分派領養個案", exact: true }).waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("supporter bulk selection", () => {
   test(
     "changing filters releases a slow select-all and returning keeps only the new selection",
@@ -1265,7 +1854,7 @@ describe("daily dashboard and adoption queue", () => {
               "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
             },
           });
-        fake.respond("/rest/v1/rpc/admin_task_overview", async (request) => {
+        fake.respond("/rest/v1/rpc/admin_task_overview_v2", async (request) => {
           const args = await request.json();
           expect(args.p_role).toBe(role);
           return Response.json(
@@ -1285,6 +1874,7 @@ describe("daily dashboard and adoption queue", () => {
               task_key: key,
               item_count: key === "sponsorship_followup" ? 0 : 1,
               oldest_at: stamp,
+              previews: [],
             })),
           );
         });
@@ -1394,7 +1984,16 @@ describe("daily dashboard and adoption queue", () => {
           return;
         }
         expect(await manual.count()).toBe(role === "admin" ? 1 : 0);
-        expect(await page.locator('article a[href*="pending_scope=all"]').count()).toBe(1);
+        expect(
+          await page.locator('article a[href="/admin/volunteers/tasks?pending_scope=all"]').count(),
+        ).toBe(1);
+        expect(
+          await page
+            .locator(
+              'article a[href="/admin/volunteers/tasks?pending_scope=all&backlog=volunteer"]',
+            )
+            .count(),
+        ).toBe(1);
         await page.evaluate(() =>
           sessionStorage.setItem("hkscda.admin.list.query.adoption-cases", "Old search"),
         );

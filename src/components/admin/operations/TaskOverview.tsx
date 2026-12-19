@@ -12,6 +12,7 @@ import { cn } from "../../../lib/utils";
 import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
+import { PinnedViewsSection } from "../PinnedViewsSection";
 import { operationsCopy } from "./copy";
 import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
 import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
@@ -169,6 +170,7 @@ export function TaskOverview() {
           </a>
         ))}
       </nav>
+      <PinnedViewsSection role={admin.role} actorId={admin.authUserId} />
       {query.data?.personal ? (
         <PersonalWorkOverviewView
           role={admin.role}

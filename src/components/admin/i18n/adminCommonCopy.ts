@@ -55,6 +55,7 @@ export interface AdminCopy {
       noResults: string;
       close: string;
       pendingHeading: string;
+      pinnedHeading: string;
       recentHeading: string;
       shortcutsHeading: string;
       pagesHeading: string;
@@ -291,6 +292,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         noResults: "沒有符合的頁面",
         close: "關閉快速前往",
         pendingHeading: "有待辦的工作",
+        pinnedHeading: "已釘選檢視",
         recentHeading: "最近開啟",
         shortcutsHeading: "快捷動作",
         pagesHeading: "所有頁面",
@@ -493,6 +495,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         noResults: "No matching pages",
         close: "Close quick jump",
         pendingHeading: "Work waiting",
+        pinnedHeading: "Pinned views",
         recentHeading: "Recently opened",
         shortcutsHeading: "Shortcuts",
         pagesHeading: "All pages",

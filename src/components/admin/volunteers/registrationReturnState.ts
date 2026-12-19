@@ -20,6 +20,7 @@ export function readRegistrationReturnState(params: URLSearchParams): Registrati
     pending_scope: scope === "upcoming" || scope === "overdue" ? scope : "all",
     page: String(parseListPage(params.get("page"))),
   };
+  if (params.get("backlog") === "volunteer") safeSearch.backlog = "volunteer";
   if (params.has("activity_return_return_from")) {
     const activity = readPendingActivityReturnState(params);
     const legacy = buildLegacyPendingHref(

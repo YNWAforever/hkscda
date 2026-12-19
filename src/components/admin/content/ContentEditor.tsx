@@ -217,8 +217,15 @@ export function ContentEditor({
   const timing = useAdminCopy(timingReviewCopy);
   const navigate = useNavigate();
   const fromTimingQueue = isContentTimingReview(returnSearch?.quality);
-  const fromBacklog = returnSearch?.backlog === "content";
-  const backLabel = fromBacklog ? timing.back : fromTimingQueue ? timing.back : copy.back;
+  const fromDraftBacklog = returnSearch?.backlog === "draft";
+  const fromBacklog = returnSearch?.backlog === "content" || fromDraftBacklog;
+  const backLabel = fromDraftBacklog
+    ? copy.backToDrafts
+    : fromBacklog
+      ? timing.back
+      : fromTimingQueue
+        ? timing.back
+        : copy.back;
   const [publicPreviewOpen, setPublicPreviewOpen] = useState(
     reviewTarget === timingReviewTargets.preview,
   );
@@ -405,7 +412,7 @@ export function ContentEditor({
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
       void queryClient.invalidateQueries({ queryKey: ["editorial-review", "content"] });
-      if (fromBacklog) {
+      if (fromBacklog && !(fromDraftBacklog && data.content.status === "draft")) {
         void navigate({
           to: "/admin/content",
           search: returnSearch,
@@ -451,6 +458,9 @@ export function ContentEditor({
       setPendingPublishedMedia(data.content.mediaPending ?? 0);
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      if (fromDraftBacklog) {
+        void navigate({ to: "/admin/content", search: returnSearch });
+      }
     },
     onError: (error) => {
       if (error instanceof PublishValidationError) setValidationIssues(error.issues);
@@ -822,9 +832,12 @@ export function ContentEditor({
               hash: "content-timing-results",
             });
           } else {
-            await runOperation("archive", () => archiveContent.mutateAsync()).catch(
-              () => undefined,
-            );
+            const archived = await runOperation("archive", () => archiveContent.mutateAsync())
+              .then(() => true)
+              .catch(() => false);
+            if (archived && fromDraftBacklog) {
+              void navigate({ to: "/admin/content", search: returnSearch });
+            }
           }
         }}
       />

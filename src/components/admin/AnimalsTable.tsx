@@ -22,6 +22,7 @@ import {
 } from "../../lib/animals/publicImageSources";
 import type { Animal, AnimalPublicationState } from "../../types/animal";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { ActiveFilterChips, type ActiveFilterChip } from "./ActiveFilterChips";
 import { LoadFailure } from "./LoadFailure";
 import { DataTable, type DataTableColumn } from "./DataTable";
 import { StatusPill, type StatusTone } from "./StatusBadge";
@@ -154,6 +155,56 @@ export function AnimalsTable({
   // placeholder and need a human to say which -- it cannot be derived, and
   // guessing from a name is exactly the incorrect matching the plan forbids.
   const needsSpeciesCount = filtered.filter(needsSpeciesVerification).length;
+  const activeChips: ActiveFilterChip[] = [];
+  if (state.q.trim()) {
+    activeChips.push({
+      key: "q",
+      label: text.activeFilters.search,
+      value: state.q.trim(),
+      onRemove: () => search.reset({ ...state, q: "", page: 1 }),
+    });
+  }
+  if (state.status !== "all") {
+    activeChips.push({
+      key: "status",
+      label: text.activeFilters.status,
+      value: copy.animalStatus[state.status],
+      onRemove: () => changeFilters({ status: "all" }),
+    });
+  }
+  if (state.missingPhoto) {
+    activeChips.push({
+      key: "missingPhoto",
+      label: text.activeFilters.missingPhoto,
+      onRemove: () =>
+        changeFilters({
+          missingPhoto: undefined,
+          ...(state.combined ? { combined: undefined } : {}),
+        }),
+    });
+  } else if (state.combined) {
+    activeChips.push({
+      key: "combined",
+      label: text.activeFilters.combined,
+      onRemove: () => changeFilters({ combined: undefined }),
+    });
+  }
+  if (state.attention) {
+    activeChips.push({
+      key: "attention",
+      label: text.activeFilters.attention,
+      value:
+        state.attention === "any" ? text.attention.all : text.attention.reasons[state.attention],
+      onRemove: () => changeFilters({ attention: undefined }),
+    });
+  }
+  if (state.archived) {
+    activeChips.push({
+      key: "archived",
+      label: text.activeFilters.archived,
+      onRemove: () => changeFilters({ archived: false }),
+    });
+  }
 
   /**
    * Archives instead of deleting.
@@ -444,6 +495,10 @@ export function AnimalsTable({
           </label>
         )}
       </div>
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => search.reset({ ...animalListDefaults })}
+      />
 
       {resultsState.kind === "loading" ? (
         <div role="status" className="py-12 text-center text-[var(--color-text-muted)]">

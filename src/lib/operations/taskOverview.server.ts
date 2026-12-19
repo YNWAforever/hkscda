@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole } from "../admin/access";
 import { createSupabasePersonalWorkLoader, type PersonalWorkLoader } from "./personalWork.server";
-import { taskCardText, type TaskKey } from "./taskCardText";
+import { isTaskKey, taskCardText, type TaskKey } from "./taskCardText";
 import { measureRequestStage } from "./requestTiming.server";
 
 export type { TaskKey };
@@ -17,10 +17,22 @@ export type TaskCard = {
   guidance: string;
   href: string;
   metric: TaskMetric;
+  previews?: TaskPreview[];
+};
+
+export type TaskPreview = {
+  id: string;
+  title: string | null;
+  subtitle: string | null;
+  at: string | null;
+  caseId: string | null;
+  amountCents: number | null;
+  provider: string | null;
+  kind: string | null;
 };
 
 type TaskDefinition = Pick<TaskCard, "key" | "label" | "guidance" | "href">;
-type TaskCount = { count: number; oldestAt: string | null };
+type TaskCount = { count: number; oldestAt: string | null; previews?: TaskPreview[] };
 export type TaskRepository = {
   count(key: TaskKey): Promise<TaskCount>;
   overview?(role: AdminRole): Promise<Map<TaskKey, TaskCount>>;
@@ -80,6 +92,58 @@ export function selectTaskDefinitions(role: AdminRole): TaskDefinition[] {
   return roleKeys[role].map(definitionFor);
 }
 
+function textValue(value: unknown, maxLength = 200): string | null {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : null;
+}
+
+function numberValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isSafeInteger(number) && number >= 0 ? number : null;
+}
+
+export function sanitizeTaskPreviews(raw: unknown): TaskPreview[] {
+  if (!Array.isArray(raw)) return [];
+  const previews: TaskPreview[] = [];
+  for (const item of raw.slice(0, 3)) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const id = textValue(row.id, 500);
+    if (!id) continue;
+    previews.push({
+      id,
+      title: textValue(row.title),
+      subtitle: textValue(row.subtitle, 120),
+      at: textValue(row.at, 80),
+      caseId: textValue(row.caseId, 80),
+      amountCents: numberValue(row.amountCents),
+      provider: textValue(row.provider, 40),
+      kind: textValue(row.kind, 40),
+    });
+  }
+  return previews;
+}
+
+function taskOverviewMap(data: unknown): Map<TaskKey, TaskCount> {
+  if (!Array.isArray(data)) throw new Error("Invalid task overview response");
+  const metrics = new Map<TaskKey, TaskCount>();
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const value = row as Record<string, unknown>;
+    if (typeof value.task_key !== "string" || !isTaskKey(value.task_key)) continue;
+    const count =
+      typeof value.item_count === "number" ? value.item_count : Number(value.item_count);
+    if (!Number.isSafeInteger(count) || count < 0) continue;
+    const previews = sanitizeTaskPreviews(value.previews);
+    metrics.set(value.task_key, {
+      count,
+      oldestAt: typeof value.oldest_at === "string" ? value.oldest_at : null,
+      ...(previews.length ? { previews } : {}),
+    });
+  }
+  return metrics;
+}
+
 export async function readTaskOverview(
   role: AdminRole,
   repository: TaskRepository,
@@ -111,7 +175,11 @@ export async function readTaskOverview(
             oldestAt: typeof value.oldestAt === "string" ? value.oldestAt : null,
           }
         : { state: "unavailable" };
-    return { ...card, metric };
+    return {
+      ...card,
+      metric,
+      ...(value?.previews?.length ? { previews: value.previews } : {}),
+    };
   });
 }
 
@@ -247,41 +315,35 @@ export function createSupabaseTaskRepository(
     return { count: animal.count + content.count, oldestAt };
   };
 
+  async function legacyOverview(role: AdminRole): Promise<Map<TaskKey, TaskCount>> {
+    const { data, error } = await client.rpc("admin_task_overview", { p_role: role });
+    if (!error) return taskOverviewMap(data);
+    if (error.code !== "PGRST202" && error.code !== "42883") throw error;
+    const settled = await Promise.allSettled(
+      selectTaskDefinitions(role).map(async (card) => {
+        const metric = await count(card.key);
+        return [card.key, metric] as const;
+      }),
+    );
+    const metrics = new Map<TaskKey, TaskCount>();
+    for (const result of settled) {
+      if (result.status === "fulfilled") metrics.set(result.value[0], result.value[1]);
+    }
+    return metrics;
+  }
+
   return {
     async overview(role) {
-      const { data, error } = await client.rpc("admin_task_overview", { p_role: role });
+      const { data, error } = await client.rpc("admin_task_overview_v2", { p_role: role });
       if (error) {
         // During a staggered rollout the code can reach a database before its migration.
         // Keep the old per-card fallback until the RPC exists; other errors stay unavailable.
         if (error.code === "PGRST202" || error.code === "42883") {
-          const settled = await Promise.allSettled(
-            selectTaskDefinitions(role).map(async (card) => {
-              const metric = await count(card.key);
-              return [card.key, metric] as const;
-            }),
-          );
-          const metrics = new Map<TaskKey, TaskCount>();
-          for (const result of settled) {
-            if (result.status === "fulfilled") metrics.set(result.value[0], result.value[1]);
-          }
-          return metrics;
+          return legacyOverview(role);
         }
         throw error;
       }
-      if (!Array.isArray(data)) throw new Error("Invalid task overview response");
-      const metrics = new Map<TaskKey, TaskCount>();
-      for (const row of data) {
-        if (!row || typeof row !== "object") continue;
-        const value = row as Record<string, unknown>;
-        if (typeof value.task_key !== "string") continue;
-        const itemCount =
-          typeof value.item_count === "number" ? value.item_count : Number(value.item_count);
-        metrics.set(value.task_key as TaskKey, {
-          count: itemCount,
-          oldestAt: typeof value.oldest_at === "string" ? value.oldest_at : null,
-        });
-      }
-      return metrics;
+      return taskOverviewMap(data);
     },
     count,
     personal: createSupabasePersonalWorkLoader(client, now),

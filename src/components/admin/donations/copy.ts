@@ -72,6 +72,13 @@ export const paymentsCopy = defineAdminCopy({
     providerFilterLabel: "收款方式篩選",
     createdFromLabel: "建立日期（起）",
     createdToLabel: "建立日期（迄）",
+    filterLabels: {
+      search: "搜尋",
+      status: "收款狀態",
+      provider: "收款方式",
+      createdFrom: "建立日期（起）",
+      createdTo: "建立日期（迄）",
+    },
     sortLabel: "排序",
     sortOptions: {
       created_at: "建立時間",
@@ -168,6 +175,13 @@ export const paymentsCopy = defineAdminCopy({
     providerFilterLabel: "Filter by payment method",
     createdFromLabel: "Record created from",
     createdToLabel: "Record created to",
+    filterLabels: {
+      search: "Search",
+      status: "Payment status",
+      provider: "Method",
+      createdFrom: "Created from",
+      createdTo: "Created to",
+    },
     sortLabel: "Sort payments",
     sortOptions: {
       created_at: "Record created",
