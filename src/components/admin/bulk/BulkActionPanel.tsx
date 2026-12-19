@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 
 import { cn } from "../../../lib/utils";
 
@@ -66,25 +65,23 @@ export function BulkActionPanel({
         >
           {selectedCountLabel}
         </p>
-        <Button
+        <button
           type="button"
-          variant="outline"
-          className="min-h-11"
+          className="btn-secondary min-h-11"
           disabled={previewDisabled}
           onClick={onPreview}
         >
           {busy ? processingLabel : previewLabel}
-        </Button>
+        </button>
         {recoveryId && onReload && reloadLabel ? (
-          <Button
+          <button
             type="button"
-            variant="outline"
-            className="min-h-11"
+            className="btn-secondary min-h-11"
             disabled={busy}
             onClick={onReload}
           >
             {reloadLabel}
-          </Button>
+          </button>
         ) : null}
       </div>
       {errorMessage ? (

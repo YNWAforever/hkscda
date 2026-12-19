@@ -50,6 +50,7 @@ mock.module("./api", () => ({
   fetchAdminJson: (_url: string, options: { body: string }) => fetcher(options.body),
 }));
 const { CrmContactFormatPreviewPanel } = await import("./CrmContactFormatPreviewPanel");
+const { BulkActionPanel } = await import("../bulk/BulkActionPanel");
 type Props = {
   children?: ReactNode;
   onClick?: () => Promise<void>;
@@ -60,7 +61,11 @@ function walk(n: ReactNode, out: ReactElement<Props>[] = []): ReactElement<Props
   if (Array.isArray(n)) for (const x of n) walk(x, out);
   else if (React.isValidElement<Props>(n)) {
     out.push(n);
-    walk(n.props.children, out);
+    if (n.type === BulkActionPanel) {
+      walk(BulkActionPanel(n.props as Parameters<typeof BulkActionPanel>[0]), out);
+    } else {
+      walk(n.props.children, out);
+    }
   }
   return out;
 }

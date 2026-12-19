@@ -52,6 +52,7 @@ mock.module("./api", () => ({
 }));
 const { CrmAssignmentBulkPanel } = await import("./CrmAssignmentBulkPanel");
 const { BulkReview } = await import("../bulk/BulkReview");
+const { BulkActionPanel } = await import("../bulk/BulkActionPanel");
 const storage = new Map<string, string>();
 Object.defineProperty(globalThis, "sessionStorage", {
   value: {
@@ -79,7 +80,11 @@ function walk(n: ReactNode, out: ReactElement<Props>[] = []): ReactElement<Props
   if (Array.isArray(n)) for (const x of n) walk(x, out);
   else if (React.isValidElement<Props>(n)) {
     out.push(n);
-    walk(n.props.children, out);
+    if (n.type === BulkActionPanel) {
+      walk(BulkActionPanel(n.props as Parameters<typeof BulkActionPanel>[0]), out);
+    } else {
+      walk(n.props.children, out);
+    }
   }
   return out;
 }
