@@ -23,6 +23,7 @@ import {
 } from "./adminDocumentTitle";
 import { ADMIN_NAV_SECTION_ORDER, getAdminNavigation, getActiveAdminNavItemIds } from "./adminNav";
 import type { AdminNavigationGroup, AdminSection } from "./adminNav";
+import { AdminWorkspaceNavigation } from "./AdminWorkspaceNavigation";
 import { adminLanguageTag } from "./i18n/pageLanguage";
 import { focusPageHeading } from "./focusPageHeading";
 import { readCollapsed, writeCollapsed } from "./sidebarPreference";
@@ -112,56 +113,6 @@ function NavList({
         );
       })}
     </nav>
-  );
-}
-
-function WorkspaceNavigation({
-  group,
-  activeIds,
-}: {
-  group: AdminNavigationGroup;
-  activeIds: Set<string>;
-}) {
-  const { copy } = useAdminLanguage();
-  // The volunteer workspace already owns its internal destinations and draft guard.
-  const items =
-    group.id === "volunteers"
-      ? group.items.filter((item) => item.id === "volunteers" || item.id === "internships")
-      : group.items;
-  const activeItem = group.items.find((item) => activeIds.has(item.id));
-  return (
-    <>
-      <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-        {copy.navDescriptions[group.id]}
-      </p>
-      <nav
-        aria-label={copy.layout.workspaceNavigation}
-        className="mt-3 flex max-w-full gap-2 overflow-x-auto pb-1"
-      >
-        {items.map((item) => {
-          const active =
-            activeIds.has(item.id) ||
-            (group.id === "volunteers" &&
-              item.id === "volunteers" &&
-              activeItem?.id !== "internships");
-          return (
-            <Link
-              key={item.id}
-              to={item.to}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                active
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary-highlight)] text-[var(--color-primary)]"
-                  : "border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-surface-offset)]",
-              )}
-            >
-              {copy.navItems[item.id]}
-            </Link>
-          );
-        })}
-      </nav>
-    </>
   );
 }
 
@@ -445,7 +396,12 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
                 {...trailOptions}
               />
               {activeGroup && !animalRoot && (
-                <WorkspaceNavigation group={activeGroup} activeIds={activeIds} />
+                <AdminWorkspaceNavigation
+                  group={activeGroup}
+                  activeIds={activeIds}
+                  pathname={pathname}
+                  adminRole={adminRole}
+                />
               )}
             </div>
           )}

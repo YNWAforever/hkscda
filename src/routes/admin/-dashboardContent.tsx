@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import {
   animalEditorSearch,
   animalListDefaults,
+  parseAdminListSearch,
   rememberAnimalTab,
   type AdminListSearch,
   type AnimalTabMemory,
@@ -17,6 +18,7 @@ import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFrami
 import { PhotoBacklog } from "../../components/admin/animals/PhotoBacklog";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
+import { SavedFilterControls } from "../../components/admin/SavedFilterControls";
 import type { Animal } from "../../types/animal";
 import { useAdminLanguage } from "../../components/admin/adminI18n";
 import { useAdminCopy } from "../../components/admin/i18n/copy";
@@ -64,6 +66,26 @@ export function AdminDashboardContent({
   }, [section, search]);
   const changeListState = (state: AnimalListState) => {
     onSearchChange({ section, ...state });
+  };
+  const buildAnimalPreset = () => {
+    if (!animalSection) return "";
+    const params = new URLSearchParams();
+    if (search.q) params.set("q", search.q);
+    if (search.archived) params.set("archived", "true");
+    if (search.status !== "all") params.set("status", search.status);
+    if (search.missingPhoto) params.set("missingPhoto", "true");
+    if (search.combined) params.set("combined", "true");
+    if (search.attention) params.set("attention", search.attention);
+    return params.toString();
+  };
+  const restoreAnimalPreset = (preset: string) => {
+    if (!animalSection) return;
+    const parsed = parseAdminListSearch({
+      ...Object.fromEntries(new URLSearchParams(preset)),
+      section: animalSection,
+      page: 1,
+    });
+    onSearchChange(parsed);
   };
   const { data: identity } = useQuery(adminIdentityQueryOptions());
   const canViewSupporters =
@@ -125,6 +147,14 @@ export function AdminDashboardContent({
           </Link>
         ) : null}
       </div>
+      {animalSection && (
+        <SavedFilterControls
+          screen={`animals-${animalSection}`}
+          actorId={identity?.admin.authUserId}
+          buildPreset={buildAnimalPreset}
+          onRestore={restoreAnimalPreset}
+        />
+      )}
       {animalSection ? (
         <>
           <p className="max-w-2xl text-sm text-[var(--color-text-muted)]">

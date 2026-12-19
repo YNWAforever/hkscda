@@ -12,5 +12,9 @@ test("expired backlog navigation survives route parsing", () => {
   expect(parseContentListSearch(search)).toEqual(search);
   expect(parseContentListSearch({ quality: "scheduled", backlog: "content" })).toEqual({
     quality: "scheduled",
+    backlog: "content",
+  });
+  expect(parseContentListSearch({ quality: "scheduled", backlog: "other" })).toEqual({
+    quality: "scheduled",
   });
 });

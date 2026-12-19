@@ -16,9 +16,17 @@ export type VolunteerWorkspaceGroup = AdminNavChildGroup;
 
 /** The groups the sidebar lists, in order. */
 export const VOLUNTEER_WORKSPACE_GROUPS: readonly VolunteerWorkspaceGroup[] = [
-  "daily",
+  "today",
+  "schedule",
   "people",
-  "policy",
+  "settings",
+];
+
+/** Admin-only policy tools kept behind the Settings tab's Advanced tools disclosure. */
+export const VOLUNTEER_ADVANCED_PAGES: readonly VolunteerWorkspacePage["id"][] = [
+  "assessments",
+  "sources",
+  "simulation",
 ];
 
 const volunteersItem = ADMIN_NAV_ITEMS.find((item) => item.id === "volunteers");

@@ -11,6 +11,7 @@ import type {
   NotificationDraftStatus,
 } from "../../../lib/content/types";
 import { fetchAdminJson } from "../../../lib/admin/http";
+import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import {
   parseListPage,
@@ -24,6 +25,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { STAT_UNAVAILABLE, StatFigure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
 import { StatusPill, type StatusTone } from "../StatusBadge";
+import { SavedFilterControls } from "../SavedFilterControls";
 import {
   buildContentSearchParams,
   contentStatusTone,
@@ -214,6 +216,8 @@ function ContentManagementRuntime() {
       : "all";
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
+  const identity = useQuery(adminIdentityQueryOptions());
+  const savedFilterActorId = identity.data?.admin.authUserId;
   const listState = useListQueryState({
     key: "admin-content",
     initialFilters: DEFAULT_FILTERS,
@@ -336,6 +340,18 @@ function ContentManagementRuntime() {
       onPageChange={setPage}
       fetching={contentQuery.isFetching || listState.isDebouncing}
       onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["admin-content"] })}
+      savedFilterActorId={savedFilterActorId}
+      buildSavedFilter={() => {
+        const params = new URLSearchParams();
+        CONTENT_ROUTE.write(params, filters, 1);
+        return params.toString();
+      }}
+      onRestoreSavedFilters={(preset) => {
+        const restored = CONTENT_ROUTE.read(new URLSearchParams(preset), DEFAULT_FILTERS);
+        listState.clearQuery();
+        changeFilter(restored.filters);
+        setPage(1);
+      }}
     />
   );
 }
@@ -375,6 +391,9 @@ type ContentManagementViewProps = {
   onPageChange?: (page: number) => void;
   fetching?: boolean;
   onRefresh: () => void;
+  savedFilterActorId?: string;
+  buildSavedFilter?: () => string;
+  onRestoreSavedFilters?: (preset: string) => void;
 };
 
 function ContentManagementView({
@@ -411,6 +430,9 @@ function ContentManagementView({
   onPageChange,
   fetching,
   onRefresh,
+  savedFilterActorId,
+  buildSavedFilter,
+  onRestoreSavedFilters,
 }: ContentManagementViewProps) {
   const timing = useAdminCopy(timingReviewCopy);
   const copy = useAdminCopy(managementCopy);
@@ -532,6 +554,15 @@ function ContentManagementView({
           ) : null}
         </div>
       </div>
+
+      {buildSavedFilter && onRestoreSavedFilters && (
+        <SavedFilterControls
+          screen="content"
+          actorId={savedFilterActorId}
+          buildPreset={buildSavedFilter}
+          onRestore={onRestoreSavedFilters}
+        />
+      )}
 
       <details className="text-sm">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-semibold text-[var(--color-primary)]">

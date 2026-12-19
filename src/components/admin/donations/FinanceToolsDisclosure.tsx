@@ -15,9 +15,15 @@ function currentHashOpens() {
  * deep link targets them), then stay mounted while collapsed so their drafts and queries keep
  * their state without paying for two extra data requests on every payments page load.
  */
-export function FinanceToolsDisclosure({ children }: { children: ReactNode }) {
+export function FinanceToolsDisclosure({
+  children,
+  defaultOpen = false,
+}: {
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
   const copy = useAdminCopy(paymentsCopy);
-  const opensInitially = currentHashOpens();
+  const opensInitially = defaultOpen || currentHashOpens();
   const [open, setOpen] = useState(opensInitially);
   const [mounted, setMounted] = useState(opensInitially);
 

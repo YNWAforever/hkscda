@@ -25,18 +25,14 @@ type PageText = { label: string; description: string };
 export const volunteerWorkspaceCopy = defineAdminCopy({
   zh: {
     identityChanging: "登入身份已變更，正在重新核對權限…",
-    brand: "義工營運中心",
     skipLink: "跳至頁面內容",
-    roleAdmin: "管理員工作區",
-    roleStaff: "職員工作區",
-    navigationToggle: (label: string) => `工作區導覽 · ${label}`,
-    currentPage: "目前頁面",
-    navigationLabel: "義工工作區",
     groups: {
-      daily: "日常",
+      today: "今日",
+      schedule: "排班",
       people: "人員",
-      policy: "政策",
+      settings: "設定",
     },
+    advancedTools: "進階工具",
     /** The heading and the line under it for the pages whose route asks for them. */
     intros: {
       people: {
@@ -90,18 +86,14 @@ export const volunteerWorkspaceCopy = defineAdminCopy({
   },
   en: {
     identityChanging: "Your account changed. Checking access again…",
-    brand: "Volunteer operations",
     skipLink: "Skip to page content",
-    roleAdmin: "Administrator workspace",
-    roleStaff: "Staff workspace",
-    navigationToggle: (label: string) => `Workspace navigation · ${label}`,
-    currentPage: "Current page",
-    navigationLabel: "Volunteer workspace",
     groups: {
-      daily: "Daily work",
+      today: "Today",
+      schedule: "Schedule",
       people: "People",
-      policy: "Policy",
+      settings: "Settings",
     },
+    advancedTools: "Advanced tools",
     intros: {
       people: {
         title: "Volunteer directory",

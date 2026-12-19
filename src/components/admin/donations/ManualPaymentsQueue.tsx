@@ -13,16 +13,24 @@ import { useAdminCopy } from "../i18n/copy";
 import { donationFormatCopy } from "./formatCopy";
 import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
 import { useAdminPageCopy } from "../adminPageCopy";
+import { backlogCopy } from "../content/backlogCopy";
 
 export function ManualPaymentsQueue({
   actorUserId,
   onReview,
+  focus,
 }: {
   actorUserId: string;
   onReview: (payment: AdminPaymentRow, trigger: HTMLButtonElement) => void;
+  focus?: {
+    skipped: readonly string[];
+    onSkip: (paymentId: string) => void;
+    onRestart: () => void;
+  };
 }) {
   const [page, setPage] = useState(1);
   const copy = useAdminCopy(paymentExceptionsCopy);
+  const focusCopy = useAdminCopy(backlogCopy).payments;
   const format = useAdminCopy(donationFormatCopy);
   const { pageCopy } = useAdminPageCopy();
   const size = PAYMENT_RECONCILE_PAGE_SIZE;
@@ -45,6 +53,82 @@ export function ManualPaymentsQueue({
     return <LoadFailure error={query.error} onRetry={() => void query.refetch()} />;
   if (!query.data) return <p role="status">{pageCopy.common.loading}</p>;
   const { payments, total } = query.data;
+  if (focus) {
+    const nextPayment = payments.find((payment) => !focus.skipped.includes(payment.id)) ?? null;
+    return (
+      <section aria-label={copy.manual} className="space-y-3">
+        <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
+          {focusCopy.dashboard}
+        </a>
+        <h2 className="text-xl font-semibold text-[var(--color-panel)]">{focusCopy.title}</h2>
+        <p className="text-sm text-[var(--color-text-muted)]">{focusCopy.intro}</p>
+        {nextPayment ? (
+          <article className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+            <p role="status" className="text-sm text-[var(--color-text-muted)]">
+              {focusCopy.remaining(Math.max(0, total - focus.skipped.length))}
+            </p>
+            <div className="min-w-0 break-words">
+              <p className="font-medium">{nextPayment.donation.supporter.name}</p>
+              <p className="text-sm">
+                {format.money(nextPayment.amount_cents)} · {nextPayment.provider.toUpperCase()} ·{" "}
+                {format.timestamp(nextPayment.created_at)}
+              </p>
+              {nextPayment.provider_ref && (
+                <p className="break-all text-sm">{nextPayment.provider_ref}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                type="button"
+                aria-haspopup="dialog"
+                disabled={query.isFetching}
+                onClick={(event) => onReview(nextPayment, event.currentTarget)}
+              >
+                {copy.review}
+              </Button>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={query.isFetching}
+                onClick={() => focus.onSkip(nextPayment.id)}
+              >
+                {focusCopy.skip}
+              </Button>
+              {focus.skipped.length > 0 && (
+                <Button variant="outline" type="button" onClick={focus.onRestart}>
+                  {focusCopy.restart}
+                </Button>
+              )}
+            </div>
+          </article>
+        ) : (
+          <div className="space-y-3">
+            <p role="status">{total > payments.length ? focusCopy.pageSkipped : focusCopy.empty}</p>
+            {focus.skipped.length > 0 && (
+              <Button variant="outline" type="button" onClick={focus.onRestart}>
+                {focusCopy.restart}
+              </Button>
+            )}
+          </div>
+        )}
+        <TablePager
+          page={page}
+          pageSize={size}
+          total={total}
+          onPageChange={setPage}
+          busy={query.isFetching}
+          label={copy.manual}
+        />
+        <a
+          href="/admin/payments?view=exceptions"
+          className="inline-flex min-h-11 items-center underline"
+        >
+          {focusCopy.openAll}
+        </a>
+      </section>
+    );
+  }
   return (
     <section aria-label={copy.manual} className="space-y-3">
       {total === 0 && <p role="status">{copy.manualEmpty}</p>}

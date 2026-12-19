@@ -27,37 +27,57 @@ function shell(pathname: string, props: Record<string, unknown> = {}) {
 }
 
 describe("the volunteer shell in English", () => {
-  test("shows the brand, the skip link, the role and every page of the administrator's navigation", () => {
+  test("shows the four workspace tabs and the active tab's pages", () => {
     kit.state.role = "admin";
     const markup = renderAdminInEnglish(shell("/admin/volunteers/people"));
     expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
     for (const text of [
       "Skip to page content",
       "Volunteer operations",
-      "Administrator workspace",
-      "Volunteer workspace",
-      "Daily work",
+      "Today",
+      "Schedule",
       "People",
-      "Policy",
-      "Workspace navigation · Volunteer directory",
+      "Settings",
+      "Workspace navigation",
+      "Workspace pages",
+      "Volunteer directory",
+      "Identity and qualification verification",
+      "Group enquiries",
+      "Internships",
       "Breadcrumb",
     ]) {
       expect(markup, text).toContain(text);
     }
-    for (const page of VOLUNTEER_WORKSPACE_PAGES) {
-      expect(markup, page.id).toContain(kit.html(volunteerWorkspaceCopy.en.pages[page.id].label));
-    }
   });
 
-  test("shows staff the daily operations only, in the staff workspace", () => {
+  test("keeps the policy pages behind the Settings tab and its Advanced tools disclosure", () => {
+    kit.state.role = "admin";
+    const markup = renderAdminInEnglish(shell("/admin/volunteers/settings"));
+    expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
+    for (const text of [
+      "Session policy",
+      "Daily quota",
+      "Advanced tools",
+      "Tier assessment",
+      "Venues and qualifications",
+      "Policy simulation",
+    ]) {
+      expect(markup, text).toContain(text);
+    }
+    expect(markup).toMatch(/<details[^>]*>\s*<summary[^>]*>Advanced tools<\/summary>/);
+  });
+
+  test("shows staff the three operational tabs without settings or policy tools", () => {
     kit.state.role = "staff";
     const markup = renderAdminInEnglish(shell("/admin/volunteers"));
     expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
-    expect(markup).toContain("Staff workspace");
-    expect(markup).toContain("Daily work");
+    expect(markup).toContain("Today");
+    expect(markup).toContain("Schedule");
     expect(markup).toContain("People");
-    expect(markup).not.toContain(">Policy<");
+    expect(markup).not.toContain(">Settings<");
     expect(markup).not.toContain("Session policy");
+    expect(markup).not.toContain("Advanced tools");
+    expect(markup).not.toContain("Policy simulation");
     kit.state.role = "admin";
   });
 
@@ -128,11 +148,12 @@ describe("the volunteer shell in English", () => {
     for (const text of [
       "跳至頁面內容",
       "義工營運中心",
-      "管理員工作區",
-      ">日常<",
+      ">今日<",
+      ">排班<",
       ">人員<",
-      ">政策<",
-      "工作區導覽 · 義工名冊",
+      ">設定<",
+      "工作區導覽",
+      "工作區頁面",
       "導覽路徑",
       "<h1>義工名冊</h1>",
       "<p>查找義工身份、核實資格，並查看報名與服務紀錄。</p>",
@@ -143,7 +164,9 @@ describe("the volunteer shell in English", () => {
       renderAdminInChinese(shell("/admin/volunteers/people/abc", { intro: "person" })),
     ).toContain("<h1>義工個人詳情</h1>");
     kit.state.role = "staff";
-    expect(renderAdminInChinese(shell("/admin/volunteers"))).toContain("職員工作區");
+    const staff = renderAdminInChinese(shell("/admin/volunteers"));
+    expect(staff).toContain(">今日<");
+    expect(staff).not.toContain(">設定<");
     kit.state.role = "admin";
   });
 

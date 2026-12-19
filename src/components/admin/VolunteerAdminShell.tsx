@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, HeartHandshake } from "lucide-react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { adminSessionSnapshot, subscribeAdminSession } from "../../lib/admin/sessionMemory";
 import {
@@ -14,11 +13,7 @@ import {
 import { ADMIN_IDENTITY_QUERY_KEY } from "../../lib/admin/identity";
 import { AdminLayout } from "./AdminLayout";
 import { useAdminCopy } from "./i18n/copy";
-import {
-  getVolunteerNavigation,
-  getVolunteerWorkspacePage,
-  VOLUNTEER_WORKSPACE_GROUPS,
-} from "./volunteerWorkspace";
+import { getVolunteerNavigation, getVolunteerWorkspacePage } from "./volunteerWorkspace";
 import { volunteerWorkspaceCopy } from "./volunteerWorkspaceCopy";
 import "./volunteer-workspace.css";
 
@@ -107,10 +102,6 @@ export function VolunteerWorkspaceFrame({
       stopAuth();
     };
   }, [queryClient, router]);
-  const [navigationOpen, setNavigationOpen] = useState(false);
-  const page = getVolunteerWorkspacePage(pathname);
-  const items = getVolunteerNavigation(identity?.admin.role ?? null);
-  const pageLabel = page ? copy.pages[page.id].label : undefined;
   // The shell writes the one `h1` only for a page that asks for it (`title` or `intro`); every
   // other page draws its own. The breadcrumb is `AdminLayout`'s, so it is not repeated here.
   const heading = title ?? (intro ? copy.intros[intro].title : undefined);
@@ -121,74 +112,22 @@ export function VolunteerWorkspaceFrame({
       <a className="vw-skip" href="#volunteer-page-content">
         {copy.skipLink}
       </a>
-      <div className="vw-masthead">
-        <div className="vw-brand">
-          <HeartHandshake size={22} aria-hidden="true" />
-          <span>{copy.brand}</span>
-        </div>
-        <span className="vw-role">
-          {identity?.admin.role === "admin" ? copy.roleAdmin : copy.roleStaff}
-        </span>
-      </div>
-      <div className="vw-layout">
-        <aside className="vw-sidebar">
-          <button
-            className="vw-nav-toggle"
-            type="button"
-            aria-expanded={navigationOpen}
-            aria-controls="volunteer-navigation"
-            onClick={() => setNavigationOpen(!navigationOpen)}
-          >
-            <span>{copy.navigationToggle(pageLabel ?? copy.currentPage)}</span>
-            <ChevronDown size={18} aria-hidden="true" />
-          </button>
-          <nav
-            id="volunteer-navigation"
-            className="vw-navigation"
-            data-open={navigationOpen}
-            aria-label={copy.navigationLabel}
-          >
-            {VOLUNTEER_WORKSPACE_GROUPS.map((group) => {
-              const groupItems = items.filter((item) => item.group === group);
-              if (!groupItems.length) return null;
-              return (
-                <div className="vw-nav-group" key={group}>
-                  <p className="vw-nav-label">{copy.groups[group]}</p>
-                  {groupItems.map((item) => (
-                    <Link
-                      key={item.id}
-                      to={item.to}
-                      activeOptions={{ exact: true }}
-                      aria-current={item.id === page?.id ? "page" : undefined}
-                      onClick={() => setNavigationOpen(false)}
-                      className="vw-nav-link"
-                    >
-                      <span>{copy.pages[item.id].label}</span>
-                      {item.id === page?.id && <ChevronRight size={16} aria-hidden="true" />}
-                    </Link>
-                  ))}
-                </div>
-              );
-            })}
-          </nav>
-        </aside>
-        <div className="vw-page">
-          {(heading || lead || actions) && (
-            <header className="vw-page-header">
-              <div>
-                {heading && <h1>{heading}</h1>}
-                {lead && <p>{lead}</p>}
-              </div>
-              {actions && <div className="vw-page-actions">{actions}</div>}
-            </header>
+      <div className="vw-page">
+        {(heading || lead || actions) && (
+          <header className="vw-page-header">
+            <div>
+              {heading && <h1>{heading}</h1>}
+              {lead && <p>{lead}</p>}
+            </div>
+            {actions && <div className="vw-page-actions">{actions}</div>}
+          </header>
+        )}
+        <div id="volunteer-page-content" className="vw-content" tabIndex={-1}>
+          {identityChanging ? (
+            <p role="status">{copy.identityChanging}</p>
+          ) : (
+            <div key={identityGeneration}>{children}</div>
           )}
-          <div id="volunteer-page-content" className="vw-content" tabIndex={-1}>
-            {identityChanging ? (
-              <p role="status">{copy.identityChanging}</p>
-            ) : (
-              <div key={identityGeneration}>{children}</div>
-            )}
-          </div>
         </div>
       </div>
     </div>

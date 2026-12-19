@@ -159,6 +159,9 @@ test("shows one prioritized work queue, compact my work, completed today and res
   expect(markup).toContain("Work on follow-up");
   expect(markup).toContain("Priority work");
   expect(markup).toContain("Do now");
+  expect(markup).toContain("Today&#x27;s queues");
+  expect(markup).toContain("3 queues with work · 1 clear");
+  expect(markup).toContain("Start now");
   expect(markup).toContain("Other queues");
   expect(markup).toContain("Animals needing a photo");
   expect(markup).not.toContain("Payments to reconcile");
@@ -267,4 +270,37 @@ test("renders Traditional Chinese labels", () => {
   expect(markup).toContain("立即處理");
   expect(markup).toContain("今日已完成");
   expect(markup).toContain("繼續審閱");
+});
+
+test("treasurer sees the payment focus link and manual-payment resume link", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="treasurer"
+      data={{
+        ...personal,
+        role: "treasurer",
+        urgentFollowups: { state: "ready", count: 0, items: [] },
+        waitingOnMe: { state: "ready", count: 0, items: [] },
+      }}
+      cards={[
+        {
+          key: "payment_pending",
+          label: "待對帳款項",
+          guidance: "核對付款證據及對帳資料，再逐筆確認款項。",
+          href: "/admin?section=payments#manual-confirmations",
+          metric: { state: "ready", count: 2, oldestAt: null },
+        },
+      ]}
+      progress={{
+        key: "payment-manual",
+        href: "/admin/payments?backlog=payment",
+        updatedAt: "2026-12-19T02:00:00Z",
+        skipped: [],
+      }}
+    />,
+  );
+  expect(markup).toContain("Payments to reconcile");
+  expect(markup).toContain('href="/admin/payments?backlog=payment"');
+  expect(markup).toContain("Start now");
+  expect(markup).toContain("Continue manual payment confirmations");
 });

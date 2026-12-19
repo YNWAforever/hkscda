@@ -16,6 +16,21 @@ export function oldestExpiredItem<T extends ExpiredBacklogItem>(items: T[]): T |
   );
 }
 
+export function soonestScheduledItem<
+  T extends {
+    entity_id: string;
+    effective_from?: string | null;
+  },
+>(items: T[]): T | null {
+  return (
+    [...items].sort(
+      (left, right) =>
+        (left.effective_from ?? "9999").localeCompare(right.effective_from ?? "9999") ||
+        left.entity_id.localeCompare(right.entity_id),
+    )[0] ?? null
+  );
+}
+
 export function expiredVisibility(
   item: Pick<ExpiredBacklogItem, "publication_state" | "content_class">,
 ) {

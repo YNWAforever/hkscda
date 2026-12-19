@@ -75,10 +75,18 @@ export const personalWorkCopy = defineAdminCopy({
     lastReviewed: (date: string) => `上次審閱：${date}`,
     backlogs: {
       "content-expired": "逾期待審內容",
+      "content-scheduled": "審閱已排期內容",
       "photo-missing": "待補相片動物",
       "case-unassigned": "未分派個案",
       "case-overdue": "逾期跟進",
+      "payment-manual": "確認手動收款",
     },
+    clearToday: "今日清單",
+    clearTodaySummary: (open: number, clear: number) =>
+      `${open} 個隊列有待辦 · ${clear} 個隊列已清空`,
+    clearTodayUnavailable: "部分隊列未能讀取，清單可能不完整。",
+    clearTodayProgress: "已清空的隊列",
+    startFocus: "立即處理",
   },
   en: {
     myWork: "My work",
@@ -160,9 +168,17 @@ export const personalWorkCopy = defineAdminCopy({
     lastReviewed: (date: string) => `Last reviewed: ${date}`,
     backlogs: {
       "content-expired": "expired content",
+      "content-scheduled": "scheduled content review",
       "photo-missing": "animals missing photos",
       "case-unassigned": "unassigned cases",
       "case-overdue": "overdue follow-ups",
+      "payment-manual": "manual payment confirmations",
     },
+    clearToday: "Today's queues",
+    clearTodaySummary: (open: number, clear: number) =>
+      `${open} ${open === 1 ? "queue" : "queues"} with work · ${clear} clear`,
+    clearTodayUnavailable: "Some queues could not be read, so this summary may be incomplete.",
+    clearTodayProgress: "Clear queues",
+    startFocus: "Start now",
   },
 });

@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { getVolunteerNavigation, getVolunteerWorkspacePage } from "./volunteerWorkspace";
+import {
+  VOLUNTEER_ADVANCED_PAGES,
+  VOLUNTEER_WORKSPACE_GROUPS,
+  getVolunteerNavigation,
+  getVolunteerWorkspacePage,
+} from "./volunteerWorkspace";
 
 describe("volunteer workspace navigation", () => {
-  test("groups the pages into daily work, people and policy, in that order", () => {
+  test("groups the pages into today, schedule, people and settings, in that order", () => {
     const byGroup = (role: "admin" | "staff") => {
       const groups = new Map<string, string[]>();
       for (const item of getVolunteerNavigation(role)) {
@@ -10,26 +15,29 @@ describe("volunteer workspace navigation", () => {
       }
       return [...groups.entries()];
     };
+    expect(VOLUNTEER_WORKSPACE_GROUPS).toEqual(["today", "schedule", "people", "settings"]);
     expect(byGroup("admin")).toEqual([
-      ["daily", ["overview", "tasks", "calendar", "activities", "operations", "group-enquiries"]],
-      ["people", ["people", "qualifications"]],
-      ["policy", ["settings", "daily-settings", "assessments", "sources", "simulation"]],
+      ["today", ["overview", "tasks"]],
+      ["schedule", ["calendar", "activities", "operations"]],
+      ["people", ["people", "qualifications", "group-enquiries"]],
+      ["settings", ["settings", "daily-settings", "assessments", "sources", "simulation"]],
     ]);
-    expect(byGroup("staff").map(([group]) => group)).toEqual(["daily", "people"]);
+    expect(byGroup("staff").map(([group]) => group)).toEqual(["today", "schedule", "people"]);
   });
 
   test("staff can find all operations but no policy management", () => {
     const items = getVolunteerNavigation("staff");
     expect(items.some((item) => item.id === "people")).toBe(true);
     expect(items.some((item) => item.id === "qualifications")).toBe(true);
-    expect(items.filter((item) => item.group === "policy")).toHaveLength(0);
+    expect(items.some((item) => item.group === "settings")).toBe(false);
   });
   test("admin sees all five policy destinations", () => {
     expect(
       getVolunteerNavigation("admin")
-        .filter((item) => item.group === "policy")
+        .filter((item) => item.group === "settings")
         .map((item) => item.id),
     ).toEqual(["settings", "daily-settings", "assessments", "sources", "simulation"]);
+    expect(VOLUNTEER_ADVANCED_PAGES).toEqual(["assessments", "sources", "simulation"]);
   });
   test("treasurer and an unavailable identity have no navigation", () => {
     expect(getVolunteerNavigation("treasurer")).toEqual([]);

@@ -98,7 +98,6 @@ describe("AdminLayout", () => {
     expect(markup).toContain('aria-label="快速前往"');
     expect(markup).toContain('aria-haspopup="dialog"');
     expect(markup).toContain('aria-expanded="false"');
-    expect(markup).toContain("處理申請個案、領養配對與工作跟進。");
     expect(markup).toContain("手動建案");
   });
 
@@ -157,6 +156,46 @@ describe("AdminLayout", () => {
       expect(sponsorship).toContain("Sponsorship payments and matching");
     });
 
+    test("shows the three content hub tabs instead of the page-manager list", () => {
+      role = "admin";
+      pathname = "/admin/content/pages";
+      const markup = renderAdminInEnglish(layout("content"));
+      expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
+      for (const text of ["Workspace navigation", "Pages", "Library", "Review queue"]) {
+        expect(markup, text).toContain(text);
+      }
+      expect(markup).toContain('href="/admin/content/pages"');
+      expect(markup).toContain('href="/admin/content/library"');
+      expect(markup).toContain('href="/admin/content"');
+      expect(markup).not.toContain("Adoption information");
+      expect(markup).not.toContain("Maintain website content");
+    });
+
+    test("orders the adoption workspace tabs for daily work", () => {
+      role = "admin";
+      pathname = "/admin/applications";
+      const markup = renderAdminInEnglish(layout("applications"));
+      const start = markup.indexOf('aria-label="Workspace navigation"');
+      const nav = markup.slice(start, markup.indexOf("</nav>", start));
+      expect([...nav.matchAll(/>([^<>]+)<\/a>/g)].map((match) => match[1])).toEqual([
+        "Applications",
+        "Inbox",
+        "Tasks",
+        "Manual intake",
+        "Adopters",
+        "Reports",
+      ]);
+    });
+
+    test("links the payments workspace to the dedicated Payments page", () => {
+      role = "treasurer";
+      pathname = "/admin/payments";
+      const markup = renderAdminInEnglish(layout("payments"));
+      expect(markup).toContain('href="/admin/payments"');
+      expect(markup).toContain("Donations and sponsorship</a>");
+      expect(markup).toMatch(/aria-current="page"[^>]*>Payments<\/a>/);
+    });
+
     test("gives a forbidden failure on the page a link to the first page the role can open", () => {
       pathname = "/admin";
       const forbidden = Object.assign(new Error("no"), { status: 403 });
@@ -166,7 +205,7 @@ describe("AdminLayout", () => {
         </AdminLayout>
       );
       role = "treasurer";
-      expect(renderAdminInEnglish(page)).toContain('href="/admin?section=payments"');
+      expect(renderAdminInEnglish(page)).toContain('href="/admin/payments"');
       role = "staff";
       expect(renderAdminInEnglish(page)).toContain('href="/admin?section=cat"');
       // Until the identity is known the line stands without a link to a guess.
@@ -187,7 +226,7 @@ describe("AdminLayout", () => {
         </AdminLayout>,
       );
       expect(named.match(/aria-label="Breadcrumb"/g)).toHaveLength(1);
-      expect(named).toContain('href="/admin?section=payments"');
+      expect(named).toContain('href="/admin/payments"');
       expect(named).toContain("Donations and sponsorship</a>");
       expect(named).toContain('href="/admin/supporters"');
       expect(named).toContain("Supporters</a>");
@@ -233,7 +272,7 @@ describe("AdminLayout", () => {
       );
       expect(markup).toContain("<span");
       expect(markup).toContain("Donations and sponsorship</span>");
-      expect(markup).not.toContain('href="/admin?section=payments"');
+      expect(markup).not.toContain('href="/admin/payments"');
     });
 
     test("owns the page's only main landmark", () => {
@@ -283,6 +322,36 @@ describe("AdminQuickNav", () => {
     expect(markup).toContain("All workspaces");
     expect(markup).toContain("Payments");
     expect(markup).not.toContain("Access management");
+  });
+
+  test("shows content hub entries and role-allowed shortcuts for admins", () => {
+    role = "admin";
+    const { groups } = getAdminNavigation("admin", "/admin/tasks", "tasks");
+    const markup = renderAdminInEnglish(
+      <AdminQuickNav
+        open
+        onOpenChange={() => {}}
+        groups={groups}
+        admin={{ authUserId: "admin-1", role: "admin", status: "active" }}
+      />,
+    );
+    expectNoChineseText(markup);
+    for (const text of [
+      "Shortcuts",
+      "Add animal",
+      "Manual intake",
+      "Add content",
+      "All pages",
+      "Pages",
+      "Library",
+      "Review queue",
+    ]) {
+      expect(markup, text).toContain(text);
+    }
+    expect(markup).toContain('href="/admin/content/pages"');
+    expect(markup).toContain('href="/admin/content/library"');
+    expect(markup).not.toContain("Adoption information");
+    expect(markup).not.toContain("Home page partner logos");
   });
 });
 

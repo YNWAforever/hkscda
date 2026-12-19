@@ -36,6 +36,7 @@ import { Route as AdminGovernanceRouteImport } from './routes/admin/governance'
 import { Route as AdminInternshipsRouteImport } from './routes/admin/internships'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminPaymentMethodsRouteImport } from './routes/admin/payment-methods'
+import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminResetPasswordRouteImport } from './routes/admin/reset-password'
 import { Route as AdminSponsorshipsRouteImport } from './routes/admin/sponsorships'
 import { Route as AdminSupportersRouteImport } from './routes/admin/supporters'
@@ -67,7 +68,9 @@ import { Route as AdminContentAdoptionPreviewRouteImport } from './routes/admin/
 import { Route as AdminContentAnnualReportsRouteImport } from './routes/admin/content/annual-reports'
 import { Route as AdminContentDocumentsRouteImport } from './routes/admin/content/documents'
 import { Route as AdminContentKnowledgeRouteImport } from './routes/admin/content/knowledge'
+import { Route as AdminContentLibraryRouteImport } from './routes/admin/content/library'
 import { Route as AdminContentNewRouteImport } from './routes/admin/content/new'
+import { Route as AdminContentPagesRouteImport } from './routes/admin/content/pages'
 import { Route as AdminCoordinatorAdoptersRouteImport } from './routes/admin/coordinator/adopters'
 import { Route as AdminCoordinatorAnimalsRouteImport } from './routes/admin/coordinator/animals'
 import { Route as AdminCoordinatorInboxRouteImport } from './routes/admin/coordinator/inbox'
@@ -453,6 +456,11 @@ const AdminPaymentMethodsRoute = AdminPaymentMethodsRouteImport.update({
   path: '/admin/payment-methods',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
+  id: '/admin/payments',
+  path: '/admin/payments',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminResetPasswordRoute = AdminResetPasswordRouteImport.update({
   id: '/admin/reset-password',
   path: '/admin/reset-password',
@@ -612,9 +620,19 @@ const AdminContentKnowledgeRoute = AdminContentKnowledgeRouteImport.update({
   path: '/knowledge',
   getParentRoute: () => AdminContentRoute,
 } as any)
+const AdminContentLibraryRoute = AdminContentLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AdminContentRoute,
+} as any)
 const AdminContentNewRoute = AdminContentNewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => AdminContentRoute,
+} as any)
+const AdminContentPagesRoute = AdminContentPagesRouteImport.update({
+  id: '/pages',
+  path: '/pages',
   getParentRoute: () => AdminContentRoute,
 } as any)
 const AdminCoordinatorAdoptersRoute =
@@ -2051,6 +2069,7 @@ export interface FileRoutesByFullPath {
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
+  '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
@@ -2083,7 +2102,9 @@ export interface FileRoutesByFullPath {
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
   '/admin/content/knowledge': typeof AdminContentKnowledgeRoute
+  '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
+  '/admin/content/pages': typeof AdminContentPagesRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -2360,6 +2381,7 @@ export interface FileRoutesByTo {
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
+  '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
@@ -2392,7 +2414,9 @@ export interface FileRoutesByTo {
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
   '/admin/content/knowledge': typeof AdminContentKnowledgeRoute
+  '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
+  '/admin/content/pages': typeof AdminContentPagesRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -2671,6 +2695,7 @@ export interface FileRoutesById {
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
+  '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
@@ -2703,7 +2728,9 @@ export interface FileRoutesById {
   '/admin/content/annual-reports': typeof AdminContentAnnualReportsRoute
   '/admin/content/documents': typeof AdminContentDocumentsRoute
   '/admin/content/knowledge': typeof AdminContentKnowledgeRoute
+  '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
+  '/admin/content/pages': typeof AdminContentPagesRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -2983,6 +3010,7 @@ export interface FileRouteTypes {
     | '/admin/internships'
     | '/admin/login'
     | '/admin/payment-methods'
+    | '/admin/payments'
     | '/admin/reset-password'
     | '/admin/sponsorships'
     | '/admin/supporters'
@@ -3015,7 +3043,9 @@ export interface FileRouteTypes {
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
     | '/admin/content/knowledge'
+    | '/admin/content/library'
     | '/admin/content/new'
+    | '/admin/content/pages'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -3292,6 +3322,7 @@ export interface FileRouteTypes {
     | '/admin/internships'
     | '/admin/login'
     | '/admin/payment-methods'
+    | '/admin/payments'
     | '/admin/reset-password'
     | '/admin/sponsorships'
     | '/admin/supporters'
@@ -3324,7 +3355,9 @@ export interface FileRouteTypes {
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
     | '/admin/content/knowledge'
+    | '/admin/content/library'
     | '/admin/content/new'
+    | '/admin/content/pages'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -3602,6 +3635,7 @@ export interface FileRouteTypes {
     | '/admin/internships'
     | '/admin/login'
     | '/admin/payment-methods'
+    | '/admin/payments'
     | '/admin/reset-password'
     | '/admin/sponsorships'
     | '/admin/supporters'
@@ -3634,7 +3668,9 @@ export interface FileRouteTypes {
     | '/admin/content/annual-reports'
     | '/admin/content/documents'
     | '/admin/content/knowledge'
+    | '/admin/content/library'
     | '/admin/content/new'
+    | '/admin/content/pages'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -3913,6 +3949,7 @@ export interface RootRouteChildren {
   AdminInternshipsRoute: typeof AdminInternshipsRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminPaymentMethodsRoute: typeof AdminPaymentMethodsRoute
+  AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminResetPasswordRoute: typeof AdminResetPasswordRoute
   AdminSponsorshipsRoute: typeof AdminSponsorshipsRoute
   AdminSupportersRoute: typeof AdminSupportersRouteWithChildren
@@ -4268,6 +4305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPaymentMethodsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/payments': {
+      id: '/admin/payments'
+      path: '/admin/payments'
+      fullPath: '/admin/payments'
+      preLoaderRoute: typeof AdminPaymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/reset-password': {
       id: '/admin/reset-password'
       path: '/admin/reset-password'
@@ -4485,11 +4529,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminContentKnowledgeRouteImport
       parentRoute: typeof AdminContentRoute
     }
+    '/admin/content/library': {
+      id: '/admin/content/library'
+      path: '/library'
+      fullPath: '/admin/content/library'
+      preLoaderRoute: typeof AdminContentLibraryRouteImport
+      parentRoute: typeof AdminContentRoute
+    }
     '/admin/content/new': {
       id: '/admin/content/new'
       path: '/new'
       fullPath: '/admin/content/new'
       preLoaderRoute: typeof AdminContentNewRouteImport
+      parentRoute: typeof AdminContentRoute
+    }
+    '/admin/content/pages': {
+      id: '/admin/content/pages'
+      path: '/pages'
+      fullPath: '/admin/content/pages'
+      preLoaderRoute: typeof AdminContentPagesRouteImport
       parentRoute: typeof AdminContentRoute
     }
     '/admin/coordinator/adopters': {
@@ -6288,7 +6346,9 @@ interface AdminContentRouteChildren {
   AdminContentAnnualReportsRoute: typeof AdminContentAnnualReportsRoute
   AdminContentDocumentsRoute: typeof AdminContentDocumentsRoute
   AdminContentKnowledgeRoute: typeof AdminContentKnowledgeRoute
+  AdminContentLibraryRoute: typeof AdminContentLibraryRoute
   AdminContentNewRoute: typeof AdminContentNewRoute
+  AdminContentPagesRoute: typeof AdminContentPagesRoute
 }
 
 const AdminContentRouteChildren: AdminContentRouteChildren = {
@@ -6301,7 +6361,9 @@ const AdminContentRouteChildren: AdminContentRouteChildren = {
   AdminContentAnnualReportsRoute: AdminContentAnnualReportsRoute,
   AdminContentDocumentsRoute: AdminContentDocumentsRoute,
   AdminContentKnowledgeRoute: AdminContentKnowledgeRoute,
+  AdminContentLibraryRoute: AdminContentLibraryRoute,
   AdminContentNewRoute: AdminContentNewRoute,
+  AdminContentPagesRoute: AdminContentPagesRoute,
 }
 
 const AdminContentRouteWithChildren = AdminContentRoute._addFileChildren(
@@ -7081,6 +7143,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminInternshipsRoute: AdminInternshipsRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminPaymentMethodsRoute: AdminPaymentMethodsRoute,
+  AdminPaymentsRoute: AdminPaymentsRoute,
   AdminResetPasswordRoute: AdminResetPasswordRoute,
   AdminSponsorshipsRoute: AdminSponsorshipsRoute,
   AdminSupportersRoute: AdminSupportersRouteWithChildren,

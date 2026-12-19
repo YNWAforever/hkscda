@@ -6,7 +6,11 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { rememberBacklogProgress } from "../../../lib/operations/backlogProgress";
 import type { ContentDetail } from "../../../lib/content/types";
-import { expiredVisibility, oldestExpiredItem } from "../../../lib/content/expiredBacklog";
+import {
+  expiredVisibility,
+  oldestExpiredItem,
+  soonestScheduledItem,
+} from "../../../lib/content/expiredBacklog";
 import type { ReviewQueueRow } from "../../../lib/contentReview/service";
 import { Button } from "../../ui/button";
 import { useAdminLanguage } from "../adminI18n";
@@ -20,8 +24,16 @@ import { backlogCopy } from "./backlogCopy";
 
 type ContentResponse = { content: ContentDetail };
 
-export function ExpiredBacklog() {
-  const copy = useAdminCopy(backlogCopy).content;
+export function ExpiredBacklog({
+  quality = "expired",
+}: {
+  quality?: "expired" | "scheduled";
+} = {}) {
+  const allCopy = useAdminCopy(backlogCopy);
+  const expiredCopy = allCopy.content;
+  const scheduledCopy = allCopy.contentScheduled;
+  const copy = quality === "scheduled" ? scheduledCopy : expiredCopy;
+  const progressKey = quality === "scheduled" ? "content-scheduled" : "content-expired";
   const { language } = useAdminLanguage();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -31,14 +43,17 @@ export function ExpiredBacklog() {
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const queue = useQuery({
-    queryKey: ["editorial-review", "content", "expired", "backlog"],
+    queryKey: ["editorial-review", "content", quality, "backlog"],
     queryFn: ({ signal }) =>
       fetchAdminJson<{ items: ReviewQueueRow[]; total: number }>(
-        "/api/admin/content-review?kind=content&quality=expired&page=1",
+        `/api/admin/content-review?kind=content&quality=${quality}&page=1`,
         { signal },
       ),
   });
-  const item = oldestExpiredItem(queue.data?.items ?? []);
+  const item =
+    quality === "scheduled"
+      ? soonestScheduledItem(queue.data?.items ?? [])
+      : oldestExpiredItem(queue.data?.items ?? []);
   const detail = useQuery({
     queryKey: ["admin-content-detail", item?.entity_id, "backlog"],
     enabled: item != null,
@@ -64,8 +79,8 @@ export function ExpiredBacklog() {
         method: action === "archive" ? "POST" : "PUT",
         body: JSON.stringify(body),
       });
-      await queryClient.invalidateQueries({ queryKey: ["editorial-review", "content", "expired"] });
-      rememberBacklogProgress("content-expired", { actorId });
+      await queryClient.invalidateQueries({ queryKey: ["editorial-review", "content", quality] });
+      rememberBacklogProgress(progressKey, { actorId });
       setMode("review");
       setMessage(copy.saved);
     } catch {
@@ -96,9 +111,13 @@ export function ExpiredBacklog() {
           <p>{copy.remaining(queue.data?.total ?? 1)}</p>
           <h2 className="text-xl font-semibold">{item.title}</h2>
           <p className="font-medium">{visibility ? copy.visibility[visibility] : ""}</p>
-          {item.effective_until && (
-            <p>{copy.expired(formatAdminDateTime(item.effective_until, language))}</p>
-          )}
+          {quality === "scheduled"
+            ? item.effective_from && (
+                <p>{scheduledCopy.starts(formatAdminDateTime(item.effective_from, language))}</p>
+              )
+            : item.effective_until && (
+                <p>{expiredCopy.expired(formatAdminDateTime(item.effective_until, language))}</p>
+              )}
           {detail.error && (
             <LoadFailure error={detail.error} onRetry={() => void detail.refetch()} />
           )}
@@ -107,11 +126,11 @@ export function ExpiredBacklog() {
             <Button
               type="button"
               onClick={() => {
-                rememberBacklogProgress("content-expired", { actorId });
+                rememberBacklogProgress(progressKey, { actorId });
                 void navigate({
                   to: "/admin/content/$id",
                   params: { id: item.entity_id },
-                  search: { quality: "expired", backlog: "content" },
+                  search: { quality, backlog: "content" },
                   hash: "content-panel-basic",
                 });
               }}

@@ -1,5 +1,6 @@
 import type { AdminLanguage } from "../../lib/admin/language";
 import { adminCommonCopy } from "./i18n/adminCommonCopy";
+import { contentWorkspaceCopy } from "./content/contentWorkspaceCopy";
 import {
   ADMIN_NAV_GROUPS,
   ADMIN_NAV_ITEMS,
@@ -100,10 +101,36 @@ export function breadcrumbTrail(
 
   const group = ADMIN_NAV_GROUPS.find((candidate) => candidate.id === item.group);
   const groupDefault = ADMIN_NAV_ITEMS.find((candidate) => candidate.id === group?.defaultItemId);
+  const groupTo =
+    options.groupTo === null
+      ? undefined
+      : (options.groupTo ?? group?.entryTo ?? groupDefault?.to ?? item.to);
+
+  // The content hub's Pages and Library directories live under the content item without
+  // competing with the promotional-content list that the item itself opens.
+  const contentHubTab =
+    item.id === "content"
+      ? path === "/admin/content/pages"
+        ? "pages"
+        : path === "/admin/content/library"
+          ? "library"
+          : null
+      : null;
+  if (contentHubTab) {
+    const trail: BreadcrumbCrumb[] = [
+      { label: copy.navGroups[item.group], to: groupTo },
+      { label: contentWorkspaceCopy[language].tabs[contentHubTab] },
+    ];
+    const name = truncateRecordName(recordName);
+    if (name) trail.push({ label: name });
+    trail[trail.length - 1] = { label: trail[trail.length - 1].label };
+    return trail;
+  }
+
   const trail: BreadcrumbCrumb[] = [
     {
       label: copy.navGroups[item.group],
-      to: options.groupTo === null ? undefined : (options.groupTo ?? groupDefault?.to ?? item.to),
+      to: groupTo,
     },
     { label: copy.navItems[item.id], to: item.to },
   ];

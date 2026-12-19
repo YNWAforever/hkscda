@@ -18,7 +18,7 @@ export function waitingItemHref(item: PersonalWaitingItem) {
         : "/admin/coordinator/tasks?due=upcoming&openOnly=true";
     }
     case "payment_pending":
-      return "/admin?section=payments#manual-confirmations";
+      return "/admin/payments?backlog=payment";
     case "sponsorship_proof_pending":
       return "/admin/sponsorships?proof=pending";
   }

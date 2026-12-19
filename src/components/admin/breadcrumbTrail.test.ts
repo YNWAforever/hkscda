@@ -151,13 +151,22 @@ describe("breadcrumbTrail", () => {
     expect(
       breadcrumbTrail("/admin/supporters", "en", null, { ...options, groupTo: null })[0].to,
     ).toBeUndefined();
-    expect(breadcrumbTrail("/admin/supporters", "en", null, options)[0].to).toBe(
-      "/admin?section=payments",
-    );
+    expect(breadcrumbTrail("/admin/supporters", "en", null, options)[0].to).toBe("/admin/payments");
   });
 
   test("trims the record name", () => {
     expect(breadcrumbTrail("/admin/supporters/s1", "en", "  Mimi  ").at(-1)?.label).toBe("Mimi");
+  });
+
+  test("names the Content hub directories under the Website content group", () => {
+    const pages = breadcrumbTrail("/admin/content/pages", "en");
+    expect(pages.map((crumb) => crumb.label)).toEqual(["Website content", "Pages"]);
+    expect(pages[0].to).toBe("/admin/content/pages");
+    expect(pages[1].to).toBeUndefined();
+
+    const library = breadcrumbTrail("/admin/content/library", "zh");
+    expect(library.map((crumb) => crumb.label)).toEqual(["網站內容", "文件與媒體"]);
+    expect(library.at(-1)?.to).toBeUndefined();
   });
 
   describe("long names", () => {
