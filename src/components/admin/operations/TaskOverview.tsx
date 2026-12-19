@@ -156,6 +156,7 @@ export function TaskOverview() {
             ? [actions.transfers, "/admin?section=payments#unmatched-transfers"]
             : [actions.volunteers, "/admin/volunteers"],
         ]),
+    [actions.actionCenter, "/admin/operations"],
   ];
   return (
     <>

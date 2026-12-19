@@ -35,6 +35,7 @@ import { Route as AdminFaqRouteImport } from './routes/admin/faq'
 import { Route as AdminGovernanceRouteImport } from './routes/admin/governance'
 import { Route as AdminInternshipsRouteImport } from './routes/admin/internships'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
+import { Route as AdminOperationsRouteImport } from './routes/admin/operations'
 import { Route as AdminPaymentMethodsRouteImport } from './routes/admin/payment-methods'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminResetPasswordRouteImport } from './routes/admin/reset-password'
@@ -110,6 +111,7 @@ import { Route as ApiAdminInternshipsRouteImport } from './routes/api/admin/inte
 import { Route as ApiAdminKnowledgeRouteImport } from './routes/api/admin/knowledge'
 import { Route as ApiAdminMeRouteImport } from './routes/api/admin/me'
 import { Route as ApiAdminMediaRepairsRouteImport } from './routes/api/admin/media-repairs'
+import { Route as ApiAdminOperationsRouteImport } from './routes/api/admin/operations'
 import { Route as ApiAdminPaymentMethodsRouteImport } from './routes/api/admin/payment-methods'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin/payments'
 import { Route as ApiAdminReceiptsRouteImport } from './routes/api/admin/receipts'
@@ -449,6 +451,11 @@ const AdminInternshipsRoute = AdminInternshipsRouteImport.update({
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/admin/login',
   path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminOperationsRoute = AdminOperationsRouteImport.update({
+  id: '/admin/operations',
+  path: '/admin/operations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminPaymentMethodsRoute = AdminPaymentMethodsRouteImport.update({
@@ -840,6 +847,11 @@ const ApiAdminMeRoute = ApiAdminMeRouteImport.update({
 const ApiAdminMediaRepairsRoute = ApiAdminMediaRepairsRouteImport.update({
   id: '/api/admin/media-repairs',
   path: '/api/admin/media-repairs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminOperationsRoute = ApiAdminOperationsRouteImport.update({
+  id: '/api/admin/operations',
+  path: '/api/admin/operations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminPaymentMethodsRoute = ApiAdminPaymentMethodsRouteImport.update({
@@ -2068,6 +2080,7 @@ export interface FileRoutesByFullPath {
   '/admin/governance': typeof AdminGovernanceRoute
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
@@ -2144,6 +2157,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
@@ -2380,6 +2394,7 @@ export interface FileRoutesByTo {
   '/admin/governance': typeof AdminGovernanceRoute
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
@@ -2456,6 +2471,7 @@ export interface FileRoutesByTo {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
@@ -2694,6 +2710,7 @@ export interface FileRoutesById {
   '/admin/governance': typeof AdminGovernanceRoute
   '/admin/internships': typeof AdminInternshipsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
@@ -2770,6 +2787,7 @@ export interface FileRoutesById {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
@@ -3009,6 +3027,7 @@ export interface FileRouteTypes {
     | '/admin/governance'
     | '/admin/internships'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
@@ -3085,6 +3104,7 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
@@ -3321,6 +3341,7 @@ export interface FileRouteTypes {
     | '/admin/governance'
     | '/admin/internships'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
@@ -3397,6 +3418,7 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
@@ -3634,6 +3656,7 @@ export interface FileRouteTypes {
     | '/admin/governance'
     | '/admin/internships'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
@@ -3710,6 +3733,7 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
@@ -3948,6 +3972,7 @@ export interface RootRouteChildren {
   AdminGovernanceRoute: typeof AdminGovernanceRoute
   AdminInternshipsRoute: typeof AdminInternshipsRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminOperationsRoute: typeof AdminOperationsRoute
   AdminPaymentMethodsRoute: typeof AdminPaymentMethodsRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminResetPasswordRoute: typeof AdminResetPasswordRoute
@@ -3995,6 +4020,7 @@ export interface RootRouteChildren {
   ApiAdminKnowledgeRoute: typeof ApiAdminKnowledgeRoute
   ApiAdminMeRoute: typeof ApiAdminMeRoute
   ApiAdminMediaRepairsRoute: typeof ApiAdminMediaRepairsRoute
+  ApiAdminOperationsRoute: typeof ApiAdminOperationsRoute
   ApiAdminPaymentMethodsRoute: typeof ApiAdminPaymentMethodsRouteWithChildren
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRouteWithChildren
   ApiAdminReceiptsRoute: typeof ApiAdminReceiptsRouteWithChildren
@@ -4296,6 +4322,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/login'
       fullPath: '/admin/login'
       preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/operations': {
+      id: '/admin/operations'
+      path: '/admin/operations'
+      fullPath: '/admin/operations'
+      preLoaderRoute: typeof AdminOperationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/payment-methods': {
@@ -4821,6 +4854,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/media-repairs'
       fullPath: '/api/admin/media-repairs'
       preLoaderRoute: typeof ApiAdminMediaRepairsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/operations': {
+      id: '/api/admin/operations'
+      path: '/api/admin/operations'
+      fullPath: '/api/admin/operations'
+      preLoaderRoute: typeof ApiAdminOperationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/payment-methods': {
@@ -7142,6 +7182,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminGovernanceRoute: AdminGovernanceRoute,
   AdminInternshipsRoute: AdminInternshipsRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminOperationsRoute: AdminOperationsRoute,
   AdminPaymentMethodsRoute: AdminPaymentMethodsRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
   AdminResetPasswordRoute: AdminResetPasswordRoute,
@@ -7191,6 +7232,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminKnowledgeRoute: ApiAdminKnowledgeRoute,
   ApiAdminMeRoute: ApiAdminMeRoute,
   ApiAdminMediaRepairsRoute: ApiAdminMediaRepairsRoute,
+  ApiAdminOperationsRoute: ApiAdminOperationsRoute,
   ApiAdminPaymentMethodsRoute: ApiAdminPaymentMethodsRouteWithChildren,
   ApiAdminPaymentsRoute: ApiAdminPaymentsRouteWithChildren,
   ApiAdminReceiptsRoute: ApiAdminReceiptsRouteWithChildren,

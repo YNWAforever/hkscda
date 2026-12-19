@@ -150,6 +150,7 @@ export function getAdminAreaForLocation(input: {
   section?: AdminDashboardSection;
 }): AdminAccessArea {
   if (input.pathname === "/admin/tasks") return "taskOverview";
+  if (input.pathname === "/admin/operations") return "taskOverview";
   if (input.pathname === "/admin") {
     return input.section === "payments" ? "payments" : "animals";
   }

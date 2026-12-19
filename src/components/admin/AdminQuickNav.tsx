@@ -266,6 +266,13 @@ export function AdminQuickNav({
         to: "/admin/tasks",
         section: "page",
       },
+      {
+        id: "operations",
+        label: copy.layout.actionCenter,
+        meta: quickCopy.actionCenterMeta,
+        to: "/admin/operations",
+        section: "page",
+      },
       ...contentEntries,
       ...groups.flatMap((group) =>
         group.items

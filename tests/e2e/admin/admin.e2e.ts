@@ -5243,3 +5243,437 @@ describe("animal editor follow-up regressions", () => {
     TEST_TIMEOUT,
   );
 });
+
+describe("action center and operation undo", () => {
+  type BulkItemStatus = "pending" | "succeeded" | "skipped" | "conflict" | "failed";
+  type TagItem = {
+    entityId: string;
+    status: BulkItemStatus;
+    reasonCode: string | null;
+    beforeTags: string[];
+    afterTags: string[];
+    expectedVersion: number | null;
+  };
+
+  async function signInEnglish(email: string) {
+    await page.goto(`${APP}/admin/login`);
+    await page.getByRole("button", { name: "English" }).click();
+    await signIn(email);
+  }
+
+  test(
+    "admin reviews partial work, retries pending items, and undoes the batch",
+    async () => {
+      const now = Date.now();
+      const createdAt = new Date(now - 60_000).toISOString();
+      const expiresAt = new Date(now + 3_600_000).toISOString();
+      const tagOperationId = "c1000000-0000-4000-8000-000000000001";
+      const reviewOperationId = "c1000000-0000-4000-8000-000000000002";
+      const tagState = {
+        undoneAt: null as string | null,
+        applyCalls: 0,
+        undoRpcCalls: 0,
+        items: [
+          {
+            entityId: "d1000000-0000-4000-8000-000000000001",
+            status: "pending" as BulkItemStatus,
+            reasonCode: null,
+            beforeTags: ["old"],
+            afterTags: ["old", "reviewed"],
+            expectedVersion: 1,
+          },
+          {
+            entityId: "d1000000-0000-4000-8000-000000000002",
+            status: "succeeded" as BulkItemStatus,
+            reasonCode: null,
+            beforeTags: [],
+            afterTags: ["reviewed"],
+            expectedVersion: 2,
+          },
+        ] satisfies TagItem[],
+      };
+      const counts = () => ({
+        pendingCount: tagState.items.filter((item) => item.status === "pending").length,
+        succeededCount: tagState.items.filter((item) => item.status === "succeeded").length,
+      });
+      const tagRaw = () => ({
+        operationId: tagOperationId,
+        tag: "reviewed",
+        filterHash: "a".repeat(64),
+        createdAt,
+        expiresAt,
+        state: counts().pendingCount > 0 ? "partial" : "done",
+        items: tagState.items,
+      });
+      const tagSummary = () => {
+        const current = counts();
+        return {
+          id: tagOperationId,
+          kind: "crm_tag",
+          createdAt,
+          expiresAt,
+          targetLabel: "reviewed",
+          totalCount: 2,
+          pendingCount: current.pendingCount,
+          succeededCount: current.succeededCount,
+          skippedCount: 0,
+          conflictCount: 0,
+          failedCount: 0,
+          undoSupported: true,
+          undoneAt: tagState.undoneAt,
+          revertedCount: tagState.undoneAt ? 2 : 0,
+          canRetry: current.pendingCount > 0 && !tagState.undoneAt,
+          canUndo: current.succeededCount > 0 && !tagState.undoneAt,
+        };
+      };
+      const reviewSummary = {
+        id: reviewOperationId,
+        kind: "animal_review",
+        createdAt,
+        expiresAt,
+        targetLabel: null,
+        totalCount: 2,
+        pendingCount: 0,
+        succeededCount: 1,
+        skippedCount: 0,
+        conflictCount: 1,
+        failedCount: 0,
+        undoSupported: false,
+        undoneAt: null,
+        revertedCount: 0,
+        canRetry: false,
+        canUndo: false,
+      };
+
+      fake.respond("/rest/v1/rpc/list_admin_bulk_operations", () =>
+        Response.json([tagSummary(), reviewSummary]),
+      );
+      fake.respond("/rest/v1/rpc/get_crm_tag_bulk_operation", async (request) => {
+        const { p_actor, p_operation } = (await request.json()) as {
+          p_actor: string;
+          p_operation: string;
+        };
+        expect(p_actor).toBe(ACCOUNTS.admin!.id);
+        expect(p_operation).toBe(tagOperationId);
+        return Response.json(tagRaw());
+      });
+      fake.respond("/rest/v1/rpc/apply_crm_tag_bulk_item", async (request) => {
+        const { p_supporter } = (await request.json()) as { p_supporter: string };
+        tagState.applyCalls++;
+        const item = tagState.items.find((entry) => entry.entityId === p_supporter);
+        expect(item?.status).toBe("pending");
+        if (item) item.status = "succeeded";
+        return Response.json({
+          entityId: p_supporter,
+          status: "succeeded",
+          reasonCode: null,
+        });
+      });
+      fake.respond("GET /rest/v1/admin_operation_reversal", () =>
+        Response.json(
+          tagState.undoneAt ? [{ reverted_count: 2, created_at: tagState.undoneAt }] : [],
+        ),
+      );
+      fake.respond("/rest/v1/rpc/undo_crm_tag_bulk_operation", async (request) => {
+        const { p_actor, p_operation } = (await request.json()) as {
+          p_actor: string;
+          p_operation: string;
+        };
+        expect(p_actor).toBe(ACCOUNTS.admin!.id);
+        expect(p_operation).toBe(tagOperationId);
+        tagState.undoRpcCalls++;
+        tagState.undoneAt = new Date().toISOString();
+        return Response.json({
+          kind: "crm_tag",
+          operationId: tagOperationId,
+          revertedCount: 2,
+          undoneAt: tagState.undoneAt,
+          replayed: false,
+        });
+      });
+      fake.respond("/rest/v1/rpc/get_animal_review_bulk_operation", () =>
+        Response.json({
+          operationId: reviewOperationId,
+          evidence: "Checked editorial evidence",
+          filterHash: "b".repeat(64),
+          createdAt,
+          expiresAt,
+          state: "done",
+          items: [
+            {
+              entityId: "d1000000-0000-4000-8000-000000000003",
+              status: "succeeded",
+              reasonCode: null,
+              beforeClassification: null,
+              afterClassification: "needs_review",
+              expectedRevision: 1,
+            },
+            {
+              entityId: "d1000000-0000-4000-8000-000000000004",
+              status: "conflict",
+              reasonCode: "version_changed",
+              beforeClassification: null,
+              afterClassification: "needs_review",
+              expectedRevision: 2,
+            },
+          ],
+        }),
+      );
+
+      await signInEnglish("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/operations`);
+      await page.getByRole("heading", { level: 1, name: "Action Center" }).waitFor();
+      const tagCard = page.locator("article").filter({ hasText: "Bulk add supporter tag" });
+      await tagCard.getByText("Partial", { exact: true }).waitFor();
+      await tagCard.getByRole("button", { name: "View details", exact: true }).click();
+      await page
+        .getByRole("heading", { name: /Operation details: Bulk add supporter tag/ })
+        .waitFor();
+      await page.getByRole("button", { name: "Retry pending items", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Undo this action", exact: true }).waitFor();
+
+      await page.getByRole("button", { name: "Retry pending items", exact: true }).click();
+      let dialog = page.getByRole("alertdialog");
+      await dialog.getByText("Retry the remaining items?").waitFor();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      expect(tagState.applyCalls).toBe(0);
+
+      await page.getByRole("button", { name: "Retry pending items", exact: true }).click();
+      dialog = page.getByRole("alertdialog");
+      await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+      await page.getByText("Pending items were processed again.", { exact: true }).waitFor();
+      expect(tagState.applyCalls).toBe(1);
+      await page.getByRole("button", { name: "Retry pending items", exact: true }).waitFor({
+        state: "detached",
+      });
+
+      await page.getByRole("button", { name: "Undo this action", exact: true }).click();
+      dialog = page.getByRole("alertdialog");
+      await dialog.getByText("Undo this bulk action?").waitFor();
+      await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+      await page.getByText("Undid 2 items.", { exact: true }).waitFor();
+      expect(tagState.undoRpcCalls).toBe(1);
+      await tagCard.getByText("Undone", { exact: true }).waitFor();
+      await page.getByText(/Undid 2 items on /).waitFor();
+
+      await tagCard.getByRole("button", { name: "Hide details", exact: true }).click();
+      const reviewCard = page
+        .locator("article")
+        .filter({ hasText: "Bulk send animal drafts for review" });
+      await reviewCard.getByText("Completed with issues", { exact: true }).waitFor();
+      await reviewCard.getByRole("button", { name: "View details", exact: true }).click();
+      await page.getByText(/Checked editorial evidence/).waitFor();
+      await page.getByText(/This action cannot be undone here/).waitFor();
+      expect(
+        await page.getByRole("button", { name: "Undo this action", exact: true }).count(),
+      ).toBe(0);
+      expect(
+        await page
+          .getByRole("link", { name: "Open related workspace", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/content?review_kind=animal&review_quality=all");
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff reaches Action Center through QuickNav and sees a non-undoable sponsorship result",
+    async () => {
+      const now = Date.now();
+      const createdAt = new Date(now - 60_000).toISOString();
+      const expiresAt = new Date(now + 3_600_000).toISOString();
+      const operationId = "c2000000-0000-4000-8000-000000000001";
+      fake.respond("/rest/v1/rpc/list_admin_bulk_operations", async (request) => {
+        const { p_actor } = (await request.json()) as { p_actor: string };
+        if (p_actor !== ACCOUNTS.staff!.id) return Response.json([]);
+        return Response.json([
+          {
+            id: operationId,
+            kind: "sponsorship_followup",
+            createdAt,
+            expiresAt,
+            targetLabel: ACCOUNTS.staff!.email,
+            totalCount: 1,
+            pendingCount: 0,
+            succeededCount: 1,
+            skippedCount: 0,
+            conflictCount: 0,
+            failedCount: 0,
+            undoSupported: false,
+            undoneAt: null,
+            revertedCount: 0,
+            canRetry: false,
+            canUndo: false,
+          },
+        ]);
+      });
+      fake.respond("GET /rest/v1/admin_user", (request) => {
+        const url = new URL(request.url);
+        const filter = url.searchParams.get("auth_user_id") ?? "";
+        if (filter.startsWith("eq.")) {
+          const id = filter.slice(3);
+          const account = Object.values(ACCOUNTS).find((entry) => entry.id === id);
+          if (!account?.role) return Response.json([]);
+          return Response.json([
+            {
+              id: account.id,
+              auth_user_id: account.id,
+              email: account.email,
+              role: account.role,
+              status: account.status,
+            },
+          ]);
+        }
+        if (filter.startsWith("in.(")) {
+          const ids = filter
+            .slice(4, -1)
+            .split(",")
+            .map((value) => value.replace(/^"|"$/g, ""));
+          return Response.json(
+            Object.values(ACCOUNTS)
+              .filter((entry) => entry.role && ids.includes(entry.id))
+              .map((entry) => ({ auth_user_id: entry.id, email: entry.email })),
+          );
+        }
+        return Response.json([]);
+      });
+      fake.respond("/rest/v1/rpc/get_sponsorship_followup_bulk_operation", () =>
+        Response.json({
+          operationId,
+          assigneeUserId: ACCOUNTS.staff!.id,
+          filterHash: "c".repeat(64),
+          createdAt,
+          expiresAt,
+          state: "done",
+          items: [
+            {
+              entityId: "e2000000-0000-4000-8000-000000000001",
+              status: "succeeded",
+              reasonCode: null,
+              beforeAssignee: ACCOUNTS.admin!.id,
+              afterAssignee: ACCOUNTS.staff!.id,
+              expectedVersion: 1,
+            },
+          ],
+        }),
+      );
+
+      await signInEnglish("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
+      await page.keyboard.press("Control+K");
+      await page.getByRole("dialog").getByPlaceholder("Search admin pages…").fill("Action Center");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/operations$/);
+      await page.getByRole("heading", { level: 1, name: "Action Center" }).waitFor();
+      const card = page
+        .locator("article")
+        .filter({ hasText: "Bulk assign sponsorship follow-up owners" });
+      await card.getByText("Completed", { exact: true }).waitFor();
+      await card.getByRole("button", { name: "View details", exact: true }).click();
+      await page
+        .getByRole("region", { name: "Affected items", exact: true })
+        .getByText("admin@e2e.test", { exact: true })
+        .waitFor();
+      await page.getByRole("link", { name: "Open related workspace", exact: true }).waitFor();
+      expect(
+        await page
+          .getByRole("link", { name: "Open related workspace", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/sponsorships?status=needs_followup");
+      await page.getByText(/This action cannot be undone here/).waitFor();
+      expect(
+        await page.getByRole("button", { name: "Undo this action", exact: true }).count(),
+      ).toBe(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer sees finance matching as non-undoable on a narrow viewport",
+    async () => {
+      const now = Date.now();
+      const createdAt = new Date(now - 60_000).toISOString();
+      const expiresAt = new Date(now + 3_600_000).toISOString();
+      const operationId = "c3000000-0000-4000-8000-000000000001";
+      fake.respond("/rest/v1/rpc/list_admin_bulk_operations", async (request) => {
+        const { p_actor } = (await request.json()) as { p_actor: string };
+        if (p_actor !== ACCOUNTS.treasurer!.id) return Response.json([]);
+        return Response.json([
+          {
+            id: operationId,
+            kind: "finance_bank_match",
+            createdAt,
+            expiresAt,
+            targetLabel: null,
+            totalCount: 1,
+            pendingCount: 0,
+            succeededCount: 1,
+            skippedCount: 0,
+            conflictCount: 0,
+            failedCount: 0,
+            undoSupported: false,
+            undoneAt: null,
+            revertedCount: 0,
+            canRetry: false,
+            canUndo: false,
+          },
+        ]);
+      });
+      fake.respond("/rest/v1/rpc/get_finance_bank_match_operation", () =>
+        Response.json({
+          operationId,
+          fileSha256: "d".repeat(64),
+          createdAt,
+          expiresAt,
+          state: "done",
+          items: [
+            {
+              ordinal: 1,
+              paymentId: "e3000000-0000-4000-8000-000000000001",
+              bankReference: "FIXTURE-REF",
+              paymentHint: "E2E-HINT",
+              amountCents: 12500,
+              status: "succeeded",
+              reasonCode: null,
+              deliveryJobId: null,
+              appliedAt: createdAt,
+            },
+          ],
+        }),
+      );
+
+      await signInEnglish("treasurer@e2e.test");
+      await page.setViewportSize({ width: 390, height: 850 });
+      await page.goto(`${APP}/admin/operations`);
+      await page.getByRole("heading", { level: 1, name: "Action Center" }).waitFor();
+      const card = page
+        .locator("article")
+        .filter({ hasText: "Bank statement match confirmations" });
+      await card.getByText("Completed", { exact: true }).waitFor();
+      await card.getByRole("button", { name: "View details", exact: true }).click();
+      await page.getByText(/This action cannot be undone here/).waitFor();
+      expect(
+        await page
+          .getByRole("link", { name: "Open related workspace", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/payments#unmatched-transfers");
+      expect(
+        await page.getByRole("button", { name: "Undo this action", exact: true }).count(),
+      ).toBe(0);
+      expect(
+        await page.getByRole("button", { name: "Retry pending items", exact: true }).count(),
+      ).toBe(0);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});

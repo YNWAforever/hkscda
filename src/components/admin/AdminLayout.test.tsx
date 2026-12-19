@@ -320,6 +320,8 @@ describe("AdminQuickNav", () => {
     expect(markup).toContain('placeholder="Search admin pages…"');
     expect(markup).toContain("Task overview");
     expect(markup).toContain("All workspaces");
+    expect(markup).toContain("Action Center");
+    expect(markup).toContain('href="/admin/operations"');
     expect(markup).toContain("Payments");
     expect(markup).not.toContain("Access management");
   });

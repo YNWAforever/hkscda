@@ -19,6 +19,7 @@ export const operationsCopy = defineAdminCopy({
       scheduled: "已排期內容",
       transfers: "未配對銀行轉帳",
       photos: "待補相片的貓狗",
+      actionCenter: "操作中心",
       empty: "顯示沒有待辦的工作區",
     },
     page: {
@@ -54,6 +55,7 @@ export const operationsCopy = defineAdminCopy({
       scheduled: "Scheduled content",
       transfers: "Unmatched transfers",
       photos: "Cats and dogs missing photos",
+      actionCenter: "Action Center",
       empty: "Show empty queues",
     },
     page: {
