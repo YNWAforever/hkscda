@@ -5564,7 +5564,10 @@ describe("action center and operation undo", () => {
       await page.waitForURL(SIGN_IN_LANDING);
       await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
       await page.keyboard.press("Control+K");
-      await page.getByRole("dialog").getByPlaceholder("Search admin pages…").fill("Action Center");
+      await page
+        .getByRole("dialog")
+        .getByPlaceholder("Search pages or records…")
+        .fill("Action Center");
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/admin\/operations$/);
       await page.getByRole("heading", { level: 1, name: "Action Center" }).waitFor();
@@ -5673,6 +5676,236 @@ describe("action center and operation undo", () => {
       }));
       expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
       expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("record simplification and record-aware quick nav", () => {
+  async function signInInEnglish(email: string) {
+    await page.goto(`${APP}/admin/login`);
+    await page.getByRole("button", { name: "English" }).click();
+    await signIn(email);
+  }
+
+  test(
+    "admin searches records from QuickNav with the keyboard and does not store the query or record id",
+    async () => {
+      const animalId = "a1111111-1111-4111-8111-111111111111";
+      fake.respond("GET /rest/v1/animals", () =>
+        Response.json([{ id: animalId, name: "MISO", name_en: "Miso", code: "C-001" }]),
+      );
+      await signInInEnglish("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByPlaceholder("Search pages or records…").fill("MISO");
+      await dialog.getByText("Records", { exact: true }).waitFor();
+      await dialog.getByRole("link", { name: "MISO", exact: true }).waitFor();
+      await dialog.getByText("Animal · Miso · #C-001", { exact: true }).waitFor();
+      const beforeNavigation = await page.evaluate(() =>
+        JSON.stringify(
+          Object.entries(localStorage).filter(([key]) => key.includes("quick-nav.recent")),
+        ),
+      );
+      expect(beforeNavigation).not.toContain("MISO");
+      expect(beforeNavigation).not.toContain(animalId);
+      await page.keyboard.press("Enter");
+      await page.waitForURL(new RegExp(`/admin/animals/${animalId}/edit`));
+      const afterNavigation = await page.evaluate(() =>
+        JSON.stringify(
+          Object.entries(localStorage).filter(([key]) => key.includes("quick-nav.recent")),
+        ),
+      );
+      expect(afterNavigation).not.toContain("MISO");
+      expect(afterNavigation).not.toContain(animalId);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff record search never queries supporters and registration detail uses a More actions disclosure",
+    async () => {
+      const caseId = "b1111111-1111-4111-8111-111111111111";
+      const supporterId = "b2222222-2222-4222-8222-222222222222";
+      fake.respond("GET /rest/v1/adoption_case", () =>
+        Response.json([{ id: caseId, applicant_name: "Fixture case" }]),
+      );
+      fake.respond("GET /rest/v1/supporter", () =>
+        Response.json([
+          {
+            id: supporterId,
+            name: "Restricted supporter",
+            email: "restricted@example.test",
+          },
+        ]),
+      );
+      await signInInEnglish("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
+      const beforeSearch = fake.requests.length;
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByPlaceholder("Search pages or records…").fill("Fixture");
+      await dialog.getByRole("link", { name: "Fixture case", exact: true }).waitFor();
+      expect(await dialog.getByText("Restricted supporter").count()).toBe(0);
+      const searchRequests = fake.requests.slice(beforeSearch);
+      expect(searchRequests.filter((request) => request === "GET /rest/v1/supporter")).toHaveLength(
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+
+      await page.setViewportSize({ width: 390, height: 850 });
+      await page.route("**/api/admin/volunteers/registrations/registration-1", (route) =>
+        route.fulfill({
+          json: {
+            registration: {
+              id: "registration-1",
+              updatedAt: "2026-12-19T00:00:00.000Z",
+              contactName: "Fixture volunteer",
+              contactEmail: "fixture@example.test",
+              contactPhone: "00000000",
+              status: "pending",
+              attendanceStatus: "not_marked",
+              participantCount: 1,
+              registrationType: "individual",
+              activity: {
+                title: "Fixture activity",
+                location: "Fixture venue",
+                startsAt: "2026-12-19T00:00:00.000Z",
+                endsAt: "2026-12-19T02:00:00.000Z",
+                status: "published",
+                remainingCapacity: 4,
+              },
+            },
+          },
+        }),
+      );
+      await page.goto(`${APP}/admin/volunteers/registrations/registration-1`);
+      await page.getByRole("region", { name: "Next step" }).waitFor();
+      await page.getByRole("button", { name: "Approve", exact: true }).waitFor();
+      expect(
+        await page.getByRole("button", { name: "Add to waitlist", exact: true }).isVisible(),
+      ).toBe(false);
+      await page.getByText("More actions", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Add to waitlist", exact: true })
+        .waitFor({ state: "visible" });
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer record search sees supporter records and skips other record tables",
+    async () => {
+      const supporterId = "c1111111-1111-4111-8111-111111111111";
+      const caseId = "c2222222-2222-4222-8222-222222222222";
+      fake.respond("GET /rest/v1/supporter", () =>
+        Response.json([
+          {
+            id: supporterId,
+            name: "Fixture supporter",
+            email: "supporter@example.test",
+          },
+        ]),
+      );
+      fake.respond("GET /rest/v1/adoption_case", () =>
+        Response.json([{ id: caseId, applicant_name: "Restricted case" }]),
+      );
+      await signInInEnglish("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
+      const beforeSearch = fake.requests.length;
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByPlaceholder("Search pages or records…").fill("Fixture");
+      await dialog.getByRole("link", { name: "Fixture supporter", exact: true }).waitFor();
+      expect(await dialog.getByText("Restricted case").count()).toBe(0);
+      const searchRequests = fake.requests.slice(beforeSearch);
+      expect(searchRequests).toContain("GET /rest/v1/supporter");
+      for (const path of [
+        "/rest/v1/adoption_case",
+        "/rest/v1/animals",
+        "/rest/v1/content_item",
+        "/rest/v1/volunteer_profile",
+      ]) {
+        expect(
+          searchRequests.filter((request) => request === `GET ${path}`),
+          path,
+        ).toHaveLength(0);
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "content editor keeps Publish primary and places Refresh and Archive in More actions",
+    async () => {
+      await page.route("**/api/admin/content/content-1?historyPage=1", (route) =>
+        route.fulfill({
+          json: {
+            content: {
+              id: "content-1",
+              slug: "siu-bak-recovery",
+              type: "rescue_story",
+              title: "Fixture content record",
+              subtitle: null,
+              summary: "Fixture summary",
+              body: "Fixture body",
+              coverMediaId: null,
+              coverImageUrl: null,
+              status: "draft",
+              publishedAt: null,
+              ctaLabel: null,
+              ctaUrl: null,
+              seoTitle: null,
+              seoDescription: null,
+              ogTitle: null,
+              ogDescription: null,
+              storyProfile: null,
+              latestPublicUpdate: null,
+              links: [],
+              media: [],
+              updates: [],
+              socialCopies: [],
+              notificationDrafts: [],
+              createdAt: "2026-12-19T00:00:00.000Z",
+              updatedAt: "2026-12-19T00:00:00.000Z",
+              version: 1,
+              contentClass: "unreviewed",
+              effectiveFrom: null,
+              effectiveUntil: null,
+              sourceReference: null,
+              contentOwner: null,
+            },
+          },
+        }),
+      );
+      await signInInEnglish("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/content-1`);
+      await page.getByRole("heading", { name: "Fixture content record", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Publish", exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: "Archive", exact: true }).isVisible()).toBe(
+        false,
+      );
+      expect(await page.getByRole("button", { name: "Refresh", exact: true }).isVisible()).toBe(
+        false,
+      );
+      await page.getByText("More actions", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Refresh", exact: true })
+        .waitFor({ state: "visible" });
+      await page
+        .getByRole("button", { name: "Archive", exact: true })
+        .waitFor({ state: "visible" });
     },
     TEST_TIMEOUT,
   );

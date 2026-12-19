@@ -17,6 +17,11 @@ import {
   type AdminRole,
   type AdminStatus,
 } from "../../lib/admin/access";
+import { fetchAdminJson } from "../../lib/admin/http";
+import {
+  QUICK_NAV_SEARCH_MIN_LENGTH,
+  type QuickNavRecordHit,
+} from "../../lib/operations/quickNavRecords";
 import { taskCardTextFor } from "../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../lib/operations/queueNavigation";
 import { taskOverviewQueryOptions } from "../../lib/operations/taskOverviewQuery";
@@ -36,7 +41,7 @@ type QuickAdmin = {
   status: AdminStatus;
 };
 
-type QuickSection = "pending" | "pinned" | "recent" | "shortcut" | "page";
+type QuickSection = "pending" | "pinned" | "recent" | "shortcut" | "page" | "record";
 
 type QuickEntry = {
   id: string;
@@ -87,6 +92,7 @@ export function AdminQuickNav({
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [recordQueryText, setRecordQueryText] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [managing, setManaging] = useState(false);
   const quickAdminId = admin?.authUserId ?? "";
@@ -154,6 +160,20 @@ export function AdminQuickNav({
   }, [open]);
 
   useEffect(() => {
+    if (!open) {
+      setRecordQueryText("");
+      return;
+    }
+    const trimmed = query.trim();
+    if (trimmed.length < QUICK_NAV_SEARCH_MIN_LENGTH) {
+      setRecordQueryText("");
+      return;
+    }
+    const timer = window.setTimeout(() => setRecordQueryText(trimmed), 180);
+    return () => window.clearTimeout(timer);
+  }, [open, query]);
+
+  useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -178,6 +198,16 @@ export function AdminQuickNav({
   const tasksQuery = useQuery({
     ...taskOverviewQueryOptions(admin),
     enabled: open && admin?.status === "active",
+  });
+  const recordQuery = useQuery({
+    queryKey: ["admin-quick-nav-records", quickAdminId, recordQueryText],
+    queryFn: () =>
+      fetchAdminJson<QuickNavRecordHit[]>(
+        `/api/admin/quick-nav/search?q=${encodeURIComponent(recordQueryText)}`,
+      ),
+    enabled:
+      open && admin?.status === "active" && recordQueryText.length >= QUICK_NAV_SEARCH_MIN_LENGTH,
+    staleTime: 15_000,
   });
 
   const entries = useMemo<QuickEntry[]>(() => {
@@ -316,7 +346,7 @@ export function AdminQuickNav({
   ]);
 
   const trimmedQuery = query.trim();
-  const visibleEntries = useMemo(
+  const localVisibleEntries = useMemo(
     () =>
       trimmedQuery
         ? entries.filter(
@@ -325,6 +355,28 @@ export function AdminQuickNav({
           )
         : entries,
     [entries, trimmedQuery],
+  );
+  const recordEntries = useMemo<QuickEntry[]>(() => {
+    if (
+      trimmedQuery.length < QUICK_NAV_SEARCH_MIN_LENGTH ||
+      recordQueryText !== trimmedQuery ||
+      !Array.isArray(recordQuery.data)
+    ) {
+      return [];
+    }
+    return recordQuery.data.map((record) => ({
+      id: `record:${record.kind}:${record.id}`,
+      label: record.label,
+      meta: record.meta
+        ? `${quickCopy.recordKinds[record.kind]} · ${record.meta}`
+        : quickCopy.recordKinds[record.kind],
+      to: record.href,
+      section: "record",
+    }));
+  }, [quickCopy, recordQuery.data, recordQueryText, trimmedQuery]);
+  const visibleEntries = useMemo(
+    () => (trimmedQuery ? [...recordEntries, ...localVisibleEntries] : entries),
+    [entries, localVisibleEntries, recordEntries, trimmedQuery],
   );
 
   useEffect(() => {
@@ -344,7 +396,12 @@ export function AdminQuickNav({
 
   function openEntry(entry: QuickEntry | undefined) {
     if (!entry) return;
-    if (admin && !entry.id.startsWith("task:") && !entry.id.startsWith("pin:")) {
+    if (
+      admin &&
+      !entry.id.startsWith("task:") &&
+      !entry.id.startsWith("pin:") &&
+      !entry.id.startsWith("record:")
+    ) {
       const next = [entry.id, ...recentIds.filter((id) => id !== entry.id)].slice(0, RECENT_LIMIT);
       try {
         window.localStorage.setItem(
@@ -478,6 +535,17 @@ export function AdminQuickNav({
                 </button>
               </div>
             )}
+            {trimmedQuery.length >= QUICK_NAV_SEARCH_MIN_LENGTH && recordQuery.isFetching ? (
+              <p role="status" className="mt-2 px-2 text-xs text-[var(--color-text-muted)]">
+                {quickCopy.recordSearching}
+              </p>
+            ) : null}
+            {/* admin-load-failure-ok: optional record search hint; pages and queues remain available */}
+            {trimmedQuery.length >= QUICK_NAV_SEARCH_MIN_LENGTH && recordQuery.isError ? (
+              <p role="status" className="mt-2 px-2 text-xs text-[var(--color-warning)]">
+                {quickCopy.recordUnavailable}
+              </p>
+            ) : null}
           </div>
         )}
         <div className="max-h-[55vh] overflow-y-auto p-2">
@@ -498,7 +566,8 @@ export function AdminQuickNav({
                   {quickCopy.pendingUnavailable}
                 </p>
               ) : null}
-              {visibleEntries.length === 0 ? (
+              {visibleEntries.length === 0 &&
+              !(trimmedQuery.length >= QUICK_NAV_SEARCH_MIN_LENGTH && recordQuery.isFetching) ? (
                 <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
                   {quickCopy.noResults}
                 </p>
@@ -511,6 +580,7 @@ export function AdminQuickNav({
                       recent: quickCopy.recentHeading,
                       shortcut: quickCopy.shortcutsHeading,
                       page: quickCopy.pagesHeading,
+                      record: quickCopy.recordHeading,
                     };
                     const showHeading =
                       index === 0 || visibleEntries[index - 1].section !== entry.section;

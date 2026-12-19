@@ -317,7 +317,7 @@ describe("AdminQuickNav", () => {
     expect(markup).toContain('id="admin-quick-nav-dialog"');
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain("Quick jump");
-    expect(markup).toContain('placeholder="Search admin pages…"');
+    expect(markup).toContain('placeholder="Search pages or records…"');
     expect(markup).toContain("Task overview");
     expect(markup).toContain("All workspaces");
     expect(markup).toContain("Action Center");

@@ -244,6 +244,47 @@ test("approved registration offers factual attendance after the activity ends", 
   registration.status = "pending";
 });
 
+test("registration detail presents one primary action and keeps secondary actions in More actions", () => {
+  registration.status = "pending";
+  registration.attendanceStatus = "not_marked";
+  const markup = renderAdminInChinese(
+    <VolunteerRegistrationDetail registrationId="registration-1" />,
+  );
+  expect(markup).toContain("下一步");
+  expect(markup).toContain(">更多操作</summary>");
+  const moreActions = markup.indexOf("更多操作");
+  expect(markup.indexOf(`>${registrationStatusLabels.approved}</button>`)).toBeLessThan(
+    moreActions,
+  );
+  expect(markup.indexOf(`>${registrationStatusLabels.waitlisted}</button>`)).toBeGreaterThan(
+    moreActions,
+  );
+  expect(markup.indexOf(`>${registrationStatusLabels.rejected}</button>`)).toBeGreaterThan(
+    moreActions,
+  );
+
+  registration.status = "approved";
+  registration.attendanceStatus = "not_marked";
+  const attendanceMarkup = renderAdminInChinese(
+    <VolunteerRegistrationDetail registrationId="registration-1" />,
+  );
+  const attendanceMoreActions = attendanceMarkup.indexOf("更多操作");
+  expect(attendanceMarkup.indexOf(`>${attendanceStatusLabels.attended}</button>`)).toBeLessThan(
+    attendanceMoreActions,
+  );
+  expect(attendanceMarkup.indexOf(`>${attendanceStatusLabels.completed}</button>`)).toBeGreaterThan(
+    attendanceMoreActions,
+  );
+  registration.status = "pending";
+});
+
+test("registration result area receives focus after a review outcome", () => {
+  const markup = renderAdminInChinese(
+    <VolunteerRegistrationDetail registrationId="registration-1" />,
+  );
+  expect(markup).toContain('tabindex="-1"');
+});
+
 test("cancelled registration has no staff transition or attendance action", () => {
   registration.status = "cancelled";
   registration.attendanceStatus = "not_marked";

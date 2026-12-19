@@ -88,6 +88,7 @@ import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
 import { DestinationHeading } from "../DestinationHeading";
 import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { useLeaveConfirm } from "../useLeaveConfirm";
 
 import {
@@ -861,7 +862,7 @@ export function ContentEditor({
             {formatContentTypeLabel(content.type, language)} · {content.slug}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start justify-end gap-2">
           {fromTimingQueue && (
             <button
               id={timingReviewTargets.preview}
@@ -872,15 +873,6 @@ export function ContentEditor({
               {timing.preview}
             </button>
           )}
-          <button
-            type="button"
-            disabled={editorActionPending || contentQuery.isFetching}
-            onClick={() => void requestReload()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
-          >
-            <RefreshCw className="h-4 w-4" />
-            {copy.refresh}
-          </button>
           <button
             type="button"
             disabled={!publishAllowed}
@@ -895,19 +887,33 @@ export function ContentEditor({
             <Send className="h-4 w-4" />
             {copy.publish}
           </button>
-          <button
-            id={timingReviewTargets.archive}
-            type="button"
-            disabled={
-              editorActionPending ||
-              (fromTimingQueue ? hasDirty || content.status === "archived" : reviewDirty)
-            }
-            onClick={() => setArchiveOpen(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
+          <RecordMoreActions
+            label={copy.moreActions}
+            open={reviewTarget === timingReviewTargets.archive || undefined}
           >
-            <Archive className="h-4 w-4" />
-            {copy.archive}
-          </button>
+            <button
+              type="button"
+              disabled={editorActionPending || contentQuery.isFetching}
+              onClick={() => void requestReload()}
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
+            >
+              <RefreshCw className="h-4 w-4" />
+              {copy.refresh}
+            </button>
+            <button
+              id={timingReviewTargets.archive}
+              type="button"
+              disabled={
+                editorActionPending ||
+                (fromTimingQueue ? hasDirty || content.status === "archived" : reviewDirty)
+              }
+              onClick={() => setArchiveOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
+            >
+              <Archive className="h-4 w-4" />
+              {copy.archive}
+            </button>
+          </RecordMoreActions>
         </div>
         <div className="w-full text-sm">
           {dirtyPanelNames(editor.dirty).length > 0 ? (
