@@ -51,6 +51,7 @@ const USERS: Record<string, { id: string; row: AdminRow }> = {
 const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
   ["me.ts", ["taskOverview"]],
   ["task-overview.ts", ["taskOverview"]],
+  ["operations.ts", ["taskOverview"]],
   ["access/", ["accessManagement"]],
   // The admin session BFF (2026-11-10) is deliberately unauthenticated: login/refresh/logout
   // bootstrap the session the other 180+ routes'' Bearer tokens come from.
