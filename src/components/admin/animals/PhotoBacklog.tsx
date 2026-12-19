@@ -33,14 +33,17 @@ export function PhotoBacklog() {
   useEffect(() => {
     if (!actorId) {
       setSkipped([]);
+      setCompleted(false);
       return;
     }
     const stored = readBacklogSkipped("photo-missing", actorId);
     setSkipped(stored);
+    setCompleted(false);
     rememberBacklogProgress("photo-missing", { actorId, skipped: stored });
   }, [actorId]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const query = useQuery({
     queryKey: ["admin-photo-backlog", skipped],
     queryFn: ({ signal }) =>
@@ -53,6 +56,7 @@ export function PhotoBacklog() {
   const animal = query.data?.animal ?? null;
   const restart = () => {
     setSkipped([]);
+    setCompleted(false);
     clearBacklogSkips("photo-missing", { actorId });
   };
 
@@ -66,6 +70,7 @@ export function PhotoBacklog() {
         body: JSON.stringify(body),
       });
       setMessage(success);
+      setCompleted(true);
       await queryClient.invalidateQueries({ queryKey: ["admin-photo-backlog"] });
       rememberBacklogProgress("photo-missing", { actorId, skipped });
     } catch {
@@ -74,6 +79,8 @@ export function PhotoBacklog() {
       setPending(false);
     }
   }
+
+  const skippedState = skipped.length > 0 && !completed;
 
   return (
     <FocusShell
@@ -88,8 +95,8 @@ export function PhotoBacklog() {
       {query.isPending && <p role="status">{copy.loading}</p>}
       {query.error && <LoadFailure error={query.error} onRetry={() => void query.refetch()} />}
       {query.data && !animal && (
-        <FocusStateMessage kind={skipped.length > 0 ? "skipped" : "empty"}>
-          {skipped.length > 0 ? copy.pageSkipped : copy.empty}
+        <FocusStateMessage kind={skippedState ? "skipped" : "empty"}>
+          {skippedState ? copy.pageSkipped : copy.empty}
         </FocusStateMessage>
       )}
       {message && <p role="status">{message}</p>}
@@ -154,6 +161,7 @@ export function PhotoBacklog() {
               onClick={() => {
                 const next = [...skipped, animal.id].slice(-100);
                 setSkipped(next);
+                setCompleted(false);
                 rememberBacklogProgress("photo-missing", { actorId, skipped: next });
                 setMessage("");
               }}

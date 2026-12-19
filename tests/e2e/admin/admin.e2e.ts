@@ -2351,7 +2351,9 @@ describe("daily dashboard and adoption queue", () => {
         const adoptionLink = page.locator(
           'article a[href="/admin/applications?owner=unassigned&backlog=case"]',
         );
-        const manual = page.locator('article a[href$="#manual-confirmations"]');
+        const manual = page
+          .locator('article a[href$="#manual-confirmations"]')
+          .filter({ hasText: english ? "Payments to reconcile" : "待對帳款項" });
         await page.locator("article a").first().waitFor();
         if (role === "treasurer") {
           expect(await adoptionLink.count()).toBe(0);

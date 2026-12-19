@@ -150,7 +150,6 @@ export function AdopterList() {
   const copy = pageCopy.adopters;
   const identity = useQuery(adminIdentityQueryOptions());
   const list = useListQueryState({
-    key: "coordinator-adopters",
     initialFilters: ADOPTER_DEFAULTS,
     routeState: ADOPTER_ROUTE,
   });

@@ -91,7 +91,6 @@ export function TaskCenter() {
   const copy = pageCopy.taskCenter;
   const identity = useQuery(adminIdentityQueryOptions());
   const listState = useListQueryState({
-    key: "coordinator-tasks",
     initialFilters: TASK_CENTER_DEFAULTS,
     routeState: TASK_CENTER_ROUTE,
   });

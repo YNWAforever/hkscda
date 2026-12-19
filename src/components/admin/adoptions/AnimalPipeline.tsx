@@ -202,7 +202,6 @@ export function AnimalPipeline({ initialAnimalId }: { initialAnimalId?: string }
   const appliedInitialAnimalId = useRef<string | null>(null);
   const identity = useQuery(adminIdentityQueryOptions());
   const listState = useListQueryState({
-    key: "coordinator-animals",
     initialFilters: PIPELINE_DEFAULTS,
     routeState: PIPELINE_ROUTE,
   });
