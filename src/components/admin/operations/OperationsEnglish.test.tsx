@@ -99,6 +99,15 @@ describe("task overview in English", () => {
     expect(markup).toContain("Shows the workload for your current access.");
   });
 
+  test("links Today to the Action Center", () => {
+    identity = ACTIVE;
+    tasks = { data: { cards: cardsFor("staff") } };
+    const markup = renderAdminInEnglish(<TaskOverview />);
+    expectNoChineseText(markup);
+    expect(markup).toContain("Action Center");
+    expect(markup).toContain('href="/admin/operations"');
+  });
+
   test("shows each loading and failure state in English", () => {
     identity = { isPending: true };
     const checking = renderAdminInEnglish(<TaskOverview />);

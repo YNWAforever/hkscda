@@ -46,6 +46,7 @@ export interface AdminCopy {
   navItems: Record<AdminNavItemId, string>;
   layout: {
     taskOverview: string;
+    actionCenter: string;
     languageToggle: string;
     quickNav: {
       trigger: string;
@@ -62,6 +63,7 @@ export interface AdminCopy {
       pendingCount: (count: number) => string;
       pendingUnavailable: string;
       taskMeta: string;
+      actionCenterMeta: string;
       shortcut: string;
       shortcuts: {
         addAnimal: string;
@@ -283,6 +285,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
     },
     layout: {
       taskOverview: "待辦總覽",
+      actionCenter: "操作中心",
       languageToggle: "介面語言",
       quickNav: {
         trigger: "快速前往",
@@ -299,6 +302,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         pendingCount: (count: number) => `${count} 項待辦`,
         pendingUnavailable: "暫時未能讀取待辦數量，頁面導覽仍可使用。",
         taskMeta: "所有工作區",
+        actionCenterMeta: "批量操作與復原",
         shortcut: "Ctrl / ⌘ K",
         shortcuts: {
           addAnimal: "新增動物",
@@ -486,6 +490,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
     navItems: EN_NAV_ITEMS,
     layout: {
       taskOverview: "Task overview",
+      actionCenter: "Action Center",
       languageToggle: "Interface language",
       quickNav: {
         trigger: "Quick jump",
@@ -503,6 +508,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
           count === 1 ? "1 item waiting" : `${count} items waiting`,
         pendingUnavailable: "Task counts are temporarily unavailable; page navigation still works.",
         taskMeta: "All workspaces",
+        actionCenterMeta: "Bulk actions and undo",
         shortcut: "Ctrl / ⌘ K",
         shortcuts: {
           addAnimal: "Add animal",

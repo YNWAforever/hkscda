@@ -97,7 +97,11 @@ export function breadcrumbTrail(
 
   const [itemId] = getActiveAdminNavItemIds(ADMIN_NAV_ITEMS, path, section);
   const item = ADMIN_NAV_ITEMS.find((candidate) => candidate.id === itemId);
-  if (!item) return path === "/admin/tasks" ? [{ label: copy.layout.taskOverview }] : [];
+  if (!item) {
+    if (path === "/admin/tasks") return [{ label: copy.layout.taskOverview }];
+    if (path === "/admin/operations") return [{ label: copy.layout.actionCenter }];
+    return [];
+  }
 
   const group = ADMIN_NAV_GROUPS.find((candidate) => candidate.id === item.group);
   const groupDefault = ADMIN_NAV_ITEMS.find((candidate) => candidate.id === group?.defaultItemId);
