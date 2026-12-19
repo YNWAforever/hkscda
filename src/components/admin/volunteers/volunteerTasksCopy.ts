@@ -23,6 +23,7 @@ export const volunteerTasksCopy = defineAdminCopy({
       next: "下一頁",
     },
     pending: {
+      filters: { search: "搜尋", scope: "待審批範圍" },
       title: "待審批",
       none: "目前沒有待審批報名。",
       scope: "待審批範圍",
@@ -108,6 +109,7 @@ export const volunteerTasksCopy = defineAdminCopy({
       next: "Next",
     },
     pending: {
+      filters: { search: "Search", scope: "Pending scope" },
       title: "Awaiting approval",
       none: "No registrations are awaiting approval.",
       scope: "Pending scope",

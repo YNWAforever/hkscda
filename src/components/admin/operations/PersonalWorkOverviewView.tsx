@@ -13,6 +13,7 @@ import type {
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
+import { taskPreviewHref } from "../../../lib/operations/taskPreviewLinks";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { useAdminCopy } from "../i18n/copy";
@@ -41,6 +42,23 @@ export function PersonalWorkOverviewView({
   const showAdoptionWork = role === "admin" || role === "staff";
   const doNowEntries = buildDoNowEntries(data.urgentFollowups, data.waitingOnMe);
   const otherCards = orderTaskCards(remainingTaskCards(cards, data.waitingOnMe));
+  const otherCardKeys = new Set(otherCards.map((card) => card.key));
+  const doNowHrefs = new Set(
+    doNowEntries.map((entry) =>
+      entry.type === "urgent_followup" ? entry.item.href : waitingItemHref(entry.item),
+    ),
+  );
+  const hiddenFocusCards = cards.filter((card) => {
+    if (otherCardKeys.has(card.key) || card.metric.state !== "ready" || card.metric.count < 1)
+      return false;
+    const key = BACKLOG_FOR_TASK_KEY[card.key];
+    return Boolean(
+      key &&
+      BACKLOG_TARGETS[key].roles.includes(role) &&
+      progress?.key !== key &&
+      !doNowHrefs.has(BACKLOG_TARGETS[key].href),
+    );
+  });
   const hasUnavailable =
     data.waitingOnMe.state === "unavailable" ||
     data.urgentFollowups.state === "unavailable" ||
@@ -85,6 +103,51 @@ export function PersonalWorkOverviewView({
     return item.at
       ? `${item.label} · ${copy.since(formatAdminDateTime(item.at, language))}`
       : item.label;
+  }
+
+  function previewPresentation(
+    key: TaskCard["key"],
+    item: NonNullable<TaskCard["previews"]>[number],
+  ) {
+    let title = item.title?.trim() ?? "";
+    const details: string[] = [];
+    if (key === "media_failed") {
+      title = item.kind === "content" ? copy.previewMedia.content : copy.previewMedia.animal;
+    }
+    if (!title) title = copy.previewFallback;
+    if (item.amountCents !== null) {
+      details.push(formatAdminMoney(item.amountCents / 100, language));
+    }
+    if (item.provider) {
+      details.push(
+        copy.waitingProviders[item.provider as keyof typeof copy.waitingProviders] ?? item.provider,
+      );
+    }
+    if (item.subtitle) {
+      const animalType = pageCopy.animalTypes[item.subtitle as keyof typeof pageCopy.animalTypes];
+      const priority = pageCopy.priority[item.subtitle as keyof typeof pageCopy.priority];
+      if (animalType) details.push(animalType);
+      else if (key === "followup_overdue" && priority) details.push(priority);
+      else if (key === "content_drafts" || key === "content_expired") {
+        details.push(
+          copy.previewContentStatuses[item.subtitle as keyof typeof copy.previewContentStatuses] ??
+            item.subtitle,
+        );
+      } else if (key === "delivery_attention") {
+        details.push(
+          copy.previewDelivery[item.subtitle as keyof typeof copy.previewDelivery] ?? item.subtitle,
+        );
+      } else if (
+        key !== "payment_pending" &&
+        key !== "sponsorship_proof_pending" &&
+        key !== "sponsorship_followup" &&
+        key !== "media_failed"
+      ) {
+        details.push(item.subtitle);
+      }
+    }
+    if (item.at) details.push(formatAdminDateTime(item.at, language));
+    return { title, detail: details.filter(Boolean).join(" · ") };
   }
 
   function collectionState<T>(collection: PersonalCollection<T>) {
@@ -337,6 +400,44 @@ export function PersonalWorkOverviewView({
                           {unavailable ? copy.unavailable : count}
                         </span>
                       </a>
+                      {card.previews && card.previews.length > 0 && (
+                        <ul
+                          aria-label={copy.queuePreviews(text.label)}
+                          className="mt-3 space-y-1 border-t border-[var(--color-border)] pt-2"
+                        >
+                          {card.previews.map((preview, index) => {
+                            const href = taskPreviewHref(card.key, preview);
+                            const presented = previewPresentation(card.key, preview);
+                            const body = (
+                              <>
+                                <span className="block truncate text-sm font-medium text-[var(--color-panel)]">
+                                  {presented.title}
+                                </span>
+                                {presented.detail && (
+                                  <span className="block break-words text-xs text-[var(--color-text-muted)]">
+                                    {presented.detail}
+                                  </span>
+                                )}
+                              </>
+                            );
+                            return (
+                              <li key={`${preview.id}:${index}`}>
+                                {href ? (
+                                  <a
+                                    href={href}
+                                    onClick={() => clearDashboardQueueSearch(href)}
+                                    className="block min-h-11 rounded-md px-1 py-1 hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                                  >
+                                    {body}
+                                  </a>
+                                ) : (
+                                  <div className="px-1 py-1">{body}</div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                       {backlog && (
                         <a
                           href={backlog.href}
@@ -347,6 +448,36 @@ export function PersonalWorkOverviewView({
                         </a>
                       )}
                     </article>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        {hiddenFocusCards.length > 0 && (
+          <div
+            aria-labelledby="more-focus-heading"
+            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+          >
+            <h3
+              id="more-focus-heading"
+              className="text-base font-semibold text-[var(--color-panel)]"
+            >
+              {copy.focusMoreQueues}
+            </h3>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {hiddenFocusCards.map((card) => {
+                const backlogKey = BACKLOG_FOR_TASK_KEY[card.key]!;
+                const backlog = BACKLOG_TARGETS[backlogKey];
+                return (
+                  <li key={card.key}>
+                    <a
+                      href={backlog.href}
+                      onClick={() => clearDashboardQueueSearch(backlog.href)}
+                      className="inline-flex min-h-11 items-center rounded-lg border border-[var(--color-border)] px-3 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary-highlight)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      {copy.startFocus} · {taskCardTextFor(card, language).label}
+                    </a>
                   </li>
                 );
               })}

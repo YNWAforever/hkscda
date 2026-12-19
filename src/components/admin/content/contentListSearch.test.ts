@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { parseContentListSearch } from "./contentListSearch";
+import { isContentDraftBacklog, parseContentListSearch } from "./contentListSearch";
 
 test("expired backlog navigation survives route parsing", () => {
   const search = parseContentListSearch({
@@ -17,4 +17,13 @@ test("expired backlog navigation survives route parsing", () => {
   expect(parseContentListSearch({ quality: "scheduled", backlog: "other" })).toEqual({
     quality: "scheduled",
   });
+});
+
+test("content draft backlog navigation survives route parsing", () => {
+  const search = parseContentListSearch({ status: "draft", backlog: "draft" });
+  expect(search).toEqual({ status: "draft", backlog: "draft" });
+  expect(isContentDraftBacklog(search)).toBe(true);
+  expect(
+    isContentDraftBacklog(parseContentListSearch({ status: "published", backlog: "draft" })),
+  ).toBe(false);
 });

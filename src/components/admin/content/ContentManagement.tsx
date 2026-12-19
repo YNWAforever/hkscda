@@ -19,6 +19,7 @@ import {
   type ListRouteState,
 } from "../../../lib/admin/useListQueryState";
 import { useAdminLanguage } from "../adminI18n";
+import { ActiveFilterChips, type ActiveFilterChip } from "../ActiveFilterChips";
 import { ContentBulkTable } from "./ContentBulkTable";
 import { type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
@@ -159,13 +160,14 @@ export type ContentListSearch = Partial<
     | "quality",
     string
   >
-> & { page?: number; qualityPage?: number };
+> & { page?: number; qualityPage?: number; backlog?: "content" | "draft" };
 
 function contentListSearch(
   filters: ContentFilters,
   page: number,
   quality?: string | null,
   qualityPage = 1,
+  backlog?: string | null,
 ): ContentListSearch {
   const params = new URLSearchParams();
   CONTENT_ROUTE.write(params, filters, 1);
@@ -176,6 +178,7 @@ function contentListSearch(
     search.quality = quality;
     if (qualityPage > 1) search.qualityPage = qualityPage;
   }
+  if (filters.status === "draft" && backlog === "draft") search.backlog = "draft";
   return search;
 }
 
@@ -194,6 +197,7 @@ export function parseContentListSearch(search: Record<string, unknown>): Content
     page,
     params.get("quality"),
     parseListPage(params.get("qualityPage")),
+    params.get("backlog"),
   );
 }
 
@@ -329,6 +333,7 @@ function ContentManagementRuntime() {
         listState.clearQuery();
         changeFilter(DEFAULT_FILTERS);
       }}
+      onClearQuery={listState.clearQuery}
       onTypeChange={(value) => changeFilter({ type: value })}
       onStatusChange={(value) => changeFilter({ status: value })}
       onRescueRegionChange={(value) => changeFilter({ rescueRegion: value })}
@@ -379,6 +384,7 @@ type ContentManagementViewProps = {
   draftState?: "all" | NotificationDraftStatus;
   error?: string | null;
   onClearFilters?: () => void;
+  onClearQuery?: () => void;
   onQueryChange?: (value: string) => void;
   onTypeChange?: (value: ContentType | "all") => void;
   onStatusChange?: (value: ContentStatus | "all") => void;
@@ -418,6 +424,7 @@ function ContentManagementView({
   draftState = "all",
   error,
   onClearFilters,
+  onClearQuery,
   onQueryChange,
   onTypeChange,
   onStatusChange,
@@ -455,6 +462,79 @@ function ContentManagementView({
     draftState !== "all",
   ].filter(Boolean).length;
   const filtered = Boolean(query.trim() || type !== "all" || status !== "all" || advancedCount);
+  const activeChips: ActiveFilterChip[] = [];
+  if (query.trim()) {
+    activeChips.push({
+      key: "query",
+      label: copy.filters.search,
+      value: query.trim(),
+      onRemove: () => onClearQuery?.(),
+    });
+  }
+  if (type !== "all") {
+    activeChips.push({
+      key: "type",
+      label: copy.filters.type,
+      value: formatContentTypeLabel(type, language),
+      onRemove: () => onTypeChange?.("all"),
+    });
+  }
+  if (status !== "all") {
+    activeChips.push({
+      key: "status",
+      label: copy.filters.status,
+      value: common.statuses[status],
+      onRemove: () => onStatusChange?.("all"),
+    });
+  }
+  if (rescueRegion) {
+    activeChips.push({
+      key: "rescueRegion",
+      label: copy.filters.rescueRegion,
+      value: rescueRegion,
+      onRemove: () => onRescueRegionChange?.(""),
+    });
+  }
+  if (publishedFrom) {
+    activeChips.push({
+      key: "publishedFrom",
+      label: copy.filters.publishedFrom,
+      value: publishedFrom,
+      onRemove: () => onPublishedFromChange?.(""),
+    });
+  }
+  if (publishedTo) {
+    activeChips.push({
+      key: "publishedTo",
+      label: copy.filters.publishedTo,
+      value: publishedTo,
+      onRemove: () => onPublishedToChange?.(""),
+    });
+  }
+  if (mapVisibility !== "all") {
+    activeChips.push({
+      key: "mapVisibility",
+      label: copy.filters.mapVisibility,
+      value: mapVisibility === "on" ? copy.filters.mapOn : copy.filters.mapOff,
+      onRemove: () => onMapVisibilityChange?.("all"),
+    });
+  }
+  if (hasUpdate !== "all") {
+    activeChips.push({
+      key: "hasUpdate",
+      label: copy.filters.updates,
+      value: hasUpdate === "yes" ? copy.filters.withUpdates : copy.filters.withoutUpdates,
+      onRemove: () => onHasUpdateChange?.("all"),
+    });
+  }
+  if (draftState !== "all") {
+    activeChips.push({
+      key: "draftState",
+      label: copy.filters.drafts,
+      value: copy.filters.draftStates[draftState],
+      onRemove: () => onDraftStateChange?.("all"),
+    });
+  }
   const editTitle = useCallback(
     (item: ContentSummary) => {
       return (
@@ -563,6 +643,7 @@ function ContentManagementView({
           onRestore={onRestoreSavedFilters}
         />
       )}
+      <ActiveFilterChips chips={activeChips} onClearAll={onClearFilters} />
 
       <details className="text-sm">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-semibold text-[var(--color-primary)]">

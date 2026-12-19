@@ -1883,6 +1883,16 @@ export const releaseManifest: SchemaRequirement[] = [
   {
     kind: "function",
     schema: "public",
+    name: "admin_task_overview_v2",
+    feature: "operations-task-overview",
+    required: true,
+    arguments: "p_role text",
+    returns: "table(task_key text, item_count bigint, oldest_at timestamptz, previews jsonb)",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
     name: "decline_animal_public_photo",
     feature: "operations-task-overview",
     required: true,

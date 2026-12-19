@@ -21,6 +21,7 @@ import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { DataTable, type DataTableColumn } from "../DataTable";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
+import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusBadge } from "../StatusBadge";
 import { TablePager } from "../TablePager";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
@@ -79,6 +80,14 @@ type CaseFilters = {
   openOnly: boolean;
   pageSize: (typeof CASE_PAGE_SIZE_OPTIONS)[number];
 };
+const CASE_FILTER_DEFAULTS: CaseFilters = {
+  owner: "all",
+  overdue: false,
+  statusId: "all",
+  animalType: "all",
+  openOnly: true,
+  pageSize: 25,
+};
 const CASE_ROUTE: ListRouteState<CaseFilters> = {
   key: "adoption-cases",
   read(params) {
@@ -131,14 +140,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
   const format = useAdminCopy(adoptionFormatCopy);
   const listState = useListQueryState<CaseFilters>({
     key: "adoption-cases",
-    initialFilters: {
-      owner: "all",
-      overdue: false,
-      statusId: "all",
-      animalType: "all",
-      openOnly: true,
-      pageSize: 25 as CaseFilters["pageSize"],
-    },
+    initialFilters: CASE_FILTER_DEFAULTS,
     routeState: CASE_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
@@ -152,15 +154,6 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     trigger: HTMLButtonElement;
   } | null>(null);
   const [notice, setNotice] = useState("");
-  const presetKey = `hkscda.admin.list.query.case-preset.${actor}`;
-  const [preset, setPreset] = useState<string | null>(null);
-  useEffect(() => {
-    try {
-      setPreset(actor ? sessionStorage.getItem(presetKey) : null);
-    } catch {
-      setPreset(null);
-    }
-  }, [actor, presetKey]);
   const returnParams = new URLSearchParams();
   CASE_ROUTE.write(returnParams, filters, page);
   const returnSearch = Object.fromEntries(
@@ -530,38 +523,21 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         >
           {selection.overdue}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!actor}
-          onClick={() => {
-            try {
-              const params = new URLSearchParams();
-              CASE_ROUTE.write(params, filters, 1);
-              sessionStorage.setItem(presetKey, params.toString());
-              setPreset(params.toString());
-              setNotice(selection.filtersSaved);
-            } catch {
-              setNotice(selection.storageError);
-            }
-          }}
-        >
-          {selection.saveFilters}
-        </Button>
-        {preset !== null && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setNotice("");
-              listState.clearQuery();
-              changeFilter(CASE_ROUTE.read(new URLSearchParams(preset), filters).filters);
-            }}
-          >
-            {selection.restoreFilters}
-          </Button>
-        )}
       </div>
+      <SavedFilterControls
+        screen="adoption-cases"
+        actorId={actor}
+        buildPreset={() => {
+          const params = new URLSearchParams();
+          CASE_ROUTE.write(params, filters, 1);
+          return params.toString();
+        }}
+        onRestore={(preset) => {
+          setNotice("");
+          listState.clearQuery();
+          changeFilter(CASE_ROUTE.read(new URLSearchParams(preset), CASE_FILTER_DEFAULTS).filters);
+        }}
+      />
       {notice && <p role="status">{notice}</p>}
       {owner === "unassigned" && statusId === "all" && data && !error && cases.length > 0 && (
         <div

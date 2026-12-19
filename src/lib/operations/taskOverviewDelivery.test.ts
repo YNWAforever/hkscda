@@ -39,7 +39,21 @@ test("task overview repository reads all role metrics through one SQL RPC", asyn
       calls.push({ name, args });
       return {
         data: [
-          { task_key: "payment_pending", item_count: 2, oldest_at: "2026-10-01T00:00:00Z" },
+          {
+            task_key: "payment_pending",
+            item_count: 2,
+            oldest_at: "2026-10-01T00:00:00Z",
+            previews: [
+              {
+                id: "00000000-0000-4000-8000-000000000001",
+                title: "Fixture donor",
+                subtitle: "fps",
+                provider: "fps",
+                amountCents: 50000,
+                at: "2026-10-01T00:00:00Z",
+              },
+            ],
+          },
           { task_key: "delivery_attention", item_count: 0, oldest_at: null },
         ],
         error: null,
@@ -49,12 +63,47 @@ test("task overview repository reads all role metrics through one SQL RPC", asyn
 
   const metrics = await createSupabaseTaskRepository(client).overview?.("treasurer");
 
-  expect(calls).toEqual([{ name: "admin_task_overview", args: { p_role: "treasurer" } }]);
+  expect(calls).toEqual([{ name: "admin_task_overview_v2", args: { p_role: "treasurer" } }]);
   expect(metrics?.get("payment_pending")).toEqual({
     count: 2,
     oldestAt: "2026-10-01T00:00:00Z",
+    previews: [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        title: "Fixture donor",
+        subtitle: "fps",
+        at: "2026-10-01T00:00:00Z",
+        caseId: null,
+        amountCents: 50000,
+        provider: "fps",
+        kind: null,
+      },
+    ],
   });
   expect(metrics?.get("delivery_attention")).toEqual({ count: 0, oldestAt: null });
+});
+
+test("task overview falls back to the count-only RPC when previews are not deployed yet", async () => {
+  const calls: string[] = [];
+  const client = {
+    rpc: async (name: string) => {
+      calls.push(name);
+      if (name === "admin_task_overview_v2")
+        return {
+          data: null,
+          error: { code: "PGRST202", message: "function not in schema cache" },
+        };
+      return {
+        data: [{ task_key: "payment_pending", item_count: 2, oldest_at: null }],
+        error: null,
+      };
+    },
+  } as unknown as SupabaseClient;
+
+  const metrics = await createSupabaseTaskRepository(client).overview?.("treasurer");
+
+  expect(calls).toEqual(["admin_task_overview_v2", "admin_task_overview"]);
+  expect(metrics?.get("payment_pending")).toEqual({ count: 2, oldestAt: null });
 });
 
 test("task overview falls back to per-card reads when the RPC migration is not deployed yet", async () => {

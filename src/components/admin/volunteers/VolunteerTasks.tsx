@@ -14,6 +14,7 @@ import { pickAdminCopy } from "../i18n/copy";
 import { volunteerTasksCopy } from "./volunteerTasksCopy";
 import { LoadFailure } from "../LoadFailure";
 import { SavedFilterControls } from "../SavedFilterControls";
+import { ActiveFilterChips, type ActiveFilterChip } from "../ActiveFilterChips";
 import {
   useListQueryState,
   parseListPage,
@@ -189,6 +190,23 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
     setReason("");
     setContactPageRequest(page);
   };
+  const activeChips: ActiveFilterChip[] = [];
+  if (listState.query.trim()) {
+    activeChips.push({
+      key: "query",
+      label: copy.pending.filters.search,
+      value: listState.query.trim(),
+      onRemove: listState.clearQuery,
+    });
+  }
+  if (listState.filters.scope !== "all") {
+    activeChips.push({
+      key: "scope",
+      label: copy.pending.filters.scope,
+      value: copy.pending.scopes[listState.filters.scope],
+      onRemove: () => listState.changeFilter({ scope: "all" }),
+    });
+  }
   return (
     <section className="space-y-6">
       <VolunteerPageHeading pageId="tasks">
@@ -244,6 +262,13 @@ export function VolunteerTasks({ returnState }: { returnState?: ActivityReturnSt
               listState.clearQuery();
               listState.changeFilter({ scope });
             }
+          }}
+        />
+        <ActiveFilterChips
+          chips={activeChips}
+          onClearAll={() => {
+            listState.clearQuery();
+            listState.changeFilter({ scope: "all" });
           }}
         />
         <form

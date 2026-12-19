@@ -13,6 +13,7 @@ import {
 
 import { AnimalsTable } from "../../components/admin/AnimalsTable";
 import { MediaRepairQueue } from "../../components/admin/MediaRepairQueue";
+import { MediaRepairFocus } from "../../components/admin/animals/MediaRepairFocus";
 import { operationsCopy } from "../../components/admin/operations/copy";
 import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFramingPanel";
 import { PhotoBacklog } from "../../components/admin/animals/PhotoBacklog";
@@ -70,7 +71,6 @@ export function AdminDashboardContent({
   const buildAnimalPreset = () => {
     if (!animalSection) return "";
     const params = new URLSearchParams();
-    if (search.q) params.set("q", search.q);
     if (search.archived) params.set("archived", "true");
     if (search.status !== "all") params.set("status", search.status);
     if (search.missingPhoto) params.set("missingPhoto", "true");
@@ -235,7 +235,9 @@ export function AdminDashboardContent({
         </Suspense>
       ) : (
         <>
-          {search.backlog === "photo" ? (
+          {search.backlog === "media" ? (
+            <MediaRepairFocus />
+          ) : search.backlog === "photo" ? (
             <PhotoBacklog />
           ) : (
             <>

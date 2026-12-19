@@ -165,8 +165,9 @@ test("shows one prioritized work queue, compact my work, completed today and res
   expect(markup).toContain("Other queues");
   expect(markup).toContain("Animals needing a photo");
   expect(markup).not.toContain("Payments to reconcile");
-  expect(markup).not.toContain('href="/admin/applications?owner=unassigned&amp;backlog=case"');
-  expect(markup).not.toContain('href="/admin/coordinator/tasks?due=overdue&amp;backlog=case"');
+  expect(markup).toContain("Other queues you can clear one at a time");
+  expect(markup).toContain("Start now · Adoption cases to assign");
+  expect(markup).toContain("Start now · Overdue follow-ups");
   expect(markup).not.toContain("Content drafts to review");
   expect(markup).toContain("Assign a coordinator");
   expect(markup).toContain("Follow-up due soon or overdue");
@@ -231,6 +232,7 @@ test("treasurer sees role queues without adoption personal work or resume link",
   expect(markup).toContain("Completed today");
   expect(markup).toContain("Confirm a pending payment");
   expect(markup).toContain("Manual · HK$1,250.00");
+  expect(markup).not.toContain("Other queues you can clear one at a time");
   expect(markup).not.toContain("Payments to reconcile");
   expect(markup).not.toContain("Continue reviewing");
 });
@@ -303,4 +305,67 @@ test("treasurer sees the payment focus link and manual-payment resume link", () 
   expect(markup).toContain('href="/admin/payments?backlog=payment"');
   expect(markup).toContain("Start now");
   expect(markup).toContain("Continue manual payment confirmations");
+});
+
+test("shows bounded queue previews with direct links only for supported records", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="admin"
+      data={{
+        ...personal,
+        role: "admin",
+        urgentFollowups: { state: "ready", count: 0, items: [] },
+        waitingOnMe: { state: "ready", count: 0, items: [] },
+      }}
+      cards={[
+        {
+          key: "content_drafts",
+          label: "待審內容草稿",
+          guidance: "Check drafts.",
+          href: "/admin/content?status=draft",
+          metric: { state: "ready", count: 4, oldestAt: "2026-12-17T08:00:00Z" },
+          previews: [
+            {
+              id: "00000000-0000-4000-8000-000000000011",
+              title: "Draft story",
+              subtitle: "draft",
+              at: "2026-12-17T08:00:00Z",
+              caseId: null,
+              amountCents: null,
+              provider: null,
+              kind: null,
+            },
+          ],
+        },
+        {
+          key: "payment_pending",
+          label: "待對帳款項",
+          guidance: "Check payments.",
+          href: "/admin?section=payments#manual-confirmations",
+          metric: { state: "ready", count: 2, oldestAt: null },
+          previews: [
+            {
+              id: "00000000-0000-4000-8000-000000000012",
+              title: "Fixture donor",
+              subtitle: "fps",
+              at: "2026-12-17T08:00:00Z",
+              caseId: null,
+              amountCents: 125000,
+              provider: "fps",
+              kind: null,
+            },
+          ],
+        },
+      ]}
+      progress={null}
+    />,
+  );
+  expect(markup).toContain("Content drafts to review item previews");
+  expect(markup).toContain("Draft story");
+  expect(markup).toContain(
+    'href="/admin/content/00000000-0000-4000-8000-000000000011?status=draft&amp;backlog=draft"',
+  );
+  expect(markup).toContain("Fixture donor");
+  expect(markup).toContain("HK$1,250.00 · FPS");
+  expect(markup).toContain("Payments to reconcile item previews");
 });

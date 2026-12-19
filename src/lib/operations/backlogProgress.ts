@@ -4,10 +4,14 @@ import type { TaskKey } from "./taskCardText";
 export type BacklogKey =
   | "content-expired"
   | "content-scheduled"
+  | "content-drafts"
   | "photo-missing"
   | "case-unassigned"
   | "case-overdue"
-  | "payment-manual";
+  | "payment-manual"
+  | "volunteer-pending"
+  | "media-failed"
+  | "sponsorship-proof";
 
 type BacklogTarget = {
   href: string;
@@ -21,6 +25,10 @@ export const BACKLOG_TARGETS: Record<BacklogKey, BacklogTarget> = {
   },
   "content-scheduled": {
     href: "/admin/content?quality=scheduled&backlog=content",
+    roles: ["admin", "staff"],
+  },
+  "content-drafts": {
+    href: "/admin/content?status=draft&backlog=draft",
     roles: ["admin", "staff"],
   },
   "photo-missing": {
@@ -39,6 +47,18 @@ export const BACKLOG_TARGETS: Record<BacklogKey, BacklogTarget> = {
     href: "/admin/payments?backlog=payment",
     roles: ["admin", "treasurer"],
   },
+  "volunteer-pending": {
+    href: "/admin/volunteers/tasks?pending_scope=all&backlog=volunteer",
+    roles: ["admin", "staff"],
+  },
+  "media-failed": {
+    href: "/admin?section=cat&backlog=media#media-repairs",
+    roles: ["admin"],
+  },
+  "sponsorship-proof": {
+    href: "/admin/sponsorships?proof=pending&backlog=proof",
+    roles: ["admin", "treasurer"],
+  },
 };
 
 /** Task overview cards that have a one-at-a-time backlog focus flow. */
@@ -46,8 +66,12 @@ export const BACKLOG_FOR_TASK_KEY: Partial<Record<TaskKey, BacklogKey>> = {
   adoption_unassigned: "case-unassigned",
   followup_overdue: "case-overdue",
   content_expired: "content-expired",
+  content_drafts: "content-drafts",
   animal_missing_photo: "photo-missing",
   payment_pending: "payment-manual",
+  volunteer_pending: "volunteer-pending",
+  media_failed: "media-failed",
+  sponsorship_proof_pending: "sponsorship-proof",
 };
 
 export const BACKLOG_PROGRESS_STORAGE_KEY = "hkscda.admin.backlog-progress";

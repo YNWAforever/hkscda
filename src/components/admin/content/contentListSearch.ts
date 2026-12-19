@@ -105,12 +105,16 @@ export type ContentListSearch = Partial<
     | "quality",
     string
   >
-> & { page?: number; qualityPage?: number; backlog?: "content" };
+> & { page?: number; qualityPage?: number; backlog?: "content" | "draft" };
 
 export function isContentBacklog(search: ContentListSearch) {
   return (
     (search.quality === "expired" || search.quality === "scheduled") && search.backlog === "content"
   );
+}
+
+export function isContentDraftBacklog(search: ContentListSearch) {
+  return search.status === "draft" && search.backlog === "draft";
 }
 
 export function isContentTimingReview(quality: unknown): quality is "expired" | "scheduled" {
@@ -141,6 +145,8 @@ export function contentListSearch(
   }
   if ((quality === "expired" || quality === "scheduled") && backlog === "content") {
     search.backlog = "content";
+  } else if (filters.status === "draft" && backlog === "draft") {
+    search.backlog = "draft";
   }
   return search;
 }
