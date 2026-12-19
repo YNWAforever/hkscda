@@ -1049,6 +1049,8 @@ describe("sprint 5b actionable queues and saved views", () => {
       await quickInput.fill("文件與媒體");
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/admin\/content\/library$/);
+      await page.getByRole("heading", { name: "文件與媒體", level: 1 }).waitFor();
+      await dialog.waitFor({ state: "hidden" });
       await page.keyboard.press("Control+k");
       const reopened = page.getByRole("dialog");
       await reopened.getByText("最近開啟", { exact: true }).waitFor();
@@ -3920,7 +3922,7 @@ describe("animals needs attention", () => {
         await page
           .getByRole("button", { name: english ? "Needs attention" : "需要處理", exact: true })
           .click();
-        const filter = page.getByLabel(english ? "Attention filter" : "待處理項目");
+        const filter = page.getByLabel(english ? /^Attention filter/ : /^待處理項目/);
         await filter.selectOption("framing");
         await page
           .getByRole("link", { name: english ? "Review photo" : "審閱相片", exact: true })

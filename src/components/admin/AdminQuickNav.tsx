@@ -4,6 +4,7 @@ import { ArrowRight, Search, X } from "lucide-react";
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -87,13 +88,19 @@ export function AdminQuickNav({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const quickAdminId = admin?.authUserId ?? "";
+  const hasAdmin = Boolean(admin);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const openRef = useRef(open);
+  const onOpenChangeRef = useRef(onOpenChange);
+  openRef.current = open;
+  onOpenChangeRef.current = onOpenChange;
 
   useEffect(() => {
     if (!quickAdminId) {
       setRecentIds([]);
       return;
     }
+    if (!open) return;
     try {
       const raw = window.localStorage.getItem(`${RECENT_STORAGE_PREFIX}.${quickAdminId}`);
       const parsed: unknown = raw ? JSON.parse(raw) : [];
@@ -107,21 +114,21 @@ export function AdminQuickNav({
     } catch {
       setRecentIds([]);
     }
-  }, [quickAdminId]);
+  }, [open, quickAdminId]);
 
-  useEffect(() => {
-    if (!admin) return;
+  useLayoutEffect(() => {
+    if (!hasAdmin) return;
     const onShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
         event.preventDefault();
-        onOpenChange(!open);
+        onOpenChangeRef.current(!openRef.current);
         setQuery("");
         setActiveIndex(0);
       }
     };
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
-  }, [admin, onOpenChange, open]);
+  }, [hasAdmin]);
 
   useEffect(() => {
     if (!open) return;
