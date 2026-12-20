@@ -26,6 +26,11 @@ import {
 } from "./accessActions";
 import { accessCopy } from "./copy";
 import { InviteUserDialogBody } from "./InviteUserDialogBody";
+import {
+  RoleAccessChangePreview,
+  RoleAccessComparison,
+  RoleAccessPreview,
+} from "./RoleAccessPreview";
 
 type AdminAccessUser = {
   id: string;
@@ -87,6 +92,7 @@ export function AccessManagement() {
   const t = pickAdminCopy(accessCopy, language);
   const queryClient = useQueryClient();
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteConfirmOpen, setInviteConfirmOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<AdminRole>("staff");
   const [error, setError] = useState<string | null>(null);
@@ -136,9 +142,9 @@ export function AccessManagement() {
       setInviteEmail("");
       setInviteRole("staff");
       setInviteOpen(false);
+      setInviteConfirmOpen(false);
       await onInviteOutcome(outcome);
     },
-    onError: showActionError,
   });
 
   const updateMutation = useMutation({
@@ -330,11 +336,31 @@ export function AccessManagement() {
               pending={inviteMutation.isPending}
               onEmailChange={setInviteEmail}
               onRoleChange={setInviteRole}
-              onSubmit={() => inviteMutation.mutate()}
+              onSubmit={() => {
+                setError(null);
+                setInviteOpen(false);
+                setInviteConfirmOpen(true);
+              }}
             />
           </DialogContent>
         </Dialog>
       </div>
+
+      <ConfirmActionDialog
+        open={inviteConfirmOpen}
+        onOpenChange={setInviteConfirmOpen}
+        title={t.confirmInviteTitle}
+        consequence={t.confirmInvite(inviteEmail.trim(), t.roles[inviteRole])}
+        confirmLabel={t.submitInvite}
+        reason="none"
+        onConfirm={async () => {
+          await inviteMutation.mutateAsync();
+        }}
+      >
+        <div className="max-h-72 overflow-y-auto rounded-md border border-[var(--color-border)] p-3">
+          <RoleAccessPreview role={inviteRole} showDescription={false} />
+        </div>
+      </ConfirmActionDialog>
 
       <ConfirmActionDialog
         open={confirmation !== null}
@@ -350,7 +376,13 @@ export function AccessManagement() {
           if (confirmation)
             await updateMutation.mutateAsync(accessConfirmationRequest(confirmation));
         }}
-      />
+      >
+        {confirmation?.kind === "role" ? (
+          <div className="max-h-72 overflow-y-auto">
+            <RoleAccessChangePreview fromRole={confirmation.user.role} toRole={confirmation.role} />
+          </div>
+        ) : null}
+      </ConfirmActionDialog>
 
       {error && (
         <div
@@ -391,6 +423,8 @@ export function AccessManagement() {
           </div>
         ))}
       </div>
+
+      <RoleAccessComparison />
 
       <section className="rounded-lg border border-[var(--color-border)] bg-white">
         <DataTable

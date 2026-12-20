@@ -14,6 +14,7 @@ import { setupHealthQueryOptions } from "../../../lib/admin/setupHealthQuery";
 import { taskCardText } from "../../../lib/operations/taskCardText";
 import { cn } from "../../../lib/utils";
 import { LoadFailure } from "../LoadFailure";
+import { StartHereRecoveryCard } from "../onboarding/StartHereRecoveryCard";
 import { StatusPill, type StatusTone } from "../StatusBadge";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
@@ -21,6 +22,7 @@ import { formatAdminDateTime, formatAdminNumber } from "../i18n/format";
 import { volunteerWorkspaceCopy } from "../volunteerWorkspaceCopy";
 import { SETTINGS_GROUP_ORDER, settingsDestinationsForRole } from "./settingsCatalog";
 import { setupHealthCopy, type SetupHealthCopy } from "./setupHealthCopy";
+import { SetupHistorySection } from "./SetupHistorySection";
 
 const STATE_TONE: Record<SetupHealthState, StatusTone> = {
   ok: "success",
@@ -254,7 +256,9 @@ export function SetupHealthPage() {
           {copy.page.readOnlyNotice}
         </p>
       </header>
+      {admin ? <StartHereRecoveryCard admin={admin} /> : null}
       {content}
+      <SetupHistorySection admin={admin} />
     </div>
   );
 }

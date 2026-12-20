@@ -5,7 +5,17 @@ import type { AdminPageHelpKey } from "./adminPageHelpKey";
 import { adminPageHelpCopy } from "./adminPageHelpCopy";
 import { useAdminCopy } from "./i18n/copy";
 
-export function AdminPageHelp({ helpKey }: { helpKey: AdminPageHelpKey | null }) {
+export function AdminPageHelp({
+  helpKey,
+  onOpenStartHere,
+  openingStartHere = false,
+  startHereError = false,
+}: {
+  helpKey: AdminPageHelpKey | null;
+  onOpenStartHere?: () => void;
+  openingStartHere?: boolean;
+  startHereError?: boolean;
+}) {
   const copy = useAdminCopy(adminPageHelpCopy);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
@@ -55,6 +65,23 @@ export function AdminPageHelp({ helpKey }: { helpKey: AdminPageHelpKey | null })
             <dd className="mt-0.5 text-[var(--color-panel)]">{help.sideEffect}</dd>
           </div>
         </dl>
+        {onOpenStartHere ? (
+          <div className="mt-3 border-t border-[var(--color-border)] pt-3">
+            <button
+              type="button"
+              onClick={onOpenStartHere}
+              disabled={openingStartHere}
+              className="inline-flex min-h-11 items-center rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60"
+            >
+              {openingStartHere ? copy.startHereOpening : copy.startHereLabel}
+            </button>
+            {startHereError ? (
+              <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">
+                {copy.startHereFailed}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </details>
   );

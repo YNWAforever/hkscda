@@ -6447,3 +6447,387 @@ describe("catch-up since last visit", () => {
     TEST_TIMEOUT,
   );
 });
+
+describe("sprint 11 onboarding, role access and setup history", () => {
+  function userRow(id: string, authUserId: string, email: string, role: string) {
+    const stamp = "2026-12-01T00:00:00.000Z";
+    return {
+      id,
+      authUserId,
+      email,
+      role,
+      status: "active",
+      invitedAt: stamp,
+      inviteSentAt: null,
+      inviteAcceptedAt: stamp,
+      lastInvitedBy: null,
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+  }
+
+  function configureNewAccount(role: "admin" | "staff" | "treasurer") {
+    const account = ACCOUNTS[role]!;
+    const recent = new Date().toISOString();
+    const matches = (filter: string | null, id: string) => {
+      if (!filter) return true;
+      if (filter.startsWith("eq.")) return filter.slice(3).replace(/^"|"$/g, "") === id;
+      if (filter.startsWith("in.(") && filter.endsWith(")")) {
+        return filter
+          .slice(4, -1)
+          .split(",")
+          .map((value) => value.trim().replace(/^"|"$/g, ""))
+          .includes(id);
+      }
+      return true;
+    };
+    fake.respond("/rest/v1/admin_user", (request) => {
+      const url = new URL(request.url);
+      if (
+        !matches(url.searchParams.get("auth_user_id"), account.id) ||
+        !matches(url.searchParams.get("id"), account.id)
+      ) {
+        return Response.json([]);
+      }
+      return Response.json([
+        {
+          id: account.id,
+          auth_user_id: account.id,
+          email: account.email,
+          role: account.role,
+          status: account.status,
+          invited_at: recent,
+          invite_sent_at: null,
+          invite_accepted_at: null,
+          last_invited_by: null,
+          created_at: recent,
+          updated_at: recent,
+        },
+      ]);
+    });
+  }
+
+  test(
+    "new admin completes QuickNav and destination steps, then dismisses and reopens from Setup",
+    async () => {
+      configureNewAccount("admin");
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "zh"));
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      const card = page.locator("#admin-start-here");
+      await card.getByRole("heading", { level: 2, name: "管理員開始指南" }).waitFor();
+      expect(await card.innerText()).toContain("已完成 0 / 7 步");
+      expect(await card.innerText()).toContain("試用快速前往");
+
+      await card.getByRole("button", { name: "開啟快速前往", exact: true }).click();
+      await page.locator("#admin-quick-nav-dialog").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#admin-quick-nav-dialog").waitFor({ state: "detached" });
+      await card.getByText("已完成 1 / 7 步", { exact: true }).waitFor();
+
+      await card.getByRole("link", { name: "開啟", exact: true }).click();
+      await page.waitForURL(/\/admin\/setup/);
+      await page.getByText("已完成 2 / 7 步", { exact: true }).waitFor();
+
+      await page.goto(`${APP}/admin/tasks`);
+      await card.getByRole("heading", { level: 2, name: "管理員開始指南" }).waitFor();
+      expect(await card.innerText()).toContain("已完成 2 / 7 步");
+      await card.getByRole("button", { name: "關閉指南", exact: true }).click();
+      await page.locator("#admin-start-here").waitFor({ state: "detached" });
+
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("button", { name: "在待辦總覽開啟", exact: true }).click();
+      await page.waitForURL(/\/admin\/tasks/);
+      await page
+        .locator("#admin-start-here")
+        .getByRole("heading", { level: 2, name: "管理員開始指南" })
+        .waitFor();
+      expect(await page.locator("#admin-start-here").innerText()).toContain("已完成 2 / 7 步");
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  for (const role of ["staff", "treasurer"] as const) {
+    test(
+      `${role} sees only the role-scoped Start Here guide and completes QuickNav on a narrow viewport`,
+      async () => {
+        const label = role === "staff" ? "Staff" : "Treasurer";
+        const total = role === "staff" ? 5 : 6;
+        configureNewAccount(role);
+        await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+        await page.setViewportSize({ width: 390, height: 844 });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        const card = page.locator("#admin-start-here");
+        await card.getByRole("heading", { level: 2, name: `${label} Start Here` }).waitFor();
+        expect(await card.innerText()).toContain(`0 of ${total} steps done`);
+        const body = await page.locator("body").innerText();
+        expect(body).not.toContain("Compare team access");
+        if (role === "staff") {
+          expect(body).not.toContain("Review payment methods");
+          await page.keyboard.press("Control+K");
+        } else {
+          expect(body).not.toContain("Work unassigned cases");
+          await card.getByRole("button", { name: "Open Quick jump", exact: true }).click();
+        }
+        await page.locator("#admin-quick-nav-dialog").waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("#admin-quick-nav-dialog").waitFor({ state: "detached" });
+        await card.getByText(`1 of ${total} steps done`, { exact: true }).waitFor();
+        const widths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  test(
+    "an older account can reopen Start Here from Page Help without losing the explicit entry",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/applications`);
+      await page.getByRole("heading", { level: 1 }).first().waitFor();
+      await page.getByText("How this page works", { exact: true }).click();
+      await page.getByRole("button", { name: "Open Start Here on Today", exact: true }).click();
+      await page.waitForURL(/\/admin\/tasks/);
+      const card = page.locator("#admin-start-here");
+      await card.getByRole("heading", { level: 2, name: "Admin Start Here" }).waitFor();
+      expect(await card.innerText()).toContain("0 of 7 steps done");
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin compares role pages and previews invite and role-change confirmations without sending",
+    async () => {
+      let invitePosts = 0;
+      let rolePatches = 0;
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === "POST" && path === "/api/admin/access/invites") invitePosts++;
+        if (request.method() === "PATCH" && path.startsWith("/api/admin/access/users/")) {
+          rolePatches++;
+        }
+      });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.route("**/api/admin/access/users", (route) =>
+        route.fulfill({
+          json: {
+            users: [
+              userRow(ACCOUNTS.admin!.id, ACCOUNTS.admin!.id, ACCOUNTS.admin!.email, "admin"),
+              userRow("target-user", "auth-target-user", "colleague@example.test", "staff"),
+            ],
+            summary: { active: 2, pending: 0, disabled: 0 },
+          },
+        }),
+      );
+      await page.route("**/api/admin/access/audit*", (route) =>
+        route.fulfill({ json: { audit: [], hasMore: false } }),
+      );
+      await page.goto(`${APP}/admin/access`);
+      await page.getByRole("heading", { level: 1, name: "Access management" }).waitFor();
+      await page.getByText("Compare pages for all three roles", { exact: true }).click();
+      await page.locator('[data-role-preview="admin"] ul').waitFor();
+      const adminPages = await page.locator('[data-role-preview="admin"] ul').innerText();
+      const staffPages = await page.locator('[data-role-preview="staff"] ul').innerText();
+      const treasurerPages = await page.locator('[data-role-preview="treasurer"] ul').innerText();
+      expect(adminPages).toContain("Access management");
+      expect(staffPages).not.toContain("Access management");
+      expect(treasurerPages).toContain("Supporters");
+      expect(treasurerPages).not.toContain("Applications");
+
+      await page.getByRole("button", { name: "Invite user", exact: true }).click();
+      const inviteDialog = page.getByRole("dialog");
+      await inviteDialog.waitFor();
+      await inviteDialog.locator('input[name="email"]').fill("colleague@example.test");
+      await inviteDialog.getByRole("combobox").click();
+      await page.getByRole("option", { name: "Treasurer", exact: true }).click();
+      const previewSummary = inviteDialog.getByText("Preview pages this role can open: Treasurer", {
+        exact: true,
+      });
+      await previewSummary.click();
+      const invitePreview = inviteDialog.locator('[data-role-preview="treasurer"] ul');
+      await invitePreview.waitFor();
+      expect(await invitePreview.innerText()).toContain("Supporters");
+      await inviteDialog.getByRole("button", { name: "Send invite", exact: true }).click();
+      const inviteAlert = page.getByRole("alertdialog");
+      await inviteAlert.waitFor();
+      expect(await inviteAlert.innerText()).toContain(
+        "Invite colleague@example.test to the admin with the Treasurer role.",
+      );
+      expect(await inviteAlert.locator('[data-role-preview="treasurer"] ul').innerText()).toContain(
+        "Supporters",
+      );
+      await inviteAlert.getByRole("button", { name: "Cancel", exact: true }).click();
+      await inviteAlert.waitFor({ state: "hidden" });
+
+      await page.getByRole("combobox", { name: "Role: colleague@example.test" }).click();
+      await page.getByRole("option", { name: "Treasurer", exact: true }).click();
+      const changeAlert = page.getByRole("alertdialog");
+      await changeAlert.waitFor();
+      const changeText = await changeAlert.innerText();
+      for (const label of [
+        "Change role?",
+        "Page access changes",
+        "Can now open",
+        "Supporters",
+        "Can no longer open",
+        "Applications",
+      ]) {
+        expect(changeText).toContain(label);
+      }
+      await changeAlert.getByRole("button", { name: "Cancel", exact: true }).click();
+      await changeAlert.waitFor({ state: "hidden" });
+      expect(invitePosts).toBe(0);
+      expect(rolePatches).toBe(0);
+      // Radix's scroll-lock singleton tries to inject its un-nonced <style> under the strict CSP;
+      // this is a pre-existing dependency warning on Select/AlertDialog, not a workflow error.
+      const unexpected = consoleErrors.filter(
+        (message) =>
+          !(
+            message.includes("Applying inline style violates") &&
+            message.includes("Content Security Policy directive")
+          ),
+      );
+      expect(unexpected).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  const setupHistoryResponse = {
+    checkedAt: "2026-12-20T12:00:00.000Z",
+    complete: true,
+    unavailableSources: [],
+    items: [
+      {
+        id: "payment:p1",
+        source: "payment_methods",
+        action: "payment_method.updated",
+        actorEmail: "admin@example.test",
+        target: { kind: "payment_method", method: "fps", reference: "AAAAAA" },
+        timestamp: "2026-12-20T02:30:00.000Z",
+      },
+      {
+        id: "status:s1",
+        source: "adoption_statuses",
+        action: "adoption_status.created",
+        actorEmail: "ops@example.test",
+        target: {
+          kind: "adoption_status",
+          labelZh: "待聯絡",
+          labelEn: "To contact",
+          reference: "BBBBBB",
+        },
+        timestamp: "2026-12-20T01:30:00.000Z",
+      },
+      {
+        id: "access:a1",
+        source: "access",
+        action: "access.role_changed",
+        actorEmail: "admin@example.test",
+        target: { kind: "access_account", role: "staff", reference: "CCCCCC" },
+        timestamp: "2026-12-20T00:30:00.000Z",
+      },
+      {
+        id: "policy:v1",
+        source: "volunteer_policy",
+        action: "volunteer_policy.version_saved",
+        actorEmail: "admin@example.test",
+        target: { kind: "volunteer_policy", reference: "DDDDDD" },
+        timestamp: "2026-12-19T23:30:00.000Z",
+      },
+    ],
+  };
+
+  test(
+    "admin sees the bounded Recent setup changes history with Hong Kong timestamps and settings links",
+    async () => {
+      let historyReads = 0;
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.route("**/api/admin/setup-health", (route) =>
+        route.fulfill({
+          json: { checks: [], checkedAt: "2026-12-20T12:00:00.000Z" },
+        }),
+      );
+      await page.route("**/api/admin/setup-history", (route) => {
+        historyReads++;
+        return route.fulfill({ json: setupHistoryResponse });
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
+      await page.getByRole("heading", { name: "Recent setup changes", exact: true }).waitFor();
+      const body = await page.locator("body").innerText();
+      for (const label of [
+        "Updated payment method",
+        "FPS · #AAAAAA",
+        "Created adoption status",
+        "To contact · #BBBBBB",
+        "Changed role",
+        "Staff · #CCCCCC",
+        "Saved volunteer policy version",
+        "Volunteer policy version · #DDDDDD",
+        "By admin@example.test",
+        "20 Dec 2026 (Sun) 10:30",
+      ]) {
+        expect(body, label).toContain(label);
+      }
+      for (const href of [
+        "/admin/payment-methods",
+        "/admin/coordinator/statuses",
+        "/admin/access",
+        "/admin/volunteers/settings",
+      ]) {
+        expect((await page.locator(`a[href="${href}"]`).count()) > 0).toBe(true);
+      }
+      expect(historyReads).toBe(1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  for (const role of ["staff", "treasurer"] as const) {
+    test(
+      `${role} does not see or request the admin-only Recent setup changes history`,
+      async () => {
+        let historyReads = 0;
+        await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.route("**/api/admin/setup-health", (route) =>
+          route.fulfill({
+            json: { checks: [], checkedAt: "2026-12-20T12:00:00.000Z" },
+          }),
+        );
+        await page.route("**/api/admin/setup-history", (route) => {
+          historyReads++;
+          return route.fulfill({ json: setupHistoryResponse });
+        });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/setup`);
+        await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
+        const body = await page.locator("body").innerText();
+        expect(body).not.toContain("Recent setup changes");
+        expect(historyReads).toBe(0);
+        const widths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});

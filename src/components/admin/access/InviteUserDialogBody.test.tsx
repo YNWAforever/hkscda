@@ -76,4 +76,16 @@ describe("invite dialog", () => {
     const source = readFileSync(new URL("./AccessManagement.tsx", import.meta.url), "utf8");
     expect(source).toContain('<DialogContent className="[&>button:last-child]:hidden">');
   });
+
+  test("shows a preview of the pages the selected role can open", () => {
+    const treasurer = renderAdminInEnglish(body("treasurer"));
+    expectNoChineseText(treasurer);
+    expect(treasurer).toContain("Preview pages this role can open: Treasurer");
+    const start = treasurer.indexOf('data-role-preview="treasurer"');
+    const preview = treasurer.slice(start);
+    expect(preview).toContain("Supporters");
+    expect(preview).toContain("Payments");
+    expect(preview).not.toContain("Applications");
+    expect(preview).toContain("Every role can also use Task overview.");
+  });
 });

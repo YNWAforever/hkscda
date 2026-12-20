@@ -1,8 +1,11 @@
+import type { AdminRole } from "../../../lib/admin/access";
+import type { DonationMethod } from "../../../lib/donations/contracts";
 import type {
   SetupHealthConfigCheckId,
   SetupHealthSectionId,
   SetupHealthState,
 } from "../../../lib/admin/setupHealth";
+import type { SetupHistoryActionCode, SetupHistorySource } from "../../../lib/admin/setupHistory";
 import { defineAdminCopy } from "../i18n/copy";
 import type { SettingsDestinationId, SettingsGroupId } from "./settingsCatalog";
 
@@ -41,6 +44,25 @@ export type SetupHealthCopy = {
     empty: string;
     groups: Record<SettingsGroupId, string>;
     descriptions: Record<SettingsDestinationId, string>;
+  };
+  history: {
+    heading: string;
+    description: string;
+    loading: string;
+    empty: string;
+    incomplete: string;
+    open: string;
+    actor: (email: string | null) => string;
+    sources: Record<SetupHistorySource, string>;
+    actions: Record<SetupHistoryActionCode, string>;
+    roles: Record<AdminRole, string>;
+    paymentMethods: Record<DonationMethod, string>;
+    target: {
+      paymentMethod: (methodLabel: string | null, reference: string) => string;
+      adoptionStatus: (statusLabel: string | null, reference: string) => string;
+      accessAccount: (roleLabel: string | null, reference: string) => string;
+      volunteerPolicy: (reference: string) => string;
+    };
   };
 };
 
@@ -132,6 +154,64 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         knowledge: "維護公開知識庫文章及分類。",
         governance: "更新公開團隊與管治資料。",
         "partner-logos": "管理首頁顯示的伙伴標誌。",
+      },
+    },
+    history: {
+      heading: "最近設定變更",
+      description:
+        "唯讀顯示最近 8 項付款方式、領養狀態、權限及義工政策版本的中繼資料；不包含付款資料或私人原因。",
+      loading: "正在載入最近設定變更…",
+      empty: "未有最近的設定變更紀錄。",
+      incomplete: "部分設定來源暫時未能讀取；以下只顯示已成功讀取的項目。",
+      open: "開啟設定",
+      actor: (email) => (email ? `操作者：${email}` : "操作者未提供"),
+      sources: {
+        payment_methods: "付款方式",
+        adoption_statuses: "領養狀態",
+        access: "權限與邀請",
+        volunteer_policy: "義工政策版本",
+      },
+      actions: {
+        "payment_method.created": "建立付款方式",
+        "payment_method.updated": "更新付款方式",
+        "payment_method.submitted": "提交付款方式審核",
+        "payment_method.withdrawn": "撤回付款方式審核",
+        "payment_method.returned_to_draft": "退回付款方式草稿",
+        "payment_method.deleted": "刪除付款方式",
+        "payment_method.published": "發布付款方式",
+        "payment_method.archived": "封存付款方式",
+        "adoption_status.created": "新增領養狀態",
+        "adoption_status.updated": "更新領養狀態",
+        "adoption_status.deleted": "刪除領養狀態",
+        "access.invited": "邀請管理員",
+        "access.invite_resent": "重發邀請",
+        "access.role_changed": "更改角色",
+        "access.disabled": "停用帳戶",
+        "access.reactivated": "重新啟用帳戶",
+        "access.invite_accepted": "接受邀請",
+        "access.updated": "更新帳戶",
+        "volunteer_policy.version_saved": "儲存義工政策版本",
+      },
+      roles: {
+        staff: "職員",
+        treasurer: "司庫",
+        admin: "管理員",
+      },
+      paymentMethods: {
+        stripe: "Stripe",
+        payme: "PayMe",
+        fps: "FPS",
+        paypal: "PayPal",
+        alipayhk: "AlipayHK",
+      },
+      target: {
+        paymentMethod: (methodLabel, reference) =>
+          `${methodLabel ?? "付款方式"}${reference ? ` · #${reference}` : ""}`,
+        adoptionStatus: (statusLabel, reference) =>
+          `${statusLabel ?? "領養狀態"}${reference ? ` · #${reference}` : ""}`,
+        accessAccount: (roleLabel, reference) =>
+          `${roleLabel ?? "管理員帳戶"}${reference ? ` · #${reference}` : ""}`,
+        volunteerPolicy: (reference) => `義工政策版本${reference ? ` · #${reference}` : ""}`,
       },
     },
   },
@@ -232,6 +312,65 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         knowledge: "Maintain public knowledge-base articles and categories.",
         governance: "Update public team and governance information.",
         "partner-logos": "Manage partner logos shown on the home page.",
+      },
+    },
+    history: {
+      heading: "Recent setup changes",
+      description:
+        "Read-only metadata for the latest 8 payment-method, adoption-status, access and volunteer-policy changes. Payment details and private reasons are not included.",
+      loading: "Loading recent setup changes…",
+      empty: "No recent setup changes yet.",
+      incomplete: "Some setup sources could not be read; only the sources that answered are shown.",
+      open: "Open settings",
+      actor: (email) => (email ? `By ${email}` : "Actor unavailable"),
+      sources: {
+        payment_methods: "Payment methods",
+        adoption_statuses: "Adoption statuses",
+        access: "Access and invitations",
+        volunteer_policy: "Volunteer policy versions",
+      },
+      actions: {
+        "payment_method.created": "Created payment method",
+        "payment_method.updated": "Updated payment method",
+        "payment_method.submitted": "Submitted payment method for review",
+        "payment_method.withdrawn": "Withdrew payment method review",
+        "payment_method.returned_to_draft": "Returned payment method to draft",
+        "payment_method.deleted": "Deleted payment method",
+        "payment_method.published": "Published payment method",
+        "payment_method.archived": "Archived payment method",
+        "adoption_status.created": "Created adoption status",
+        "adoption_status.updated": "Updated adoption status",
+        "adoption_status.deleted": "Deleted adoption status",
+        "access.invited": "Invited admin",
+        "access.invite_resent": "Resent invitation",
+        "access.role_changed": "Changed role",
+        "access.disabled": "Disabled account",
+        "access.reactivated": "Reactivated account",
+        "access.invite_accepted": "Accepted invitation",
+        "access.updated": "Updated account",
+        "volunteer_policy.version_saved": "Saved volunteer policy version",
+      },
+      roles: {
+        staff: "Staff",
+        treasurer: "Treasurer",
+        admin: "Admin",
+      },
+      paymentMethods: {
+        stripe: "Stripe",
+        payme: "PayMe",
+        fps: "FPS",
+        paypal: "PayPal",
+        alipayhk: "AlipayHK",
+      },
+      target: {
+        paymentMethod: (methodLabel, reference) =>
+          `${methodLabel ?? "Payment method"}${reference ? ` · #${reference}` : ""}`,
+        adoptionStatus: (statusLabel, reference) =>
+          `${statusLabel ?? "Adoption status"}${reference ? ` · #${reference}` : ""}`,
+        accessAccount: (roleLabel, reference) =>
+          `${roleLabel ?? "Admin account"}${reference ? ` · #${reference}` : ""}`,
+        volunteerPolicy: (reference) =>
+          `Volunteer policy version${reference ? ` · #${reference}` : ""}`,
       },
     },
   },

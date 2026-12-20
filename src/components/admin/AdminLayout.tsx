@@ -4,6 +4,7 @@ import { ListTodo, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } from "l
 import { useRef, useState, type ReactNode, type MouseEvent } from "react";
 
 import { getFirstAllowedAdminRoute } from "../../lib/admin/access";
+import { onboardingStepForPath } from "../../lib/admin/onboarding";
 import { logoutAdminSession } from "../../lib/admin/sessionMemory";
 import { signOutAndLeave } from "../../lib/admin/signInFlow";
 import { adminIdentityQueryOptions } from "../../lib/admin/pageAccess";
@@ -11,6 +12,7 @@ import { cn } from "../../lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { AdminLanguageProvider, AdminLanguageToggle, useAdminLanguage } from "./adminI18n";
 import { AdminHomeRouteContext } from "./adminHomeRoute";
+import { AdminQuickNavContext } from "./adminQuickNavContext";
 import { AdminBreadcrumb } from "./AdminBreadcrumb";
 import { AdminPageHelp } from "./AdminPageHelp";
 import { AdminQuickNav } from "./AdminQuickNav";
@@ -30,6 +32,7 @@ import { adminLanguageTag } from "./i18n/pageLanguage";
 import { focusPageHeading } from "./focusPageHeading";
 import { readCollapsed, writeCollapsed } from "./sidebarPreference";
 import { useSessionExpiryRedirect } from "./useSessionExpiryRedirect";
+import { useOnboardingDestinationCompletion } from "./onboarding/useOnboarding";
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -172,6 +175,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickNavOpen, setQuickNavOpen] = useState(false);
+  const [quickNavUsed, setQuickNavUsed] = useState(false);
   const quickNavReturnFocus = useRef<HTMLElement | null>(null);
   // The record name a child page reports once it has loaded (see `useBreadcrumbRecordName`).
   const [reportedRecordName, setReportedRecordName] = useState<string | null>(null);
@@ -200,6 +204,8 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
           status: identity.admin.status,
         }
       : null;
+  const pathStep = adminRole ? onboardingStepForPath(adminRole, pathname) : null;
+  const onboarding = useOnboardingDestinationCompletion(quickAdmin, pathStep, quickNavUsed);
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -211,6 +217,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
     const active = typeof document === "undefined" ? null : document.activeElement;
     quickNavReturnFocus.current =
       trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+    setQuickNavUsed(true);
     setQuickNavOpen(true);
   }
 
@@ -238,6 +245,15 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
     } catch (error) {
       // The user has still been sent to sign-in; the failure is only worth a log.
       console.error("Sign-out failed", error);
+    }
+  }
+
+  async function handleOpenStartHere() {
+    try {
+      await onboarding.reopen.mutateAsync();
+      await navigate({ to: "/admin/tasks", hash: "admin-start-here" });
+    } catch (error) {
+      console.error("Opening Start Here failed", error);
     }
   }
 
@@ -399,7 +415,12 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
                   recordName={recordName ?? reportedRecordName}
                   {...trailOptions}
                 />
-                <AdminPageHelp helpKey={pageHelpKey} />
+                <AdminPageHelp
+                  helpKey={pageHelpKey}
+                  onOpenStartHere={adminRole ? handleOpenStartHere : undefined}
+                  openingStartHere={onboarding.reopen.isPending}
+                  startHereError={onboarding.reopen.isError}
+                />
               </div>
               {activeGroup && !animalRoot && (
                 <AdminWorkspaceNavigation
@@ -416,7 +437,9 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
               <AdminHomeRouteContext.Provider
                 value={identity ? getFirstAllowedAdminRoute(identity.admin.role) : null}
               >
-                {children}
+                <AdminQuickNavContext.Provider value={{ open: () => openQuickNav() }}>
+                  {children}
+                </AdminQuickNavContext.Provider>
               </AdminHomeRouteContext.Provider>
             </AdminPageTitleContext.Provider>
           </BreadcrumbRecordContext.Provider>

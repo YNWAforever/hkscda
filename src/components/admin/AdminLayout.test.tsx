@@ -48,6 +48,12 @@ mock.module("@tanstack/react-router", () => ({
 mock.module("@tanstack/react-query", () => ({
   ...realQuery,
   useQueryClient: () => ({ clear: () => {} }),
+  useMutation: () => ({
+    mutate: () => {},
+    mutateAsync: async () => {},
+    isPending: false,
+    isError: false,
+  }),
   useQuery: () => ({
     data: role ? { admin: { email: "staff@example.org", role } } : undefined,
   }),
@@ -138,6 +144,7 @@ describe("AdminLayout", () => {
       expect(chinese).toContain("頁面說明");
       expect(chinese).toContain("如何使用此頁");
       expect(chinese).toContain("審閱申請、分派跟進人，並推動每個領養個案完成。");
+      expect(chinese).toContain("在待辦總覽開啟開始指南");
       expect(chinese).toContain("<details");
 
       const english = renderAdminInEnglish(layout("applications"));
@@ -146,6 +153,7 @@ describe("AdminLayout", () => {
       expect(english).toContain("How to use this page");
       expect(english).toContain("Purpose");
       expect(english).toContain("Effect");
+      expect(english).toContain("Open Start Here on Today");
     });
 
     test("shows every navigation destination without Chinese, for every role", () => {

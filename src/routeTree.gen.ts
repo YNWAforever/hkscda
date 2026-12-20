@@ -113,11 +113,13 @@ import { Route as ApiAdminInternshipsRouteImport } from './routes/api/admin/inte
 import { Route as ApiAdminKnowledgeRouteImport } from './routes/api/admin/knowledge'
 import { Route as ApiAdminMeRouteImport } from './routes/api/admin/me'
 import { Route as ApiAdminMediaRepairsRouteImport } from './routes/api/admin/media-repairs'
+import { Route as ApiAdminOnboardingRouteImport } from './routes/api/admin/onboarding'
 import { Route as ApiAdminOperationsRouteImport } from './routes/api/admin/operations'
 import { Route as ApiAdminPaymentMethodsRouteImport } from './routes/api/admin/payment-methods'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin/payments'
 import { Route as ApiAdminReceiptsRouteImport } from './routes/api/admin/receipts'
 import { Route as ApiAdminSetupHealthRouteImport } from './routes/api/admin/setup-health'
+import { Route as ApiAdminSetupHistoryRouteImport } from './routes/api/admin/setup-history'
 import { Route as ApiAdminSupportersRouteImport } from './routes/api/admin/supporters'
 import { Route as ApiAdminTaskOverviewRouteImport } from './routes/api/admin/task-overview'
 import { Route as ApiAdoptionApplicationsRouteImport } from './routes/api/adoption/applications'
@@ -863,6 +865,11 @@ const ApiAdminMediaRepairsRoute = ApiAdminMediaRepairsRouteImport.update({
   path: '/api/admin/media-repairs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminOnboardingRoute = ApiAdminOnboardingRouteImport.update({
+  id: '/api/admin/onboarding',
+  path: '/api/admin/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminOperationsRoute = ApiAdminOperationsRouteImport.update({
   id: '/api/admin/operations',
   path: '/api/admin/operations',
@@ -886,6 +893,11 @@ const ApiAdminReceiptsRoute = ApiAdminReceiptsRouteImport.update({
 const ApiAdminSetupHealthRoute = ApiAdminSetupHealthRouteImport.update({
   id: '/api/admin/setup-health',
   path: '/api/admin/setup-health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSetupHistoryRoute = ApiAdminSetupHistoryRouteImport.update({
+  id: '/api/admin/setup-history',
+  path: '/api/admin/setup-history',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminSupportersRoute = ApiAdminSupportersRouteImport.update({
@@ -2183,11 +2195,13 @@ export interface FileRoutesByFullPath {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/onboarding': typeof ApiAdminOnboardingRoute
   '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
   '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
+  '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -2501,11 +2515,13 @@ export interface FileRoutesByTo {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/onboarding': typeof ApiAdminOnboardingRoute
   '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
   '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
+  '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -2821,11 +2837,13 @@ export interface FileRoutesById {
   '/api/admin/knowledge': typeof ApiAdminKnowledgeRoute
   '/api/admin/me': typeof ApiAdminMeRoute
   '/api/admin/media-repairs': typeof ApiAdminMediaRepairsRoute
+  '/api/admin/onboarding': typeof ApiAdminOnboardingRoute
   '/api/admin/operations': typeof ApiAdminOperationsRoute
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
   '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
+  '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -3142,11 +3160,13 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/onboarding'
     | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
     | '/api/admin/setup-health'
+    | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -3460,11 +3480,13 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/onboarding'
     | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
     | '/api/admin/setup-health'
+    | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -3779,11 +3801,13 @@ export interface FileRouteTypes {
     | '/api/admin/knowledge'
     | '/api/admin/me'
     | '/api/admin/media-repairs'
+    | '/api/admin/onboarding'
     | '/api/admin/operations'
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
     | '/api/admin/setup-health'
+    | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -4070,11 +4094,13 @@ export interface RootRouteChildren {
   ApiAdminKnowledgeRoute: typeof ApiAdminKnowledgeRoute
   ApiAdminMeRoute: typeof ApiAdminMeRoute
   ApiAdminMediaRepairsRoute: typeof ApiAdminMediaRepairsRoute
+  ApiAdminOnboardingRoute: typeof ApiAdminOnboardingRoute
   ApiAdminOperationsRoute: typeof ApiAdminOperationsRoute
   ApiAdminPaymentMethodsRoute: typeof ApiAdminPaymentMethodsRouteWithChildren
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRouteWithChildren
   ApiAdminReceiptsRoute: typeof ApiAdminReceiptsRouteWithChildren
   ApiAdminSetupHealthRoute: typeof ApiAdminSetupHealthRoute
+  ApiAdminSetupHistoryRoute: typeof ApiAdminSetupHistoryRoute
   ApiAdminSupportersRoute: typeof ApiAdminSupportersRouteWithChildren
   ApiAdminTaskOverviewRoute: typeof ApiAdminTaskOverviewRoute
   ApiAdoptionApplicationsRoute: typeof ApiAdoptionApplicationsRouteWithChildren
@@ -4922,6 +4948,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminMediaRepairsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/onboarding': {
+      id: '/api/admin/onboarding'
+      path: '/api/admin/onboarding'
+      fullPath: '/api/admin/onboarding'
+      preLoaderRoute: typeof ApiAdminOnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/operations': {
       id: '/api/admin/operations'
       path: '/api/admin/operations'
@@ -4955,6 +4988,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/setup-health'
       fullPath: '/api/admin/setup-health'
       preLoaderRoute: typeof ApiAdminSetupHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/setup-history': {
+      id: '/api/admin/setup-history'
+      path: '/api/admin/setup-history'
+      fullPath: '/api/admin/setup-history'
+      preLoaderRoute: typeof ApiAdminSetupHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/supporters': {
@@ -7314,11 +7354,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminKnowledgeRoute: ApiAdminKnowledgeRoute,
   ApiAdminMeRoute: ApiAdminMeRoute,
   ApiAdminMediaRepairsRoute: ApiAdminMediaRepairsRoute,
+  ApiAdminOnboardingRoute: ApiAdminOnboardingRoute,
   ApiAdminOperationsRoute: ApiAdminOperationsRoute,
   ApiAdminPaymentMethodsRoute: ApiAdminPaymentMethodsRouteWithChildren,
   ApiAdminPaymentsRoute: ApiAdminPaymentsRouteWithChildren,
   ApiAdminReceiptsRoute: ApiAdminReceiptsRouteWithChildren,
   ApiAdminSetupHealthRoute: ApiAdminSetupHealthRoute,
+  ApiAdminSetupHistoryRoute: ApiAdminSetupHistoryRoute,
   ApiAdminSupportersRoute: ApiAdminSupportersRouteWithChildren,
   ApiAdminTaskOverviewRoute: ApiAdminTaskOverviewRoute,
   ApiAdoptionApplicationsRoute: ApiAdoptionApplicationsRouteWithChildren,

@@ -193,6 +193,17 @@ describe("ConfirmActionDialog", () => {
       'role="alert"',
     );
   });
+
+  test("renders optional detail content between the consequence and the confirm button", () => {
+    const html = renderAdminInEnglish(
+      <ConfirmActionDialog {...base} reason="none">
+        <p>Access detail</p>
+      </ConfirmActionDialog>,
+    );
+    expect(html).toContain("Consequence here");
+    expect(html).toContain("Access detail");
+    expect(html.indexOf("Access detail")).toBeGreaterThan(html.indexOf("Consequence here"));
+  });
 });
 
 describe("error text", () => {
