@@ -2,9 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole } from "../admin/access";
 import { createSupabasePersonalWorkLoader, type PersonalWorkLoader } from "./personalWork.server";
-import { isTaskKey, taskCardText, type TaskKey } from "./taskCardText";
+import { selectTaskDefinitions } from "./taskCatalog";
+import { isTaskKey, type TaskKey } from "./taskCardText";
 import { measureRequestStage } from "./requestTiming.server";
 
+export { selectTaskDefinitions };
 export type { TaskKey };
 
 export type TaskMetric =
@@ -31,66 +33,12 @@ export type TaskPreview = {
   kind: string | null;
 };
 
-type TaskDefinition = Pick<TaskCard, "key" | "label" | "guidance" | "href">;
 type TaskCount = { count: number; oldestAt: string | null; previews?: TaskPreview[] };
 export type TaskRepository = {
   count(key: TaskKey): Promise<TaskCount>;
   overview?(role: AdminRole): Promise<Map<TaskKey, TaskCount>>;
   personal?: PersonalWorkLoader;
 };
-
-const hrefs: Record<TaskKey, string> = {
-  adoption_unassigned: "/admin/applications?owner=unassigned&backlog=case",
-  followup_overdue: "/admin/coordinator/tasks?due=overdue&backlog=case",
-  volunteer_pending: "/admin/volunteers/tasks?pending_scope=all",
-  animal_missing_photo: "/admin?section=cat&missingPhoto=true&combined=true&backlog=photo",
-  sponsorship_proof_pending: "/admin/sponsorships?proof=pending",
-  sponsorship_followup: "/admin/sponsorships?status=needs_followup",
-  payment_pending: "/admin?section=payments#manual-confirmations",
-  delivery_attention: "/admin?section=payments#delivery-jobs",
-  content_drafts: "/admin/content?status=draft",
-  content_expired: "/admin/content?quality=expired&backlog=content",
-  media_failed: "/admin?section=cat#media-repairs",
-};
-
-// The text is zh-HK, as it always was: the admin screen looks up the English text by key.
-function definitionFor(key: TaskKey): TaskDefinition {
-  return { key, ...taskCardText(key), href: hrefs[key] };
-}
-
-const roleKeys: Record<AdminRole, TaskKey[]> = {
-  staff: [
-    "adoption_unassigned",
-    "followup_overdue",
-    "volunteer_pending",
-    "animal_missing_photo",
-    // No sponsorship_proof_pending: reviewing proof is treasurer/admin, and the drawer hides
-    // its controls from staff, so the card led nowhere (BUG-28).
-  ],
-  treasurer: [
-    "payment_pending",
-    "delivery_attention",
-    "sponsorship_proof_pending",
-    "sponsorship_followup",
-  ],
-  admin: [
-    "followup_overdue",
-    "volunteer_pending",
-    "animal_missing_photo",
-    "payment_pending",
-    "sponsorship_proof_pending",
-    "sponsorship_followup",
-    "content_drafts",
-    "content_expired",
-    "media_failed",
-    "adoption_unassigned",
-    "delivery_attention",
-  ],
-};
-
-export function selectTaskDefinitions(role: AdminRole): TaskDefinition[] {
-  return roleKeys[role].map(definitionFor);
-}
 
 function textValue(value: unknown, maxLength = 200): string | null {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : null;

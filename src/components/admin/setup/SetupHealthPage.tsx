@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { AdminRole } from "../../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
+  groupSetupHealthChecks,
   isSetupHealthTaskCheckId,
   SETUP_HEALTH_SECTION_ORDER,
   type SetupHealthCheck,
@@ -62,14 +63,17 @@ export function SetupHealthContent({
   const { copy: commonCopy, language } = useAdminLanguage();
   const copy = useAdminCopy(setupHealthCopy);
   const volunteerCopy = useAdminCopy(volunteerWorkspaceCopy);
+  const settingsSearchId = useId();
+  const [settingsQuery, setSettingsQuery] = useState("");
   const destinations = settingsDestinationsForRole(role);
+  const groups = groupSetupHealthChecks(checks);
+  const needsAttention = [...groups.attention, ...groups.unavailable];
   const counts: Record<SetupHealthState, number> = {
-    ok: 0,
-    attention: 0,
-    unavailable: 0,
-    info: 0,
+    ok: groups.healthy.length,
+    attention: groups.attention.length,
+    unavailable: groups.unavailable.length,
+    info: groups.info.length,
   };
-  for (const check of checks) counts[check.state]++;
 
   function destinationLabel(destination: (typeof destinations)[number]) {
     return destination.label.source === "nav"
@@ -77,8 +81,145 @@ export function SetupHealthContent({
       : volunteerCopy.pages[destination.label.id].label;
   }
 
+  const destinationRows = destinations.map((destination) => ({
+    destination,
+    label: destinationLabel(destination),
+    description: copy.settings.descriptions[destination.id],
+    group: copy.settings.groups[destination.group],
+  }));
+  const normalizedSettingsQuery = settingsQuery.trim().toLocaleLowerCase();
+  const visibleDestinationRows = normalizedSettingsQuery
+    ? destinationRows.filter((row) =>
+        [row.label, row.description, row.group].some((value) =>
+          value.toLocaleLowerCase().includes(normalizedSettingsQuery),
+        ),
+      )
+    : destinationRows;
+
+  function renderNeedsAttentionCard(check: SetupHealthCheck) {
+    const text = checkCopy(check.id, language, copy);
+    const value = checkValue(check, language, copy);
+    const unavailable = check.state === "unavailable";
+    return (
+      <article
+        key={check.id}
+        className={cn(
+          "rounded-lg border p-4",
+          unavailable
+            ? "border-[var(--color-error)] bg-[var(--color-warning-highlight)]"
+            : "border-[var(--color-warning)] bg-[var(--color-warning-highlight)]",
+        )}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
+              {copy.sections[check.section]}
+            </p>
+            <h3 className="mt-1 text-base font-semibold text-[var(--color-panel)]">{text.label}</h3>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{text.guidance}</p>
+            {unavailable ? (
+              <p className="mt-1 text-sm text-[var(--color-warning)]">
+                {copy.needsAttention.unavailableNote}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {value ? (
+              <span className="text-sm font-bold tabular-nums text-[var(--color-panel)]">
+                {value}
+              </span>
+            ) : null}
+            <StatusPill tone={STATE_TONE[check.state]}>{copy.states[check.state]}</StatusPill>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[var(--color-text-muted)]">
+            <span className="font-semibold text-[var(--color-panel)]">
+              {copy.needsAttention.ownerLabel}:
+            </span>{" "}
+            {copy.owners[check.id]}
+          </p>
+          <a
+            href={check.href}
+            aria-label={copy.actions.openLabel(text.label)}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          >
+            {copy.actions.open}
+          </a>
+        </div>
+      </article>
+    );
+  }
+
+  function renderCompactCheckRow(check: SetupHealthCheck, showOwner: boolean) {
+    const text = checkCopy(check.id, language, copy);
+    const value = checkValue(check, language, copy);
+    return (
+      <li key={check.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-sm font-semibold text-[var(--color-panel)]">{text.label}</h4>
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">{text.guidance}</p>
+          {showOwner ? (
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+              <span className="font-semibold text-[var(--color-panel)]">
+                {copy.needsAttention.ownerLabel}:
+              </span>{" "}
+              {copy.owners[check.id]}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {value ? (
+            <span className="text-sm font-bold tabular-nums text-[var(--color-panel)]">
+              {value}
+            </span>
+          ) : null}
+          <StatusPill tone={STATE_TONE[check.state]}>{copy.states[check.state]}</StatusPill>
+          <a
+            href={check.href}
+            aria-label={copy.actions.openLabel(text.label)}
+            className="inline-flex min-h-11 items-center text-xs font-semibold text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          >
+            {copy.actions.open}
+          </a>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <div className="space-y-5">
+      <section aria-labelledby="setup-attention-heading" className="space-y-3">
+        <header className="space-y-1">
+          <h2
+            id="setup-attention-heading"
+            className="text-lg font-semibold text-[var(--color-panel)]"
+          >
+            {copy.needsAttention.heading}
+          </h2>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            {copy.needsAttention.description}
+          </p>
+        </header>
+        {needsAttention.length === 0 ? (
+          <div
+            role="status"
+            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+          >
+            <p className="font-semibold text-[var(--color-panel)]">
+              {copy.needsAttention.emptyTitle}
+            </p>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              {copy.needsAttention.emptyDetail}
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3 xl:grid-cols-2">
+            {needsAttention.map((check) => renderNeedsAttentionCard(check))}
+          </div>
+        )}
+      </section>
+
       <section
         aria-label={copy.summary.heading}
         className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
@@ -93,7 +234,7 @@ export function SetupHealthContent({
             </p>
           ) : null}
         </div>
-        <dl className="mt-3 grid gap-2 sm:grid-cols-4">
+        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["attention", "ok", "info", "unavailable"] as const).map((state) => (
             <div
               key={state}
@@ -108,108 +249,116 @@ export function SetupHealthContent({
         </dl>
       </section>
 
-      {SETUP_HEALTH_SECTION_ORDER.map((section) => {
-        const sectionChecks = checks.filter((check) => check.section === section);
-        if (sectionChecks.length === 0) return null;
-        const headingId = `setup-health-${section}`;
-        return (
-          <section key={section} aria-labelledby={headingId} className="space-y-2">
-            <h2 id={headingId} className="text-lg font-semibold text-[var(--color-panel)]">
-              {copy.sections[section]}
-            </h2>
-            <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-              {sectionChecks.map((check) => {
-                const text = checkCopy(check.id, language, copy);
-                const value = checkValue(check, language, copy);
-                return (
-                  <li key={check.id} className="p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-base font-semibold text-[var(--color-panel)]">
-                          {text.label}
-                        </h3>
-                        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                          {text.guidance}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {value ? (
-                          <span className="text-sm font-bold tabular-nums text-[var(--color-panel)]">
-                            {value}
-                          </span>
-                        ) : null}
-                        <StatusPill tone={STATE_TONE[check.state]}>
-                          {copy.states[check.state]}
-                        </StatusPill>
-                      </div>
-                    </div>
-                    <a
-                      href={check.href}
-                      aria-label={copy.actions.openLabel(text.label)}
-                      className={cn(
-                        "mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4",
-                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                      )}
-                    >
-                      {copy.actions.open}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
-
-      <section
-        aria-labelledby="setup-settings-heading"
-        className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
-      >
-        <header className="space-y-1">
-          <h2
-            id="setup-settings-heading"
-            className="text-lg font-semibold text-[var(--color-panel)]"
-          >
-            {copy.settings.heading}
+      {groups.info.length > 0 ? (
+        <section aria-labelledby="setup-info-heading" className="space-y-2">
+          <h2 id="setup-info-heading" className="text-lg font-semibold text-[var(--color-panel)]">
+            {copy.information.heading}
           </h2>
-          <p className="text-sm text-[var(--color-text-muted)]">{copy.settings.description}</p>
-        </header>
-        {destinations.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">{copy.settings.empty}</p>
-        ) : (
-          <nav aria-label={copy.settings.roleScope} className="space-y-4">
-            {SETTINGS_GROUP_ORDER.map((group) => {
-              const groupDestinations = destinations.filter(
-                (destination) => destination.group === group,
-              );
-              if (groupDestinations.length === 0) return null;
+          <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+            {groups.info.map((check) => renderCompactCheckRow(check, true))}
+          </ul>
+        </section>
+      ) : null}
+
+      {groups.healthy.length > 0 ? (
+        <details className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg p-4 text-base font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
+            <span>{copy.healthy.summary(groups.healthy.length)}</span>
+            <StatusPill tone="success">{copy.summary.ok}</StatusPill>
+          </summary>
+          <div className="space-y-4 border-t border-[var(--color-border)] p-4">
+            {SETUP_HEALTH_SECTION_ORDER.map((section) => {
+              const sectionChecks = groups.healthy.filter((check) => check.section === section);
+              if (sectionChecks.length === 0) return null;
               return (
-                <div key={group} className="space-y-2">
+                <section key={section} className="space-y-2">
                   <h3 className="text-sm font-bold text-[var(--color-panel)]">
-                    {copy.settings.groups[group]}
+                    {copy.sections[section]}
                   </h3>
-                  <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                    {groupDestinations.map((destination) => (
-                      <li key={destination.id}>
-                        <a
-                          href={destination.to}
-                          className="flex h-full flex-col gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] p-3 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                        >
-                          <span className="text-sm font-semibold text-[var(--color-panel)]">
-                            {destinationLabel(destination)}
-                          </span>
-                          <span className="text-xs text-[var(--color-text-muted)]">
-                            {copy.settings.descriptions[destination.id]}
-                          </span>
-                        </a>
-                      </li>
-                    ))}
+                  <ul className="divide-y divide-[var(--color-border)] rounded-md border border-[var(--color-border)]">
+                    {sectionChecks.map((check) => renderCompactCheckRow(check, false))}
                   </ul>
-                </div>
+                </section>
               );
             })}
-          </nav>
-        )}
+          </div>
+        </details>
+      ) : null}
+
+      <section aria-labelledby="setup-settings-heading">
+        <details className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg p-4 text-lg font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
+            <span id="setup-settings-heading">
+              {copy.settings.summaryLabel(destinations.length)}
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-[var(--color-border)] p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">{copy.settings.description}</p>
+            {destinations.length === 0 ? (
+              <p className="text-sm text-[var(--color-text-muted)]">{copy.settings.empty}</p>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <label htmlFor={settingsSearchId} className="text-sm font-medium">
+                    {copy.settings.searchLabel}
+                  </label>
+                  <input
+                    id={settingsSearchId}
+                    type="search"
+                    value={settingsQuery}
+                    onChange={(event) => setSettingsQuery(event.target.value)}
+                    placeholder={copy.settings.searchPlaceholder}
+                    autoComplete="off"
+                    className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-highlight)]"
+                  />
+                </div>
+                {normalizedSettingsQuery ? (
+                  <p role="status" className="text-xs text-[var(--color-text-muted)]">
+                    {copy.settings.searchSummary(visibleDestinationRows.length)}
+                  </p>
+                ) : null}
+                {visibleDestinationRows.length === 0 ? (
+                  <p className="text-sm text-[var(--color-text-muted)]">
+                    {copy.settings.searchEmpty}
+                  </p>
+                ) : (
+                  <nav aria-label={copy.settings.roleScope} className="space-y-4">
+                    {SETTINGS_GROUP_ORDER.map((group) => {
+                      const groupDestinations = visibleDestinationRows.filter(
+                        (row) => row.destination.group === group,
+                      );
+                      if (groupDestinations.length === 0) return null;
+                      return (
+                        <div key={group} className="space-y-2">
+                          <h3 className="text-sm font-bold text-[var(--color-panel)]">
+                            {copy.settings.groups[group]}
+                          </h3>
+                          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            {groupDestinations.map((row) => (
+                              <li key={row.destination.id}>
+                                <a
+                                  href={row.destination.to}
+                                  className="flex h-full flex-col gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] p-3 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                                >
+                                  <span className="text-sm font-semibold text-[var(--color-panel)]">
+                                    {row.label}
+                                  </span>
+                                  <span className="text-xs text-[var(--color-text-muted)]">
+                                    {row.description}
+                                  </span>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </nav>
+                )}
+              </>
+            )}
+          </div>
+        </details>
       </section>
     </div>
   );

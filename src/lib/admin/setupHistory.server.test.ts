@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { DonationMethod } from "../donations/contracts";
 import type { AdminRole } from "./access";
 import {
+  filteredSetupHistoryItems,
   sanitizeHistoryEmail,
   sanitizeHistoryLabel,
   setupHistoryReference,
@@ -246,6 +247,41 @@ describe("setup history reads", () => {
 });
 
 describe("setup history sanitizers", () => {
+  test("filters the compact history by source and keeps newest-first order", () => {
+    const items = [
+      {
+        id: "a",
+        source: "payment_methods" as const,
+        action: "payment_method.updated" as const,
+        actorEmail: null,
+        target: { kind: "payment_method" as const, method: "fps" as const, reference: "AAAAAA" },
+        timestamp: "2026-12-20T03:00:00.000Z",
+      },
+      {
+        id: "b",
+        source: "access" as const,
+        action: "access.updated" as const,
+        actorEmail: null,
+        target: { kind: "access_account" as const, role: "staff" as const, reference: "BBBBBB" },
+        timestamp: "2026-12-20T02:00:00.000Z",
+      },
+      {
+        id: "c",
+        source: "payment_methods" as const,
+        action: "payment_method.created" as const,
+        actorEmail: null,
+        target: { kind: "payment_method" as const, method: "fps" as const, reference: "CCCCCC" },
+        timestamp: "2026-12-20T01:00:00.000Z",
+      },
+    ];
+    expect(filteredSetupHistoryItems(items, "all").map((item) => item.id)).toEqual(["a", "b", "c"]);
+    expect(filteredSetupHistoryItems(items, "payment_methods").map((item) => item.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(filteredSetupHistoryItems(items, "access").map((item) => item.id)).toEqual(["b"]);
+  });
+
   test("only accepts bounded email-like actor labels and strips control characters from labels", () => {
     expect(sanitizeHistoryEmail("  Admin@Example.Test  ")).toBe("Admin@Example.Test");
     expect(sanitizeHistoryEmail("not-an-email")).toBeNull();

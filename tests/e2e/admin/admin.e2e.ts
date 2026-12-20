@@ -1034,17 +1034,19 @@ describe("sprint 5b actionable queues and saved views", () => {
       const dialog = page.getByRole("dialog");
       await dialog.waitFor();
       for (const text of [
+        "立即處理",
+        "待審閱",
+        "設定",
         "快捷動作",
         "新增動物",
         "手動建案",
         "新增內容",
-        "所有頁面",
         "文件與媒體",
       ]) {
         expect((await dialog.getByText(text, { exact: true }).count()) > 0).toBe(true);
       }
-      expect(await dialog.getByText("首頁伙伴標誌", { exact: true }).count()).toBe(0);
-      expect(await dialog.getByText("常見問題", { exact: true }).count()).toBe(0);
+      expect((await dialog.getByText("首頁伙伴標誌", { exact: true }).count()) > 0).toBe(true);
+      expect((await dialog.getByText("常見問題", { exact: true }).count()) > 0).toBe(true);
       const quickInput = dialog.getByRole("searchbox");
       await quickInput.fill("文件與媒體");
       await page.keyboard.press("Enter");
@@ -1610,7 +1612,7 @@ describe("sprint 6a focus flows, previews, filters and pinned views", () => {
       await page.keyboard.press("Control+k");
       const dialog = page.getByRole("dialog");
       await dialog.waitFor();
-      expect((await dialog.getByText("已釘選檢視", { exact: true }).count()) > 0).toBe(true);
+      expect((await dialog.getByText("已儲存檢視", { exact: true }).count()) > 0).toBe(true);
       await dialog.getByRole("searchbox").fill("宣傳內容篩選");
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/admin\/content\?status=draft$/);
@@ -2121,6 +2123,397 @@ describe("sprint 7 today and universal views", () => {
       TEST_TIMEOUT,
     );
   }
+});
+
+describe("sprint 12 action-first setup and plain-language quick nav", () => {
+  const adminChecks = [
+    {
+      id: "followup_overdue",
+      section: "adoptions",
+      state: "attention",
+      href: "/admin/coordinator/tasks?due=overdue",
+      value: 2,
+    },
+    {
+      id: "content_expired",
+      section: "content",
+      state: "unavailable",
+      href: "/admin/content?quality=expired",
+    },
+    {
+      id: "volunteer_generation",
+      section: "volunteers",
+      state: "info",
+      href: "/admin/volunteers/settings",
+      value: 0,
+    },
+    {
+      id: "payment_methods",
+      section: "payments",
+      state: "ok",
+      href: "/admin/payment-methods",
+    },
+    {
+      id: "animal_missing_photo",
+      section: "daily",
+      state: "ok",
+      href: "/admin?section=cat&missingPhoto=true",
+      value: 0,
+    },
+    {
+      id: "adoption_statuses",
+      section: "adoptions",
+      state: "ok",
+      href: "/admin/coordinator/statuses",
+    },
+  ];
+  const staffChecks = [
+    {
+      id: "followup_overdue",
+      section: "adoptions",
+      state: "attention",
+      href: "/admin/coordinator/tasks?due=overdue",
+      value: 2,
+    },
+    {
+      id: "payment_methods",
+      section: "payments",
+      state: "ok",
+      href: "/admin/payment-methods",
+    },
+    {
+      id: "volunteer_job",
+      section: "volunteers",
+      state: "ok",
+      href: "/admin/volunteers",
+    },
+  ];
+  const treasurerChecks = [
+    {
+      id: "payment_pending",
+      section: "payments",
+      state: "attention",
+      href: "/admin?section=payments#manual-confirmations",
+      value: 2,
+    },
+    {
+      id: "payment_methods",
+      section: "payments",
+      state: "ok",
+      href: "/admin/payment-methods",
+    },
+  ];
+
+  const setupHistoryResponse = {
+    checkedAt: "2026-12-20T12:00:00.000Z",
+    complete: true,
+    unavailableSources: [],
+    items: [
+      {
+        id: "payment:p1",
+        source: "payment_methods",
+        action: "payment_method.updated",
+        actorEmail: "admin@example.test",
+        target: { kind: "payment_method", method: "fps", reference: "AAAAAA" },
+        timestamp: "2026-12-20T05:00:00.000Z",
+      },
+      {
+        id: "payment:p2",
+        source: "payment_methods",
+        action: "payment_method.submitted",
+        actorEmail: "admin@example.test",
+        target: { kind: "payment_method", method: "payme", reference: "BBBBBB" },
+        timestamp: "2026-12-20T04:00:00.000Z",
+      },
+      {
+        id: "status:s1",
+        source: "adoption_statuses",
+        action: "adoption_status.created",
+        actorEmail: "admin@example.test",
+        target: {
+          kind: "adoption_status",
+          labelZh: "待聯絡",
+          labelEn: "To contact",
+          reference: "CCCCCC",
+        },
+        timestamp: "2026-12-20T03:00:00.000Z",
+      },
+      {
+        id: "access:a1",
+        source: "access",
+        action: "access.role_changed",
+        actorEmail: "admin@example.test",
+        target: { kind: "access_account", role: "staff", reference: "DDDDDD" },
+        timestamp: "2026-12-20T02:00:00.000Z",
+      },
+      {
+        id: "policy:v1",
+        source: "volunteer_policy",
+        action: "volunteer_policy.version_saved",
+        actorEmail: "admin@example.test",
+        target: { kind: "volunteer_policy", reference: "EEEEEE" },
+        timestamp: "2026-12-20T01:00:00.000Z",
+      },
+    ],
+  };
+
+  function checksFor(role: "admin" | "staff" | "treasurer") {
+    if (role === "admin") return adminChecks;
+    if (role === "staff") return staffChecks;
+    return treasurerChecks;
+  }
+
+  function onboardingFor(role: "admin" | "staff" | "treasurer") {
+    return role === "admin"
+      ? {
+          role,
+          isNewAccount: false,
+          started: true,
+          completedStepIds: ["quick_nav", "setup_health"],
+          dismissed: false,
+          allCompleted: false,
+        }
+      : {
+          role,
+          isNewAccount: false,
+          started: false,
+          completedStepIds: [],
+          dismissed: false,
+          allCompleted: false,
+        };
+  }
+
+  async function configureSetupPreview(role: "admin" | "staff" | "treasurer") {
+    await page.route("**/api/admin/setup-health", (route) =>
+      route.fulfill({
+        json: { checks: checksFor(role), checkedAt: "2026-12-20T12:00:00.000Z" },
+      }),
+    );
+    await page.route("**/api/admin/setup-history", (route) =>
+      route.fulfill({ json: setupHistoryResponse }),
+    );
+    await page.route("**/api/admin/onboarding", (route) => {
+      if (route.request().method() === "GET") {
+        return route.fulfill({ json: onboardingFor(role) });
+      }
+      return route.fulfill({
+        status: 500,
+        json: { error: "Preview test does not expect an onboarding mutation" },
+      });
+    });
+  }
+
+  test(
+    "admin sees attention-first Setup, searchable settings, compact history and Chinese task aliases",
+    async () => {
+      await configureSetupPreview("admin");
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "zh"));
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("heading", { level: 1, name: "設定與檢查" }).waitFor();
+      await page.getByRole("heading", { name: "需要處理", exact: true }).waitFor();
+      await page.getByText("最近設定變更", { exact: true }).waitFor();
+      const attentionCard = page.locator("article").filter({ hasText: "逾期待跟進" });
+      await attentionCard.waitFor();
+      const attentionText = await attentionCard.innerText();
+      expect(attentionText).toContain("建議負責");
+      expect(attentionText).toContain("職員或管理員");
+      expect(attentionText).toContain("開啟");
+      const unavailableCard = page.locator("article").filter({ hasText: "已過期內容" });
+      await unavailableCard.waitFor();
+      expect(await unavailableCard.innerText()).toContain("暫時未能讀取");
+
+      const body = await page.locator("body").innerText();
+      expect(body.indexOf("需要處理") < body.indexOf("檢查摘要")).toBe(true);
+      expect(await page.getByText("公開付款方式", { exact: true }).isVisible()).toBe(false);
+      await page
+        .locator("summary")
+        .filter({ hasText: /項檢查正常/ })
+        .click();
+      await page.getByText("公開付款方式", { exact: true }).waitFor();
+
+      expect(await page.getByRole("link", { name: /付款方式設定/ }).isVisible()).toBe(false);
+      await page
+        .locator("summary")
+        .filter({ hasText: /所有設定/ })
+        .click();
+      await page.getByLabel("搜尋設定", { exact: true }).fill("付款方式設定");
+      await page.getByText("顯示 1 個設定", { exact: true }).waitFor();
+      await page.getByRole("link", { name: /付款方式設定/ }).waitFor();
+
+      const recoveryCard = page.locator("section").filter({
+        has: page.getByRole("heading", { name: "開始使用指南", exact: true }),
+      });
+      await recoveryCard.getByText("已完成 2 / 7 步", { exact: true }).waitFor();
+      const nextStepLink = recoveryCard.getByRole("link", { name: "開啟", exact: true });
+      await nextStepLink.waitFor();
+      expect(await nextStepLink.getAttribute("href")).toBe("/admin/payment-methods");
+
+      expect(await page.getByText("儲存義工政策版本", { exact: true }).isVisible()).toBe(false);
+      await page
+        .locator("summary")
+        .filter({ hasText: /顯示全部 5 項/ })
+        .click();
+      await page.getByText("儲存義工政策版本", { exact: true }).waitFor();
+      await page.getByLabel("按來源篩選", { exact: true }).selectOption("access");
+      await page.getByText("更改角色", { exact: true }).waitFor();
+      expect(await page.getByText("更新付款方式", { exact: true }).count()).toBe(0);
+
+      expect(consoleErrors).toEqual([]);
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      for (const heading of ["立即處理", "待審閱", "設定"]) {
+        await dialog.getByText(heading, { exact: true }).waitFor();
+      }
+      await dialog.getByRole("searchbox").fill("過期內容");
+      await dialog.getByRole("link", { name: "已過期內容", exact: true }).waitFor();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\?quality=expired/);
+      const destination = new URL(page.url());
+      expect(destination.searchParams.get("quality")).toBe("expired");
+      expect(destination.searchParams.get("backlog")).toBe("content");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees role-scoped Setup and uses English QuickNav aliases on a narrow viewport",
+    async () => {
+      await configureSetupPreview("staff");
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
+      await page.getByRole("heading", { name: "Needs attention", exact: true }).waitFor();
+      const attentionCard = page.locator("article").filter({ hasText: "Overdue follow-ups" });
+      await attentionCard.waitFor();
+      expect(await attentionCard.innerText()).toContain("Staff or admin");
+      await page.getByText("Try Quick jump", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Open Quick jump", exact: true }).waitFor();
+
+      const body = await page.locator("body").innerText();
+      expect(body.indexOf("Needs attention") < body.indexOf("Check summary")).toBe(true);
+      expect(body).not.toContain("Recent setup changes");
+      expect(await page.getByText("Public payment methods", { exact: true }).isVisible()).toBe(
+        false,
+      );
+      await page
+        .locator("summary")
+        .filter({ hasText: /healthy check/ })
+        .click();
+      await page.getByText("Public payment methods", { exact: true }).waitFor();
+      await page.getByText("Volunteer background job", { exact: true }).waitFor();
+      await page
+        .locator("summary")
+        .filter({ hasText: /All settings/ })
+        .click();
+      await page.getByLabel("Search settings", { exact: true }).fill("faq");
+      await page.getByText("1 setting found", { exact: true }).waitFor();
+      await page.getByRole("link", { name: /^FAQ/ }).waitFor();
+      expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
+      expect(await page.getByRole("link", { name: /Volunteer policy settings/ }).count()).toBe(0);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      expect(consoleErrors).toEqual([]);
+
+      const opener = page.getByRole("button", { name: "Quick jump", exact: true }).last();
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const focusDialog = page.getByRole("dialog");
+      await focusDialog.waitFor();
+      await page.keyboard.press("Escape");
+      await focusDialog.waitFor({ state: "hidden" });
+      await page.waitForTimeout(100);
+      expect(await opener.evaluate((element) => document.activeElement === element)).toBe(true);
+
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      const dialogBox = await dialog.boundingBox();
+      expect(Boolean(dialogBox && dialogBox.width <= 390)).toBe(true);
+      await dialog.getByRole("searchbox").fill("volunteer list");
+      await dialog
+        .getByRole("link", { name: "Volunteer registrations to verify", exact: true })
+        .waitFor();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/volunteers\/tasks\?pending_scope=all/);
+      await page.getByRole("button", { name: "Quick jump", exact: true }).first().waitFor();
+
+      await page.keyboard.press("Control+K");
+      const secondDialog = page.getByRole("dialog");
+      await secondDialog.waitFor();
+      await secondDialog.getByRole("searchbox").fill("access roles");
+      await secondDialog
+        .getByText("No matching tasks, pages, settings or records", { exact: true })
+        .waitFor();
+      expect(await secondDialog.getByText("Access management", { exact: true }).count()).toBe(0);
+      await page.keyboard.press("Escape");
+      await secondDialog.waitFor({ state: "hidden" });
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer sees finance-owned Setup actions and jumps to reconciliation by alias",
+    async () => {
+      await configureSetupPreview("treasurer");
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
+      await page.getByRole("heading", { name: "Needs attention", exact: true }).waitFor();
+      const attentionCard = page.locator("article").filter({ hasText: "Payments to reconcile" });
+      await attentionCard.waitFor();
+      expect(await attentionCard.innerText()).toContain("Treasurer or admin");
+      const body = await page.locator("body").innerText();
+      expect(body).not.toContain("Recent setup changes");
+      await page
+        .locator("summary")
+        .filter({ hasText: /healthy check/ })
+        .click();
+      await page.getByText("Public payment methods", { exact: true }).waitFor();
+      await page
+        .locator("summary")
+        .filter({ hasText: /All settings/ })
+        .click();
+      await page.getByLabel("Search settings", { exact: true }).fill("payment methods");
+      await page.getByText("1 setting found", { exact: true }).waitFor();
+      await page.getByRole("link", { name: /Payment method settings/ }).waitFor();
+      expect(await page.getByRole("link", { name: /FAQ/ }).count()).toBe(0);
+      expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
+      expect(consoleErrors).toEqual([]);
+
+      await page.keyboard.press("Control+K");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await dialog.getByRole("searchbox").fill("reconcile");
+      await dialog.getByRole("link", { name: "Payments to reconcile", exact: true }).waitFor();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\?section=payments/);
+      expect(new URL(page.url()).hash).toBe("#manual-confirmations");
+      await page.getByRole("button", { name: "Quick jump", exact: true }).first().waitFor();
+
+      await page.keyboard.press("Control+K");
+      const secondDialog = page.getByRole("dialog");
+      await secondDialog.waitFor();
+      await secondDialog.getByRole("searchbox").fill("unassigned cases");
+      await secondDialog
+        .getByText("No matching tasks, pages, settings or records", { exact: true })
+        .waitFor();
+      expect(await secondDialog.getByText("Access management", { exact: true }).count()).toBe(0);
+      await page.keyboard.press("Escape");
+      await secondDialog.waitFor({ state: "hidden" });
+    },
+    TEST_TIMEOUT,
+  );
 });
 
 describe("sprint 8a shared bulk workflow", () => {
@@ -5566,7 +5959,7 @@ describe("action center and operation undo", () => {
       await page.keyboard.press("Control+K");
       await page
         .getByRole("dialog")
-        .getByPlaceholder("Search pages or records…")
+        .getByPlaceholder("Search tasks, pages, settings or records…")
         .fill("Action Center");
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/admin\/operations$/);
@@ -5700,7 +6093,7 @@ describe("record simplification and record-aware quick nav", () => {
       await page.getByRole("heading", { level: 1, name: "Task overview" }).waitFor();
       await page.keyboard.press("Control+K");
       const dialog = page.getByRole("dialog");
-      await dialog.getByPlaceholder("Search pages or records…").fill("MISO");
+      await dialog.getByPlaceholder("Search tasks, pages, settings or records…").fill("MISO");
       await dialog.getByText("Records", { exact: true }).waitFor();
       await dialog.getByRole("link", { name: "MISO", exact: true }).waitFor();
       await dialog.getByText("Animal · Miso · #C-001", { exact: true }).waitFor();
@@ -5747,7 +6140,7 @@ describe("record simplification and record-aware quick nav", () => {
       const beforeSearch = fake.requests.length;
       await page.keyboard.press("Control+K");
       const dialog = page.getByRole("dialog");
-      await dialog.getByPlaceholder("Search pages or records…").fill("Fixture");
+      await dialog.getByPlaceholder("Search tasks, pages, settings or records…").fill("Fixture");
       await dialog.getByRole("link", { name: "Fixture case", exact: true }).waitFor();
       expect(await dialog.getByText("Restricted supporter").count()).toBe(0);
       const searchRequests = fake.requests.slice(beforeSearch);
@@ -5825,7 +6218,7 @@ describe("record simplification and record-aware quick nav", () => {
       const beforeSearch = fake.requests.length;
       await page.keyboard.press("Control+K");
       const dialog = page.getByRole("dialog");
-      await dialog.getByPlaceholder("Search pages or records…").fill("Fixture");
+      await dialog.getByPlaceholder("Search tasks, pages, settings or records…").fill("Fixture");
       await dialog.getByRole("link", { name: "Fixture supporter", exact: true }).waitFor();
       expect(await dialog.getByText("Restricted case").count()).toBe(0);
       const searchRequests = fake.requests.slice(beforeSearch);
@@ -5994,35 +6387,61 @@ describe("setup health and contextual page help", () => {
         await page
           .getByRole("heading", { name: english ? "Check summary" : "檢查摘要", exact: true })
           .waitFor();
+        await page
+          .getByRole("heading", { name: english ? "Needs attention" : "需要處理", exact: true })
+          .waitFor();
         expect(healthRequests).toEqual(["GET"]);
 
+        const healthySummary = page
+          .locator("summary")
+          .filter({ hasText: english ? /healthy check/ : /項檢查正常/ });
+        const settingsSummary = page
+          .locator("summary")
+          .filter({ hasText: english ? /All settings/ : /所有設定/ });
+        expect(
+          await page
+            .getByRole("link", { name: /Payment method settings|付款方式設定/ })
+            .isVisible(),
+        ).toBe(false);
+
         if (role === "admin") {
-          const text = await page.locator("body").innerText();
+          let text = await page.locator("body").innerText();
           for (const label of [
             "逾期待跟進",
             "需要注意",
-            "公開付款方式",
             "自動產生義工更次",
             "已關閉",
             "只會讀取狀態",
           ]) {
             expect(text, label).toContain(label);
           }
+          expect(text).not.toContain("公開付款方式");
+          await healthySummary.click();
+          await page.getByText("公開付款方式", { exact: true }).waitFor();
+          text = await page.locator("body").innerText();
+          expect(text).toContain("公開付款方式");
+          expect(await page.getByRole("link", { name: /義工政策設定/ }).isVisible()).toBe(false);
+          await settingsSummary.click();
           await page.getByRole("link", { name: /義工政策設定/ }).waitFor();
           await page.getByRole("link", { name: /權限管理/ }).waitFor();
           expect(await page.getByRole("link", { name: /義工政策設定/ }).count()).toBe(1);
           expect(await page.getByRole("link", { name: /權限管理/ }).count()).toBe(1);
+          await page.getByLabel("搜尋設定", { exact: true }).fill("付款方式設定");
+          await page.getByText("顯示 1 個設定", { exact: true }).waitFor();
+          await page.getByRole("link", { name: /付款方式設定/ }).waitFor();
         } else if (role === "staff") {
-          const text = await page.locator("body").innerText();
-          for (const label of [
-            "Overdue follow-ups",
-            "Public payment methods",
-            "Volunteer background job",
-          ]) {
-            expect(text, label).toContain(label);
-          }
+          let text = await page.locator("body").innerText();
+          expect(text).toContain("Overdue follow-ups");
+          expect(text).not.toContain("Public payment methods");
           expect(text).not.toContain("Adoption workflow statuses");
           expect(text).not.toContain("Automatic volunteer shift generation");
+          await healthySummary.click();
+          await page.getByText("Public payment methods", { exact: true }).waitFor();
+          await page.getByText("Volunteer background job", { exact: true }).waitFor();
+          text = await page.locator("body").innerText();
+          expect(text).not.toContain("Adoption workflow statuses");
+          expect(text).not.toContain("Automatic volunteer shift generation");
+          await settingsSummary.click();
           await page.getByRole("link", { name: /Payment method settings/ }).waitFor();
           await page.getByRole("link", { name: /^FAQ/ }).waitFor();
           expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
@@ -6035,13 +6454,21 @@ describe("setup health and contextual page help", () => {
           }));
           expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
         } else {
-          const text = await page.locator("body").innerText();
-          for (const label of ["Payments to reconcile", "Public payment methods"]) {
-            expect(text, label).toContain(label);
-          }
+          let text = await page.locator("body").innerText();
+          expect(text).toContain("Nothing needs attention right now");
+          expect(text).not.toContain("Payments to reconcile");
+          expect(text).not.toContain("Public payment methods");
           expect(text).not.toContain("Overdue follow-ups");
           expect(text).not.toContain("Adoption workflow statuses");
           expect(text).not.toContain("Volunteer background job");
+          await healthySummary.click();
+          await page.getByText("Payments to reconcile", { exact: true }).waitFor();
+          await page.getByText("Public payment methods", { exact: true }).waitFor();
+          text = await page.locator("body").innerText();
+          expect(text).not.toContain("Overdue follow-ups");
+          expect(text).not.toContain("Adoption workflow statuses");
+          expect(text).not.toContain("Volunteer background job");
+          await settingsSummary.click();
           await page.getByRole("link", { name: /Payment method settings/ }).waitFor();
           expect(await page.getByRole("link", { name: /^FAQ/ }).count()).toBe(0);
           expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
@@ -6768,6 +7195,7 @@ describe("sprint 11 onboarding, role access and setup history", () => {
       await page.goto(`${APP}/admin/setup`);
       await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
       await page.getByRole("heading", { name: "Recent setup changes", exact: true }).waitFor();
+      await page.locator("summary").filter({ hasText: "Show all 4" }).click();
       const body = await page.locator("body").innerText();
       for (const label of [
         "Updated payment method",

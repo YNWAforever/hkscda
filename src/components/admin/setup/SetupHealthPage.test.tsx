@@ -86,7 +86,10 @@ describe("Setup Health page", () => {
       'href="/admin/coordinator/tasks?due=overdue"',
       'href="/admin/content?quality=expired"',
       'href="/admin/payment-methods"',
-      "Setup shortcuts",
+      "All settings",
+      "Search settings",
+      "Suggested owner:",
+      "3 healthy checks",
       "Team and access",
       "Access management",
       "Status settings",
@@ -95,6 +98,9 @@ describe("Setup Health page", () => {
       expect(markup, text).toContain(text);
     }
     expect(markup).toContain("This page cannot turn on generation or publish shifts.");
+    expect(markup.indexOf('id="setup-attention-heading"')).toBeLessThan(
+      markup.indexOf('aria-label="Check summary"'),
+    );
   });
 
   test("renders Chinese labels and a positive generation value as read-only", () => {
@@ -122,12 +128,23 @@ describe("Setup Health page", () => {
       "收款與助養",
       "公開內容",
       "義工與排班",
-      "設定入口",
+      "所有設定",
+      "搜尋設定",
+      "建議負責",
       "已設定 3 日（唯讀）",
       "義工政策設定",
     ]) {
       expect(markup, text).toContain(text);
     }
+  });
+
+  test("shows an all-clear message when nothing needs attention", () => {
+    const markup = renderAdminInEnglish(
+      <SetupHealthContent checks={[]} role="staff" checkedAt={null} />,
+    );
+    expectNoChineseText(markup);
+    expect(markup).toContain("Nothing needs attention right now");
+    expect(markup).toContain("All settings");
   });
 
   test("shows only settings destinations the current role can open", () => {

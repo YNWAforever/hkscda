@@ -81,6 +81,9 @@ describe("Setup recent history", () => {
     expectNoChineseText(english);
     for (const text of [
       "Recent setup changes",
+      "Filter by source",
+      "All sources",
+      "Show all 4",
       "Updated payment method",
       "FPS · #AAAAAA",
       "Created adoption status",
@@ -105,6 +108,9 @@ describe("Setup recent history", () => {
     history = { data: response };
     const chinese = renderAdminInChinese(<SetupHistorySection admin={activeAdmin} />);
     expect(chinese).toContain("最近設定變更");
+    expect(chinese).toContain("按來源篩選");
+    expect(chinese).toContain("全部來源");
+    expect(chinese).toContain("顯示全部 4 項");
     expect(chinese).toContain("更新付款方式");
     expect(chinese).toContain("待聯絡 · #BBBBBB");
     expect(chinese).toContain("2026年12月20日 (日) 10:30");

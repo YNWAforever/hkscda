@@ -1,7 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useContext } from "react";
 
-import { ONBOARDING_STEPS_BY_ROLE } from "../../../lib/admin/onboarding";
+import { ONBOARDING_STEPS_BY_ROLE, ONBOARDING_STEP_HREF } from "../../../lib/admin/onboarding";
+import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
 import { Button } from "../../ui/button";
+import { AdminQuickNavContext } from "../adminQuickNavContext";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { onboardingCopy } from "./onboardingCopy";
@@ -10,6 +13,7 @@ import { useOnboarding, type OnboardingAdmin } from "./useOnboarding";
 export function StartHereRecoveryCard({ admin }: { admin: OnboardingAdmin }) {
   const copy = useAdminCopy(onboardingCopy);
   const navigate = useNavigate();
+  const quickNav = useContext(AdminQuickNavContext);
   const onboarding = useOnboarding(admin, Boolean(admin?.status === "active"));
   const query = onboarding.query;
 
@@ -20,6 +24,11 @@ export function StartHereRecoveryCard({ admin }: { admin: OnboardingAdmin }) {
   const completedCount = data
     ? steps.filter((stepId) => data.completedStepIds.includes(stepId)).length
     : 0;
+  const nextStepId = data
+    ? (steps.find((stepId) => !data.completedStepIds.includes(stepId)) ?? null)
+    : null;
+  const nextStep = nextStepId ? copy.steps[nextStepId] : null;
+  const nextHref = nextStepId ? ONBOARDING_STEP_HREF[nextStepId] : null;
 
   async function openGuide() {
     try {
@@ -54,13 +63,68 @@ export function StartHereRecoveryCard({ admin }: { admin: OnboardingAdmin }) {
         </div>
         <Button
           type="button"
-          variant="outline"
+          variant={data?.started ? "outline" : "default"}
           disabled={onboarding.reopen.isPending}
           onClick={() => void openGuide()}
         >
           {onboarding.reopen.isPending ? copy.recovery.opening : copy.recovery.open}
         </Button>
       </div>
+      {data && nextStep && nextStepId ? (
+        <div className="mt-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-primary)]">
+            {copy.nextStepLabel}
+          </p>
+          <p className="mt-1 font-semibold text-[var(--color-panel)]">{nextStep.label}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">{nextStep.guidance}</p>
+          <div className="mt-2">
+            {nextStepId === "quick_nav" ? (
+              quickNav ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (data.started) {
+                      quickNav.open();
+                      return;
+                    }
+                    void onboarding.reopen
+                      .mutateAsync()
+                      .then(() => quickNav.open())
+                      .catch(() => {});
+                  }}
+                >
+                  {copy.tryQuickNav}
+                </Button>
+              ) : null
+            ) : nextHref ? (
+              <Button asChild size="sm">
+                <a
+                  href={nextHref}
+                  onClick={(event) => {
+                    if (data.started) {
+                      clearDashboardQueueSearch(nextHref);
+                      return;
+                    }
+                    event.preventDefault();
+                    void onboarding.reopen
+                      .mutateAsync()
+                      .then(() => window.location.assign(nextHref))
+                      .catch(() => {});
+                  }}
+                >
+                  {copy.openStep}
+                </a>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : data?.started && !nextStepId ? (
+        <div role="status" className="mt-3 rounded-md bg-[var(--color-surface-2)] p-3">
+          <p className="font-semibold text-[var(--color-panel)]">{copy.allDoneTitle}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.allDoneDetail}</p>
+        </div>
+      ) : null}
       {onboarding.reopen.isError ? (
         <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">
           {copy.recovery.failed}
