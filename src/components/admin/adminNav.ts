@@ -68,6 +68,7 @@ const NAV_GROUP_SECTION: Record<AdminNavGroup, AdminNavSectionId> = {
  * are copy, not data: they are read from there, never stored on the item.
  */
 export type AdminNavItemId =
+  | "setup"
   | "sponsorship-pledges"
   | "internships"
   | "cat"
@@ -178,10 +179,18 @@ export const ADMIN_NAV_GROUPS: {
     defaultItemId: "content",
     entryTo: "/admin/content/pages",
   },
-  { id: "system", icon: Settings2, defaultItemId: "access-management" },
+  { id: "system", icon: Settings2, defaultItemId: "setup" },
 ];
 
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  {
+    id: "setup",
+    section: "access",
+    group: "system",
+    icon: Settings2,
+    to: "/admin/setup",
+    activePath: "/admin/setup",
+  },
   {
     id: "sponsorship-pledges",
     section: "payments",

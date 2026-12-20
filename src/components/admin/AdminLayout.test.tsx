@@ -131,6 +131,23 @@ describe("AdminLayout", () => {
       expect(markup).not.toContain("Log out");
     });
 
+    test("offers an optional bilingual page guide without adding copy to every page", () => {
+      role = "admin";
+      pathname = "/admin/applications";
+      const chinese = renderAdminInChinese(layout("applications"));
+      expect(chinese).toContain("頁面說明");
+      expect(chinese).toContain("如何使用此頁");
+      expect(chinese).toContain("審閱申請、分派跟進人，並推動每個領養個案完成。");
+      expect(chinese).toContain("<details");
+
+      const english = renderAdminInEnglish(layout("applications"));
+      expectNoChineseText(english, { allow: [TOGGLE_WORD] });
+      expect(english).toContain("How this page works");
+      expect(english).toContain("How to use this page");
+      expect(english).toContain("Purpose");
+      expect(english).toContain("Effect");
+    });
+
     test("shows every navigation destination without Chinese, for every role", () => {
       for (const adminRole of ["staff", "treasurer", "admin"] as const) {
         role = adminRole;

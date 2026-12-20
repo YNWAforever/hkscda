@@ -14,6 +14,7 @@ export type AdminDashboardSection =
 
 export type AdminAccessArea =
   | "taskOverview"
+  | "setupHealth"
   | "animals"
   | "adoptionCases"
   | "manualIntake"
@@ -45,6 +46,7 @@ export type AdminIdentity = {
 const ROLE_ACCESS: Record<AdminRole, ReadonlySet<AdminAccessArea>> = {
   staff: new Set([
     "taskOverview",
+    "setupHealth",
     "animals",
     "adoptionCases",
     "manualIntake",
@@ -61,6 +63,7 @@ const ROLE_ACCESS: Record<AdminRole, ReadonlySet<AdminAccessArea>> = {
   ]),
   treasurer: new Set([
     "taskOverview",
+    "setupHealth",
     "payments",
     "supporters",
     "sponsorshipRead",
@@ -68,6 +71,7 @@ const ROLE_ACCESS: Record<AdminRole, ReadonlySet<AdminAccessArea>> = {
   ]),
   admin: new Set([
     "taskOverview",
+    "setupHealth",
     "animals",
     "adoptionCases",
     "manualIntake",
@@ -91,6 +95,7 @@ const ROLE_ACCESS: Record<AdminRole, ReadonlySet<AdminAccessArea>> = {
 };
 
 const NAV_ITEM_AREAS: Record<string, AdminAccessArea> = {
+  setup: "setupHealth",
   cat: "animals",
   dog: "animals",
   sponsor: "animals",
@@ -151,6 +156,7 @@ export function getAdminAreaForLocation(input: {
 }): AdminAccessArea {
   if (input.pathname === "/admin/tasks") return "taskOverview";
   if (input.pathname === "/admin/operations") return "taskOverview";
+  if (input.pathname === "/admin/setup") return "setupHealth";
   if (input.pathname === "/admin") {
     return input.section === "payments" ? "payments" : "animals";
   }

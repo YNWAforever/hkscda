@@ -134,6 +134,7 @@ const ADMIN_API_STATIC_SEGMENTS = new Set([
   "search-gaps",
   "session",
   "settings",
+  "setup-health",
   "simulation",
   "site",
   "social-copy",

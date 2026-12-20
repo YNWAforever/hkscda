@@ -157,6 +157,7 @@ export async function loadDestinations() {
   const { VolunteerOverview } = await import("./volunteers/VolunteerOverview");
   const { VolunteerPolicySettings } = await import("./volunteers/VolunteerPolicySettings");
   const { TaskOverviewPage } = await import("./operations/TaskOverview");
+  const { SetupHealthPage } = await import("./setup/SetupHealthPage");
 
   const { CaseDetail } = await import("./adoptions/CaseDetail");
   const { AdopterDetail } = await import("./adoptions/AdopterDetail");
@@ -189,6 +190,10 @@ export async function loadDestinations() {
   }
 
   const DESTINATIONS: Record<AdminNavItemId, Destination> = {
+    setup: {
+      page: () => <SetupHealthPage />,
+      shows: "Read-only checks",
+    },
     "partner-logos": {
       page: () => <PartnerLogosManagement />,
       shows: "Home page partner logos",

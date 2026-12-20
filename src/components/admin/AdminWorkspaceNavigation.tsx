@@ -275,6 +275,8 @@ export function AdminWorkspaceNavigation({
       return (
         <SimpleWorkspaceNav group={group} activeIds={activeIds} order={DONATION_WORKSPACE_ORDER} />
       );
+    case "system":
+      return null;
     default:
       return <SimpleWorkspaceNav group={group} activeIds={activeIds} />;
   }

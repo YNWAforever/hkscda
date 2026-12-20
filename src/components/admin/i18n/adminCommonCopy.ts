@@ -191,6 +191,7 @@ export interface AdminCopy {
 
 /** The English navigation labels, which the English page headings and the breadcrumb reuse. */
 const EN_NAV_ITEMS: Record<AdminNavItemId, string> = {
+  setup: "Setup and checks",
   "partner-logos": "Home page partner logos",
   "sponsorship-pledges": "Sponsorship payments and matching",
   internships: "Internships",
@@ -262,6 +263,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       setup: "系統設定",
     },
     navItems: {
+      setup: "設定與檢查",
       "partner-logos": "首頁伙伴標誌",
       "sponsorship-pledges": "助養收款及配對",
       internships: "實習計劃",
