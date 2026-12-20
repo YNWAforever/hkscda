@@ -138,7 +138,9 @@ export async function readSetupHealth(
   role: AdminRole,
   repository: SetupHealthRepository,
   now = () => new Date(),
+  options: { includeTaskChecks?: boolean } = {},
 ): Promise<SetupHealthResponse> {
+  const includeTaskChecks = options.includeTaskChecks !== false;
   const wantsPaymentMethods = canRoleAccessAdminArea(role, "payments");
   const wantsAdoptionStatuses = canRoleAccessAdminArea(role, "coordinatorStatuses");
   const wantsVolunteerPolicy = canRoleAccessAdminArea(role, "volunteerPolicyManagement");
@@ -146,7 +148,9 @@ export async function readSetupHealth(
 
   const [cards, paymentMethods, adoptionStatuses, volunteerPolicy, volunteerJob] =
     await Promise.all([
-      readTaskOverview(role, repository.tasks),
+      includeTaskChecks
+        ? readTaskOverview(role, repository.tasks)
+        : Promise.resolve([] as Awaited<ReturnType<typeof readTaskOverview>>),
       wantsPaymentMethods ? capture(repository.paymentMethodsConfigured()) : Promise.resolve(null),
       wantsAdoptionStatuses
         ? capture(repository.adoptionStatusesConfigured())

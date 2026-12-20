@@ -52,6 +52,7 @@ const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
   ["me.ts", ["taskOverview"]],
   ["task-overview.ts", ["taskOverview"]],
   ["setup-health.ts", ["setupHealth"]],
+  ["catch-up.ts", ["taskOverview"]],
   ["operations.ts", ["taskOverview"]],
   ["quick-nav/", ["taskOverview"]],
   ["access/", ["accessManagement"]],

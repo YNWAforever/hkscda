@@ -41,6 +41,7 @@ const ADMIN_API_STATIC_SEGMENTS = new Set([
   "cancel",
   "cases",
   "cases.csv",
+  "catch-up",
   "clone",
   "consents",
   "content",
