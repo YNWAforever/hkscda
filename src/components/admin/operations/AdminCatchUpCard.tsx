@@ -6,6 +6,7 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { Button } from "../../ui/button";
 import { useAdminLanguage } from "../adminI18n";
+import { LoadFailure } from "../LoadFailure";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
 import { catchUpCopy } from "./catchUpCopy";
@@ -168,16 +169,12 @@ export function AdminCatchUpCard() {
         <h2 id="admin-catch-up-heading" className="text-lg font-semibold text-[var(--color-panel)]">
           {copy.title}
         </h2>
-        <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-          <p>{copy.unavailable}</p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            {copy.retry}
-          </Button>
+        <div className="mt-2">
+          <LoadFailure
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            retrying={query.isFetching}
+          />
         </div>
       </section>
     );
