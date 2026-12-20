@@ -10,7 +10,43 @@ import type { AdminRole } from "../../../src/lib/admin/access";
 
 export const E2E_PASSWORD = "Correct-Horse-Battery-1";
 
-type Account = { id: string; email: string; role: AdminRole | null; status: string };
+type Account = {
+  id: string;
+  email: string;
+  role: AdminRole | null;
+  status: string;
+  createdAt?: string;
+  inviteAcceptedAt?: string | null;
+};
+
+type OnboardingStateRow = {
+  auth_user_id: string;
+  role: AdminRole;
+  completed_steps: string[];
+  dismissed_at: string | null;
+  updated_at: string;
+};
+
+const ONBOARDING_STEPS: Record<AdminRole, readonly string[]> = {
+  admin: [
+    "quick_nav",
+    "setup_health",
+    "payment_methods",
+    "access_roles",
+    "adoption_queue",
+    "payment_exceptions",
+    "content_review",
+  ],
+  staff: ["quick_nav", "adoption_queue", "followup_tasks", "volunteer_overview", "content_review"],
+  treasurer: [
+    "quick_nav",
+    "setup_health",
+    "payment_methods",
+    "payment_exceptions",
+    "sponsorship_proofs",
+    "supporter_records",
+  ],
+};
 
 export const ACCOUNTS: Record<string, Account> = {
   admin: {
@@ -76,6 +112,19 @@ export function startFakeSupabase(port: number) {
   const overrides = new Map<string, Override>();
   const failedLogins = new Map<string, number>();
   const requests: string[] = [];
+  const onboardingStates = new Map<string, OnboardingStateRow>();
+
+  function filterValues(filter: string | null): string[] | null {
+    if (!filter) return null;
+    if (filter.startsWith("eq.")) return [filter.slice(3).replace(/^"|"$/g, "")];
+    if (filter.startsWith("in.(") && filter.endsWith(")")) {
+      return filter
+        .slice(4, -1)
+        .split(",")
+        .map((value) => value.trim().replace(/^"|"$/g, ""));
+    }
+    return null;
+  }
 
   function userJson(account: Account) {
     return {
@@ -175,20 +224,90 @@ export function startFakeSupabase(port: number) {
       if (path.startsWith("/auth/v1/")) return json({});
 
       if (path === "/rest/v1/admin_user") {
-        const id = (url.searchParams.get("auth_user_id") ?? "").replace(/^eq\./, "");
-        const account = Object.values(ACCOUNTS).find((candidate) => candidate.id === id);
-        if (!account?.role) return json([]);
-        return json([
-          {
+        const authIds = filterValues(url.searchParams.get("auth_user_id"));
+        const rowIds = filterValues(url.searchParams.get("id"));
+        const accounts = Object.values(ACCOUNTS).filter(
+          (candidate) =>
+            Boolean(candidate.role) &&
+            (!authIds || authIds.includes(candidate.id)) &&
+            (!rowIds || rowIds.includes(candidate.id)),
+        );
+        return json(
+          accounts.map((account) => ({
             id: account.id,
             auth_user_id: account.id,
             email: account.email,
             role: account.role,
             status: account.status,
-          },
-        ]);
+            invited_at: account.createdAt ?? "2026-01-01T00:00:00Z",
+            invite_sent_at: null,
+            invite_accepted_at:
+              account.inviteAcceptedAt === undefined
+                ? "2026-01-02T00:00:00Z"
+                : account.inviteAcceptedAt,
+            last_invited_by: null,
+            created_at: account.createdAt ?? "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-02T00:00:00Z",
+          })),
+        );
+      }
+      if (path === "/rest/v1/admin_onboarding_state") {
+        const ids = filterValues(url.searchParams.get("auth_user_id"));
+        const rows = [...onboardingStates.values()].filter(
+          (row) => !ids || ids.includes(row.auth_user_id),
+        );
+        return json(rows, 200, {
+          "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
+        });
       }
       const rpc = path.startsWith("/rest/v1/rpc/") ? path.slice("/rest/v1/rpc/".length) : null;
+      if (rpc === "update_admin_onboarding_state") {
+        const args = (await request.json()) as {
+          p_actor?: string;
+          p_role?: AdminRole;
+          p_action?: string;
+          p_step_id?: string | null;
+          p_now?: string;
+        };
+        const role = args.p_role;
+        if (!role || !(role in ONBOARDING_STEPS)) {
+          return json({ message: "invalid_onboarding_role" }, 400);
+        }
+        const account = Object.values(ACCOUNTS).find((entry) => entry.id === args.p_actor);
+        if (!account || account.status !== "active" || account.role !== role) {
+          return json({ message: "onboarding_actor_denied", code: "42501" }, 403);
+        }
+        const allowed = ONBOARDING_STEPS[role];
+        if (!["complete_step", "dismiss", "reopen"].includes(args.p_action ?? "")) {
+          return json({ message: "invalid_onboarding_action" }, 400);
+        }
+        if (
+          args.p_action === "complete_step" &&
+          (!args.p_step_id || !allowed.includes(args.p_step_id))
+        ) {
+          return json({ message: "invalid_onboarding_step" }, 400);
+        }
+        const existing = onboardingStates.get(account.id);
+        const sameRole = existing?.role === role;
+        const steps = new Set(sameRole ? existing.completed_steps : []);
+        let dismissedAt = sameRole ? existing.dismissed_at : null;
+        if (args.p_action === "complete_step" && args.p_step_id) steps.add(args.p_step_id);
+        if (args.p_action === "dismiss") dismissedAt = args.p_now ?? new Date().toISOString();
+        if (args.p_action === "reopen") dismissedAt = null;
+        const row: OnboardingStateRow = {
+          auth_user_id: account.id,
+          role,
+          completed_steps: allowed.filter((step) => steps.has(step)),
+          dismissed_at: dismissedAt,
+          updated_at: args.p_now ?? new Date().toISOString(),
+        };
+        onboardingStates.set(account.id, row);
+        return json({
+          role: row.role,
+          completed_steps: row.completed_steps,
+          dismissed_at: row.dismissed_at,
+        });
+      }
       if (rpc && rpc in RPC_FIXTURES) return json(RPC_FIXTURES[rpc]);
       if (rpc) return json([]);
       if (path.startsWith("/rest/v1/")) return json([], 200, { "content-range": "*/0" });
@@ -213,6 +332,7 @@ export function startFakeSupabase(port: number) {
       overrides.clear();
       failedLogins.clear();
       requests.length = 0;
+      onboardingStates.clear();
     },
     stop() {
       server.stop(true);

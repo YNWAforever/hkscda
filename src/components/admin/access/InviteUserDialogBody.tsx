@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { useAdminLanguage } from "../adminI18n";
 import { pickAdminCopy } from "../i18n/copy";
 import { accessCopy } from "./copy";
+import { RoleAccessPreview } from "./RoleAccessPreview";
 
 const roles: AdminRole[] = ["staff", "treasurer", "admin"];
 
@@ -106,6 +107,14 @@ export function InviteUserDialogBody({
               </div>
             ))}
           </dl>
+          <details className="mt-2 rounded-md border border-[var(--color-border)] p-3 text-xs">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-[var(--color-primary)]">
+              {t.previewRolePages}: {t.roles[role]}
+            </summary>
+            <div className="mt-2">
+              <RoleAccessPreview role={role} showDescription={false} />
+            </div>
+          </details>
         </div>
         <DialogFooter>
           <Button type="submit" disabled={pending}>

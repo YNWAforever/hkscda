@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, type JSX } from "react";
+import { useEffect, useReducer, useRef, type JSX, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -43,6 +43,8 @@ export type ConfirmActionDialogProps = {
    * screen, so nothing typed is lost. Capped like typed text. Leave it out for an empty field.
    */
   initialReason?: string;
+  /** Additional detail rendered between the consequence and the optional reason field. */
+  children?: ReactNode;
 };
 
 export function ConfirmActionDialog({
@@ -55,6 +57,7 @@ export function ConfirmActionDialog({
   reason,
   onConfirm,
   initialReason,
+  children,
 }: ConfirmActionDialogProps): JSX.Element {
   const copy = useSharedAdminCopy(confirmActionCopy);
   const language = useAdminLanguageOrDefault();
@@ -88,6 +91,7 @@ export function ConfirmActionDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{consequence}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {required && (
           <div className="grid gap-2">
             <label htmlFor="confirm-action-reason" className="text-sm font-medium">

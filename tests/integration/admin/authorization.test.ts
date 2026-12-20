@@ -52,7 +52,9 @@ const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
   ["me.ts", ["taskOverview"]],
   ["task-overview.ts", ["taskOverview"]],
   ["setup-health.ts", ["setupHealth"]],
+  ["setup-history.ts", ["setupHealth"]],
   ["catch-up.ts", ["taskOverview"]],
+  ["onboarding.ts", ["taskOverview"]],
   ["operations.ts", ["taskOverview"]],
   ["quick-nav/", ["taskOverview"]],
   ["access/", ["accessManagement"]],
@@ -102,6 +104,7 @@ const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
 /** Volunteer policy endpoints are admin-only, narrower than the volunteers prefix. */
 const ADMIN_ONLY_PREFIXES = [
   "access/",
+  "setup-history.ts",
   "governance.ts",
   "volunteers/settings/",
   "volunteers/sources/",

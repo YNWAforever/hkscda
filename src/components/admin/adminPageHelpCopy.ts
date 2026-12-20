@@ -13,6 +13,9 @@ type AdminPageHelpCopy = {
   purposeLabel: string;
   primaryLabel: string;
   effectLabel: string;
+  startHereLabel: string;
+  startHereOpening: string;
+  startHereFailed: string;
   entries: Record<AdminPageHelpKey, AdminPageHelpEntry>;
 };
 
@@ -23,6 +26,9 @@ export const adminPageHelpCopy = defineAdminCopy<AdminPageHelpCopy>({
     purposeLabel: "用途",
     primaryLabel: "主要操作",
     effectLabel: "影響",
+    startHereLabel: "在待辦總覽開啟開始指南",
+    startHereOpening: "正在開啟開始指南…",
+    startHereFailed: "未能開啟開始指南，請再試一次。",
     entries: {
       tasks: {
         purpose: "查看目前角色可處理的待辦、等待項目及最近完成的活動。",
@@ -82,6 +88,9 @@ export const adminPageHelpCopy = defineAdminCopy<AdminPageHelpCopy>({
     purposeLabel: "Purpose",
     primaryLabel: "Main action",
     effectLabel: "Effect",
+    startHereLabel: "Open Start Here on Today",
+    startHereOpening: "Opening Start Here…",
+    startHereFailed: "Could not open Start Here. Try again.",
     entries: {
       tasks: {
         purpose: "See the work, waiting items and recent completions available to your role.",

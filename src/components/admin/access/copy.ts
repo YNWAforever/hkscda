@@ -54,6 +54,20 @@ export const accessCopy = defineAdminCopy({
       admin: "管理員",
     },
     roleDescriptionsLabel: "各角色可使用的範圍",
+    pageAccessLabel: "此角色可開啟的頁面",
+    pageAccessIncludesToday: "所有角色也可使用待辦總覽。",
+    previewRolePages: "查看此角色可開啟的頁面",
+    roleComparisonHeading: "角色權限對照",
+    roleComparisonDescription: "比較三個角色可開啟的頁面範圍，邀請或更改角色前先核對。",
+    roleComparisonSummary: "比較三個角色的頁面範圍",
+    confirmInviteTitle: "發送邀請？",
+    confirmInvite: (email: string, role: string) =>
+      `將邀請 ${email} 以「${role}」身份加入管理後台。`,
+    roleAccessChangesHeading: "頁面範圍變化",
+    roleGainedLabel: "可新開啟",
+    roleLostLabel: "不再可開啟",
+    roleNoAccessChanges: "頁面範圍沒有改變。",
+    listSeparator: "、",
     /** What each role can open, following the role matrix in lib/admin/access.ts. */
     roleDescriptions: {
       staff:
@@ -122,6 +136,21 @@ export const accessCopy = defineAdminCopy({
       admin: "Admin",
     },
     roleDescriptionsLabel: "What each role can do",
+    pageAccessLabel: "Pages this role can open",
+    pageAccessIncludesToday: "Every role can also use Task overview.",
+    previewRolePages: "Preview pages this role can open",
+    roleComparisonHeading: "Role access comparison",
+    roleComparisonDescription:
+      "Compare the page ranges available to each role before inviting or changing access.",
+    roleComparisonSummary: "Compare pages for all three roles",
+    confirmInviteTitle: "Send invitation?",
+    confirmInvite: (email: string, role: string) =>
+      `Invite ${email} to the admin with the ${role} role.`,
+    roleAccessChangesHeading: "Page access changes",
+    roleGainedLabel: "Can now open",
+    roleLostLabel: "Can no longer open",
+    roleNoAccessChanges: "The page range does not change.",
+    listSeparator: ", ",
     roleDescriptions: {
       staff:
         "Works with animals, adoption cases, coordinator tasks, volunteers, internships, website content and the FAQ, and can view payments and sponsorships. Cannot open supporter records, team and governance, or access management.",
