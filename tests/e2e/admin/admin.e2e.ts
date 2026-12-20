@@ -5910,3 +5910,171 @@ describe("record simplification and record-aware quick nav", () => {
     TEST_TIMEOUT,
   );
 });
+
+describe("setup health and contextual page help", () => {
+  const jsonRows = (rows: unknown[]) =>
+    Response.json(rows, {
+      headers: {
+        "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
+      },
+    });
+
+  function configureSetupHealthFixtures() {
+    const now = new Date().toISOString();
+    const versionId = "11111111-1111-4111-8111-111111111111";
+    fake.respond("/rest/v1/rpc/admin_task_overview_v2", async (request) => {
+      const args = await request.json();
+      expect(["staff", "treasurer", "admin"]).toContain(args.p_role);
+      return Response.json(
+        [
+          "adoption_unassigned",
+          "payment_pending",
+          "volunteer_pending",
+          "followup_overdue",
+          "animal_missing_photo",
+          "content_drafts",
+          "content_expired",
+          "media_failed",
+          "delivery_attention",
+          "sponsorship_proof_pending",
+          "sponsorship_followup",
+        ].map((key) => ({
+          task_key: key,
+          item_count: key === "followup_overdue" ? 2 : 0,
+          oldest_at: key === "followup_overdue" ? now : null,
+          previews: [],
+        })),
+      );
+    });
+    fake.respond("/rest/v1/payment_public_config", () =>
+      jsonRows([{ id: "22222222-2222-4222-8222-222222222222" }]),
+    );
+    fake.respond("/rest/v1/coordinator_status", () => jsonRows([{ id: "status-active" }]));
+    fake.respond("/rest/v1/volunteer_policy_schedule", () => jsonRows([{ version_id: versionId }]));
+    fake.respond("/rest/v1/volunteer_policy_version", () =>
+      jsonRows([{ id: versionId, body: { schedule: { generation_days: 0 } } }]),
+    );
+    fake.respond("/rest/v1/volunteer_runtime_job_run", (request) => {
+      const row = {
+        status: "complete",
+        finished_at: now,
+        bucket: now,
+        lease_until: null,
+        result: null,
+      };
+      const single = (request.headers.get("accept") ?? "").includes("object+json");
+      return single ? Response.json(row) : jsonRows([row]);
+    });
+  }
+
+  for (const role of ["admin", "staff", "treasurer"] as const) {
+    test(
+      `${role} sees role-scoped Setup Health checks and only permitted setup shortcuts`,
+      async () => {
+        const english = role !== "admin";
+        await page.addInitScript(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          english ? "en" : "zh",
+        );
+        await page.setViewportSize({ width: english ? 390 : 1280, height: 844 });
+        configureSetupHealthFixtures();
+        const healthRequests: string[] = [];
+        page.on("request", (request) => {
+          if (new URL(request.url()).pathname === "/api/admin/setup-health") {
+            healthRequests.push(request.method());
+          }
+        });
+
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        await page.goto(`${APP}/admin/setup`);
+        await page
+          .getByRole("heading", { level: 1, name: english ? "Setup and checks" : "設定與檢查" })
+          .waitFor();
+        await page
+          .getByRole("heading", { name: english ? "Check summary" : "檢查摘要", exact: true })
+          .waitFor();
+        expect(healthRequests).toEqual(["GET"]);
+
+        if (role === "admin") {
+          const text = await page.locator("body").innerText();
+          for (const label of [
+            "逾期待跟進",
+            "需要注意",
+            "公開付款方式",
+            "自動產生義工更次",
+            "已關閉",
+            "只會讀取狀態",
+          ]) {
+            expect(text, label).toContain(label);
+          }
+          await page.getByRole("link", { name: /義工政策設定/ }).waitFor();
+          await page.getByRole("link", { name: /權限管理/ }).waitFor();
+          expect(await page.getByRole("link", { name: /義工政策設定/ }).count()).toBe(1);
+          expect(await page.getByRole("link", { name: /權限管理/ }).count()).toBe(1);
+        } else if (role === "staff") {
+          const text = await page.locator("body").innerText();
+          for (const label of [
+            "Overdue follow-ups",
+            "Public payment methods",
+            "Volunteer background job",
+          ]) {
+            expect(text, label).toContain(label);
+          }
+          expect(text).not.toContain("Adoption workflow statuses");
+          expect(text).not.toContain("Automatic volunteer shift generation");
+          await page.getByRole("link", { name: /Payment method settings/ }).waitFor();
+          await page.getByRole("link", { name: /^FAQ/ }).waitFor();
+          expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
+          expect(await page.getByRole("link", { name: /Volunteer policy settings/ }).count()).toBe(
+            0,
+          );
+          const widths = await page.evaluate(() => ({
+            document: document.documentElement.scrollWidth,
+            viewport: window.innerWidth,
+          }));
+          expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+        } else {
+          const text = await page.locator("body").innerText();
+          for (const label of ["Payments to reconcile", "Public payment methods"]) {
+            expect(text, label).toContain(label);
+          }
+          expect(text).not.toContain("Overdue follow-ups");
+          expect(text).not.toContain("Adoption workflow statuses");
+          expect(text).not.toContain("Volunteer background job");
+          await page.getByRole("link", { name: /Payment method settings/ }).waitFor();
+          expect(await page.getByRole("link", { name: /^FAQ/ }).count()).toBe(0);
+          expect(await page.getByRole("link", { name: /Access management/ }).count()).toBe(0);
+          const widths = await page.evaluate(() => ({
+            document: document.documentElement.scrollWidth,
+            viewport: window.innerWidth,
+          }));
+          expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+        }
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  test(
+    "page help opens with the keyboard, closes with Escape and returns focus",
+    async () => {
+      configureSetupHealthFixtures();
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/setup`);
+      await page.getByRole("heading", { level: 1, name: "設定與檢查" }).waitFor();
+      const trigger = page.getByText("頁面說明", { exact: true });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const panelTitle = page.getByText("如何使用此頁", { exact: true });
+      await panelTitle.waitFor({ state: "visible" });
+      expect(await page.locator("body").innerText()).toContain("查看唯讀健康檢查");
+      await page.keyboard.press("Escape");
+      await panelTitle.waitFor({ state: "hidden" });
+      expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+});

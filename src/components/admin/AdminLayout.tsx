@@ -12,7 +12,9 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { AdminLanguageProvider, AdminLanguageToggle, useAdminLanguage } from "./adminI18n";
 import { AdminHomeRouteContext } from "./adminHomeRoute";
 import { AdminBreadcrumb } from "./AdminBreadcrumb";
+import { AdminPageHelp } from "./AdminPageHelp";
 import { AdminQuickNav } from "./AdminQuickNav";
+import { resolveAdminPageHelpKey } from "./adminPageHelpKey";
 import { breadcrumbTrail } from "./breadcrumbTrail";
 import { BreadcrumbRecordContext } from "./adminBreadcrumbRecord";
 import {
@@ -253,6 +255,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
   // Until the role is known no group is offered, so the group crumb names it without a link.
   const trailOptions = { activeSection, groupTo: activeGroup?.to ?? null };
   const showBar = breadcrumbTrail(pathname, language, null, trailOptions).length > 0;
+  const pageHelpKey = resolveAdminPageHelpKey({ pathname, activeGroupId });
 
   async function handleMobileNavigate(event: MouseEvent<HTMLAnchorElement>, to: string) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
@@ -390,11 +393,14 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
         <main className="min-w-0 flex-1 bg-[var(--color-bg)]">
           {showBar && (
             <div className="min-w-0 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-4 md:px-8">
-              <AdminBreadcrumb
-                pathname={pathname}
-                recordName={recordName ?? reportedRecordName}
-                {...trailOptions}
-              />
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <AdminBreadcrumb
+                  pathname={pathname}
+                  recordName={recordName ?? reportedRecordName}
+                  {...trailOptions}
+                />
+                <AdminPageHelp helpKey={pageHelpKey} />
+              </div>
               {activeGroup && !animalRoot && (
                 <AdminWorkspaceNavigation
                   group={activeGroup}

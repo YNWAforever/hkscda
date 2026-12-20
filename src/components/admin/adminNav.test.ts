@@ -34,6 +34,10 @@ describe("admin nav active state", () => {
     ).toEqual(["coordinator-statuses"]);
   });
 
+  test("uses the setup hub for the system workspace entry", () => {
+    expect(getActiveAdminNavItemIds(ADMIN_NAV_ITEMS, "/admin/setup", "access")).toEqual(["setup"]);
+  });
+
   test("uses only the coordinator tasks item on the task center route", () => {
     expect(
       getActiveAdminNavItemIds(ADMIN_NAV_ITEMS, "/admin/coordinator/tasks", "applications"),
@@ -192,10 +196,10 @@ describe("grouped admin navigation", () => {
       );
     }
   });
-  test("keeps existing settings access and falls back to the first permitted destination", () => {
+  test("opens one setup hub for every role instead of a role-specific settings tab", () => {
     for (const role of ["staff", "treasurer"] as const) {
       const nav = getAdminNavigation(role, "/admin/payment-methods", "payments");
-      expect(nav.groups.find((group) => group.id === "system")?.to).toBe("/admin/payment-methods");
+      expect(nav.groups.find((group) => group.id === "system")?.to).toBe("/admin/setup");
       expect(nav.activeGroupId).toBe("system");
       expect(
         nav.groups.flatMap((group) => group.items).some((item) => item.id === "access-management"),
@@ -205,7 +209,7 @@ describe("grouped admin navigation", () => {
       getAdminNavigation("admin", "/admin/access", "access").groups.find(
         (group) => group.id === "system",
       )?.to,
-    ).toBe("/admin/access");
+    ).toBe("/admin/setup");
   });
   test("hides empty groups and uses intended domain entrypoints", () => {
     expect(
@@ -267,7 +271,7 @@ describe("the volunteer workspace pages in the navigation model", () => {
 
   test("keeps the top level at one entry per destination", () => {
     expect(ADMIN_NAV_ITEMS.filter((item) => item.children)).toHaveLength(1);
-    expect(ADMIN_NAV_ITEMS).toHaveLength(26);
+    expect(ADMIN_NAV_ITEMS).toHaveLength(27);
   });
 
   test("gives every child the roles that access.ts grants for its path", () => {

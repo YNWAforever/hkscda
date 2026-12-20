@@ -39,6 +39,7 @@ import { Route as AdminOperationsRouteImport } from './routes/admin/operations'
 import { Route as AdminPaymentMethodsRouteImport } from './routes/admin/payment-methods'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminResetPasswordRouteImport } from './routes/admin/reset-password'
+import { Route as AdminSetupRouteImport } from './routes/admin/setup'
 import { Route as AdminSponsorshipsRouteImport } from './routes/admin/sponsorships'
 import { Route as AdminSupportersRouteImport } from './routes/admin/supporters'
 import { Route as AdminTasksRouteImport } from './routes/admin/tasks'
@@ -115,6 +116,7 @@ import { Route as ApiAdminOperationsRouteImport } from './routes/api/admin/opera
 import { Route as ApiAdminPaymentMethodsRouteImport } from './routes/api/admin/payment-methods'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin/payments'
 import { Route as ApiAdminReceiptsRouteImport } from './routes/api/admin/receipts'
+import { Route as ApiAdminSetupHealthRouteImport } from './routes/api/admin/setup-health'
 import { Route as ApiAdminSupportersRouteImport } from './routes/api/admin/supporters'
 import { Route as ApiAdminTaskOverviewRouteImport } from './routes/api/admin/task-overview'
 import { Route as ApiAdoptionApplicationsRouteImport } from './routes/api/adoption/applications'
@@ -472,6 +474,11 @@ const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
 const AdminResetPasswordRoute = AdminResetPasswordRouteImport.update({
   id: '/admin/reset-password',
   path: '/admin/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSetupRoute = AdminSetupRouteImport.update({
+  id: '/admin/setup',
+  path: '/admin/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSponsorshipsRoute = AdminSponsorshipsRouteImport.update({
@@ -868,6 +875,11 @@ const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
 const ApiAdminReceiptsRoute = ApiAdminReceiptsRouteImport.update({
   id: '/api/admin/receipts',
   path: '/api/admin/receipts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSetupHealthRoute = ApiAdminSetupHealthRouteImport.update({
+  id: '/api/admin/setup-health',
+  path: '/api/admin/setup-health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminSupportersRoute = ApiAdminSupportersRouteImport.update({
@@ -2090,6 +2102,7 @@ export interface FileRoutesByFullPath {
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
+  '/admin/setup': typeof AdminSetupRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
   '/admin/tasks': typeof AdminTasksRoute
@@ -2167,6 +2180,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
+  '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -2405,6 +2419,7 @@ export interface FileRoutesByTo {
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
+  '/admin/setup': typeof AdminSetupRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
   '/admin/tasks': typeof AdminTasksRoute
@@ -2482,6 +2497,7 @@ export interface FileRoutesByTo {
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
+  '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -2722,6 +2738,7 @@ export interface FileRoutesById {
   '/admin/payment-methods': typeof AdminPaymentMethodsRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
+  '/admin/setup': typeof AdminSetupRoute
   '/admin/sponsorships': typeof AdminSponsorshipsRoute
   '/admin/supporters': typeof AdminSupportersRouteWithChildren
   '/admin/tasks': typeof AdminTasksRoute
@@ -2799,6 +2816,7 @@ export interface FileRoutesById {
   '/api/admin/payment-methods': typeof ApiAdminPaymentMethodsRouteWithChildren
   '/api/admin/payments': typeof ApiAdminPaymentsRouteWithChildren
   '/api/admin/receipts': typeof ApiAdminReceiptsRouteWithChildren
+  '/api/admin/setup-health': typeof ApiAdminSetupHealthRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
@@ -3040,6 +3058,7 @@ export interface FileRouteTypes {
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
+    | '/admin/setup'
     | '/admin/sponsorships'
     | '/admin/supporters'
     | '/admin/tasks'
@@ -3117,6 +3136,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
+    | '/api/admin/setup-health'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -3355,6 +3375,7 @@ export interface FileRouteTypes {
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
+    | '/admin/setup'
     | '/admin/sponsorships'
     | '/admin/supporters'
     | '/admin/tasks'
@@ -3432,6 +3453,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
+    | '/api/admin/setup-health'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -3671,6 +3693,7 @@ export interface FileRouteTypes {
     | '/admin/payment-methods'
     | '/admin/payments'
     | '/admin/reset-password'
+    | '/admin/setup'
     | '/admin/sponsorships'
     | '/admin/supporters'
     | '/admin/tasks'
@@ -3748,6 +3771,7 @@ export interface FileRouteTypes {
     | '/api/admin/payment-methods'
     | '/api/admin/payments'
     | '/api/admin/receipts'
+    | '/api/admin/setup-health'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
     | '/api/adoption/applications'
@@ -3988,6 +4012,7 @@ export interface RootRouteChildren {
   AdminPaymentMethodsRoute: typeof AdminPaymentMethodsRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminResetPasswordRoute: typeof AdminResetPasswordRoute
+  AdminSetupRoute: typeof AdminSetupRoute
   AdminSponsorshipsRoute: typeof AdminSponsorshipsRoute
   AdminSupportersRoute: typeof AdminSupportersRouteWithChildren
   AdminTasksRoute: typeof AdminTasksRoute
@@ -4036,6 +4061,7 @@ export interface RootRouteChildren {
   ApiAdminPaymentMethodsRoute: typeof ApiAdminPaymentMethodsRouteWithChildren
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRouteWithChildren
   ApiAdminReceiptsRoute: typeof ApiAdminReceiptsRouteWithChildren
+  ApiAdminSetupHealthRoute: typeof ApiAdminSetupHealthRoute
   ApiAdminSupportersRoute: typeof ApiAdminSupportersRouteWithChildren
   ApiAdminTaskOverviewRoute: typeof ApiAdminTaskOverviewRoute
   ApiAdoptionApplicationsRoute: typeof ApiAdoptionApplicationsRouteWithChildren
@@ -4363,6 +4389,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/reset-password'
       fullPath: '/admin/reset-password'
       preLoaderRoute: typeof AdminResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/setup': {
+      id: '/admin/setup'
+      path: '/admin/setup'
+      fullPath: '/admin/setup'
+      preLoaderRoute: typeof AdminSetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/sponsorships': {
@@ -4895,6 +4928,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/receipts'
       fullPath: '/api/admin/receipts'
       preLoaderRoute: typeof ApiAdminReceiptsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/setup-health': {
+      id: '/api/admin/setup-health'
+      path: '/api/admin/setup-health'
+      fullPath: '/api/admin/setup-health'
+      preLoaderRoute: typeof ApiAdminSetupHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/supporters': {
@@ -7206,6 +7246,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminPaymentMethodsRoute: AdminPaymentMethodsRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
   AdminResetPasswordRoute: AdminResetPasswordRoute,
+  AdminSetupRoute: AdminSetupRoute,
   AdminSponsorshipsRoute: AdminSponsorshipsRoute,
   AdminSupportersRoute: AdminSupportersRouteWithChildren,
   AdminTasksRoute: AdminTasksRoute,
@@ -7256,6 +7297,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminPaymentMethodsRoute: ApiAdminPaymentMethodsRouteWithChildren,
   ApiAdminPaymentsRoute: ApiAdminPaymentsRouteWithChildren,
   ApiAdminReceiptsRoute: ApiAdminReceiptsRouteWithChildren,
+  ApiAdminSetupHealthRoute: ApiAdminSetupHealthRoute,
   ApiAdminSupportersRoute: ApiAdminSupportersRouteWithChildren,
   ApiAdminTaskOverviewRoute: ApiAdminTaskOverviewRoute,
   ApiAdoptionApplicationsRoute: ApiAdoptionApplicationsRouteWithChildren,

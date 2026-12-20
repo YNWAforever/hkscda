@@ -51,6 +51,7 @@ const USERS: Record<string, { id: string; row: AdminRow }> = {
 const ROUTE_AREAS: [prefix: string, areas: AdminAccessArea[]][] = [
   ["me.ts", ["taskOverview"]],
   ["task-overview.ts", ["taskOverview"]],
+  ["setup-health.ts", ["setupHealth"]],
   ["operations.ts", ["taskOverview"]],
   ["quick-nav/", ["taskOverview"]],
   ["access/", ["accessManagement"]],
