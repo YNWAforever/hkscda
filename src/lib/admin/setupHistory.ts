@@ -9,6 +9,7 @@ export const SETUP_HISTORY_SOURCES = [
 ] as const;
 
 export type SetupHistorySource = (typeof SETUP_HISTORY_SOURCES)[number];
+export type SetupHistoryFilter = "all" | SetupHistorySource;
 
 export const SETUP_HISTORY_SOURCE_HREF: Record<SetupHistorySource, string> = {
   payment_methods: "/admin/payment-methods",
@@ -97,6 +98,13 @@ export type SetupHistoryResponse = {
   complete: boolean;
   unavailableSources: SetupHistorySource[];
 };
+
+export function filteredSetupHistoryItems(
+  items: readonly SetupHistoryItem[],
+  filter: SetupHistoryFilter,
+): SetupHistoryItem[] {
+  return filter === "all" ? [...items] : items.filter((item) => item.source === filter);
+}
 
 export function setupHistoryReference(value: unknown): string {
   if (typeof value !== "string") return "";

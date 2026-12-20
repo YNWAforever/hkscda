@@ -1,6 +1,7 @@
 import type { AdminRole } from "../../../lib/admin/access";
 import type { DonationMethod } from "../../../lib/donations/contracts";
 import type {
+  SetupHealthCheckId,
   SetupHealthConfigCheckId,
   SetupHealthSectionId,
   SetupHealthState,
@@ -29,6 +30,17 @@ export type SetupHealthCopy = {
   states: Record<SetupHealthState, string>;
   sections: Record<SetupHealthSectionId, string>;
   checks: Record<SetupHealthConfigCheckId, { label: string; guidance: string }>;
+  owners: Record<SetupHealthCheckId, string>;
+  needsAttention: {
+    heading: string;
+    description: string;
+    emptyTitle: string;
+    emptyDetail: string;
+    ownerLabel: string;
+    unavailableNote: string;
+  };
+  information: { heading: string };
+  healthy: { summary: (count: number) => string };
   values: {
     generationOff: string;
     generationDays: (days: number) => string;
@@ -39,9 +51,14 @@ export type SetupHealthCopy = {
   };
   settings: {
     heading: string;
+    summaryLabel: (count: number) => string;
     description: string;
     roleScope: string;
     empty: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    searchSummary: (count: number) => string;
+    searchEmpty: string;
     groups: Record<SettingsGroupId, string>;
     descriptions: Record<SettingsDestinationId, string>;
   };
@@ -52,6 +69,10 @@ export type SetupHealthCopy = {
     empty: string;
     incomplete: string;
     open: string;
+    filterLabel: string;
+    allSources: string;
+    showAll: (count: number) => string;
+    filterEmpty: string;
     actor: (email: string | null) => string;
     sources: Record<SetupHistorySource, string>;
     actions: Record<SetupHistoryActionCode, string>;
@@ -119,6 +140,34 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         guidance: "查看每小時義工背景工作最近的成功與失敗紀錄。",
       },
     },
+    owners: {
+      animal_missing_photo: "職員或管理員",
+      media_failed: "職員或管理員",
+      adoption_unassigned: "職員或管理員",
+      followup_overdue: "職員或管理員",
+      payment_pending: "司庫或管理員",
+      delivery_attention: "司庫或管理員",
+      sponsorship_proof_pending: "司庫或管理員",
+      sponsorship_followup: "司庫或管理員",
+      content_drafts: "職員或管理員",
+      content_expired: "職員或管理員",
+      volunteer_pending: "職員或管理員",
+      payment_methods: "司庫或管理員",
+      adoption_statuses: "管理員",
+      volunteer_policy: "管理員",
+      volunteer_generation: "管理員",
+      volunteer_job: "職員或管理員",
+    },
+    needsAttention: {
+      heading: "需要處理",
+      description: "先處理以下項目；每項均顯示建議負責角色及直接開啟連結。",
+      emptyTitle: "目前沒有需要處理的項目",
+      emptyDetail: "其他正常檢查已收起，可在下方查看。",
+      ownerLabel: "建議負責",
+      unavailableNote: "暫時未能讀取這項檢查，請稍後再試，或開啟相關頁面核對。",
+    },
+    information: { heading: "資訊" },
+    healthy: { summary: (count) => `其他 ${count} 項檢查正常` },
     values: {
       generationOff: "已關閉",
       generationDays: (days) => `已設定 ${days} 日（唯讀）`,
@@ -128,10 +177,15 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       openLabel: (label) => `開啟：${label}`,
     },
     settings: {
-      heading: "設定入口",
+      heading: "所有設定",
+      summaryLabel: (count) => `所有設定（${count}）`,
       description: "按用途分組開啟設定頁面；你只會看到目前角色可使用的項目。",
       roleScope: "角色範圍內的設定入口",
       empty: "目前角色沒有可開啟的設定頁面。",
+      searchLabel: "搜尋設定",
+      searchPlaceholder: "搜尋設定名稱或用途…",
+      searchSummary: (count) => `顯示 ${count} 個設定`,
+      searchEmpty: "沒有符合的設定。",
       groups: {
         access: "團隊與權限",
         payments: "收款方式",
@@ -159,11 +213,15 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     history: {
       heading: "最近設定變更",
       description:
-        "唯讀顯示最近 8 項付款方式、領養狀態、權限及義工政策版本的中繼資料；不包含付款資料或私人原因。",
+        "唯讀顯示最近 8 項付款方式、領養狀態、權限及義工政策版本的中繼資料；預設顯示最新 3 項，可展開全部或按來源篩選。",
       loading: "正在載入最近設定變更…",
       empty: "未有最近的設定變更紀錄。",
       incomplete: "部分設定來源暫時未能讀取；以下只顯示已成功讀取的項目。",
       open: "開啟設定",
+      filterLabel: "按來源篩選",
+      allSources: "全部來源",
+      showAll: (count) => `顯示全部 ${count} 項`,
+      filterEmpty: "此來源未有最近紀錄。",
       actor: (email) => (email ? `操作者：${email}` : "操作者未提供"),
       sources: {
         payment_methods: "付款方式",
@@ -271,6 +329,35 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         guidance: "Recent success and failure records for the hourly volunteer background job.",
       },
     },
+    owners: {
+      animal_missing_photo: "Staff or admin",
+      media_failed: "Staff or admin",
+      adoption_unassigned: "Staff or admin",
+      followup_overdue: "Staff or admin",
+      payment_pending: "Treasurer or admin",
+      delivery_attention: "Treasurer or admin",
+      sponsorship_proof_pending: "Treasurer or admin",
+      sponsorship_followup: "Treasurer or admin",
+      content_drafts: "Staff or admin",
+      content_expired: "Staff or admin",
+      volunteer_pending: "Staff or admin",
+      payment_methods: "Treasurer or admin",
+      adoption_statuses: "Admin",
+      volunteer_policy: "Admin",
+      volunteer_generation: "Admin",
+      volunteer_job: "Staff or admin",
+    },
+    needsAttention: {
+      heading: "Needs attention",
+      description: "Start with these items. Each shows the suggested owner and a direct link.",
+      emptyTitle: "Nothing needs attention right now",
+      emptyDetail: "Other healthy checks are collapsed below.",
+      ownerLabel: "Suggested owner",
+      unavailableNote:
+        "This check could not be read. Try again later or open the related page to verify.",
+    },
+    information: { heading: "Information" },
+    healthy: { summary: (count) => (count === 1 ? "1 healthy check" : `${count} healthy checks`) },
     values: {
       generationOff: "Off",
       generationDays: (days) => `${days} days configured (read-only)`,
@@ -280,10 +367,15 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       openLabel: (label) => `Open ${label}`,
     },
     settings: {
-      heading: "Setup shortcuts",
+      heading: "All settings",
+      summaryLabel: (count) => `All settings (${count})`,
       description: "Open a settings page by purpose. Only options your role can use are shown.",
       roleScope: "Settings available to your role",
       empty: "No settings pages are available for your role.",
+      searchLabel: "Search settings",
+      searchPlaceholder: "Search setting name or purpose…",
+      searchSummary: (count) => (count === 1 ? "1 setting found" : `${count} settings found`),
+      searchEmpty: "No settings match this search.",
       groups: {
         access: "Team and access",
         payments: "Payment settings",
@@ -317,11 +409,15 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     history: {
       heading: "Recent setup changes",
       description:
-        "Read-only metadata for the latest 8 payment-method, adoption-status, access and volunteer-policy changes. Payment details and private reasons are not included.",
+        "Read-only metadata for the latest 8 payment-method, adoption-status, access and volunteer-policy changes. Shows the latest 3 by default; expand for all or filter by source.",
       loading: "Loading recent setup changes…",
       empty: "No recent setup changes yet.",
       incomplete: "Some setup sources could not be read; only the sources that answered are shown.",
       open: "Open settings",
+      filterLabel: "Filter by source",
+      allSources: "All sources",
+      showAll: (count) => `Show all ${count}`,
+      filterEmpty: "No recent changes from this source.",
       actor: (email) => (email ? `By ${email}` : "Actor unavailable"),
       sources: {
         payment_methods: "Payment methods",

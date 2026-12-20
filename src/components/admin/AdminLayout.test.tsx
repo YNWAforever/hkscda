@@ -342,13 +342,17 @@ describe("AdminQuickNav", () => {
     expect(markup).toContain('id="admin-quick-nav-dialog"');
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain("Quick jump");
-    expect(markup).toContain('placeholder="Search pages or records…"');
+    expect(markup).toContain('placeholder="Search tasks, pages, settings or records…"');
+    for (const heading of ["Do next", "Review", "Settings"]) {
+      expect(markup, heading).toContain(heading);
+    }
     expect(markup).toContain("Task overview");
     expect(markup).toContain("All workspaces");
     expect(markup).toContain("Action Center");
     expect(markup).toContain('href="/admin/operations"');
     expect(markup).toContain("Payments");
     expect(markup).not.toContain("Access management");
+    expect(markup).not.toContain("Adoption information");
   });
 
   test("shows content hub entries and role-allowed shortcuts for admins", () => {
@@ -368,17 +372,19 @@ describe("AdminQuickNav", () => {
       "Add animal",
       "Manual intake",
       "Add content",
-      "All pages",
       "Pages",
       "Library",
       "Review queue",
+      "Adoption information",
+      "Home page partner logos",
+      "Access management",
     ]) {
       expect(markup, text).toContain(text);
     }
     expect(markup).toContain('href="/admin/content/pages"');
     expect(markup).toContain('href="/admin/content/library"');
-    expect(markup).not.toContain("Adoption information");
-    expect(markup).not.toContain("Home page partner logos");
+    expect(markup).toContain('href="/admin/content/adoption"');
+    expect(markup).toContain('href="/admin/site/partner-logos"');
   });
 });
 

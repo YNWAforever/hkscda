@@ -34,6 +34,15 @@ export type SetupHealthResponse = {
   checkedAt: string;
 };
 
+export function groupSetupHealthChecks(checks: readonly SetupHealthCheck[]) {
+  return {
+    attention: checks.filter((check) => check.state === "attention"),
+    unavailable: checks.filter((check) => check.state === "unavailable"),
+    info: checks.filter((check) => check.state === "info"),
+    healthy: checks.filter((check) => check.state === "ok"),
+  };
+}
+
 export const SETUP_HEALTH_TASK_SECTIONS: Record<TaskKey, SetupHealthSectionId> = {
   animal_missing_photo: "daily",
   media_failed: "daily",

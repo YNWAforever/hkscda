@@ -56,6 +56,10 @@ export interface AdminCopy {
       placeholder: string;
       noResults: string;
       close: string;
+      doNextHeading: string;
+      reviewHeading: string;
+      settingsHeading: string;
+      savedHeading: string;
       pendingHeading: string;
       pinnedHeading: string;
       recentHeading: string;
@@ -67,6 +71,7 @@ export interface AdminCopy {
       recordMinimumHint: string;
       recordKinds: Record<QuickNavRecordKind, string>;
       pendingCount: (count: number) => string;
+      countUnavailable: string;
       pendingUnavailable: string;
       taskMeta: string;
       actionCenterMeta: string;
@@ -298,10 +303,14 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       quickNav: {
         trigger: "快速前往",
         title: "快速前往",
-        hint: "搜尋頁面、佇列或紀錄；紀錄需輸入至少 2 個字。使用上下方向鍵選擇，按 Enter 開啟。",
-        placeholder: "搜尋頁面或紀錄…",
-        noResults: "沒有符合的頁面或紀錄",
+        hint: "搜尋工作、頁面、設定或紀錄；紀錄需輸入至少 2 個字。使用上下方向鍵選擇，按 Enter 開啟。",
+        placeholder: "搜尋工作、頁面、設定或紀錄…",
+        noResults: "沒有符合的工作、頁面、設定或紀錄",
         close: "關閉快速前往",
+        doNextHeading: "立即處理",
+        reviewHeading: "待審閱",
+        settingsHeading: "設定",
+        savedHeading: "已儲存檢視",
         pendingHeading: "有待辦的工作",
         pinnedHeading: "已釘選檢視",
         recentHeading: "最近開啟",
@@ -319,6 +328,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
           volunteer: "義工",
         },
         pendingCount: (count: number) => `${count} 項待辦`,
+        countUnavailable: "未能讀取數量",
         pendingUnavailable: "暫時未能讀取待辦數量，頁面導覽仍可使用。",
         taskMeta: "所有工作區",
         actionCenterMeta: "批量操作與復原",
@@ -514,10 +524,14 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
       quickNav: {
         trigger: "Quick jump",
         title: "Quick jump",
-        hint: "Search pages, queues or records (records need at least 2 characters). Use the arrow keys and press Enter.",
-        placeholder: "Search pages or records…",
-        noResults: "No matching pages or records",
+        hint: "Search tasks, pages, settings or records (records need at least 2 characters). Use the arrow keys and press Enter.",
+        placeholder: "Search tasks, pages, settings or records…",
+        noResults: "No matching tasks, pages, settings or records",
         close: "Close quick jump",
+        doNextHeading: "Do next",
+        reviewHeading: "Review",
+        settingsHeading: "Settings",
+        savedHeading: "Saved views",
         pendingHeading: "Work waiting",
         pinnedHeading: "Pinned views",
         recentHeading: "Recently opened",
@@ -537,6 +551,7 @@ export const adminCommonCopy = defineAdminCopy<AdminCopy>({
         },
         pendingCount: (count: number) =>
           count === 1 ? "1 item waiting" : `${count} items waiting`,
+        countUnavailable: "Count unavailable",
         pendingUnavailable: "Task counts are temporarily unavailable; page navigation still works.",
         taskMeta: "All workspaces",
         actionCenterMeta: "Bulk actions and undo",
