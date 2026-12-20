@@ -1,6 +1,7 @@
 import { animalDisplayReference } from "../../lib/animals/adminSearch";
 import { animalListCopy } from "./animalListCopy";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { RecordMoreActions } from "./RecordMoreActions";
 import {
   chooseDraftValue,
   mergeAnimalDraft,
@@ -1398,13 +1399,15 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
                     {formCopy.publication.label} · {formCopy.publication[liveState]}
                   </p>
                   {liveState === "published" && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setConfirmUnpublish(true)}
-                    >
-                      {formCopy.editor.hide}
-                    </Button>
+                    <RecordMoreActions label={formCopy.editor.moreActions}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setConfirmUnpublish(true)}
+                      >
+                        {formCopy.editor.hide}
+                      </Button>
+                    </RecordMoreActions>
                   )}
                 </div>
 

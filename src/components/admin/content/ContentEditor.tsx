@@ -88,10 +88,12 @@ import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
 import { DestinationHeading } from "../DestinationHeading";
 import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusCompletion } from "../FocusCompletion";
 import { RecordMoreActions } from "../RecordMoreActions";
 import { useLeaveConfirm } from "../useLeaveConfirm";
 
 import {
+  contentBacklogHrefs,
   isContentTimingReview,
   timingReviewTargets,
   type ContentListSearch,
@@ -220,6 +222,7 @@ export function ContentEditor({
   const fromTimingQueue = isContentTimingReview(returnSearch?.quality);
   const fromDraftBacklog = returnSearch?.backlog === "draft";
   const fromBacklog = returnSearch?.backlog === "content" || fromDraftBacklog;
+  const backlogLinks = contentBacklogHrefs(returnSearch ?? {});
   const backLabel = fromDraftBacklog
     ? copy.backToDrafts
     : fromBacklog
@@ -284,6 +287,12 @@ export function ContentEditor({
   const leaveDialog = useLeaveConfirm({ dirty: hasDirty, consequence: copy.leaveConfirm });
   const [reloadOpen, setReloadOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [completion, setCompletion] = useState<{
+    message: string;
+    nextHref?: string;
+    backHref?: string;
+    at: number;
+  } | null>(null);
 
   const [validationIssues, setValidationIssues] = useState<PublishValidationIssue[]>([]);
   const [pendingPublishedMedia, setPendingPublishedMedia] = useState(0);
@@ -299,6 +308,7 @@ export function ContentEditor({
   // param changes, so a stale draft notice must be cleared on id change.
   useEffect(() => {
     setUpdateDraftNotice(null);
+    setCompletion(null);
   }, [contentId]);
 
   const contentQuery = useQuery({
@@ -460,7 +470,12 @@ export function ContentEditor({
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
       if (fromDraftBacklog) {
-        void navigate({ to: "/admin/content", search: returnSearch });
+        setCompletion({
+          message: copy.published,
+          nextHref: backlogLinks.focusHref,
+          backHref: backlogLinks.filteredHref,
+          at: Date.now(),
+        });
       }
     },
     onError: (error) => {
@@ -836,8 +851,13 @@ export function ContentEditor({
             const archived = await runOperation("archive", () => archiveContent.mutateAsync())
               .then(() => true)
               .catch(() => false);
-            if (archived && fromDraftBacklog) {
-              void navigate({ to: "/admin/content", search: returnSearch });
+            if (archived && fromBacklog) {
+              setCompletion({
+                message: copy.archived,
+                nextHref: backlogLinks.focusHref,
+                backHref: backlogLinks.filteredHref,
+                at: Date.now(),
+              });
             }
           }
         }}
@@ -925,6 +945,15 @@ export function ContentEditor({
           )}
         </div>
       </div>
+
+      {completion && (
+        <FocusCompletion
+          message={completion.message}
+          focusKey={completion.at}
+          nextHref={completion.nextHref}
+          backHref={completion.backHref}
+        />
+      )}
 
       {reloadFailed ? <p role="alert">{copy.reloadFailed}</p> : null}
       {conflict ? (

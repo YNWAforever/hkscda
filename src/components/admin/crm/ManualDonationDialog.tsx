@@ -25,13 +25,17 @@ import { ManualGiftOutcome, type GiftDeliveryStatus } from "./ManualGiftOutcome"
 
 type ManualDonationDialogProps = {
   supporterId: string;
+  triggerVariant?: "default" | "outline";
 };
 
 function amountToCents(amountHkd: string) {
   return Math.round(Number(amountHkd) * 100);
 }
 
-export function ManualDonationDialog({ supporterId }: ManualDonationDialogProps) {
+export function ManualDonationDialog({
+  supporterId,
+  triggerVariant = "default",
+}: ManualDonationDialogProps) {
   const { language } = useAdminPageCopy();
   const copy = useAdminCopy(manualDonationCopy);
   const shared = useSharedAdminCopy(sharedUiCopy);
@@ -123,7 +127,7 @@ export function ManualDonationDialog({ supporterId }: ManualDonationDialogProps)
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button">
+        <Button type="button" variant={triggerVariant}>
           <HandCoins className="h-4 w-4" />
           {copy.title}
         </Button>

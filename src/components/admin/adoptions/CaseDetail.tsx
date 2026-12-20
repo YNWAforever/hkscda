@@ -28,6 +28,8 @@ import { DestinationHeading } from "../DestinationHeading";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusCompletion } from "../FocusCompletion";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { requiredReasonDialog } from "../confirmActionState";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
@@ -41,6 +43,7 @@ import {
 } from "./caseStatusChange";
 import { openPendingPhotoWindow, openSignedPhotoUrl } from "./caseDetailPhotoWindow";
 import { caseDetailCopy } from "./caseDetailCopy";
+import { caseFilterSearch, caseRecordHref, readCaseWorkflowReturn } from "./caseReturnState";
 import { caseFinalizationSummary } from "./caseFinalization";
 import { filterStatusesByCategory, findApprovedMatches, formatFallback } from "./caseWorkflowLogic";
 import { adoptionFormatCopy } from "./formatCopy";
@@ -479,23 +482,16 @@ function AuditSummary({
 }
 
 export function CaseDetail({ caseId }: CaseDetailProps) {
+  const currentSearch = typeof window === "undefined" ? "" : window.location.search;
   const returnSearch = useMemo(() => {
     const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-    return Object.fromEntries(
-      [...params]
-        .filter(([key]) =>
-          ["owner", "status", "animal", "open", "overdue", "page", "pageSize"].includes(key),
-        )
-        .map(([key, value]) => [
-          key,
-          key === "page" || key === "pageSize"
-            ? Number(value)
-            : key === "overdue" || key === "open"
-              ? value === "true"
-              : value,
-        ]),
-    );
+    return caseFilterSearch(params);
   }, []);
+  const workflowReturn = useMemo(() => readCaseWorkflowReturn(currentSearch), [currentSearch]);
+  const guidedHref = useMemo(
+    () => caseRecordHref(caseId, currentSearch, { guided: true }),
+    [caseId, currentSearch],
+  );
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(caseDetailCopy);
   const format = useAdminCopy(adoptionFormatCopy);
@@ -503,6 +499,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
   const [selectedStatusId, setSelectedStatusId] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [closeOpen, setCloseOpen] = useState(false);
+  const [statusSavedAt, setStatusSavedAt] = useState<number | null>(null);
 
   const caseQueryKey = useMemo(() => ["adoption-case", caseId] as const, [caseId]);
 
@@ -549,6 +546,7 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
     onSuccess: async () => {
       setStatusNote("");
       await invalidateCase();
+      setStatusSavedAt(Date.now());
     },
   });
 
@@ -672,23 +670,39 @@ export function CaseDetail({ caseId }: CaseDetailProps) {
             </p>
           </div>
         </div>
-        <Button type="button" variant="outline" onClick={() => refetch()} disabled={caseFetching}>
-          <RefreshCw className="h-4 w-4" />
-          {copy.refresh}
-        </Button>
-        <a
-          href={`/admin/applications/${encodeURIComponent(caseId)}?${(() => {
-            const params = new URLSearchParams(
-              typeof window === "undefined" ? "" : window.location.search,
-            );
-            params.set("workflow", "case");
-            return params.toString();
-          })()}`}
-          className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white"
-        >
-          {copy.guidedCase}
-        </a>
+        <div className="flex flex-wrap items-start gap-2">
+          <a
+            href={guidedHref}
+            className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white"
+          >
+            {copy.guidedCase}
+          </a>
+          <RecordMoreActions label={copy.moreActions}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={caseFetching}
+            >
+              <RefreshCw className="h-4 w-4" />
+              {copy.refresh}
+            </Button>
+          </RecordMoreActions>
+        </div>
       </div>
+
+      {statusSavedAt !== null && (
+        <FocusCompletion
+          message={copy.statusSaved}
+          focusKey={statusSavedAt}
+          nextHref={workflowReturn.focusHref ?? undefined}
+          backHref={
+            workflowReturn.hasFilterContext || workflowReturn.focusQueue
+              ? workflowReturn.filteredHref
+              : undefined
+          }
+        />
+      )}
 
       <div
         role="note"

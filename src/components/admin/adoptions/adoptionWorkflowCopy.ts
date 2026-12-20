@@ -3,8 +3,10 @@ import { defineAdminCopy } from "../i18n/copy";
 export const adoptionWorkflowCopy = defineAdminCopy({
   zh: {
     backToTasks: "返回待辦總覽",
+    backToQueue: "返回篩選清單",
     loading: "正在載入個案流程…",
     refresh: "重新整理",
+    moreActions: "更多操作",
     saved: "已儲存。",
     failed: "未能儲存，請重試。",
     assignmentSaved: "已分派個案。",
@@ -109,8 +111,10 @@ export const adoptionWorkflowCopy = defineAdminCopy({
   },
   en: {
     backToTasks: "Back to task overview",
+    backToQueue: "Back to filtered queue",
     loading: "Loading adoption workflow…",
     refresh: "Refresh",
+    moreActions: "More actions",
     saved: "Saved.",
     failed: "Could not save. Try again.",
     assignmentSaved: "Case assigned.",

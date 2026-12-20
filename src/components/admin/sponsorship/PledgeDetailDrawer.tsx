@@ -147,10 +147,12 @@ export function PledgeDetailDrawer({
   pledgeId,
   onClose,
   onChanged,
+  onProofDecision,
 }: {
   pledgeId: string;
   onClose: () => void;
   onChanged: () => void;
+  onProofDecision?: (decision: "approved" | "rejected") => void;
 }) {
   const { language, pageCopy } = useAdminPageCopy();
   const copy = pageCopy.pledgeReview;
@@ -290,7 +292,7 @@ export function PledgeDetailDrawer({
   }
 
   async function submitApprove() {
-    if (!pledge?.currentProof) return;
+    if (!pledge?.currentProof || submitting) return;
     const command = pledgeReviewCommand(pledge.currentProof, "approve", reviewNote);
     if (!command) return;
     setSubmitting(true);
@@ -299,6 +301,7 @@ export function PledgeDetailDrawer({
       await sendPledgeDecision(pledgeReviewRequest(pledgeId, command, reviewKeyFor(command)));
       setReviewNote("");
       await refreshAll();
+      onProofDecision?.("approved");
     } catch (cause) {
       setActionError(actionFailure(cause, "review"));
     } finally {
@@ -332,6 +335,7 @@ export function PledgeDetailDrawer({
     onSuccess: () => {
       setReviewNote("");
       void refreshAll().catch(() => {});
+      onProofDecision?.("rejected");
     },
     onSettled: () => setSubmitting(false),
   });

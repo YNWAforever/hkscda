@@ -3938,6 +3938,7 @@ describe("animal editor workflows", () => {
       expect(await link.getAttribute("href")).toBe(`/sponsors/${savedIds[0]}`);
       expect(sources).toEqual([{ source: "other", note: "abc" }]);
       await name.fill("Uncommitted");
+      await page.locator("summary").filter({ hasText: "更多操作" }).click();
       await page.getByRole("button", { name: "暫停公開", exact: true }).click();
       await page
         .getByRole("alertdialog")
@@ -5250,6 +5251,7 @@ describe("animal editor follow-up regressions", () => {
       fixture.body = { ...fixture.body, name: "其他職員更新" };
       fixture.revision += 1;
 
+      await page.locator("summary").filter({ hasText: "更多操作" }).click();
       await page.getByRole("button", { name: "暫停公開", exact: true }).click();
       const dialog = page.getByRole("alertdialog");
       const confirm = dialog.getByRole("button", { name: "暫停公開", exact: true });
@@ -7258,4 +7260,626 @@ describe("sprint 11 onboarding, role access and setup history", () => {
       TEST_TIMEOUT,
     );
   }
+});
+
+describe("sprint 12c shared completion and queue context", () => {
+  test(
+    "admin completes an expired item with keyboard, focuses completion and keeps page context",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const first = crypto.randomUUID();
+      const second = crypto.randomUUID();
+      const items = [
+        {
+          entity_id: first,
+          title: "Older fixture",
+          publication_state: "published",
+          effective_until: "2026-01-01T00:00:00Z",
+        },
+        {
+          entity_id: second,
+          title: "Newer fixture",
+          publication_state: "draft",
+          effective_until: "2026-02-01T00:00:00Z",
+        },
+      ];
+      fake.respond("/rest/v1/rpc/editorial_quality_queue", () =>
+        Response.json({ items, total: items.length }),
+      );
+      await page.route(`**/api/admin/content/${first}**`, async (route) => {
+        if (route.request().method() === "POST") {
+          items.shift();
+          return route.fulfill({ json: { content: { id: first, status: "archived" } } });
+        }
+        return route.fulfill({
+          json: {
+            content: {
+              id: first,
+              title: "Older fixture",
+              status: "published",
+              version: 3,
+              contentClass: "verified",
+              summary: "Older summary",
+              body: "Older body",
+              effectiveFrom: "2025-04-01T00:00:00Z",
+              effectiveUntil: "2026-01-01T00:00:00Z",
+              links: [],
+              media: [],
+              updates: [],
+            },
+          },
+        });
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content?quality=expired&backlog=content&qualityPage=2`);
+      await page.getByRole("heading", { name: "Older fixture", exact: true }).waitFor();
+      const archive = page.getByRole("button", { name: "Archive", exact: true });
+      await archive.focus();
+      await page.keyboard.press("Enter");
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Archive", exact: true })
+        .press("Enter");
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("Content archived.", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Newer fixture", exact: true }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Completion result",
+      );
+      expect(
+        await page
+          .getByRole("link", { name: "Back to filtered queue", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/content?quality=expired&qualityPage=2");
+      expect(
+        await page.getByRole("link", { name: "View record", exact: true }).getAttribute("href"),
+      ).toBe(`/admin/content/${first}?quality=expired&backlog=content&qualityPage=2`);
+      const next = page.getByRole("button", { name: "Next item in this queue", exact: true });
+      await next.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.activeElement?.id === "focus-current-item");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff declines a missing photo at phone width and keeps the combined filter",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const cat = crypto.randomUUID();
+      const dog = crypto.randomUUID();
+      const animals = [
+        {
+          id: cat,
+          name: "Fixture Cat",
+          nameEn: "Fixture",
+          type: "cat",
+          publicationState: "published",
+        },
+        { id: dog, name: "Fixture Dog", nameEn: null, type: "dog", publicationState: "draft" },
+      ];
+      const declined: string[] = [];
+      fake.respond("/rest/v1/rpc/admin_photo_backlog", async (request) => {
+        const skipped = new Set<string>((await request.json()).p_skip ?? []);
+        const visible = animals.filter(
+          (animal) => !skipped.has(animal.id) && !declined.includes(animal.id),
+        );
+        return Response.json({
+          remaining: visible.length,
+          animal: visible[0]
+            ? {
+                id: visible[0].id,
+                name: visible[0].name,
+                nameEn: visible[0].nameEn,
+                type: visible[0].type,
+                publicationState: visible[0].publicationState,
+              }
+            : null,
+        });
+      });
+      fake.respond("/rest/v1/rpc/decline_animal_public_photo", async (request) => {
+        declined.push((await request.json()).p_animal);
+        return Response.json({ kind: "declined" });
+      });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin?section=cat&missingPhoto=true&combined=true&backlog=photo`);
+      await page.getByRole("heading", { name: /Fixture Cat/ }).waitFor();
+      await page.getByRole("button", { name: "No public photo", exact: true }).click();
+      await page.getByRole("region", { name: "Completion result" }).waitFor();
+      await page.getByText("Marked as having no public photo.", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Fixture Dog", exact: true }).waitFor();
+      const filteredBack = await page
+        .getByRole("link", { name: "Back to filtered queue", exact: true })
+        .getAttribute("href");
+      expect(filteredBack).toContain("/admin?");
+      expect(filteredBack).toContain("section=cat");
+      expect(filteredBack).toContain("missingPhoto=true");
+      expect(filteredBack).toContain("combined=true");
+      expect(filteredBack).not.toContain("backlog=");
+      expect(
+        await page.getByRole("link", { name: "View record", exact: true }).getAttribute("href"),
+      ).toBe(`/admin/animals/${cat}/edit?section=cat&missingPhoto=true&combined=true`);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer keeps supporter filters and finds manual donation under More actions",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const supporter = {
+        id: "sup-1",
+        name: "Fixture Supporter",
+        email: "fixture@example.org",
+        phone: null,
+        language: "zh-HK",
+        tags: [],
+        roles: ["donor"],
+        deletedAt: null,
+        source: "admin_manual",
+        createdAt: "2026-06-01T10:00:00Z",
+        updatedAt: "2026-10-01T02:30:00Z",
+        editVersion: 1,
+        lastGiftAt: null,
+        lastGiftAmountCents: null,
+        lifetimeAmountCents: 0,
+        donationCount: 0,
+        receiptNeeded: false,
+        emailConsent: null,
+        whatsappConsent: null,
+        donations: [],
+        payments: [],
+        receipts: [],
+        consents: [],
+        messages: [],
+        auditLogs: [],
+        volunteer: { registrations: [] },
+        adoption: { profiles: [], cases: [], followups: [], successfulAdoptions: [] },
+        timeline: [],
+      };
+      await page.route("**/api/admin/supporters/sup-1", (route) =>
+        route.fulfill({ json: { supporter } }),
+      );
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/supporters/sup-1?role=donor&page=2`);
+      await page.getByRole("heading", { name: "Fixture Supporter", exact: true }).waitFor();
+      const supporterBack = page.locator('a[href="/admin/supporters?role=donor&page=2"]');
+      await supporterBack.waitFor();
+      expect(await supporterBack.getAttribute("href")).toBe("/admin/supporters?role=donor&page=2");
+      await page.getByRole("button", { name: "Edit supporter", exact: true }).waitFor();
+      expect(
+        await page.getByRole("button", { name: "Manual donation", exact: true }).isVisible(),
+      ).toBe(false);
+      await page.getByText("More actions", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Manual donation", exact: true })
+        .waitFor({ state: "visible" });
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees adoption record context and Refresh under More actions",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const id = crypto.randomUUID();
+      const stage = {
+        id: crypto.randomUUID(),
+        category: "adoption_case",
+        key: "new",
+        labelZh: "New",
+        labelEn: "New",
+        isActive: true,
+        isClosing: false,
+        isFinal: false,
+        sortOrder: 1,
+        color: null,
+      };
+      const adoptionCase = {
+        id,
+        applicantName: "Fixture applicant",
+        applicantPhone: "00000000",
+        applicantEmail: null,
+        applicantAddress: null,
+        animalType: "cat",
+        requestedAnimalName: "Fixture cat",
+        housingType: null,
+        familySize: null,
+        existingPets: null,
+        reason: null,
+        createdAt: "2026-12-01T08:00:00Z",
+        closedAt: null,
+        status: stage,
+        assignedTo: null,
+        assessmentRevision: 0,
+        matches: [],
+        followups: [],
+        assessment: {},
+        preferences: {},
+        publicAdoption: null,
+        successfulAdoption: null,
+        successfulAdoptions: [],
+      };
+      await page.route("**/api/admin/adoptions/statuses", (route) =>
+        route.fulfill({ json: { statuses: [stage] } }),
+      );
+      await page.route(`**/api/admin/adoptions/cases/${id}`, (route) =>
+        route.fulfill({ json: { case: adoptionCase } }),
+      );
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(
+        `${APP}/admin/applications/${id}?workflow=case&backlog=case&owner=unassigned&page=2&focus_queue=unassigned`,
+      );
+      await page.getByRole("heading", { name: "Fixture applicant", exact: true }).waitFor();
+      expect(
+        await page
+          .getByRole("link", { name: "Back to filtered queue", exact: true })
+          .getAttribute("href"),
+      ).toBe("/admin/applications?owner=unassigned&page=2");
+      expect(await page.getByRole("button", { name: "Refresh", exact: true }).isVisible()).toBe(
+        false,
+      );
+      await page.getByText("More actions", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Refresh", exact: true })
+        .waitFor({ state: "visible" });
+      await page.getByText("Case background", { exact: true }).click();
+      const fullCase = await page
+        .getByRole("link", { name: "Advanced full case record", exact: true })
+        .getAttribute("href");
+      expect(fullCase).toContain(`/admin/applications/${id}`);
+      expect(fullCase).toContain("owner=unassigned");
+      expect(fullCase).toContain("page=2");
+      expect(fullCase).toContain("backlog=case");
+      expect(fullCase).toContain("focus_queue=unassigned");
+      expect(fullCase).not.toContain("workflow=case");
+
+      await page.goto(`${APP}/admin/applications/${id}?owner=unassigned&page=2`);
+      await page.getByRole("heading", { name: "Fixture applicant", exact: true }).waitFor();
+      const continueLink = await page
+        .getByRole("link", { name: "Continue this case", exact: true })
+        .getAttribute("href");
+      expect(continueLink).toContain(`/admin/applications/${id}`);
+      expect(continueLink).toContain("owner=unassigned");
+      expect(continueLink).toContain("page=2");
+      expect(continueLink).toContain("workflow=case");
+      expect(await page.getByRole("button", { name: "Refresh", exact: true }).isVisible()).toBe(
+        false,
+      );
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer confirms a manual payment and sees the completion bar",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      const fixture = {
+        id: "payment-focus-fixture",
+        provider: "fps",
+        provider_ref: "E2E-FPS-HINT",
+        status: "pending",
+        amount_cents: 12500,
+        bank_reference: null,
+        created_at: "2026-12-15T02:00:00Z",
+        donation: {
+          id: "donation-focus-fixture",
+          status: "pending",
+          purpose: "general",
+          receipt_requested: false,
+          supporter: { name: "Fixture payment donor" },
+        },
+      };
+      let credited = false;
+      await page.route("**/api/admin/payments?*", (route) => {
+        if (new URL(route.request().url()).searchParams.get("exception") === "manual") {
+          return route.fulfill({
+            json: { payments: credited ? [] : [fixture], total: credited ? 0 : 1 },
+          });
+        }
+        return route.fulfill({
+          json: {
+            payments: [],
+            receipts: [],
+            total: 0,
+            summary: { awaitingReconcile: 0, awaitingReceipt: 0, confirmedAmountCents: 0 },
+          },
+        });
+      });
+      await page.route("**/api/admin/finance/activity", (route) =>
+        route.fulfill({ json: { activity: [] } }),
+      );
+      await page.route(`**/api/admin/payments/${fixture.id}/reconcile`, (route) => {
+        credited = true;
+        return route.fulfill({ json: { kind: "applied", deliveryStatus: "complete" } });
+      });
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/payments?backlog=payment`);
+      await page
+        .getByRole("heading", { name: "Clear today's manual payment confirmations", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Review payment", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("FIXTURE-BANK-CREDIT");
+      await dialog.getByRole("button", { name: "Confirm payment", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("Manual payment confirmed.", { exact: true }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Completion result",
+      );
+      const back = await page
+        .getByRole("link", { name: "Back to filtered queue", exact: true })
+        .getAttribute("href");
+      expect(back).toBe("/admin/payments");
+      expect(
+        await page.getByRole("button", { name: "Next item in this queue", exact: true }).count(),
+      ).toBe(0);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin approves a sponsorship proof and keeps the pending filter",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const first = crypto.randomUUID();
+      const second = crypto.randomUUID();
+      const stamp = "2026-12-18T02:00:00Z";
+      const pledges = [
+        {
+          id: first,
+          supporterId: crypto.randomUUID(),
+          supporterName: "Fixture sponsor A",
+          supporterEmail: null,
+          monthlyTier: "100",
+          amountCents: 10000,
+          currency: "HKD",
+          language: "zh-HK",
+          status: "provisional",
+          createdAt: stamp,
+          updatedAt: stamp,
+        },
+        {
+          id: second,
+          supporterId: crypto.randomUUID(),
+          supporterName: "Fixture sponsor B",
+          supporterEmail: null,
+          monthlyTier: "100",
+          amountCents: 10000,
+          currency: "HKD",
+          language: "zh-HK",
+          status: "provisional",
+          createdAt: stamp,
+          updatedAt: stamp,
+        },
+      ];
+      let approved = false;
+      await page.route("**/api/admin/sponsorships/pledges?*", (route) =>
+        route.fulfill({
+          json: {
+            pledges: approved ? pledges.slice(1) : pledges,
+            total: approved ? 1 : 2,
+          },
+        }),
+      );
+      const proof = {
+        revision: 1,
+        id: crypto.randomUUID(),
+        pledgeId: first,
+        storagePath: null,
+        fileName: null,
+        fileType: null,
+        fileSize: null,
+        paymentMethod: "fps",
+        reference: "FIXTURE-PROOF",
+        amountCents: 10000,
+        paymentDate: "2026-12-18",
+        reviewStatus: "pending",
+        source: "public",
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewNote: null,
+        createdAt: stamp,
+      };
+      await page.route(`**/api/admin/sponsorships/pledges/${first}`, (route) => {
+        if (route.request().method() !== "GET") {
+          return route.fulfill({ status: 500, json: { error: "mutations disabled" } });
+        }
+        return route.fulfill({
+          json: {
+            pledge: {
+              ...pledges[0],
+              notes: null,
+              supporterPhone: null,
+              contactSubmission: null,
+              preferences: [],
+              proofHistory: [proof],
+              currentProof: proof,
+              periods: [],
+              assignments: [],
+              needsAnimal: false,
+              recentAuditLog: [],
+            },
+          },
+        });
+      });
+      await page.route(`**/api/admin/sponsorships/pledges/${first}/review`, (route) => {
+        approved = true;
+        return route.fulfill({ json: { kind: "approved" } });
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/sponsorships?proof=pending&backlog=proof`);
+      await page
+        .getByRole("heading", { name: "Clear today's sponsorship proofs", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Open proof and pledge", exact: true }).click();
+      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page
+        .getByText("Proof approved and the pledge status updated.", { exact: true })
+        .waitFor();
+      await page.getByText("Fixture sponsor B", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Next item in this queue", exact: true }).waitFor();
+      const back = await page
+        .getByRole("link", { name: "Back to filtered queue", exact: true })
+        .getAttribute("href");
+      expect(back).toContain("/admin/sponsorships?");
+      expect(back).toContain("proof=pending");
+      expect(back).not.toContain("backlog=");
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff completes a volunteer registration and keeps the pending queue",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      let status = "pending";
+      await page.route("**/api/admin/volunteers/registrations/registration-1", (route) =>
+        route.fulfill({
+          json: {
+            registration: {
+              id: "registration-1",
+              updatedAt: "2026-12-19T00:00:00.000Z",
+              contactName: "Fixture volunteer",
+              contactEmail: "fixture@example.test",
+              contactPhone: "00000000",
+              status,
+              attendanceStatus: "not_marked",
+              participantCount: 1,
+              registrationType: "individual",
+              activity: {
+                title: "Fixture activity",
+                location: "Fixture venue",
+                startsAt: "2026-12-19T00:00:00.000Z",
+                endsAt: "2026-12-19T02:00:00.000Z",
+                status: "published",
+                remainingCapacity: 4,
+              },
+            },
+          },
+        }),
+      );
+      await page.route("**/api/admin/volunteers/registrations/registration-1/status", (route) => {
+        status = route.request().postDataJSON().status;
+        return route.fulfill({ json: { ok: true } });
+      });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(
+        `${APP}/admin/volunteers/registrations/registration-1?return_from=tasks&pending_scope=all&page=1&backlog=volunteer`,
+      );
+      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("Review result saved.", { exact: true }).waitFor();
+      const next = page.getByRole("link", { name: "Next item in this queue", exact: true });
+      await next.waitFor();
+      const nextHref = await next.getAttribute("href");
+      expect(nextHref).toContain("/admin/volunteers/tasks?");
+      expect(nextHref).toContain("pending_scope=all");
+      expect(nextHref).toContain("backlog=volunteer");
+      const back = await page
+        .getByRole("link", { name: "Back to filtered queue", exact: true })
+        .getAttribute("href");
+      expect(back).toContain("/admin/volunteers/tasks?");
+      expect(back).toContain("pending_scope=all");
+      expect(back).not.toContain("backlog=");
+      expect(await page.getByRole("button", { name: "Approve", exact: true }).count()).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin retries a failed media repair and sees the next item and record links",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      let items = [
+        {
+          kind: "animal",
+          itemId: "item-1",
+          entityId: "animal-entity-1",
+          status: "failed",
+          attempts: 3,
+          nextRetryAt: null,
+          lastErrorCode: "E_TIMEOUT",
+          createdAt: "2026-12-18T02:00:00Z",
+        },
+        {
+          kind: "content",
+          itemId: "item-2",
+          entityId: "content-entity-2",
+          status: "failed",
+          attempts: 1,
+          nextRetryAt: null,
+          lastErrorCode: "E_COPY",
+          createdAt: "2026-12-18T03:00:00Z",
+        },
+      ];
+      await page.route("**/api/admin/media-repairs", (route) => {
+        if (route.request().method() === "POST") {
+          items = items.slice(1);
+          return route.fulfill({ json: { retried: true } });
+        }
+        return route.fulfill({
+          json: { pending: 0, claimed: 0, failed: items.length, oldestAgeSeconds: 600, items },
+        });
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin?section=cat&backlog=media`);
+      await page
+        .getByRole("heading", { name: "Clear today's failed public media repairs", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Review and retry", exact: true }).click();
+      await page.getByLabel("Reason for retrying (what you fixed)").fill("Fixed the source file");
+      await page.getByLabel("I have checked and fixed the cause of the failure").check();
+      await page.getByRole("button", { name: "Record reason and retry", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("The public media repair was queued again.", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Next item in this queue", exact: true }).waitFor();
+      expect(
+        await page.getByRole("link", { name: "View record", exact: true }).getAttribute("href"),
+      ).toBe("/admin/animals/animal-entity-1/edit?section=cat");
+      const back = await page
+        .getByRole("link", { name: "Back to filtered queue", exact: true })
+        .getAttribute("href");
+      expect(back).toContain("/admin?");
+      expect(back).toContain("section=cat");
+      expect(back).toContain("#media-repairs");
+      expect(back).not.toContain("backlog=");
+    },
+    TEST_TIMEOUT,
+  );
 });

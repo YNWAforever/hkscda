@@ -187,3 +187,30 @@ export function parseContentListSearch(search: Record<string, unknown>): Content
   }
   return result;
 }
+
+/** Serializes the canonical content-list search back to a shareable query string. */
+export function contentSearchQuery(search: ContentListSearch): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (value === undefined || value === null || value === "") continue;
+    params.set(key, String(value));
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/** Keeps every list filter, page and saved-view parameter; removes only the focus switch. */
+export function contentBacklogHrefs(search: ContentListSearch): {
+  focusHref: string;
+  filteredHref: string;
+} {
+  const params = new URLSearchParams(contentSearchQuery(search).replace(/^\?/, ""));
+  const filteredParams = new URLSearchParams(params);
+  filteredParams.delete("backlog");
+  const focusQuery = params.toString();
+  const filteredQuery = filteredParams.toString();
+  return {
+    focusHref: "/admin/content" + (focusQuery ? `?${focusQuery}` : ""),
+    filteredHref: "/admin/content" + (filteredQuery ? `?${filteredQuery}` : ""),
+  };
+}

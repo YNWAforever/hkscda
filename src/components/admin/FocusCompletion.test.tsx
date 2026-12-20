@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+
+import { expectNoChineseInCopy, renderAdminInChinese, renderAdminInEnglish } from "./i18n/testing";
+import { FocusCompletion } from "./FocusCompletion";
+import { focusCompletionCopy } from "./focusCompletionCopy";
+
+test("English completion copy has no Chinese text", () => {
+  expectNoChineseInCopy(focusCompletionCopy.en);
+});
+
+test("completion bar explains the change and offers all three next steps", () => {
+  const markup = renderAdminInEnglish(
+    <FocusCompletion
+      message="Content archived."
+      detail="The item was removed from this queue."
+      nextHref="/admin/content?quality=expired&backlog=content&page=2"
+      backHref="/admin/content?quality=expired&page=2"
+      viewHref="/admin/content/content-1"
+    />,
+  );
+  expect(markup).toContain('aria-label="Completion result"');
+  expect(markup).toContain('tabindex="-1"');
+  expect(markup).toContain('role="status"');
+  expect(markup).toContain("Content archived.");
+  expect(markup).toContain("The item was removed from this queue.");
+  expect(markup).toContain("Next item in this queue");
+  expect(markup).toContain("Back to filtered queue");
+  expect(markup).toContain("View record");
+  expect(markup).toContain('href="/admin/content?quality=expired&amp;page=2"');
+});
+
+test("completion bar uses Traditional Chinese labels", () => {
+  const markup = renderAdminInChinese(
+    <FocusCompletion message="已封存。" onNext={() => undefined} backHref="/admin/content" />,
+  );
+  expect(markup).toContain("完成結果");
+  expect(markup).toContain("隊列中的下一項");
+  expect(markup).toContain("返回篩選清單");
+});

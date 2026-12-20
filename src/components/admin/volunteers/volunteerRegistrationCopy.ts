@@ -42,6 +42,7 @@ export const volunteerRegistrationCopy = defineAdminCopy({
       moreActions: "更多操作",
       reviewSubmitting: "正在儲存審核結果…",
       reviewSaved: "審核結果已儲存。",
+      attendanceSaved: "出席紀錄已儲存。",
       reviewRecovered: "重新載入後已確認原審核結果已儲存。",
       reviewUnknown: "未能確認審核結果；請先按「重新載入申請及評估」核對，系統不會自動重試。",
       reviewReloadedNotSaved: "重新載入後仍未見目標狀態；如仍需處理，請再次提交。",
@@ -184,6 +185,7 @@ export const volunteerRegistrationCopy = defineAdminCopy({
       moreActions: "More actions",
       reviewSubmitting: "Saving review result…",
       reviewSaved: "Review result saved.",
+      attendanceSaved: "Attendance saved.",
       reviewRecovered: "Reloading confirmed that the original review result was saved.",
       reviewUnknown:
         "The review result could not be confirmed. Reload the application and assessment before trying again; the system will not retry automatically.",

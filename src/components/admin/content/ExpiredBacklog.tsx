@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -19,6 +19,7 @@ import type { ReviewQueueRow } from "../../../lib/contentReview/service";
 import { Button } from "../../ui/button";
 import { useAdminLanguage } from "../adminI18n";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "../FocusCompletion";
 import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
@@ -26,6 +27,7 @@ import { LoadFailure } from "../LoadFailure";
 import { ContentScheduleForm } from "./ContentScheduleForm";
 import { parseDatetimeLocalToIso } from "./contentAdminLogic";
 import { backlogCopy } from "./backlogCopy";
+import { currentFocusQueueLinks, hrefWithQuery } from "../../../lib/operations/focusQueue";
 
 type ContentResponse = { content: ContentDetail };
 
@@ -46,11 +48,23 @@ export function ExpiredBacklog({
   const actorId = identity.data?.admin.authUserId ?? "";
   const [mode, setMode] = useState<"review" | "schedule" | "archive">("review");
   const [message, setMessage] = useState("");
+  const [completion, setCompletion] = useState<{
+    message: string;
+    completedId: string;
+    viewHref?: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const locationSearch = typeof window === "undefined" ? "" : window.location.search;
+  const queueLinks = currentFocusQueueLinks({
+    pathname: "/admin/content",
+    search: `?quality=${quality}&backlog=content`,
+  });
   useEffect(() => {
     if (!actorId) {
       setSkipped([]);
+      setCompletion(null);
       return;
     }
     const stored = readBacklogSkipped(progressKey, actorId);
@@ -84,8 +98,15 @@ export function ExpiredBacklog({
     setMessage("");
   }, [item?.entity_id]);
 
+  useEffect(() => {
+    setCompletion(null);
+    setMessage("");
+    inFlight.current = false;
+  }, [actorId, progressKey]);
+
   async function complete(action: "archive" | "schedule", body: unknown) {
-    if (!item || pending) return;
+    if (!item || pending || inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setMessage("");
     try {
@@ -100,10 +121,18 @@ export function ExpiredBacklog({
       await queryClient.invalidateQueries({ queryKey: ["editorial-review", "content", quality] });
       rememberBacklogProgress(progressKey, { actorId, skipped });
       setMode("review");
-      setMessage(copy.saved);
+      setCompletion({
+        message: action === "archive" ? copy.archived : copy.rescheduled,
+        completedId: item.entity_id,
+        viewHref: hrefWithQuery(
+          `/admin/content/${encodeURIComponent(item.entity_id)}`,
+          locationSearch,
+        ),
+      });
     } catch {
       setMessage(copy.failed);
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
@@ -113,15 +142,19 @@ export function ExpiredBacklog({
   const remaining = Math.max(item ? 1 : 0, (queue.data?.total ?? 0) - skipped.length);
   const skipCurrent = () => {
     if (!item) return;
+    setCompletion(null);
     const next = [...skipped, item.entity_id].slice(-100);
     setSkipped(next);
     rememberBacklogProgress(progressKey, { actorId, skipped: next });
     setMessage("");
   };
   const restart = () => {
+    setCompletion(null);
+    setMessage("");
     setSkipped([]);
     clearBacklogSkips(progressKey, { actorId });
   };
+  const hasNextItem = Boolean(completion && item && item.entity_id !== completion.completedId);
 
   return (
     <FocusShell
@@ -142,9 +175,27 @@ export function ExpiredBacklog({
           {skipped.length > 0 && (queue.data.total ?? 0) > 0 ? copy.pageSkipped : copy.empty}
         </FocusStateMessage>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {message}
+        </p>
+      )}
+      {completion && (
+        <FocusCompletion
+          message={completion.message}
+          focusKey={completion.completedId}
+          nextTargetId={FOCUS_CURRENT_ITEM_ID}
+          onNext={hasNextItem ? () => undefined : undefined}
+          backHref={queueLinks.filteredHref}
+          viewHref={completion.viewHref}
+        />
+      )}
       {item && (
-        <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+        <article
+          id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+          tabIndex={hasNextItem ? -1 : undefined}
+          className="space-y-4 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
           <h2 className="text-xl font-semibold">{item.title}</h2>
           <p className="font-medium">{visibility ? copy.visibility[visibility] : ""}</p>
           {quality === "scheduled"

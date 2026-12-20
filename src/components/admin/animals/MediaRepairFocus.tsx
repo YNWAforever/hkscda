@@ -9,6 +9,7 @@ import {
 } from "../../../lib/operations/backlogProgress";
 import { MediaRepairQueue } from "../MediaRepairQueue";
 import { backlogCopy } from "../content/backlogCopy";
+import { focusQueueLinks } from "../../../lib/operations/focusQueue";
 import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
@@ -18,9 +19,15 @@ export function MediaRepairFocus() {
   const identity = useQuery(adminIdentityQueryOptions());
   const actorId = identity.data?.admin.authUserId ?? "";
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [completion, setCompletion] = useState<{
+    message: string;
+    completedKey: string;
+    viewHref?: string;
+  } | null>(null);
   useEffect(() => {
     if (!actorId) {
       setSkipped([]);
+      setCompletion(null);
       return;
     }
     const stored = readBacklogSkipped("media-failed", actorId);
@@ -41,15 +48,26 @@ export function MediaRepairFocus() {
   }
 
   function skipCurrent(key: string) {
+    setCompletion(null);
     const next = [...skipped, key].slice(-100);
     setSkipped(next);
     rememberBacklogProgress("media-failed", { actorId, skipped: next });
   }
 
   function restart() {
+    setCompletion(null);
     setSkipped([]);
     clearBacklogSkips("media-failed", { actorId });
   }
+
+  const links =
+    typeof window === "undefined"
+      ? focusQueueLinks("/admin", "?section=cat&backlog=media", "#media-repairs")
+      : focusQueueLinks(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash || "#media-repairs",
+        );
 
   return (
     <MediaRepairQueue
@@ -57,7 +75,19 @@ export function MediaRepairFocus() {
         skipped,
         onSkip: skipCurrent,
         onRestart: restart,
-        onRetried: () => rememberBacklogProgress("media-failed", { actorId, skipped }),
+        onRetried: (item) => {
+          rememberBacklogProgress("media-failed", { actorId, skipped });
+          setCompletion({
+            message: focusCopy.retried,
+            completedKey: `${item.kind}:${item.itemId}`,
+            viewHref:
+              item.kind === "animal"
+                ? `/admin/animals/${encodeURIComponent(item.entityId)}/edit?section=cat`
+                : `/admin/content/${encodeURIComponent(item.entityId)}`,
+          });
+        },
+        completion,
+        backHref: links.filteredHref,
       }}
     />
   );

@@ -17,6 +17,7 @@ import { DestinationHeading } from "../DestinationHeading";
 import { failureClass, isLapsedSession } from "../failureClass";
 import { pickAdminCopy } from "../i18n/copy";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusCompletion } from "../FocusCompletion";
 import { RecordMoreActions } from "../RecordMoreActions";
 import { requiredReasonDialog } from "../confirmActionState";
 import { LoadFailure } from "../LoadFailure";
@@ -37,10 +38,12 @@ import {
 import { registrationReviewCopy } from "./registrationReviewCopy";
 import { volunteerWorkspaceCopy } from "../volunteerWorkspaceCopy";
 import {
+  buildRegistrationReturnHref,
   registrationRouterSearch,
   readRegistrationReturnState,
   type RegistrationReturnState,
 } from "./registrationReturnState";
+import { focusQueueLinks } from "../../../lib/operations/focusQueue";
 import { invalidateVolunteerQueries, volunteerQueryKeys } from "../../../lib/volunteers/queryKeys";
 
 type RegistrationResponse = {
@@ -89,6 +92,9 @@ export function VolunteerRegistrationDetail({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [reviewOutcome, setReviewOutcome] = useState<RegistrationReviewOutcome | null>(null);
   const [reviewTargetStatus, setReviewTargetStatus] = useState<string | null>(null);
+  const [attendanceSaved, setAttendanceSaved] = useState(false);
+  const [attendanceStarted, setAttendanceStarted] = useState(false);
+  const writeLock = useRef(false);
   const resultRef = useRef<HTMLDivElement>(null);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: volunteerQueryKeys.key("registration", registrationId),
@@ -125,6 +131,15 @@ export function VolunteerRegistrationDetail({
       {safeReturn.from === "tasks" ? text.backTasks : text.back}
     </Link>
   );
+  const returnHref = safeReturn.from === "tasks" ? buildRegistrationReturnHref(safeReturn) : null;
+  const returnQueue = returnHref
+    ? (() => {
+        const url = new URL(returnHref, "http://return.invalid");
+        return focusQueueLinks(url.pathname, url.search, url.hash);
+      })()
+    : null;
+  const fromVolunteerFocus =
+    safeReturn.from === "tasks" && safeReturn.safeSearch.backlog === "volunteer";
 
   const correctionEnabled =
     isCorrection &&
@@ -133,6 +148,8 @@ export function VolunteerRegistrationDetail({
   const updateStatus = useMutation({
     onMutate: (variables: { status: string; reason?: string }) => {
       setReviewOutcome(null);
+      setAttendanceSaved(false);
+      setAttendanceStarted(false);
       setReviewTargetStatus(variables.status);
       setRefreshFailed(false);
     },
@@ -160,6 +177,7 @@ export function VolunteerRegistrationDetail({
       });
       setReviewOutcome(outcome);
       setRefreshFailed(outcome === "saved_refresh_failed");
+      writeLock.current = false;
     },
   });
 
@@ -174,6 +192,14 @@ export function VolunteerRegistrationDetail({
           reason: correctionEnabled ? correctionReason : undefined,
         }),
       }),
+    onMutate: () => {
+      setReviewOutcome(null);
+      setAttendanceSaved(false);
+      setAttendanceStarted(true);
+    },
+    onSuccess: () => {
+      setAttendanceSaved(true);
+    },
     onSettled: async (_data, error) => {
       try {
         await invalidateVolunteerQueries(queryClient, "attendance");
@@ -181,6 +207,7 @@ export function VolunteerRegistrationDetail({
       } catch {
         if (!error) setRefreshFailed(true);
       }
+      writeLock.current = false;
     },
   });
 
@@ -194,6 +221,14 @@ export function VolunteerRegistrationDetail({
       resultRef.current?.focus();
     }
   }, [reviewOutcome]);
+
+  useEffect(() => {
+    setReviewOutcome(null);
+    setAttendanceSaved(false);
+    setAttendanceStarted(false);
+    setReviewTargetStatus(null);
+    writeLock.current = false;
+  }, [registrationId]);
 
   if (isLoading)
     return (
@@ -273,10 +308,20 @@ export function VolunteerRegistrationDetail({
       ? text.nextStepAttendance
       : text.nextStepDone;
   const reviewActionsLocked =
-    updateStatus.isPending || updateAttendance.isPending || reviewOutcome === "unknown";
+    updateStatus.isPending ||
+    updateAttendance.isPending ||
+    reviewOutcome === "unknown" ||
+    writeLock.current;
   const activityTime = registration.activity.endsAt
     ? `${format.registrationDateTime(registration.activity.startsAt)} – ${format.registrationDateTime(registration.activity.endsAt)}`
     : format.registrationDateTime(registration.activity.startsAt);
+  const completionMessage = attendanceSaved
+    ? text.attendanceSaved
+    : reviewOutcome === "recovered"
+      ? text.reviewRecovered
+      : reviewOutcome === "saved" || (updateStatus.isSuccess && !attendanceStarted)
+        ? text.reviewSaved
+        : null;
   const statusButton = (status: (typeof statusActions)[number], primary: boolean) => (
     <Button
       key={status}
@@ -288,6 +333,8 @@ export function VolunteerRegistrationDetail({
           setRejectStatus(status);
           return;
         }
+        if (writeLock.current) return;
+        writeLock.current = true;
         updateStatus.mutate({ status });
       }}
     >
@@ -304,7 +351,11 @@ export function VolunteerRegistrationDetail({
         updateAttendance.isPending ||
         (correctionEnabled && !correctionReason.trim())
       }
-      onClick={() => updateAttendance.mutate(status)}
+      onClick={() => {
+        if (writeLock.current) return;
+        writeLock.current = true;
+        updateAttendance.mutate(status);
+      }}
     >
       {copy.attendanceActions[status]}
     </Button>
@@ -326,7 +377,11 @@ export function VolunteerRegistrationDetail({
         reason={requiredReasonDialog}
         onConfirm={async (reason) => {
           const request = rejectionRequest(rejectStatus, reason);
-          if (request) await updateStatus.mutateAsync(request);
+          if (request) {
+            if (writeLock.current) return;
+            writeLock.current = true;
+            await updateStatus.mutateAsync(request);
+          }
         }}
       />
       {returnLink}
@@ -379,10 +434,14 @@ export function VolunteerRegistrationDetail({
         </button>
         <div ref={resultRef} tabIndex={-1} className="mt-4 space-y-2 outline-none">
           {updateStatus.isPending && <p role="status">{text.reviewSubmitting}</p>}
-          {(reviewOutcome === "saved" || updateStatus.isSuccess) && (
-            <p role="status">{text.reviewSaved}</p>
+          {completionMessage && (
+            <FocusCompletion
+              message={completionMessage}
+              focusKey={`${completionMessage}:${registration.updatedAt ?? ""}`}
+              nextHref={fromVolunteerFocus ? returnQueue?.focusHref : undefined}
+              backHref={returnQueue?.filteredHref}
+            />
           )}
-          {reviewOutcome === "recovered" && <p role="status">{text.reviewRecovered}</p>}
           {reviewOutcome === "unknown" && <p role="alert">{text.reviewUnknown}</p>}
           {reviewOutcome === "failed" && !updateStatus.error && (
             <p role="alert">{text.reviewReloadedNotSaved}</p>

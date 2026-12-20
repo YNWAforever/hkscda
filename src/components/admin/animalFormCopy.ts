@@ -10,6 +10,7 @@ export const animalFormCopy = defineAdminCopy({
     editor: {
       basics: "基本資料",
       publishingPanel: "發布及儲存",
+      moreActions: "更多操作",
       save: "儲存草稿",
       saveHint: "草稿只供職員查看。要在網站顯示修改，請先預覽，再發布此版本。",
       unsaved: "有未儲存的修改",
@@ -166,6 +167,7 @@ export const animalFormCopy = defineAdminCopy({
     editor: {
       basics: "Animal details",
       publishingPanel: "Publishing and save",
+      moreActions: "More actions",
       save: "Save draft",
       saveHint:
         "Saves your edits for staff. To show these changes on the website, preview the saved draft and publish this version.",

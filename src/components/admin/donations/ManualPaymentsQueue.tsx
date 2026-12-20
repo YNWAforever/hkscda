@@ -9,6 +9,7 @@ import {
 import { Button } from "../../ui/button";
 import { LoadFailure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "../FocusCompletion";
 import { useAdminCopy } from "../i18n/copy";
 import { donationFormatCopy } from "./formatCopy";
 import { paymentExceptionsCopy } from "./paymentExceptionsCopy";
@@ -26,6 +27,8 @@ export function ManualPaymentsQueue({
     skipped: readonly string[];
     onSkip: (paymentId: string) => void;
     onRestart: () => void;
+    completion?: { message: string; completedId: string; viewHref?: string } | null;
+    backHref?: string;
   };
 }) {
   const [page, setPage] = useState(1);
@@ -55,6 +58,9 @@ export function ManualPaymentsQueue({
   const { payments, total } = query.data;
   if (focus) {
     const nextPayment = payments.find((payment) => !focus.skipped.includes(payment.id)) ?? null;
+    const hasNextItem = Boolean(
+      focus.completion && nextPayment && nextPayment.id !== focus.completion.completedId,
+    );
     return (
       <section aria-label={copy.manual} className="space-y-3">
         <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
@@ -62,8 +68,22 @@ export function ManualPaymentsQueue({
         </a>
         <h2 className="text-xl font-semibold text-[var(--color-panel)]">{focusCopy.title}</h2>
         <p className="text-sm text-[var(--color-text-muted)]">{focusCopy.intro}</p>
+        {focus.completion && (
+          <FocusCompletion
+            message={focus.completion.message}
+            focusKey={focus.completion.completedId}
+            nextTargetId={FOCUS_CURRENT_ITEM_ID}
+            onNext={hasNextItem ? () => undefined : undefined}
+            backHref={focus.backHref}
+            viewHref={focus.completion.viewHref}
+          />
+        )}
         {nextPayment ? (
-          <article className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+          <article
+            id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+            tabIndex={hasNextItem ? -1 : undefined}
+            className="space-y-3 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          >
             <p role="status" className="text-sm text-[var(--color-text-muted)]">
               {focusCopy.remaining(Math.max(0, total - focus.skipped.length))}
             </p>

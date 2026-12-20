@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AdminRole } from "../../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
@@ -23,10 +23,13 @@ import { Label } from "../../ui/label";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
+import { currentFocusQueueLinks } from "../../../lib/operations/focusQueue";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "../FocusCompletion";
 import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { LoadFailure } from "../LoadFailure";
 import { CaseAssignment } from "./CaseAssignment";
 import { caseFocusCopy } from "./caseFocusCopy";
+import { caseRecordHref } from "./caseReturnState";
 
 export type FocusItem = {
   id: string;
@@ -43,6 +46,9 @@ export type CaseFocusViewProps = {
   remaining: number;
   pending: boolean;
   message: string;
+  completion?: { message: string; completedId: string; viewHref?: string } | null;
+  backHref?: string;
+  locationSearch?: string;
   canSkip: boolean;
   skippedCount: number;
   onAssign: () => void;
@@ -59,6 +65,9 @@ export function CaseFocusView({
   remaining,
   pending,
   message,
+  completion = null,
+  backHref,
+  locationSearch = "",
   canSkip,
   skippedCount,
   onAssign,
@@ -77,6 +86,7 @@ export function CaseFocusView({
     queue === "overdue"
       ? "/admin/coordinator/tasks?due=overdue"
       : "/admin/applications?owner=unassigned";
+  const hasNextItem = Boolean(completion && item && item.id !== completion.completedId);
 
   useEffect(() => {
     setScheduleOpen(false);
@@ -98,9 +108,27 @@ export function CaseFocusView({
         <FocusStateMessage kind="unavailable">{copy.unavailable}</FocusStateMessage>
       ) : (
         <>
-          {message && <p role="status">{message}</p>}
+          {message && (
+            <p role="alert" className="text-sm text-[var(--color-error)]">
+              {message}
+            </p>
+          )}
+          {completion && (
+            <FocusCompletion
+              message={completion.message}
+              focusKey={completion.completedId}
+              nextTargetId={FOCUS_CURRENT_ITEM_ID}
+              onNext={hasNextItem ? () => undefined : undefined}
+              backHref={backHref}
+              viewHref={completion.viewHref}
+            />
+          )}
           {item ? (
-            <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+            <article
+              id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+              tabIndex={hasNextItem ? -1 : undefined}
+              className="space-y-4 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
               <h2 className="text-xl font-semibold">{item.title}</h2>
               {item.subtitle && (
                 <p className="text-sm text-[var(--color-text-muted)]">{item.subtitle}</p>
@@ -185,7 +213,10 @@ export function CaseFocusView({
               )}
               {item.caseId && (
                 <a
-                  href={`/admin/applications/${encodeURIComponent(item.caseId)}?workflow=case`}
+                  href={caseRecordHref(item.caseId, locationSearch, {
+                    guided: true,
+                    focusQueue: queue,
+                  })}
                   className="inline-flex min-h-11 items-center font-semibold text-[var(--color-primary)] underline"
                 >
                   {copy.continueCase}
@@ -196,7 +227,10 @@ export function CaseFocusView({
                 <div className="mt-3 flex flex-wrap gap-3">
                   {item.caseId && (
                     <a
-                      href={`/admin/applications/${encodeURIComponent(item.caseId)}`}
+                      href={caseRecordHref(item.caseId, locationSearch, {
+                        guided: false,
+                        focusQueue: queue,
+                      })}
                       className="inline-flex min-h-11 items-center underline"
                     >
                       {copy.fullCase}
@@ -273,7 +307,18 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
     rememberBacklogProgress(backlogKey, { actorId, skipped: stored });
   }, [actorId, backlogKey]);
   const [message, setMessage] = useState("");
+  const [completion, setCompletion] = useState<{
+    message: string;
+    completedId: string;
+    viewHref?: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const locationSearch = typeof window === "undefined" ? "" : window.location.search;
+  const queueLinks = currentFocusQueueLinks({
+    pathname: queue === "unassigned" ? "/admin/applications" : "/admin/coordinator/tasks",
+    search: queue === "unassigned" ? "?owner=unassigned" : "?due=overdue",
+  });
   const casesQuery = useQuery({
     queryKey: ["adoption-case-focus", "unassigned", identity.data?.admin.id, skipped],
     enabled: queue === "unassigned" && role != null && role !== "treasurer",
@@ -344,6 +389,12 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
     setMessage("");
   }, [item?.id]);
 
+  useEffect(() => {
+    setMessage("");
+    setCompletion(null);
+    inFlight.current = false;
+  }, [actorId, queue]);
+
   async function invalidate() {
     await Promise.all(
       [
@@ -378,10 +429,12 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
   }
 
   async function updateTask(body: Record<string, string>) {
-    if (!oldestTask || pending) return;
+    if (!oldestTask || pending || inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setMessage("");
     try {
+      const completed = oldestTask;
       await fetchCoordinatorJson(
         `/api/admin/adoptions/tasks/${encodeURIComponent(oldestTask.id)}`,
         { method: "PATCH", body: JSON.stringify(body) },
@@ -389,10 +442,20 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
       setSkipped([]);
       rememberBacklogProgress(backlogKey, { actorId, skipped: [] });
       await invalidate();
-      setMessage(copy.followupSaved);
+      setCompletion({
+        message: copy.followupSaved,
+        completedId: completed.id,
+        viewHref: completed.adoptionCase?.id
+          ? caseRecordHref(completed.adoptionCase.id, locationSearch, {
+              guided: true,
+              focusQueue: queue,
+            })
+          : undefined,
+      });
     } catch {
       setMessage(copy.failed);
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
@@ -406,6 +469,9 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
         remaining={remaining}
         pending={pending}
         message={message}
+        completion={completion}
+        backHref={queueLinks.filteredHref}
+        locationSearch={locationSearch}
         canSkip={canSkip}
         skippedCount={skipped.length}
         onAssign={() => {
@@ -414,12 +480,14 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
         }}
         onSkip={() => {
           if (item) {
+            setCompletion(null);
             const next = [...skipped, item.id].slice(-100);
             setSkipped(next);
             rememberBacklogProgress(backlogKey, { actorId, skipped: next });
           }
         }}
         onRestart={() => {
+          setCompletion(null);
           setSkipped([]);
           clearBacklogSkips(backlogKey, { actorId });
         }}
@@ -431,11 +499,19 @@ export function CaseFocus({ queue }: { queue: CaseFocusQueue }) {
           item={assigning.item}
           actor={assigning.actor}
           onClose={(saved) => {
+            const assignedItem = assigning.item;
             setAssigning(null);
             if (saved) {
               setSkipped([]);
               rememberBacklogProgress("case-unassigned", { actorId, skipped: [] });
-              setMessage(copy.assignSaved);
+              setCompletion({
+                message: copy.assignSaved,
+                completedId: assignedItem.id,
+                viewHref: caseRecordHref(assignedItem.id, locationSearch, {
+                  guided: true,
+                  focusQueue: "unassigned",
+                }),
+              });
               void invalidate();
             }
           }}

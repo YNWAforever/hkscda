@@ -54,6 +54,8 @@ import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusPill } from "../StatusBadge";
 import { BankStatementDryRunPanel } from "./BankStatementDryRunPanel";
 import { paymentsCopy, reconcileDialogCopy } from "./copy";
+import { backlogCopy } from "../content/backlogCopy";
+import { currentFocusQueueLinks } from "../../../lib/operations/focusQueue";
 import { DonationDeliveryWorklist } from "./DonationDeliveryWorklist";
 import { ExternalDonationImportPanel } from "./ExternalDonationImportPanel";
 import { FinanceToolsDisclosure } from "./FinanceToolsDisclosure";
@@ -120,6 +122,7 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
   const queryClient = useQueryClient();
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(paymentsCopy);
+  const focusCopy = useAdminCopy(backlogCopy).payments;
   const exceptions = useAdminCopy(paymentExceptionsCopy);
   const workspace = useAdminCopy(paymentsWorkspaceCopy);
   const exceptionsOnly = view === "exceptions";
@@ -219,10 +222,20 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("backlog") === "payment";
   const [focusSkipped, setFocusSkipped] = useState<string[]>([]);
+  const [focusCompletion, setFocusCompletion] = useState<{
+    message: string;
+    completedId: string;
+    viewHref?: string;
+  } | null>(null);
+  const focusLinks = currentFocusQueueLinks({
+    pathname: "/admin/payments",
+    search: "?backlog=payment",
+  });
   useEffect(() => {
     if (focusPayment && financeActor) {
       const stored = readBacklogSkipped("payment-manual", financeActor);
       setFocusSkipped(stored);
+      setFocusCompletion(null);
       rememberBacklogProgress("payment-manual", { actorId: financeActor, skipped: stored });
     }
   }, [focusPayment, financeActor]);
@@ -250,6 +263,7 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
 
   function skipFocusPayment(paymentId: string) {
     if (!financeActor) return;
+    setFocusCompletion(null);
     const next = [...focusSkipped, paymentId].filter(Boolean).slice(-100);
     setFocusSkipped(next);
     rememberBacklogProgress("payment-manual", { actorId: financeActor, skipped: next });
@@ -257,6 +271,7 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
 
   function restartFocusPayments() {
     if (!financeActor) return;
+    setFocusCompletion(null);
     setFocusSkipped([]);
     clearBacklogSkips("payment-manual", { actorId: financeActor });
   }
@@ -714,6 +729,13 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
               });
             }
           }}
+          onFullyReconciled={() => {
+            if (!focusPayment || !reconcileTarget) return;
+            setFocusCompletion({
+              message: focusCopy.reconciled,
+              completedId: reconcileTarget.payment.id,
+            });
+          }}
           restoreFocus={() =>
             (reconcileTarget.trigger.isConnected
               ? reconcileTarget.trigger
@@ -784,6 +806,8 @@ export function PaymentsReconcile({ view = "all" }: { view?: PaymentsView } = {}
                       skipped: focusSkipped,
                       onSkip: skipFocusPayment,
                       onRestart: restartFocusPayments,
+                      completion: focusCompletion,
+                      backHref: focusLinks.filteredHref,
                     }
                   : undefined
               }
