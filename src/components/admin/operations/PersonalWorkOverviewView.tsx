@@ -590,7 +590,7 @@ export function PersonalWorkOverviewView({
         )}
       </section>
 
-      <section aria-labelledby="recent-activity-heading" className="space-y-3">
+      <section id="recent-activity" aria-labelledby="recent-activity-heading" className="space-y-3">
         <h2
           id="recent-activity-heading"
           className="text-xl font-semibold text-[var(--color-panel)]"

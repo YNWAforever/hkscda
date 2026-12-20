@@ -16,6 +16,7 @@ import { LoadFailure } from "../LoadFailure";
 import { PinnedViewsSection } from "../PinnedViewsSection";
 import { operationsCopy } from "./copy";
 import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
+import { AdminCatchUpCard } from "./AdminCatchUpCard";
 import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
 
 export function TaskOverviewView({ cards }: { cards: TaskCard[] }) {
@@ -191,6 +192,7 @@ export function TaskOverviewPage() {
     <div className="space-y-5 p-4 sm:p-6">
       <h1 className="text-2xl font-bold">{copy.title}</h1>
       <p className="text-[var(--color-text-muted)]">{copy.description}</p>
+      <AdminCatchUpCard />
       <TaskOverview />
     </div>
   );

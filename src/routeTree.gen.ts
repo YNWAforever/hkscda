@@ -103,6 +103,7 @@ import { Route as ApiAdminAdoptionImpactRouteImport } from './routes/api/admin/a
 import { Route as ApiAdminAdoptionInformationRouteImport } from './routes/api/admin/adoption-information'
 import { Route as ApiAdminAdoptionInstructionsRouteImport } from './routes/api/admin/adoption-instructions'
 import { Route as ApiAdminAnnualReportsRouteImport } from './routes/api/admin/annual-reports'
+import { Route as ApiAdminCatchUpRouteImport } from './routes/api/admin/catch-up'
 import { Route as ApiAdminContentRouteImport } from './routes/api/admin/content'
 import { Route as ApiAdminContentReviewRouteImport } from './routes/api/admin/content-review'
 import { Route as ApiAdminDocumentsRouteImport } from './routes/api/admin/documents'
@@ -810,6 +811,11 @@ const ApiAdminAdoptionInstructionsRoute =
 const ApiAdminAnnualReportsRoute = ApiAdminAnnualReportsRouteImport.update({
   id: '/api/admin/annual-reports',
   path: '/api/admin/annual-reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminCatchUpRoute = ApiAdminCatchUpRouteImport.update({
+  id: '/api/admin/catch-up',
+  path: '/api/admin/catch-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminContentRoute = ApiAdminContentRouteImport.update({
@@ -2167,6 +2173,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
+  '/api/admin/catch-up': typeof ApiAdminCatchUpRoute
   '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/content-review': typeof ApiAdminContentReviewRoute
   '/api/admin/documents': typeof ApiAdminDocumentsRouteWithChildren
@@ -2484,6 +2491,7 @@ export interface FileRoutesByTo {
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
+  '/api/admin/catch-up': typeof ApiAdminCatchUpRoute
   '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/content-review': typeof ApiAdminContentReviewRoute
   '/api/admin/documents': typeof ApiAdminDocumentsRouteWithChildren
@@ -2803,6 +2811,7 @@ export interface FileRoutesById {
   '/api/admin/adoption-information': typeof ApiAdminAdoptionInformationRoute
   '/api/admin/adoption-instructions': typeof ApiAdminAdoptionInstructionsRouteWithChildren
   '/api/admin/annual-reports': typeof ApiAdminAnnualReportsRouteWithChildren
+  '/api/admin/catch-up': typeof ApiAdminCatchUpRoute
   '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/content-review': typeof ApiAdminContentReviewRoute
   '/api/admin/documents': typeof ApiAdminDocumentsRouteWithChildren
@@ -3123,6 +3132,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
+    | '/api/admin/catch-up'
     | '/api/admin/content'
     | '/api/admin/content-review'
     | '/api/admin/documents'
@@ -3440,6 +3450,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
+    | '/api/admin/catch-up'
     | '/api/admin/content'
     | '/api/admin/content-review'
     | '/api/admin/documents'
@@ -3758,6 +3769,7 @@ export interface FileRouteTypes {
     | '/api/admin/adoption-information'
     | '/api/admin/adoption-instructions'
     | '/api/admin/annual-reports'
+    | '/api/admin/catch-up'
     | '/api/admin/content'
     | '/api/admin/content-review'
     | '/api/admin/documents'
@@ -4048,6 +4060,7 @@ export interface RootRouteChildren {
   ApiAdminAdoptionInformationRoute: typeof ApiAdminAdoptionInformationRoute
   ApiAdminAdoptionInstructionsRoute: typeof ApiAdminAdoptionInstructionsRouteWithChildren
   ApiAdminAnnualReportsRoute: typeof ApiAdminAnnualReportsRouteWithChildren
+  ApiAdminCatchUpRoute: typeof ApiAdminCatchUpRoute
   ApiAdminContentRoute: typeof ApiAdminContentRouteWithChildren
   ApiAdminContentReviewRoute: typeof ApiAdminContentReviewRoute
   ApiAdminDocumentsRoute: typeof ApiAdminDocumentsRouteWithChildren
@@ -4837,6 +4850,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/annual-reports'
       fullPath: '/api/admin/annual-reports'
       preLoaderRoute: typeof ApiAdminAnnualReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/catch-up': {
+      id: '/api/admin/catch-up'
+      path: '/api/admin/catch-up'
+      fullPath: '/api/admin/catch-up'
+      preLoaderRoute: typeof ApiAdminCatchUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/content': {
@@ -7284,6 +7304,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminAdoptionInstructionsRoute:
     ApiAdminAdoptionInstructionsRouteWithChildren,
   ApiAdminAnnualReportsRoute: ApiAdminAnnualReportsRouteWithChildren,
+  ApiAdminCatchUpRoute: ApiAdminCatchUpRoute,
   ApiAdminContentRoute: ApiAdminContentRouteWithChildren,
   ApiAdminContentReviewRoute: ApiAdminContentReviewRoute,
   ApiAdminDocumentsRoute: ApiAdminDocumentsRouteWithChildren,

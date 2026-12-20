@@ -10,12 +10,14 @@ export const SETUP_HEALTH_SECTION_ORDER = [
 
 export type SetupHealthSectionId = (typeof SETUP_HEALTH_SECTION_ORDER)[number];
 export type SetupHealthState = "ok" | "attention" | "unavailable" | "info";
-export type SetupHealthConfigCheckId =
-  | "payment_methods"
-  | "adoption_statuses"
-  | "volunteer_policy"
-  | "volunteer_generation"
-  | "volunteer_job";
+export const SETUP_HEALTH_CONFIG_CHECK_IDS = [
+  "payment_methods",
+  "adoption_statuses",
+  "volunteer_policy",
+  "volunteer_generation",
+  "volunteer_job",
+] as const;
+export type SetupHealthConfigCheckId = (typeof SETUP_HEALTH_CONFIG_CHECK_IDS)[number];
 export type SetupHealthCheckId = TaskKey | SetupHealthConfigCheckId;
 
 export type SetupHealthCheck = {
@@ -48,4 +50,8 @@ export const SETUP_HEALTH_TASK_SECTIONS: Record<TaskKey, SetupHealthSectionId> =
 
 export function isSetupHealthTaskCheckId(id: SetupHealthCheckId): id is TaskKey {
   return Object.hasOwn(SETUP_HEALTH_TASK_SECTIONS, id);
+}
+
+export function isSetupHealthConfigCheckId(id: string): id is SetupHealthConfigCheckId {
+  return (SETUP_HEALTH_CONFIG_CHECK_IDS as readonly string[]).includes(id);
 }

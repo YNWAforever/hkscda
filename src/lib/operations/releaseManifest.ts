@@ -1970,4 +1970,20 @@ export const releaseManifest: SchemaRequirement[] = [
     returns: "jsonb",
     executeRoles: ["service_role"],
   },
+  {
+    kind: "table",
+    schema: "public",
+    name: "admin_catchup_state",
+    feature: "operations-catch-up",
+    required: true,
+    columns: {
+      auth_user_id: "uuid",
+      role: "text",
+      last_caught_up_at: "timestamptz",
+      health_snapshot: "jsonb",
+      updated_at: "timestamptz",
+    },
+    rls: true,
+    grants: { service_role: ["SELECT", "INSERT", "UPDATE"] },
+  },
 ];

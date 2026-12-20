@@ -27,6 +27,17 @@ let tasks: QueryState = {};
 
 mock.module("@tanstack/react-query", () => ({
   ...realQuery,
+  useQueryClient: () => ({ invalidateQueries: async () => {} }),
+  useMutation: () => ({
+    mutate() {},
+    mutateAsync: async () => {},
+    reset() {},
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    error: null,
+    data: undefined,
+  }),
   useQuery: (options: { queryKey: readonly unknown[] }) =>
     options.queryKey[0] === "admin-me" ? identity : tasks,
 }));

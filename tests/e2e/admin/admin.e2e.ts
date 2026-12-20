@@ -6078,3 +6078,372 @@ describe("setup health and contextual page help", () => {
     TEST_TIMEOUT,
   );
 });
+
+describe("catch-up since last visit", () => {
+  const NOW_ISO = new Date().toISOString();
+  const OLD_ISO = new Date(Date.now() - 60_000).toISOString();
+  const VERSION_ID = "11111111-1111-4111-8111-111111111111";
+
+  const jsonRows = (rows: unknown[]) =>
+    Response.json(rows, {
+      headers: {
+        "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
+      },
+    });
+
+  type CursorRow = {
+    auth_user_id: string;
+    role: string;
+    last_caught_up_at: string;
+    health_snapshot: Record<string, string>;
+    updated_at: string;
+  };
+
+  function configureCatchUpFixture(input: {
+    role: "admin" | "staff" | "treasurer";
+    counts?: Partial<
+      Record<
+        | "adoption_case"
+        | "adoption_followup"
+        | "payment"
+        | "sponsorship_payment_proof"
+        | "content_item"
+        | "volunteer_registration"
+        | "audit_log",
+        number
+      >
+    >;
+    cursor?: CursorRow | null;
+  }) {
+    let cursorRow: CursorRow | null = input.cursor ?? null;
+    const cursorWrites: CursorRow[] = [];
+    const counts = input.counts ?? {};
+
+    fake.respond("/rest/v1/rpc/admin_task_overview_v2", async (request) => {
+      const args = await request.json();
+      expect(["staff", "treasurer", "admin"]).toContain(args.p_role);
+      return Response.json(
+        [
+          "adoption_unassigned",
+          "payment_pending",
+          "volunteer_pending",
+          "followup_overdue",
+          "animal_missing_photo",
+          "content_drafts",
+          "content_expired",
+          "media_failed",
+          "delivery_attention",
+          "sponsorship_proof_pending",
+          "sponsorship_followup",
+        ].map((key) => ({ task_key: key, item_count: 0, oldest_at: null, previews: [] })),
+      );
+    });
+    fake.respond("/rest/v1/rpc/admin_waiting_on_me", async (request) => {
+      const args = await request.json();
+      const account = Object.values(ACCOUNTS).find((entry) => entry.id === args.p_actor);
+      return Response.json({
+        role: account?.role ?? input.role,
+        count: 0,
+        items: [],
+      });
+    });
+    fake.respond("/rest/v1/rpc/admin_my_activity", () =>
+      Response.json({ items: [], completedToday: [] }),
+    );
+    fake.respond("/rest/v1/payment_public_config", () =>
+      jsonRows([{ id: "22222222-2222-4222-8222-222222222222" }]),
+    );
+    fake.respond("/rest/v1/coordinator_status", () => jsonRows([{ id: "status-active" }]));
+    fake.respond("/rest/v1/volunteer_policy_schedule", () =>
+      jsonRows([{ version_id: VERSION_ID }]),
+    );
+    fake.respond("/rest/v1/volunteer_policy_version", () =>
+      jsonRows([{ id: VERSION_ID, body: { schedule: { generation_days: 0 } } }]),
+    );
+    fake.respond("/rest/v1/volunteer_runtime_job_run", (request) => {
+      const row = {
+        status: "complete",
+        finished_at: NOW_ISO,
+        bucket: NOW_ISO,
+        lease_until: null,
+        result: null,
+      };
+      const single = (request.headers.get("accept") ?? "").includes("object+json");
+      return single ? Response.json(row) : jsonRows([row]);
+    });
+    fake.respond("/rest/v1/admin_catchup_state", async (request) => {
+      if (request.method === "POST" || request.method === "PATCH" || request.method === "PUT") {
+        const raw = await request.json();
+        const next = (Array.isArray(raw) ? raw[0] : raw) as CursorRow;
+        cursorRow = { ...(cursorRow ?? {}), ...next };
+        cursorWrites.push(cursorRow);
+        return Response.json([cursorRow], {
+          status: 201,
+          headers: { "content-range": "0-0/1" },
+        });
+      }
+      return jsonRows(cursorRow ? [cursorRow] : []);
+    });
+    for (const path of [
+      "/rest/v1/adoption_case",
+      "/rest/v1/adoption_followup",
+      "/rest/v1/payment",
+      "/rest/v1/sponsorship_payment_proof",
+      "/rest/v1/content_item",
+      "/rest/v1/volunteer_registration",
+      "/rest/v1/audit_log",
+    ]) {
+      const key = path.slice("/rest/v1/".length) as keyof typeof counts;
+      fake.respond(path, (request) => {
+        const count = counts[key] ?? 0;
+        return new Response(request.method === "HEAD" ? null : "[]", {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "content-range": count > 0 ? `0-0/${count}` : "*/0",
+          },
+        });
+      });
+    }
+    return { cursorWrites, getCursor: () => cursorRow };
+  }
+
+  function readyCursor(
+    role: "admin" | "staff" | "treasurer",
+    healthSnapshot: Record<string, string> = { payment_methods: "attention" },
+  ): CursorRow {
+    return {
+      auth_user_id: ACCOUNTS[role]!.id,
+      role,
+      last_caught_up_at: OLD_ISO,
+      health_snapshot: healthSnapshot,
+      updated_at: OLD_ISO,
+    };
+  }
+
+  test(
+    "admin first visit marks a baseline with the keyboard and then shows caught up",
+    async () => {
+      const fixture = configureCatchUpFixture({ role: "admin" });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { level: 2, name: "自上次查看以來" }).waitFor();
+      const mark = page.getByRole("button", { name: "標記為已查看", exact: true });
+      await mark.waitFor();
+      expect(await page.locator("body").innerText()).toContain("尚未有查看基準");
+      await mark.focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("已追上所有新變更。", { exact: true }).waitFor();
+      expect(fixture.cursorWrites).toHaveLength(1);
+      const written = fixture.cursorWrites[0]!;
+      expect(written.role).toBe("admin");
+      expect(written.health_snapshot.payment_methods).toBe("ok");
+      expect(written.health_snapshot.volunteer_generation).toBe("info:0");
+      expect(written.health_snapshot.adoption_statuses).toBe("ok");
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin sees all catch-up groups and one setup-health state change",
+    async () => {
+      configureCatchUpFixture({
+        role: "admin",
+        cursor: readyCursor("admin"),
+        counts: {
+          adoption_case: 2,
+          adoption_followup: 1,
+          payment: 1,
+          sponsorship_payment_proof: 1,
+          content_item: 1,
+          volunteer_registration: 1,
+          audit_log: 3,
+        },
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { level: 2, name: "自上次查看以來" }).waitFor();
+      await page.getByRole("link", { name: "開啟：你負責的領養個案" }).waitFor();
+      const text = await page.locator("body").innerText();
+      for (const label of [
+        "你負責的領養個案",
+        "2 個個案有新變更",
+        "新逾期的跟進工作",
+        "1 項跟進工作新逾期",
+        "新待對帳付款",
+        "1 筆付款新進入待對帳",
+        "新助養付款憑證",
+        "1 份憑證新進入待核實",
+        "新到期內容",
+        "1 項內容剛到期",
+        "新義工報名",
+        "1 份報名新進入待審批",
+        "你完成的操作",
+        "完成 3 項操作紀錄",
+        "設定健康檢查有變更",
+        "1 項設定檢查狀態有變更",
+      ]) {
+        expect(text, label).toContain(label);
+      }
+      expect(
+        await page.getByRole("link", { name: "開啟：你負責的領養個案" }).getAttribute("href"),
+      ).toBe("/admin/applications?owner=mine");
+      expect(await page.getByRole("link", { name: "開啟：新到期內容" }).getAttribute("href")).toBe(
+        "/admin/content?quality=expired&backlog=content",
+      );
+      expect(
+        await page.getByRole("link", { name: "開啟：設定健康檢查有變更" }).getAttribute("href"),
+      ).toBe("/admin/setup");
+      expect(
+        await page.getByRole("button", { name: "標記為已查看", exact: true }).isDisabled(),
+      ).toBe(false);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees only staff catch-up groups on a narrow viewport",
+    async () => {
+      configureCatchUpFixture({
+        role: "staff",
+        cursor: readyCursor("staff", { volunteer_job: "attention" }),
+        counts: {
+          adoption_case: 1,
+          adoption_followup: 2,
+          volunteer_registration: 3,
+          audit_log: 4,
+          payment: 9,
+          content_item: 9,
+        },
+      });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { level: 2, name: "Since your last visit" }).waitFor();
+      await page.getByText("Your assigned adoption cases", { exact: true }).waitFor();
+      const text = await page.locator("body").innerText();
+      for (const label of [
+        "Your assigned adoption cases",
+        "1 assigned case changed",
+        "Newly overdue follow-ups",
+        "2 follow-ups became overdue",
+        "New volunteer signups",
+        "3 volunteer signups newly need review",
+        "Your completed actions",
+        "4 recorded actions completed",
+        "Setup Health checks changed",
+        "1 setup check changed state",
+      ]) {
+        expect(text, label).toContain(label);
+      }
+      expect(text).not.toContain("New payments to reconcile");
+      expect(text).not.toContain("New sponsorship proofs");
+      expect(text).not.toContain("Newly expired content");
+      expect(fake.requests.filter((entry) => entry === "HEAD /rest/v1/payment")).toHaveLength(0);
+      expect(fake.requests.filter((entry) => entry === "HEAD /rest/v1/content_item")).toHaveLength(
+        0,
+      );
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer sees only finance catch-up groups on a narrow viewport",
+    async () => {
+      configureCatchUpFixture({
+        role: "treasurer",
+        cursor: readyCursor("treasurer"),
+        counts: {
+          payment: 2,
+          sponsorship_payment_proof: 3,
+          audit_log: 4,
+          adoption_case: 9,
+          content_item: 9,
+          volunteer_registration: 9,
+        },
+      });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { level: 2, name: "Since your last visit" }).waitFor();
+      await page.getByText("New payments to reconcile", { exact: true }).waitFor();
+      const text = await page.locator("body").innerText();
+      for (const label of [
+        "New payments to reconcile",
+        "2 payments newly need review",
+        "New sponsorship proofs",
+        "3 proofs newly need review",
+        "Your completed actions",
+        "4 recorded actions completed",
+        "Setup Health checks changed",
+        "1 setup check changed state",
+      ]) {
+        expect(text, label).toContain(label);
+      }
+      expect(text).not.toContain("Your assigned adoption cases");
+      expect(text).not.toContain("Newly overdue follow-ups");
+      expect(text).not.toContain("New volunteer signups");
+      expect(text).not.toContain("Newly expired content");
+      expect(fake.requests.filter((entry) => entry === "HEAD /rest/v1/adoption_case")).toHaveLength(
+        0,
+      );
+      expect(fake.requests.filter((entry) => entry === "HEAD /rest/v1/content_item")).toHaveLength(
+        0,
+      );
+      expect(
+        fake.requests.filter((entry) => entry === "HEAD /rest/v1/volunteer_registration"),
+      ).toHaveLength(0);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "partial failure keeps available catch-up groups and disables marking caught up",
+    async () => {
+      const fixture = configureCatchUpFixture({
+        role: "admin",
+        cursor: readyCursor("admin"),
+        counts: { adoption_followup: 1, content_item: 4 },
+      });
+      fake.respond("/rest/v1/content_item", () =>
+        Response.json({ message: "temporarily unavailable", code: "XX000" }, { status: 500 }),
+      );
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/tasks`);
+      await page.getByRole("heading", { level: 2, name: "自上次查看以來" }).waitFor();
+      await page.getByText("新逾期的跟進工作", { exact: true }).waitFor();
+      const text = await page.locator("body").innerText();
+      expect(text).toContain("新逾期的跟進工作");
+      expect(text).toContain("新到期內容");
+      expect(text).toContain("無法檢查");
+      expect(text).toContain("部分摘要暫時無法讀取；請重試後再標記為已查看。");
+      const mark = page.getByRole("button", { name: "標記為已查看", exact: true });
+      await mark.waitFor();
+      expect(await mark.isDisabled()).toBe(true);
+      expect(fixture.cursorWrites).toHaveLength(0);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});
