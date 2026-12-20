@@ -10,6 +10,8 @@ export const caseDetailCopy = defineAdminCopy({
       "日常審閱及下一步請使用「繼續處理這個個案」。此頁保留完整欄位、審核摘要及進階操作。",
     notFound: "找不到個案",
     refresh: "重新整理",
+    moreActions: "更多操作",
+    statusSaved: "個案狀態已儲存。",
     statusesError: (message: string) => `無法載入狀態: ${message}`,
     noDataCaptured: "沒有紀錄資料",
     yes: "是",
@@ -121,6 +123,8 @@ export const caseDetailCopy = defineAdminCopy({
       "Use Continue this case for the day-to-day review and next action. This page keeps the full fields, audit summary and advanced controls.",
     notFound: "Case not found. Go back to the cases list and choose another case.",
     refresh: "Refresh",
+    moreActions: "More actions",
+    statusSaved: "Case status saved.",
     statusesError: (message: string) =>
       `Could not load statuses (${message}). Refresh the page to try again.`,
     noDataCaptured: "No data captured",

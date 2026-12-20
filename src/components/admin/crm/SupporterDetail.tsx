@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, FileCheck, FileX } from "lucide-react";
 
 import { adminErrorMessage } from "../../../lib/admin/session";
-import type { SupporterDetail as SupporterDetailData } from "../../../lib/crm/types";
+import {
+  supporterRoles,
+  type SupporterDetail as SupporterDetailData,
+  type SupporterRole,
+} from "../../../lib/crm/types";
 import { Button } from "../../ui/button";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
 import { requiredReasonDialog } from "../confirmActionState";
@@ -15,6 +19,7 @@ import { useAdminPageCopy } from "../adminPageCopy";
 import { DestinationHeading } from "../DestinationHeading";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { ConsentEditor } from "./ConsentEditor";
 import { fetchAdminJson } from "./api";
 import { canIssueReceipt } from "./receiptActions";
@@ -37,6 +42,15 @@ type SupporterDetailProps = {
 };
 
 export function SupporterDetail({ supporterId }: SupporterDetailProps) {
+  const returnSearch = useMemo(() => {
+    const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    const role = params.get("role");
+    const page = Number(params.get("page"));
+    return {
+      ...(supporterRoles.includes(role as SupporterRole) ? { role } : {}),
+      ...(Number.isSafeInteger(page) && page > 1 ? { page } : {}),
+    };
+  }, []);
   const { language, pageCopy } = useAdminPageCopy();
   const copy = useAdminCopy(supporterDetailCopy);
   const labels = useAdminCopy(crmLabelCopy);
@@ -117,7 +131,7 @@ export function SupporterDetail({ supporterId }: SupporterDetailProps) {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button asChild variant="ghost" size="sm" className="min-h-[44px] sm:min-h-0">
-          <Link to="/admin/supporters">
+          <Link to="/admin/supporters" search={returnSearch}>
             <ArrowLeft className="h-4 w-4" />
             {copy.back}
           </Link>
@@ -125,7 +139,11 @@ export function SupporterDetail({ supporterId }: SupporterDetailProps) {
         <div className="flex flex-wrap gap-2">
           <SupporterFormDialog mode="edit" supporter={data} />
           {/* The gift RPC refuses a soft-deleted supporter (BUG-50), so do not offer it. */}
-          {!data.deletedAt && <ManualDonationDialog supporterId={supporterId} />}
+          {!data.deletedAt && (
+            <RecordMoreActions label={copy.moreActions}>
+              <ManualDonationDialog supporterId={supporterId} triggerVariant="outline" />
+            </RecordMoreActions>
+          )}
         </div>
       </div>
 

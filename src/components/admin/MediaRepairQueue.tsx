@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { animalListCopy } from "./animalListCopy";
 import { backlogCopy } from "./content/backlogCopy";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "./FocusCompletion";
 import { FocusShell, FocusStateMessage } from "./FocusShell";
 import { useAdminCopy } from "./i18n/copy";
 import { LoadFailure } from "./LoadFailure";
@@ -30,7 +31,9 @@ type MediaRepairFocus = {
   skipped: readonly string[];
   onSkip: (key: string) => void;
   onRestart: () => void;
-  onRetried?: () => void;
+  onRetried?: (item: RepairItem) => void;
+  completion?: { message: string; completedKey: string; viewHref?: string } | null;
+  backHref?: string;
 };
 
 export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
@@ -55,12 +58,12 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
           causeCorrected: corrected,
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (_result, item) => {
       setSelected(null);
       setReason("");
       setCorrected(false);
       void queryClient.invalidateQueries({ queryKey: ["admin-media-repairs"] });
-      focus?.onRetried?.();
+      focus?.onRetried?.(item);
     },
   });
   const backlog = queue.data;
@@ -163,6 +166,10 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
     const remainingCount = failedItems.filter(
       (item) => !focus.skipped.includes(`${item.kind}:${item.itemId}`),
     ).length;
+    const nextFocusId = nextFocusItem ? `${nextFocusItem.kind}:${nextFocusItem.itemId}` : null;
+    const hasNextItem = Boolean(
+      focus.completion && nextFocusId && nextFocusId !== focus.completion.completedKey,
+    );
     return (
       <FocusShell
         backLabel={focusCopy.dashboard}
@@ -188,8 +195,22 @@ export function MediaRepairQueue({ focus }: { focus?: MediaRepairFocus } = {}) {
         ) : null}
         {backlog && !queue.isError ? (
           <>
+            {focus.completion && (
+              <FocusCompletion
+                message={focus.completion.message}
+                focusKey={focus.completion.completedKey}
+                nextTargetId={FOCUS_CURRENT_ITEM_ID}
+                onNext={hasNextItem ? () => undefined : undefined}
+                backHref={focus.backHref}
+                viewHref={focus.completion.viewHref}
+              />
+            )}
             {nextFocusItem ? (
-              <article className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+              <article
+                id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+                tabIndex={hasNextItem ? -1 : undefined}
+                className="space-y-3 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              >
                 {renderItem(nextFocusItem)}
                 <div className="flex flex-wrap gap-2">
                   <button

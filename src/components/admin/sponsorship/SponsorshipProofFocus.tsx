@@ -13,6 +13,7 @@ import { fetchCoordinatorJson } from "../adoptions/api";
 import { useAdminPageCopy } from "../adminPageCopy";
 import { Button } from "../../ui/button";
 import { StatusPill } from "../StatusBadge";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "../FocusCompletion";
 import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { LoadFailure } from "../LoadFailure";
 import { TablePager } from "../TablePager";
@@ -21,6 +22,7 @@ import { useAdminCopy } from "../i18n/copy";
 import { sponsorshipFormatCopy } from "./formatCopy";
 import { pledgeStatusTone } from "./pledgeReviewLogic";
 import { PledgeDetailDrawer } from "./PledgeDetailDrawer";
+import { currentFocusQueueLinks } from "../../../lib/operations/focusQueue";
 
 type PledgeListResponse = {
   pledges: PledgeSummary[];
@@ -41,11 +43,21 @@ export function SponsorshipProofFocus() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [selectedPledgeId, setSelectedPledgeId] = useState<string | null>(null);
+  const [completion, setCompletion] = useState<{
+    message: string;
+    completedId: string;
+    viewHref?: string;
+  } | null>(null);
   const reviewTrigger = useRef<HTMLElement | null>(null);
+  const queueLinks = currentFocusQueueLinks({
+    pathname: "/admin/sponsorships",
+    search: "?proof=pending&backlog=proof",
+  });
 
   useEffect(() => {
     if (!actorId) {
       setSkipped([]);
+      setCompletion(null);
       return;
     }
     const stored = readBacklogSkipped("sponsorship-proof", actorId);
@@ -75,15 +87,19 @@ export function SponsorshipProofFocus() {
 
   function skipCurrent() {
     if (!item) return;
+    setCompletion(null);
     const next = [...skipped, item.id].slice(-100);
     setSkipped(next);
     rememberBacklogProgress("sponsorship-proof", { actorId, skipped: next });
   }
 
   function restart() {
+    setCompletion(null);
     setSkipped([]);
     clearBacklogSkips("sponsorship-proof", { actorId });
   }
+
+  const hasNextItem = Boolean(completion && item && item.id !== completion.completedId);
 
   if (identity.isLoading) return <p role="status">{focusCopy.loading}</p>;
   if (identity.error) {
@@ -116,8 +132,22 @@ export function SponsorshipProofFocus() {
           {skippedOnPage ? focusCopy.pageSkipped : focusCopy.empty}
         </FocusStateMessage>
       )}
+      {completion && (
+        <FocusCompletion
+          message={completion.message}
+          focusKey={completion.completedId}
+          nextTargetId={FOCUS_CURRENT_ITEM_ID}
+          onNext={hasNextItem ? () => undefined : undefined}
+          backHref={queueLinks.filteredHref}
+          viewHref={completion.viewHref}
+        />
+      )}
       {item && (
-        <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+        <article
+          id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+          tabIndex={hasNextItem ? -1 : undefined}
+          className="space-y-4 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h3 className="text-xl font-semibold">{item.supporterName}</h3>
             <StatusPill tone={pledgeStatusTone(item.status)}>
@@ -162,6 +192,15 @@ export function SponsorshipProofFocus() {
             requestAnimationFrame(() => reviewTrigger.current?.focus());
           }}
           onChanged={() => {
+            void query.refetch();
+          }}
+          onProofDecision={(decision) => {
+            const completedId = selectedPledgeId;
+            setCompletion({
+              message: decision === "approved" ? focusCopy.approved : focusCopy.rejected,
+              completedId: completedId ?? "",
+            });
+            setSelectedPledgeId(null);
             void query.refetch();
           }}
         />

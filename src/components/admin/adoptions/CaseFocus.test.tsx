@@ -108,3 +108,61 @@ test("treasurer sees no case content", () => {
   expect(markup).toContain("This workspace is not available for your role.");
   expect(markup).not.toContain("Fixture applicant");
 });
+
+test("completion bar keeps the filtered queue and completed case record context", () => {
+  const markup = renderAdminInEnglish(
+    <CaseFocusView
+      queue="unassigned"
+      action="assign"
+      item={{ ...item, id: "case-2", caseId: "case-2" }}
+      remaining={1}
+      pending={false}
+      message=""
+      completion={{
+        message: "Case assigned. Loading the next one.",
+        completedId: "case-1",
+        viewHref:
+          "/admin/applications/case-1?owner=unassigned&page=2&workflow=case&focus_queue=unassigned",
+      }}
+      backHref="/admin/applications?owner=unassigned&page=2"
+      locationSearch="?owner=unassigned&page=2&backlog=case"
+      canSkip={false}
+      skippedCount={0}
+      {...handlers}
+    />,
+  );
+  expect(markup).toContain("Next item in this queue");
+  expect(markup).toContain("Back to filtered queue");
+  expect(markup).toContain("View record");
+  expect(markup).toContain('href="/admin/applications?owner=unassigned&amp;page=2"');
+  const links = [...markup.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+  const continueLink = links.find(
+    (href) =>
+      href.includes("focus_queue=unassigned") &&
+      href.includes("owner=unassigned") &&
+      href.includes("backlog=case") &&
+      href.includes("workflow=case"),
+  );
+  expect(continueLink).toBeDefined();
+});
+
+test("completion bar omits Next item when the completed case is still the current item", () => {
+  const markup = renderAdminInEnglish(
+    <CaseFocusView
+      queue="unassigned"
+      action="assign"
+      item={item}
+      remaining={0}
+      pending={false}
+      message=""
+      completion={{ message: "Case assigned.", completedId: "case-1" }}
+      backHref="/admin/applications?owner=unassigned"
+      canSkip={false}
+      skippedCount={0}
+      {...handlers}
+    />,
+  );
+  expect(markup).toContain("Case assigned.");
+  expect(markup).not.toContain("Next item in this queue");
+  expect(markup).toContain("Back to filtered queue");
+});

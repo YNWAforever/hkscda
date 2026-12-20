@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -9,6 +9,8 @@ import {
   rememberBacklogProgress,
 } from "../../../lib/operations/backlogProgress";
 import { uploadAnimalPhoto } from "../animalPhotoUpload";
+import { currentFocusQueueLinks, hrefWithQuery } from "../../../lib/operations/focusQueue";
+import { FOCUS_CURRENT_ITEM_ID, FocusCompletion } from "../FocusCompletion";
 import { FocusShell, FocusStateMessage } from "../FocusShell";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
@@ -42,8 +44,18 @@ export function PhotoBacklog() {
     rememberBacklogProgress("photo-missing", { actorId, skipped: stored });
   }, [actorId]);
   const [message, setMessage] = useState("");
+  const [completion, setCompletion] = useState<{
+    message: string;
+    completedId: string;
+    viewHref?: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const inFlight = useRef(false);
+  const queueLinks = currentFocusQueueLinks({
+    pathname: "/admin",
+    search: "?section=cat&missingPhoto=true&combined=true&backlog=photo",
+  });
   const query = useQuery({
     queryKey: ["admin-photo-backlog", skipped],
     queryFn: ({ signal }) =>
@@ -55,13 +67,16 @@ export function PhotoBacklog() {
   });
   const animal = query.data?.animal ?? null;
   const restart = () => {
+    setCompletion(null);
+    setMessage("");
     setSkipped([]);
     setCompleted(false);
     clearBacklogSkips("photo-missing", { actorId });
   };
 
-  async function command(body: unknown, success: string) {
-    if (pending) return;
+  async function command(body: unknown, success: string, animalForRecord: BacklogAnimal) {
+    if (pending || inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setMessage("");
     try {
@@ -69,18 +84,32 @@ export function PhotoBacklog() {
         method: "POST",
         body: JSON.stringify(body),
       });
-      setMessage(success);
+      setCompletion({
+        message: success,
+        completedId: animalForRecord.id,
+        viewHref: hrefWithQuery(
+          `/admin/animals/${encodeURIComponent(animalForRecord.id)}/edit`,
+          "",
+          {
+            section: animalForRecord.type,
+            missingPhoto: true,
+            ...(animalForRecord.type === "cat" ? { combined: true } : {}),
+          },
+        ),
+      });
       setCompleted(true);
       await queryClient.invalidateQueries({ queryKey: ["admin-photo-backlog"] });
       rememberBacklogProgress("photo-missing", { actorId, skipped });
     } catch {
       setMessage(copy.failed);
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
 
   const skippedState = skipped.length > 0 && !completed;
+  const hasNextItem = Boolean(completion && animal && animal.id !== completion.completedId);
 
   return (
     <FocusShell
@@ -99,9 +128,27 @@ export function PhotoBacklog() {
           {skippedState ? copy.pageSkipped : copy.empty}
         </FocusStateMessage>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {message}
+        </p>
+      )}
+      {completion && (
+        <FocusCompletion
+          message={completion.message}
+          focusKey={completion.completedId}
+          nextTargetId={FOCUS_CURRENT_ITEM_ID}
+          onNext={hasNextItem ? () => undefined : undefined}
+          backHref={queueLinks.filteredHref}
+          viewHref={completion.viewHref}
+        />
+      )}
       {animal && (
-        <article className="space-y-4 rounded-lg border border-[var(--color-border)] p-4">
+        <article
+          id={hasNextItem ? FOCUS_CURRENT_ITEM_ID : undefined}
+          tabIndex={hasNextItem ? -1 : undefined}
+          className="space-y-4 rounded-lg border border-[var(--color-border)] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
           <h2 className="text-xl font-semibold">
             {animal.name}
             {animal.nameEn ? ` / ${animal.nameEn}` : ""}
@@ -142,6 +189,7 @@ export function PhotoBacklog() {
                       path: uploaded.path,
                     },
                     copy.saved,
+                    animal,
                   );
                 }}
               />
@@ -150,7 +198,9 @@ export function PhotoBacklog() {
               type="button"
               variant="outline"
               disabled={pending}
-              onClick={() => command({ kind: "decline", animalId: animal.id }, copy.declined)}
+              onClick={() =>
+                command({ kind: "decline", animalId: animal.id }, copy.declined, animal)
+              }
             >
               {copy.decline}
             </Button>
@@ -159,6 +209,7 @@ export function PhotoBacklog() {
               variant="outline"
               disabled={pending}
               onClick={() => {
+                setCompletion(null);
                 const next = [...skipped, animal.id].slice(-100);
                 setSkipped(next);
                 setCompleted(false);

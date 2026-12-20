@@ -101,6 +101,10 @@ export function SupporterList() {
   if (query) search.set("q", query);
   if (roleFilter !== "all") search.set("role", roleFilter);
   const roleLabels = copy.roleLabels as Record<SupporterRole, string>;
+  const detailSearch = {
+    ...(roleFilter !== "all" ? { role: roleFilter } : {}),
+    ...(page > 1 ? { page } : {}),
+  };
   const canAssignFollowup =
     !identityError &&
     identity?.admin.status === "active" &&
@@ -208,6 +212,7 @@ export function SupporterList() {
           <Link
             to="/admin/supporters/$id"
             params={{ id: s.id }}
+            search={detailSearch}
             className="font-semibold text-[var(--color-primary)] hover:underline"
           >
             {s.name}
@@ -253,6 +258,7 @@ export function SupporterList() {
         <Link
           to="/admin/supporters/$id"
           params={{ id: s.id }}
+          search={detailSearch}
           className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-2)]"
         >
           {pageCopy.common.open}
@@ -276,6 +282,7 @@ export function SupporterList() {
             <Link
               to="/admin/supporters/$id"
               params={{ id: s.id }}
+              search={detailSearch}
               className="font-semibold text-[var(--color-primary)] hover:underline"
             >
               {s.name}
@@ -299,6 +306,7 @@ export function SupporterList() {
           <Link
             to="/admin/supporters/$id"
             params={{ id: s.id }}
+            search={detailSearch}
             className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-2)]"
           >
             {pageCopy.common.open}

@@ -21,6 +21,7 @@ type ReconcileDialogProps = {
   amountLabel: string;
   savedBankReference?: string | null;
   onReconciled: () => void;
+  onFullyReconciled?: () => void;
   onClose: () => void;
   restoreFocus?: () => void;
 };
@@ -31,6 +32,7 @@ export function ReconcileDialog({
   amountLabel,
   savedBankReference,
   onReconciled,
+  onFullyReconciled,
   onClose,
   restoreFocus,
 }: ReconcileDialogProps) {
@@ -60,6 +62,7 @@ export function ReconcileDialog({
       setBankReference("");
       if (result.deliveryStatus === "complete") {
         onClose();
+        onFullyReconciled?.();
       } else {
         setDeliveryJobId(result.deliveryJobId);
       }
@@ -83,6 +86,7 @@ export function ReconcileDialog({
       if (result.deliveryStatus === "complete") {
         onClose();
         onReconciled();
+        onFullyReconciled?.();
       }
     },
     onSettled: () => {

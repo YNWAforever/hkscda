@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
-import { isContentDraftBacklog, parseContentListSearch } from "./contentListSearch";
+import {
+  contentBacklogHrefs,
+  isContentDraftBacklog,
+  parseContentListSearch,
+} from "./contentListSearch";
 
 test("expired backlog navigation survives route parsing", () => {
   const search = parseContentListSearch({
@@ -26,4 +30,21 @@ test("content draft backlog navigation survives route parsing", () => {
   expect(
     isContentDraftBacklog(parseContentListSearch({ status: "published", backlog: "draft" })),
   ).toBe(false);
+});
+
+test("content backlog links preserve list filters and page context", () => {
+  const search = parseContentListSearch({
+    quality: "expired",
+    backlog: "content",
+    qualityPage: 2,
+    type: "event",
+  });
+  const links = contentBacklogHrefs(search);
+  expect(links.focusHref).toContain("quality=expired");
+  expect(links.focusHref).toContain("backlog=content");
+  expect(links.focusHref).toContain("qualityPage=2");
+  expect(links.focusHref).toContain("type=event");
+  expect(links.filteredHref).toContain("quality=expired");
+  expect(links.filteredHref).toContain("qualityPage=2");
+  expect(links.filteredHref).not.toContain("backlog=");
 });

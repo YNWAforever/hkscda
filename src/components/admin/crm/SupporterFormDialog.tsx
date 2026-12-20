@@ -209,7 +209,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant={props.mode === "edit" ? "outline" : "default"}>
+        <Button type="button" variant="default">
           {props.mode === "edit" ? <Edit className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
           {props.mode === "edit" ? copy.editSupporter : copy.newSupporter}
         </Button>

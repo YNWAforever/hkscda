@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { AdminApiError, adminErrorMessage } from "../../../lib/admin/session";
@@ -28,6 +28,8 @@ import { Textarea } from "../../ui/textarea";
 import { statusDisplayName, useAdminPageCopy } from "../adminPageCopy";
 import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusCompletion } from "../FocusCompletion";
+import { RecordMoreActions } from "../RecordMoreActions";
 import { requiredReasonDialog } from "../confirmActionState";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime } from "../i18n/format";
@@ -43,6 +45,7 @@ import {
   type CaseAssessmentFields,
 } from "./assessmentForm";
 import { caseFinalizationSummary } from "./caseFinalization";
+import { caseRecordHref, readCaseWorkflowReturn } from "./caseReturnState";
 import { formatFallback } from "./caseWorkflowLogic";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { FinalizationPanel } from "./FinalizationPanel";
@@ -114,6 +117,12 @@ function statusName(status: CoordinatorStatus, language: "zh" | "en") {
 export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
   const copy = useAdminCopy(adoptionWorkflowCopy);
   const { language, pageCopy } = useAdminPageCopy();
+  const currentSearch = typeof window === "undefined" ? "" : window.location.search;
+  const returnInfo = useMemo(() => readCaseWorkflowReturn(currentSearch), [currentSearch]);
+  const fullCaseHref = useMemo(
+    () => caseRecordHref(caseId, currentSearch, { guided: false }),
+    [caseId, currentSearch],
+  );
   const queryClient = useQueryClient();
   const identity = useQuery(adminIdentityQueryOptions());
   const role = identity.data?.admin.role;
@@ -128,6 +137,12 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
   });
   const statusesQuery = useQuery({ ...coordinatorStatusesQuery, enabled: canReadCase });
   const [message, setMessage] = useState("");
+  const [completion, setCompletion] = useState<{
+    message: string;
+    detail?: string;
+    at: number;
+  } | null>(null);
+  const actionInFlight = useRef(false);
   const [assigning, setAssigning] = useState(false);
   const [assessmentNextId, setAssessmentNextId] = useState("");
   const [assessmentFields, setAssessmentFields] =
@@ -191,15 +206,20 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
 
   async function announceAfterRefresh(
     format: (stageLabel: string, guidance: string) => string,
-    fallback: string,
+    changed: string,
   ) {
     await invalidateCase();
     const updated = queryClient.getQueryData<CaseDetailResponse>(["adoption-case", caseId])?.case;
+    setMessage("");
     if (updated && role) {
       const nextStage = adoptionWorkflowStage({ role, adoptionCase: updated });
-      setMessage(format(copy.stages[nextStage], copy.guidance[nextStage]));
+      setCompletion({
+        message: changed,
+        detail: format(copy.stages[nextStage], copy.guidance[nextStage]),
+        at: Date.now(),
+      });
     } else {
-      setMessage(fallback);
+      setCompletion({ message: changed, at: Date.now() });
     }
   }
 
@@ -229,6 +249,10 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
     setApproveOpen(false);
   }, [stage, caseId]);
   useEffect(() => {
+    setCompletion(null);
+    actionInFlight.current = false;
+  }, [caseId]);
+  useEffect(() => {
     setAssessmentNextId(
       assessmentStatuses.some((status) => status.id === assessmentNextId)
         ? assessmentNextId
@@ -247,14 +271,17 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
   }, [adoptionCase, assessmentLoadedKey]);
 
   async function runAction(action: () => Promise<void>) {
-    if (pending) return;
+    if (pending || actionInFlight.current) return;
+    actionInFlight.current = true;
     setPending(true);
     setMessage("");
+    setCompletion(null);
     try {
       await action();
     } catch (error) {
       setMessage(workflowErrorMessage(error));
     } finally {
+      actionInFlight.current = false;
       setPending(false);
     }
   }
@@ -707,8 +734,15 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
-      <a href="/admin/tasks" className="inline-flex min-h-11 items-center underline">
-        {copy.backToTasks}
+      <a
+        href={
+          returnInfo.focusQueue || returnInfo.hasFilterContext
+            ? returnInfo.filteredHref
+            : "/admin/tasks"
+        }
+        className="inline-flex min-h-11 items-center underline"
+      >
+        {returnInfo.focusQueue || returnInfo.hasFilterContext ? copy.backToQueue : copy.backToTasks}
       </a>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
@@ -721,16 +755,36 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
             <span>{formatFallback(adoptionCase.requestedAnimalName)}</span>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void caseQuery.refetch()}
-          disabled={caseQuery.isFetching}
-        >
-          {copy.refresh}
-        </Button>
+        <RecordMoreActions label={copy.moreActions}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void caseQuery.refetch()}
+            disabled={caseQuery.isFetching}
+          >
+            {copy.refresh}
+          </Button>
+        </RecordMoreActions>
       </div>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="text-sm text-[var(--color-error)]">
+          {message}
+        </p>
+      )}
+      {completion && (
+        <FocusCompletion
+          message={completion.message}
+          detail={completion.detail}
+          focusKey={completion.at}
+          nextHref={returnInfo.focusHref ?? undefined}
+          backHref={
+            returnInfo.focusQueue || returnInfo.hasFilterContext
+              ? returnInfo.filteredHref
+              : undefined
+          }
+          viewHref={fullCaseHref}
+        />
+      )}
 
       <section aria-labelledby="workflow-stage-title" className="space-y-3">
         {progressIndex !== null && (
@@ -822,10 +876,7 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
           <Facts items={applicantFacts} />
           <RecordSummary title={copy.assessment} record={adoptionCase.assessment} />
           <RecordSummary title={copy.preferences} record={adoptionCase.preferences} />
-          <a
-            href={`/admin/applications/${encodeURIComponent(caseId)}`}
-            className="inline-flex min-h-11 items-center underline"
-          >
+          <a href={fullCaseHref} className="inline-flex min-h-11 items-center underline">
             {copy.openFullCase}
           </a>
         </div>
@@ -856,15 +907,18 @@ export function AdoptionCaseWorkflow({ caseId }: { caseId: string }) {
           confirmLabel={copy.approveCase}
           reason={requiredReasonDialog}
           onConfirm={async (reason) => {
-            if (pending) throw new Error(copy.failed);
+            if (pending || actionInFlight.current) throw new Error(copy.failed);
+            actionInFlight.current = true;
             setPending(true);
             setMessage("");
+            setCompletion(null);
             try {
               await postStatus(approvedStatus, reason ?? "", copy.stageSaved);
             } catch (error) {
               setMessage(workflowErrorMessage(error));
               throw error;
             } finally {
+              actionInFlight.current = false;
               setPending(false);
             }
           }}
