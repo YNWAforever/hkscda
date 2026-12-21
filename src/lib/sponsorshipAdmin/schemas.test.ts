@@ -28,6 +28,15 @@ describe("pledgeListSearchSchema", () => {
     expect(result.status).toBe("provisional");
   });
 
+  test("accepts an allowlisted follow-up owner filter", () => {
+    const ownerUser = "11111111-2222-4333-8444-555555555555";
+    expect(pledgeListSearchSchema.parse({ owner: "unassigned" }).owner).toBe("unassigned");
+    expect(pledgeListSearchSchema.parse({ owner: "user", ownerUser }).ownerUser).toBe(ownerUser);
+    expect(pledgeListSearchSchema.safeParse({ owner: "user" }).success).toBe(false);
+    expect(pledgeListSearchSchema.parse({ ownerUser }).owner).toBeUndefined();
+    expect(pledgeListSearchSchema.safeParse({ owner: "all" }).success).toBe(false);
+  });
+
   test("accepts only the pending-proof queue filter", () => {
     expect(pledgeListSearchSchema.parse({ proof: "pending" }).proof).toBe("pending");
     expect(() => pledgeListSearchSchema.parse({ proof: "approved" })).toThrow();

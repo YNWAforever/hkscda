@@ -36,6 +36,8 @@ describe("PledgeReviewLane", () => {
     const route = PLEDGE_ROUTE.read(new URLSearchParams("proof=pending&page=2"), {
       status: "all",
       proof: "all",
+      owner: "all",
+      ownerUser: "",
       pageSize: 25,
     });
     expect(route.filters.proof).toBe("pending");
@@ -47,6 +49,22 @@ describe("PledgeReviewLane", () => {
 
   test("renders a distinct pending-proof filter", () => {
     expect(render()).toContain("憑證審核篩選");
+  });
+
+  test("round-trips an owner-specific filter in the URL state", () => {
+    const ownerUser = "11111111-2222-4333-8444-555555555555";
+    const route = PLEDGE_ROUTE.read(
+      new URLSearchParams(`status=needs_followup&owner=user&ownerUser=${ownerUser}`),
+      { status: "all", proof: "all", owner: "all", ownerUser: "", pageSize: 25 },
+    );
+    expect(route.filters.owner).toBe("user");
+    expect(route.filters.ownerUser).toBe(ownerUser);
+    const params = new URLSearchParams();
+    PLEDGE_ROUTE.write(params, route.filters, 1);
+    expect(params.get("owner")).toBe("user");
+    expect(params.get("ownerUser")).toBe(ownerUser);
+    PLEDGE_ROUTE.write(params, { ...route.filters, owner: "all", ownerUser: "" }, 1);
+    expect(params.has("ownerUser")).toBe(false);
   });
 
   test("renders the pledge review workspace", () => {

@@ -126,3 +126,47 @@ test("malformed JSON is a no-store 400 before any bulk mutation", async () => {
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(writes).toBe(0);
 });
+
+test("sponsorship follow-up handoff preview validates the source and maps the new action", async () => {
+  const calls: unknown[][] = [];
+  const operation = (): SponsorshipFollowupBulkOperation => ({
+    operationId: op,
+    assigneeUserId: assignee,
+    filterHash: "a".repeat(64),
+    createdAt: "2026-12-21",
+    expiresAt: "2099-12-21",
+    state: "queued",
+    items: [],
+  });
+  const handle = createSponsorshipFollowupBulkHandler({
+    authorize: async () => actor,
+    preview: async () => {
+      throw new Error("unexpected");
+    },
+    read: async () => operation(),
+    applyItem: async () => {
+      throw new Error("unexpected");
+    },
+    handoffPreview: async (...args) => {
+      calls.push(args);
+      return operation();
+    },
+  });
+  const post = (source: unknown) =>
+    handle(
+      new Request(url, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "handoff_preview",
+          source,
+          assigneeUserId: assignee,
+          filterHash: "a".repeat(64),
+        }),
+      }),
+    );
+  expect((await post({ owners: [], includeUnassigned: false })).status).toBe(400);
+  expect(calls).toEqual([]);
+  const ok = await post({ owners: [actor], includeUnassigned: false });
+  expect(ok.status).toBe(200);
+  expect(calls).toEqual([[actor, [actor], false, assignee, "a".repeat(64)]]);
+});

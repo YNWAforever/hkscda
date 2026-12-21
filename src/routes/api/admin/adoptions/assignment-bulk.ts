@@ -44,17 +44,47 @@ const previewSchema = z.object({
   minAgeDays: z.number().int().min(0).max(3650),
   filterHash: z.string().regex(/^[0-9a-f]{64}$/),
 });
+const handoffSourceSchema = z
+  .object({
+    owners: z.array(z.string().uuid()).max(1000),
+    includeUnassigned: z.boolean(),
+  })
+  .strict()
+  .refine((source) => source.includeUnassigned || source.owners.length > 0);
+const handoffPreviewSchema = z
+  .object({
+    action: z.literal("handoff_preview"),
+    source: handoffSourceSchema,
+    assigneeUserId: z.string().uuid(),
+    statusId: z.string().uuid(),
+    minAgeDays: z.number().int().min(0).max(3650),
+    filterHash: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
 const applySchema = z.object({
   action: z.literal("apply"),
   operationId: z.string().uuid(),
 });
-const commandSchema = z.discriminatedUnion("action", [previewSchema, applySchema]);
+const commandSchema = z.discriminatedUnion("action", [
+  previewSchema,
+  handoffPreviewSchema,
+  applySchema,
+]);
 
 type Dependencies = {
   authorize: (request: Request) => Promise<string>;
   preview: (
     actor: string,
     ids: string[],
+    assigneeUserId: string,
+    statusId: string,
+    minAgeDays: number,
+    filterHash: string,
+  ) => Promise<AdoptionAssignmentBulkOperation>;
+  handoffPreview?: (
+    actor: string,
+    sourceOwners: string[],
+    includeUnassigned: boolean,
     assigneeUserId: string,
     statusId: string,
     minAgeDays: number,
@@ -102,6 +132,26 @@ export function createAdoptionAssignmentBulkHandler(deps: Dependencies) {
           { headers },
         );
       }
+      if (command.action === "handoff_preview") {
+        if (!deps.handoffPreview) {
+          return Response.json(
+            { error: "Bulk operation temporarily unavailable" },
+            { status: 503, headers },
+          );
+        }
+        return Response.json(
+          await deps.handoffPreview(
+            actor,
+            command.source.owners,
+            command.source.includeUnassigned,
+            command.assigneeUserId,
+            command.statusId,
+            command.minAgeDays,
+            command.filterHash,
+          ),
+          { headers },
+        );
+      }
       const operation = await deps.read(actor, command.operationId);
       for (const item of operation.items.filter((row) => row.status === "pending").slice(0, 25)) {
         await deps.applyItem(actor, command.operationId, item.entityId);
@@ -124,6 +174,11 @@ export function createAdoptionAssignmentBulkHandler(deps: Dependencies) {
         return Response.json({ error: "Invalid bulk request" }, { status: 400, headers });
       if (code === "P0001")
         return Response.json({ error: "Preview expired" }, { status: 409, headers });
+      if (code === "P0002")
+        return Response.json(
+          { error: "No records match this handoff source" },
+          { status: 409, headers },
+        );
       console.error("Adoption assignment bulk request failed");
       return Response.json(
         { error: "Bulk operation temporarily unavailable" },
@@ -151,6 +206,24 @@ function liveHandler(request: Request) {
       rpc("create_adoption_assignment_bulk_preview", {
         p_actor: actor,
         p_ids: ids,
+        p_assignee: assigneeUserId,
+        p_status: statusId,
+        p_min_age_days: minAgeDays,
+        p_filter_hash: filterHash,
+      }),
+    handoffPreview: (
+      actor,
+      sourceOwners,
+      includeUnassigned,
+      assigneeUserId,
+      statusId,
+      minAgeDays,
+      filterHash,
+    ) =>
+      rpc("create_adoption_assignment_handoff_preview", {
+        p_actor: actor,
+        p_source_owners: sourceOwners,
+        p_include_unassigned: includeUnassigned,
         p_assignee: assigneeUserId,
         p_status: statusId,
         p_min_age_days: minAgeDays,

@@ -30,7 +30,12 @@ export function BulkReview({
   const [reviewed, setReviewed] = useState(false);
   const [page, setPage] = useState(1);
   const pending = items.filter((item) => item.status === "pending").length;
-  const hasApplied = items.some((item) => item.status !== "pending");
+  // A preview can already contain skipped rows (for example too_recent or source_changed).
+  // Those are not an apply attempt, so only a resolved success/conflict/failure makes the
+  // primary button a retry.
+  const hasApplied = items.some(
+    (item) => item.status === "succeeded" || item.status === "conflict" || item.status === "failed",
+  );
   const hasIssues = items.some((item) => item.status === "conflict" || item.status === "failed");
   const expired = useExpiryReached(expiresAt, now);
   const pageCount = Math.max(1, Math.ceil(items.length / 25));

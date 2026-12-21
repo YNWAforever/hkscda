@@ -562,6 +562,855 @@ describe("adoption figures CSV import", () => {
   );
 });
 
+describe("sprint 14 team coverage and guided handoff", () => {
+  const ADMIN_ID = ACCOUNTS.admin!.id;
+  const STAFF_ID = ACCOUNTS.staff!.id;
+  const DISABLED_OWNER = "00000000-0000-4000-8000-0000000000d1";
+  const OTHER_OWNER = "00000000-0000-4000-8000-0000000000d2";
+  const STAGE_ID = "00000000-0000-4000-8000-0000000000c1";
+  const CASE_ONE = "00000000-0000-4000-8000-0000000000e1";
+  const CASE_TWO = "00000000-0000-4000-8000-0000000000e2";
+  const SUP_ONE = "00000000-0000-4000-8000-0000000000b1";
+  const PLEDGE_ONE = "00000000-0000-4000-8000-0000000000f1";
+  const PLEDGE_TWO = "00000000-0000-4000-8000-0000000000f2";
+  const OPERATION_ID = "00000000-0000-4000-8000-0000000000aa";
+
+  const stage = {
+    id: STAGE_ID,
+    category: "adoption_case",
+    key: "new",
+    labelZh: "新個案",
+    labelEn: "New case",
+    sortOrder: 1,
+    color: "blue",
+    isActive: true,
+    isSystem: true,
+    isClosing: false,
+    isFinal: false,
+  };
+
+  const ownerRow = (overrides: Record<string, unknown> = {}) => ({
+    ownerId: DISABLED_OWNER,
+    email: "former.staff@example.test",
+    role: "staff",
+    accountState: "disabled",
+    count: 1,
+    overdueCount: 0,
+    oldestAt: "2026-12-03T00:00:00.000Z",
+    ...overrides,
+  });
+
+  const adoptionDomain = (overrides: Record<string, unknown> = {}) => ({
+    domain: "adoption",
+    handoffAllowed: true,
+    totalOpenCount: 2,
+    unassignedCount: 1,
+    overdueCount: 0,
+    inactiveAssignedCount: 1,
+    oldestOpenAt: "2026-12-01T00:00:00.000Z",
+    oldestUnassignedAt: "2026-12-02T00:00:00.000Z",
+    oldestOverdueDueAt: null,
+    oldestInactiveAt: "2026-12-03T00:00:00.000Z",
+    owners: [ownerRow()],
+    ...overrides,
+  });
+
+  const supporterDomain = (overrides: Record<string, unknown> = {}) => ({
+    domain: "supporter",
+    handoffAllowed: true,
+    totalCount: 4,
+    unassignedCount: 1,
+    inactiveAssignedCount: 0,
+    oldestUnassignedAt: "2026-12-02T00:00:00.000Z",
+    oldestInactiveAt: null,
+    owners: [
+      ownerRow({
+        ownerId: OTHER_OWNER,
+        email: "finance@example.test",
+        role: "treasurer",
+        accountState: "active",
+        count: 2,
+        overdueCount: null,
+      }),
+    ],
+    ...overrides,
+  });
+
+  const sponsorshipDomain = (overrides: Record<string, unknown> = {}) => ({
+    domain: "sponsorship",
+    handoffAllowed: true,
+    totalOpenCount: 1,
+    unassignedCount: 0,
+    inactiveAssignedCount: 0,
+    oldestOpenAt: "2026-12-05T00:00:00.000Z",
+    oldestUnassignedAt: null,
+    oldestInactiveAt: null,
+    owners: [],
+    ...overrides,
+  });
+
+  const coveragePayload = (domains: unknown[]) => ({
+    coverage: { generatedAt: "2026-12-21T02:00:00.000Z", domains },
+  });
+
+  const personalFor = (role: "admin" | "staff" | "treasurer") => ({
+    role,
+    myCases: {
+      state: "ready",
+      count: 1,
+      items: [
+        {
+          id: CASE_ONE,
+          applicantName: "Fixture personal case",
+          animalType: "cat",
+          createdAt: "2026-12-18T02:00:00.000Z",
+          href: `/admin/applications/${CASE_ONE}`,
+        },
+      ],
+    },
+    myFollowups: { state: "ready", count: 0, items: [] },
+    urgentFollowups: { state: "ready", count: 0, items: [] },
+    waitingOnMe: { state: "ready", count: 0, items: [] },
+    activityTrail: { state: "ready", count: 0, items: [] },
+    completedToday: { state: "ready", total: 0, categories: [] },
+  });
+
+  async function mockDashboardChrome(role: "admin" | "staff" | "treasurer") {
+    await page.route(
+      (url) => url.pathname === "/api/admin/onboarding",
+      (route) =>
+        route.fulfill({
+          json: {
+            role,
+            isNewAccount: false,
+            started: false,
+            completedStepIds: [],
+            dismissed: false,
+            allCompleted: false,
+          },
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/admin/catch-up",
+      (route) =>
+        route.fulfill({
+          json: {
+            role,
+            status: "ready",
+            lastCaughtUpAt: "2026-12-20T10:00:00.000Z",
+            checkedAt: "2026-12-21T02:00:00.000Z",
+            complete: true,
+            groups: [],
+          },
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/admin/task-overview",
+      (route) => route.fulfill({ json: { cards: [], personal: personalFor(role) } }),
+    );
+  }
+
+  test(
+    "admin coverage is counts-only, retryable and keyboard accessible",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await mockDashboardChrome("admin");
+      await page.route(
+        (url) => url.pathname === "/api/admin/access/users",
+        (route) =>
+          route.fulfill({
+            json: {
+              users: [
+                { authUserId: STAFF_ID, email: "staff@e2e.test", role: "staff", status: "active" },
+              ],
+            },
+          }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/adoptions/statuses",
+        (route) => route.fulfill({ json: { statuses: [stage] } }),
+      );
+      let coverageCalls = 0;
+      await page.route(
+        (url) => url.pathname === "/api/admin/team-coverage",
+        (route) => {
+          coverageCalls++;
+          if (coverageCalls === 1) {
+            return route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } });
+          }
+          return route.fulfill({
+            json: coveragePayload([adoptionDomain(), supporterDomain(), sponsorshipDomain()]),
+          });
+        },
+      );
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "團隊覆蓋", exact: true }).waitFor();
+      await page
+        .getByText("未能讀取團隊覆蓋；你的個人工作不受影響。", {
+          exact: true,
+        })
+        .waitFor();
+      await page.getByText("Fixture personal case", { exact: true }).waitFor();
+      const retry = page.getByRole("button", { name: "重新載入", exact: true });
+      await retry.waitFor();
+      await retry.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "領養個案", exact: true }).waitFor();
+      await page.getByText("需要重新分派", { exact: true }).first().waitFor();
+      expect(await page.locator('a[href="/admin/applications?owner=unassigned"]').count()).toBe(1);
+      expect(await page.locator('a[href="/admin/applications?overdue=true"]').count()).toBe(1);
+      expect(
+        await page
+          .locator(`a[href="/admin/applications?owner=user&ownerUser=${DISABLED_OWNER}"]`)
+          .count(),
+      ).toBe(1);
+      const adoption = page.locator('article[aria-labelledby="team-coverage-adoption"]');
+      const trigger = adoption.getByRole("button", {
+        name: "移交 former.staff@example.test",
+        exact: true,
+      });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      expect(await dialog.getByLabel("新負責人", { exact: true }).count()).toBe(1);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute("aria-label") === "移交 former.staff@example.test",
+      );
+      for (const variant of [
+        { language: "zh", label: "團隊覆蓋", domain: "領養個案", width: 390 },
+        { language: "en", label: "Team coverage", domain: "Adoption cases", width: 1280 },
+        { language: "en", label: "Team coverage", domain: "Adoption cases", width: 390 },
+      ] as const) {
+        await page.setViewportSize({ width: variant.width, height: 900 });
+        await page.evaluate(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          variant.language,
+        );
+        await page.reload();
+        await page.getByRole("heading", { name: variant.label, exact: true }).waitFor();
+        await page.getByRole("heading", { name: variant.domain, exact: true }).waitFor();
+        const widths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      }
+      expect(consoleErrors.filter((text) => !text.includes("Failed to load resource"))).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin cancels, previews and completes a guided adoption handoff with next gap",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await mockDashboardChrome("admin");
+      let applied = false;
+      let previewCalls = 0;
+      let applyCalls = 0;
+      const previewBodies: Array<Record<string, unknown>> = [];
+      const mutations: string[] = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (
+          url.pathname.startsWith("/api/admin/") &&
+          !url.pathname.startsWith("/api/admin/session/") &&
+          !["GET", "HEAD", "OPTIONS"].includes(request.method())
+        ) {
+          mutations.push(`${request.method()} ${url.pathname}`);
+        }
+      });
+      await page.route(
+        (url) => url.pathname === "/api/admin/adoptions/statuses",
+        (route) => route.fulfill({ json: { statuses: [stage] } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/access/users",
+        (route) =>
+          route.fulfill({
+            json: {
+              users: [
+                { authUserId: STAFF_ID, email: "staff@e2e.test", role: "staff", status: "active" },
+                { authUserId: ADMIN_ID, email: "admin@e2e.test", role: "admin", status: "active" },
+              ],
+            },
+          }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/team-coverage",
+        (route) =>
+          route.fulfill({
+            json: coveragePayload([
+              adoptionDomain({
+                unassignedCount: applied ? 0 : 1,
+                totalOpenCount: applied ? 1 : 2,
+                owners: [ownerRow({ count: 1, overdueCount: 0 })],
+              }),
+              supporterDomain({
+                unassignedCount: 1,
+                inactiveAssignedCount: 0,
+                owners: [],
+              }),
+            ]),
+          }),
+      );
+      const pendingOperation = {
+        operationId: OPERATION_ID,
+        assigneeUserId: STAFF_ID,
+        statusId: STAGE_ID,
+        minAgeDays: 0,
+        filterHash: "a".repeat(64),
+        createdAt: "2026-12-21T02:00:00.000Z",
+        expiresAt: "2099-12-21T02:00:00.000Z",
+        state: "queued",
+        items: [
+          {
+            entityId: CASE_ONE,
+            status: "pending",
+            reasonCode: null,
+            beforeAssignee: null,
+            afterAssignee: STAFF_ID,
+            expectedUpdatedAt: null,
+            expectedRowVersion: 1,
+          },
+          {
+            entityId: CASE_TWO,
+            status: "skipped",
+            reasonCode: "too_recent",
+            beforeAssignee: null,
+            afterAssignee: null,
+            expectedUpdatedAt: null,
+            expectedRowVersion: 1,
+          },
+        ],
+      };
+      const doneOperation = {
+        ...pendingOperation,
+        state: "done",
+        items: [{ ...pendingOperation.items[0], status: "succeeded" }, pendingOperation.items[1]],
+      };
+      let currentOperation: unknown = pendingOperation;
+      await page.route(
+        (url) => url.pathname === "/api/admin/adoptions/assignment-bulk",
+        (route) => {
+          if (route.request().method() === "GET") return route.fulfill({ json: currentOperation });
+          const body = route.request().postDataJSON() as Record<string, unknown>;
+          if (body.action === "handoff_preview") {
+            previewCalls++;
+            previewBodies.push(body);
+            currentOperation = pendingOperation;
+            return route.fulfill({ json: pendingOperation });
+          }
+          if (body.action === "apply") {
+            applyCalls++;
+            applied = true;
+            currentOperation = doneOperation;
+            return route.fulfill({ json: doneOperation });
+          }
+          return route.fulfill({ status: 400, json: { error: "unexpected" } });
+        },
+      );
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "Adoption cases", exact: true }).waitFor();
+      const open = page.getByRole("button", { name: "Assign unassigned cases", exact: true });
+      await open.click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      expect(previewCalls).toBe(0);
+      expect(applyCalls).toBe(0);
+
+      await open.click();
+      await dialog.waitFor();
+      await dialog.getByLabel("New owner", { exact: true }).selectOption(STAFF_ID);
+      await dialog.getByLabel("Case stage", { exact: true }).selectOption(STAGE_ID);
+      await dialog.getByRole("button", { name: "Preview handoff", exact: true }).click();
+      await dialog.getByText(CASE_ONE, { exact: true }).waitFor();
+      await dialog.getByText("too_recent", { exact: false }).waitFor();
+      expect(previewBodies).toHaveLength(1);
+      const previewBody = previewBodies[0]!;
+      expect(previewBody.action).toBe("handoff_preview");
+      expect(previewBody.assigneeUserId).toBe(STAFF_ID);
+      expect(previewBody.statusId).toBe(STAGE_ID);
+      expect(previewBody.minAgeDays).toBe(0);
+      expect(previewBody.source).toEqual({ owners: [], includeUnassigned: true });
+
+      const applyButton = dialog.getByRole("button", {
+        name: "Apply pending items",
+        exact: true,
+      });
+      expect(await applyButton.isDisabled()).toBe(true);
+      await dialog.getByRole("checkbox").check();
+      await applyButton.click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await completion.getByText("1 moved · 1 skipped", { exact: true }).waitFor();
+      const targetLink = completion.getByRole("link", {
+        name: "Open staff@e2e.test's queue",
+        exact: true,
+      });
+      await targetLink.waitFor();
+      expect(await targetLink.getAttribute("href")).toBe(
+        `/admin/applications?owner=user&ownerUser=${STAFF_ID}`,
+      );
+      await dialog
+        .getByRole("button", { name: "Next coverage gap: former.staff@example.test", exact: true })
+        .waitFor();
+      expect(
+        await completion.evaluate(
+          (element) =>
+            element === document.activeElement || element.contains(document.activeElement),
+        ),
+      ).toBe(true);
+      expect(applyCalls).toBe(1);
+      expect(mutations).toEqual([
+        "POST /api/admin/adoptions/assignment-bulk",
+        "POST /api/admin/adoptions/assignment-bulk",
+      ]);
+      await completion.getByRole("button", { name: "Back to team coverage", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "Team coverage", exact: true }).waitFor();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer completes unassigned supporter handoff on mobile and cannot hand off sponsorships",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await mockDashboardChrome("treasurer");
+      let applied = false;
+      let applyCalls = 0;
+      const previewBodies: Array<Record<string, unknown>> = [];
+      await page.route(
+        (url) => url.pathname === "/api/admin/supporters/assignment-assignees",
+        (route) =>
+          route.fulfill({
+            json: { assignees: [{ authUserId: ADMIN_ID, email: "admin@e2e.test", role: "admin" }] },
+          }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/team-coverage",
+        (route) =>
+          route.fulfill({
+            json: coveragePayload([
+              supporterDomain({
+                unassignedCount: applied ? 0 : 1,
+                inactiveAssignedCount: 0,
+                owners: [],
+              }),
+              sponsorshipDomain({
+                handoffAllowed: false,
+                totalOpenCount: 2,
+                unassignedCount: 1,
+                owners: [
+                  ownerRow({
+                    ownerId: OTHER_OWNER,
+                    email: "coordinator@example.test",
+                    role: "staff",
+                    accountState: "active",
+                    overdueCount: null,
+                    count: 2,
+                  }),
+                ],
+              }),
+            ]),
+          }),
+      );
+      const pendingOperation = {
+        operationId: OPERATION_ID,
+        assigneeUserId: ADMIN_ID,
+        filterHash: "b".repeat(64),
+        createdAt: "2026-12-21T02:00:00.000Z",
+        expiresAt: "2099-12-21T02:00:00.000Z",
+        state: "queued",
+        items: [
+          {
+            entityId: SUP_ONE,
+            status: "pending",
+            reasonCode: null,
+            expectedVersion: 1,
+            beforeAssignee: null,
+            afterAssignee: ADMIN_ID,
+          },
+        ],
+      };
+      const doneOperation = {
+        ...pendingOperation,
+        state: "done",
+        items: [{ ...pendingOperation.items[0], status: "succeeded" }],
+      };
+      await page.route(
+        (url) => url.pathname === "/api/admin/supporters/assignment-bulk",
+        (route) => {
+          const body = route.request().postDataJSON() as Record<string, unknown>;
+          if (body.action === "handoff_preview") {
+            previewBodies.push(body);
+            return route.fulfill({ json: pendingOperation });
+          }
+          if (body.action === "apply") {
+            applyCalls++;
+            applied = true;
+            return route.fulfill({ json: doneOperation });
+          }
+          return route.fulfill({ status: 400, json: { error: "unexpected" } });
+        },
+      );
+
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "團隊覆蓋", exact: true }).waitFor();
+      expect(await page.getByRole("heading", { name: "領養個案", exact: true }).count()).toBe(0);
+      const sponsorship = page.locator('article[aria-labelledby="team-coverage-sponsorship"]');
+      await sponsorship
+        .getByText("你的角色可查看跟進覆蓋範圍；跟進負責人由職員或管理員移交。", { exact: true })
+        .waitFor();
+      expect(await sponsorship.getByRole("button").count()).toBe(0);
+      await page.getByRole("button", { name: "指派未指派支持者", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await dialog.getByLabel("新負責人", { exact: true }).selectOption(ADMIN_ID);
+      await dialog.getByRole("button", { name: "建立移交預覽", exact: true }).click();
+      await dialog.getByText(SUP_ONE, { exact: true }).waitFor();
+      expect(previewBodies).toHaveLength(1);
+      expect(previewBodies[0]!.source).toEqual({ owners: [], includeUnassigned: true });
+      await dialog.getByLabel("確認已核對所選範圍及套用前後差異", { exact: true }).check();
+      await dialog.getByRole("button", { name: "套用待處理項目", exact: true }).click();
+      const completion = page.getByRole("region", { name: "完成結果" });
+      await completion.waitFor();
+      await completion.getByText("已移交 1 筆", { exact: true }).waitFor();
+      const targetLink = completion.getByRole("link", {
+        name: "開啟 admin@e2e.test 的隊列",
+        exact: true,
+      });
+      expect(await targetLink.getAttribute("href")).toBe(
+        `/admin/supporters?owner=user&ownerUser=${ADMIN_ID}`,
+      );
+      expect(await dialog.getByRole("button", { name: /下一項需要覆蓋/ }).count()).toBe(0);
+      expect(applyCalls).toBe(1);
+      await completion.getByRole("button", { name: "返回團隊覆蓋", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      for (const variant of [
+        { language: "zh", label: "團隊覆蓋", domain: "支持者", width: 1280 },
+        { language: "en", label: "Team coverage", domain: "Supporters", width: 1280 },
+        { language: "en", label: "Team coverage", domain: "Supporters", width: 390 },
+      ] as const) {
+        await page.setViewportSize({ width: variant.width, height: 900 });
+        await page.evaluate(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          variant.language,
+        );
+        await page.reload();
+        await page.getByRole("heading", { name: variant.label, exact: true }).waitFor();
+        await page.getByRole("heading", { name: variant.domain, exact: true }).waitFor();
+        expect(
+          await page.getByRole("heading", { name: "Adoption cases", exact: true }).count(),
+        ).toBe(0);
+        expect(await page.getByRole("heading", { name: "領養個案", exact: true }).count()).toBe(0);
+        const widths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees source errors, hands over sponsorship follow-ups and keeps adoption read-only",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await mockDashboardChrome("staff");
+      let applied = false;
+      let previewCalls = 0;
+      let applyCalls = 0;
+      await page.route(
+        (url) => url.pathname === "/api/admin/sponsorships/followup-assignees",
+        (route) =>
+          route.fulfill({
+            json: { assignees: [{ authUserId: ADMIN_ID, email: "admin@e2e.test", role: "admin" }] },
+          }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/team-coverage",
+        (route) =>
+          route.fulfill({
+            json: coveragePayload([
+              adoptionDomain({
+                handoffAllowed: false,
+                unassignedCount: 2,
+                inactiveAssignedCount: 0,
+                owners: [
+                  ownerRow({
+                    ownerId: OTHER_OWNER,
+                    email: "coordinator@example.test",
+                    role: "staff",
+                    accountState: "active",
+                    count: 2,
+                    overdueCount: 0,
+                  }),
+                ],
+              }),
+              sponsorshipDomain({
+                unassignedCount: 0,
+                inactiveAssignedCount: applied ? 0 : 1,
+                owners: applied
+                  ? []
+                  : [
+                      ownerRow({
+                        email: "former.followup@example.test",
+                        overdueCount: null,
+                      }),
+                    ],
+              }),
+            ]),
+          }),
+      );
+      const pendingOperation = {
+        operationId: OPERATION_ID,
+        assigneeUserId: ADMIN_ID,
+        filterHash: "c".repeat(64),
+        createdAt: "2026-12-21T02:00:00.000Z",
+        expiresAt: "2099-12-21T02:00:00.000Z",
+        state: "queued",
+        items: [
+          {
+            entityId: PLEDGE_ONE,
+            status: "pending",
+            reasonCode: null,
+            expectedVersion: 1,
+            beforeAssignee: DISABLED_OWNER,
+            afterAssignee: ADMIN_ID,
+          },
+          {
+            entityId: PLEDGE_TWO,
+            status: "skipped",
+            reasonCode: "status_changed",
+            expectedVersion: 1,
+            beforeAssignee: DISABLED_OWNER,
+            afterAssignee: DISABLED_OWNER,
+          },
+        ],
+      };
+      const doneOperation = {
+        ...pendingOperation,
+        state: "done",
+        items: [{ ...pendingOperation.items[0], status: "succeeded" }, pendingOperation.items[1]],
+      };
+      await page.route(
+        (url) => url.pathname === "/api/admin/sponsorships/followup-bulk",
+        (route) => {
+          const body = route.request().postDataJSON() as Record<string, unknown>;
+          if (body.action === "handoff_preview") {
+            previewCalls++;
+            if (previewCalls === 1) {
+              return route.fulfill({
+                status: 409,
+                json: { error: "No records match this handoff source" },
+              });
+            }
+            return route.fulfill({ json: pendingOperation });
+          }
+          if (body.action === "apply") {
+            applyCalls++;
+            applied = true;
+            return route.fulfill({ json: doneOperation });
+          }
+          return route.fulfill({ status: 400, json: { error: "unexpected" } });
+        },
+      );
+
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.evaluate(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.reload();
+      await page.getByRole("heading", { name: "Team coverage", exact: true }).waitFor();
+      const adoption = page.locator('article[aria-labelledby="team-coverage-adoption"]');
+      await adoption
+        .getByText(
+          "Your role can view coverage; an administrator handles case assignment and handoff.",
+          {
+            exact: true,
+          },
+        )
+        .waitFor();
+      expect(await adoption.getByRole("button").count()).toBe(0);
+      await page
+        .getByRole("button", { name: "Reassign 1 follow-up from disabled accounts", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await dialog.getByLabel("New owner", { exact: true }).selectOption(ADMIN_ID);
+      await dialog.getByRole("button", { name: "Preview handoff", exact: true }).click();
+      await dialog
+        .getByText("This source has no eligible records in the current scope.", { exact: true })
+        .waitFor();
+      await dialog.getByRole("button", { name: "Preview handoff", exact: true }).click();
+      await dialog.getByText(PLEDGE_ONE, { exact: true }).waitFor();
+      await dialog.getByText("status_changed", { exact: false }).waitFor();
+      expect(previewCalls).toBe(2);
+      await dialog
+        .getByLabel("I have checked the selected items and the changes before and after")
+        .check();
+      await dialog.getByRole("button", { name: "Apply pending items", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await completion.getByText("1 moved · 1 skipped", { exact: true }).waitFor();
+      const targetLink = completion.getByRole("link", {
+        name: "Open admin@e2e.test's queue",
+        exact: true,
+      });
+      expect(await targetLink.getAttribute("href")).toBe(
+        `/admin/sponsorships?status=needs_followup&owner=user&ownerUser=${ADMIN_ID}`,
+      );
+      expect(
+        await completion.getByRole("link", { name: "View remaining source items" }).count(),
+      ).toBe(0);
+      expect(await dialog.getByRole("button", { name: /Next coverage gap/ }).count()).toBe(0);
+      expect(applyCalls).toBe(1);
+      await completion.getByRole("button", { name: "Back to team coverage", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      for (const variant of [
+        { language: "en", label: "Team coverage", domain: "Adoption cases", width: 390 },
+        { language: "zh", label: "團隊覆蓋", domain: "領養個案", width: 1280 },
+        { language: "zh", label: "團隊覆蓋", domain: "領養個案", width: 390 },
+      ] as const) {
+        await page.setViewportSize({ width: variant.width, height: 900 });
+        await page.evaluate(
+          (language) => localStorage.setItem("hkscda-admin-language", language),
+          variant.language,
+        );
+        await page.reload();
+        await page.getByRole("heading", { name: variant.label, exact: true }).waitFor();
+        await page.getByRole("heading", { name: variant.domain, exact: true }).waitFor();
+        const adoptionCard = page.locator('article[aria-labelledby="team-coverage-adoption"]');
+        expect(await adoptionCard.getByRole("button").count()).toBe(0);
+        const widths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "coverage owner links open exact filtered lists and saved views keep the owner filter",
+    async () => {
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await mockDashboardChrome("admin");
+      await page.route(
+        (url) => url.pathname === "/api/admin/team-coverage",
+        (route) =>
+          route.fulfill({
+            json: coveragePayload([
+              adoptionDomain(),
+              supporterDomain(),
+              sponsorshipDomain({
+                owners: [
+                  ownerRow({
+                    email: "former.followup@example.test",
+                    overdueCount: null,
+                  }),
+                ],
+                inactiveAssignedCount: 1,
+              }),
+            ]),
+          }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/adoptions/statuses",
+        (route) => route.fulfill({ json: { statuses: [stage] } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/adoptions/cases",
+        (route) => route.fulfill({ json: { cases: [], total: 0 } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/supporters",
+        (route) => route.fulfill({ json: { supporters: [], total: 0 } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/supporters/assignment-assignees",
+        (route) => route.fulfill({ json: { assignees: [] } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/sponsorships/pledges",
+        (route) => route.fulfill({ json: { pledges: [], total: 0 } }),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/admin/sponsorships/followup-assignees",
+        (route) => route.fulfill({ json: { assignees: [] } }),
+      );
+
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      const casesResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/admin/adoptions/cases?") &&
+          response.url().includes("ownerUser="),
+      );
+      await page.goto(`${APP}/admin/applications?owner=user&ownerUser=${DISABLED_OWNER}`);
+      const casesUrl = new URL((await casesResponse).url());
+      expect(casesUrl.searchParams.get("owner")).toBe("user");
+      expect(casesUrl.searchParams.get("ownerUser")).toBe(DISABLED_OWNER);
+      expect(new URL(page.url()).searchParams.get("ownerUser")).toBe(DISABLED_OWNER);
+      await page.getByRole("combobox", { name: "Owner filter", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Pin this view", exact: true }).click();
+      const pinned = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((entry) =>
+          entry.startsWith("hkscda.admin.pinned-views."),
+        );
+        return key ? localStorage.getItem(key) : null;
+      });
+      expect(pinned).not.toBe(null);
+      expect(pinned!).toContain("owner=user");
+      expect(pinned!).toContain(`ownerUser=${DISABLED_OWNER}`);
+
+      const supportersResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/admin/supporters?") &&
+          response.url().includes("owner=unassigned"),
+      );
+      await page.goto(`${APP}/admin/supporters?owner=unassigned`);
+      const supportersUrl = new URL((await supportersResponse).url());
+      expect(supportersUrl.searchParams.get("owner")).toBe("unassigned");
+      expect(supportersUrl.searchParams.get("ownerUser")).toBe(null);
+      await page.getByRole("combobox", { name: "Owner filter", exact: true }).waitFor();
+
+      const pledgesResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/admin/sponsorships/pledges?") &&
+          response.url().includes("ownerUser="),
+      );
+      await page.goto(
+        `${APP}/admin/sponsorships?status=needs_followup&owner=user&ownerUser=${DISABLED_OWNER}`,
+      );
+      const pledgesUrl = new URL((await pledgesResponse).url());
+      expect(pledgesUrl.searchParams.get("status")).toBe("needs_followup");
+      expect(pledgesUrl.searchParams.get("owner")).toBe("user");
+      expect(pledgesUrl.searchParams.get("ownerUser")).toBe(DISABLED_OWNER);
+      expect(await page.getByRole("combobox", { name: "Owner filter", exact: true }).count()).toBe(
+        1,
+      );
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("sprint 13 guided setup and record return", () => {
   const setupChecksForRole = (role: "admin" | "staff" | "treasurer") => {
     if (role === "admin") {

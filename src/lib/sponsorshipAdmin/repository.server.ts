@@ -493,12 +493,19 @@ export function createSupabaseSponsorshipAdminRepository(
       const from = (input.page - 1) * input.pageSize;
       const selection: string =
         input.proof === "pending" ? "*,sponsorship_payment_proof!inner(id)" : "*";
-      function filtered<Q extends { eq: (column: string, value: unknown) => Q }>(query: Q) {
+      function filtered<
+        Q extends {
+          eq: (column: string, value: unknown) => Q;
+          is: (column: string, value: unknown) => Q;
+        },
+      >(query: Q) {
         let next = query;
         if (input.status) next = next.eq("status", input.status);
         if (input.proof === "pending") {
           next = next.eq("sponsorship_payment_proof.review_status", "pending");
         }
+        if (input.owner === "unassigned") next = next.is("followup_assignee_user_id", null);
+        if (input.owner === "user") next = next.eq("followup_assignee_user_id", input.ownerUser);
         return next;
       }
 

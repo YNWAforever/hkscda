@@ -109,3 +109,69 @@ test("CRM assignment apply checkpoints 25 rows, recovers and never replays compl
   await call();
   expect(applied).toHaveLength(30);
 });
+
+test("CRM handoff preview validates the source, maps the new action and reports no matches", async () => {
+  const calls: unknown[][] = [];
+  const operation = () => ({
+    operationId: op,
+    assigneeUserId: assignee,
+    filterHash: "a".repeat(64),
+    createdAt: "2026-12-21",
+    expiresAt: "2099-12-21",
+    state: "queued" as const,
+    items: [],
+  });
+  const handle = createCrmAssignmentBulkHandler({
+    authorize: async () => actor,
+    preview: async () => {
+      throw new Error("unexpected");
+    },
+    read: async () => operation(),
+    applyItem: async () => {
+      throw new Error("unexpected");
+    },
+    handoffPreview: async (...args) => {
+      calls.push(args);
+      return operation();
+    },
+  });
+  const post = (source: unknown) =>
+    handle(
+      new Request(url, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "handoff_preview",
+          source,
+          assigneeUserId: assignee,
+          filterHash: "a".repeat(64),
+        }),
+      }),
+    );
+  expect((await post({ owners: [], includeUnassigned: false })).status).toBe(400);
+  expect(calls).toEqual([]);
+  const ok = await post({ owners: [], includeUnassigned: true });
+  expect(ok.status).toBe(200);
+  expect(calls).toEqual([[actor, [], true, assignee, "a".repeat(64)]]);
+
+  const missing = createCrmAssignmentBulkHandler({
+    authorize: async () => actor,
+    preview: async () => operation(),
+    read: async () => operation(),
+    applyItem: async () => ({ entityId: ids[0]!, status: "succeeded", reasonCode: null }),
+    handoffPreview: async () => {
+      throw Object.assign(new Error("No records match this handoff source"), { code: "P0002" });
+    },
+  });
+  const response = await missing(
+    new Request(url, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "handoff_preview",
+        source: { owners: [], includeUnassigned: true },
+        assigneeUserId: assignee,
+        filterHash: "a".repeat(64),
+      }),
+    }),
+  );
+  expect(response.status).toBe(409);
+});

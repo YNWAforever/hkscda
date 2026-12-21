@@ -158,6 +158,8 @@ export type PledgeListSearch = {
   status?: PledgeStatus;
   proof?: "pending";
   q?: string;
+  owner?: "unassigned" | "user";
+  ownerUser?: string;
   page: number;
   pageSize: number;
 };

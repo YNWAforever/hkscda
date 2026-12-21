@@ -31,6 +31,7 @@ describe("crm schemas", () => {
       receiptNeeded: true,
       purpose: undefined,
       includeDeleted: false,
+      owner: undefined,
     });
   });
 
@@ -42,6 +43,22 @@ describe("crm schemas", () => {
 
     expect(parsed.receiptNeeded).toBeUndefined();
     expect(parsed.includeDeleted).toBe(false);
+  });
+
+  test("accepts an allowlisted owner filter and strips the user when not selecting one", () => {
+    const ownerUser = "11111111-2222-4333-8444-555555555555";
+    const assigned = supporterSearchSchema.parse({ owner: "user", ownerUser });
+    expect(assigned.owner).toBe("user");
+    expect(assigned.ownerUser).toBe(ownerUser);
+    const unassigned = supporterSearchSchema.parse({
+      owner: "unassigned",
+      ownerUser,
+    });
+    expect(unassigned.owner).toBe("unassigned");
+    expect("ownerUser" in unassigned).toBe(false);
+    expect(supporterSearchSchema.safeParse({ owner: "user" }).success).toBe(false);
+    expect(supporterSearchSchema.safeParse({ owner: "everyone" }).success).toBe(false);
+    expect(exportSearchSchema.parse({ owner: "user", ownerUser }).ownerUser).toBe(ownerUser);
   });
 
   test("rejects unsupported manual donation method", () => {

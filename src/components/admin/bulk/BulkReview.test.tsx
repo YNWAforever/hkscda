@@ -85,3 +85,27 @@ test("bulk review offers retry for remaining pending items and reports completio
   expect(complete).toContain("已沒有待處理項目");
   expect(complete).not.toContain("套用待處理項目");
 });
+
+test("bulk review keeps Apply wording when a fresh preview already lists skipped rows", () => {
+  const html = renderToStaticMarkup(
+    <BulkReview
+      title="Batch"
+      operationId="op1"
+      expiresAt="2099-09-28T01:00:00Z"
+      items={[
+        { entityId: "id1", status: "pending", reasonCode: null, before: "a", after: "b" },
+        {
+          entityId: "id2",
+          status: "skipped",
+          reasonCode: "source_changed",
+          before: "a",
+          after: "a",
+        },
+      ]}
+      busy={false}
+      onApply={() => {}}
+    />,
+  );
+  expect(html).toContain("套用待處理項目");
+  expect(html).not.toContain("重試待處理項目");
+});

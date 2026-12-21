@@ -19,17 +19,29 @@ export const pledgeStatusSchema = z.enum([
   "cancelled",
 ]);
 
-export const pledgeListSearchSchema = z.object({
-  status: pledgeStatusSchema.optional(),
-  proof: z.enum(["pending"]).optional(),
-  q: z
-    .string()
-    .trim()
-    .optional()
-    .transform((value) => value || undefined),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
-});
+export const pledgeListSearchSchema = z
+  .object({
+    status: pledgeStatusSchema.optional(),
+    proof: z.enum(["pending"]).optional(),
+    q: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    owner: z.enum(["unassigned", "user"]).optional(),
+    ownerUser: z.string().uuid().optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .superRefine((value, ctx) => {
+    if (value.owner === "user" && !value.ownerUser) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownerUser"],
+        message: "An owner is required for the owner filter",
+      });
+    }
+  });
 
 export const recordPledgePaymentSchema = z.object({
   idempotencyKey: z.string().uuid(),

@@ -60,6 +60,8 @@ export type PledgeListFilters = {
   q?: string;
   status?: string;
   proof?: string;
+  owner?: string;
+  ownerUser?: string;
   page?: number;
   pageSize?: number;
 };
@@ -78,10 +80,17 @@ export function buildPledgeListSearchParams(filters: PledgeListFilters) {
   const q = trimmed(filters.q);
   const status = trimmed(filters.status);
   const proof = trimmed(filters.proof);
+  const owner = trimmed(filters.owner);
+  const ownerUser = trimmed(filters.ownerUser);
 
   if (q) params.set("q", q);
   if (status) params.set("status", status);
   if (proof === "pending") params.set("proof", proof);
+  if (owner === "unassigned") params.set("owner", "unassigned");
+  if (owner === "user" && ownerUser) {
+    params.set("owner", "user");
+    params.set("ownerUser", ownerUser);
+  }
   params.set("page", String(normalizedPositiveInteger(filters.page, 1)));
   params.set("pageSize", String(normalizedPositiveInteger(filters.pageSize, 25)));
   return params;

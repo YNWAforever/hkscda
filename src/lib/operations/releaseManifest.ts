@@ -2012,4 +2012,47 @@ export const releaseManifest: SchemaRequirement[] = [
     returns: "jsonb",
     executeRoles: ["service_role"],
   },
+  {
+    kind: "function",
+    schema: "public",
+    name: "admin_team_coverage",
+    feature: "operations-team-coverage",
+    required: true,
+    arguments: "p_actor uuid",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
+    name: "create_adoption_assignment_handoff_preview",
+    feature: "operations-guided-handoff",
+    required: true,
+    arguments:
+      "p_actor uuid, p_source_owners uuid[], p_include_unassigned boolean, p_assignee uuid, p_status uuid, p_min_age_days integer, p_filter_hash text",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
+    name: "create_crm_assignment_handoff_preview",
+    feature: "operations-guided-handoff",
+    required: true,
+    arguments:
+      "p_actor uuid, p_source_owners uuid[], p_include_unassigned boolean, p_assignee uuid, p_filter_hash text",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
+  {
+    kind: "function",
+    schema: "public",
+    name: "create_sponsorship_followup_handoff_preview",
+    feature: "operations-guided-handoff",
+    required: true,
+    arguments:
+      "p_actor uuid, p_source_owners uuid[], p_include_unassigned boolean, p_assignee uuid, p_filter_hash text",
+    returns: "jsonb",
+    executeRoles: ["service_role"],
+  },
 ];

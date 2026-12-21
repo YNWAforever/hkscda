@@ -101,16 +101,27 @@ export const manualCaseIdentitySearchSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(25).catch(10),
 });
 
-export const caseSearchSchema = z.object({
-  q: optionalTrimmed,
-  owner: z.enum(["unassigned", "mine"]).optional(),
-  overdue: booleanSearch.optional(),
-  statusId: z.string().uuid().optional(),
-  animalType: optionalTrimmed,
-  openOnly: booleanSearch.default(false),
-  page: z.coerce.number().int().min(1).catch(1),
-  pageSize: z.coerce.number().int().min(1).max(100).catch(25),
-});
+export const caseSearchSchema = z
+  .object({
+    q: optionalTrimmed,
+    owner: z.enum(["unassigned", "mine", "user"]).optional(),
+    ownerUser: z.string().uuid().optional(),
+    overdue: booleanSearch.optional(),
+    statusId: z.string().uuid().optional(),
+    animalType: optionalTrimmed,
+    openOnly: booleanSearch.default(false),
+    page: z.coerce.number().int().min(1).catch(1),
+    pageSize: z.coerce.number().int().min(1).max(100).catch(25),
+  })
+  .superRefine((value, ctx) => {
+    if (value.owner === "user" && !value.ownerUser) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownerUser"],
+        message: "An owner is required for the owner filter",
+      });
+    }
+  });
 
 export const adopterSearchSchema = z.object({
   q: optionalTrimmed,

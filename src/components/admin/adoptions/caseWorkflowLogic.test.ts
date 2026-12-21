@@ -65,6 +65,18 @@ describe("finalisation safeguards", () => {
   });
 });
 
+describe("case list search params", () => {
+  test("builds an exact owner-user filter and drops it when no owner is chosen", () => {
+    const ownerUser = "11111111-2222-4333-8444-555555555555";
+    const params = buildCaseListSearchParams({ owner: "user", ownerUser, page: 1, pageSize: 25 });
+    expect(params.get("owner")).toBe("user");
+    expect(params.get("ownerUser")).toBe(ownerUser);
+    const cleared = buildCaseListSearchParams({ owner: "all", ownerUser, page: 1, pageSize: 25 });
+    expect(cleared.has("owner")).toBe(false);
+    expect(cleared.has("ownerUser")).toBe(false);
+  });
+});
+
 function status(overrides: Partial<CoordinatorStatus> = {}): CoordinatorStatus {
   return {
     id: "status-1",

@@ -39,7 +39,8 @@ const PAYMENT_PAGE_SIZES = ["10", "25", "50", "100"] as const;
 const ANIMAL_STATUSES = ["all", "available", "adopted", "fostered"] as const;
 const ANIMAL_ATTENTION = ["any", "photo", "framing", "profile", "publish"] as const;
 const ANIMAL_TYPES = ["all", "cat", "dog", "sponsor", "unknown"] as const;
-const CASE_OWNERS = ["all", "mine", "unassigned"] as const;
+const CASE_OWNERS = ["all", "mine", "unassigned", "user"] as const;
+const OWNER_FILTERS = ["all", "unassigned", "user"] as const;
 const CASE_PAGE_SIZES = ["10", "25", "50"] as const;
 const SUPPORTER_ROLES = ["donor", "adopter", "volunteer", "foster"] as const;
 const PIPELINE_PAGE_SIZES = ["10", "25", "50"] as const;
@@ -117,6 +118,7 @@ export const SAVED_VIEW_DEFINITIONS: Record<SavedViewScreen, SavedViewDefinition
     queryStorageKey: "adoption-cases",
     params: {
       owner: CASE_OWNERS,
+      ownerUser: UUID,
       overdue: ["true"],
       status: UUID,
       animal: ANIMAL_TYPES,
@@ -128,7 +130,7 @@ export const SAVED_VIEW_DEFINITIONS: Record<SavedViewScreen, SavedViewDefinition
     area: "supporters",
     baseHref: "/admin/supporters",
     queryStorageKey: "supporters",
-    params: { role: SUPPORTER_ROLES },
+    params: { role: SUPPORTER_ROLES, owner: OWNER_FILTERS, ownerUser: UUID },
   },
   "coordinator-animals": {
     area: "animals",
@@ -172,6 +174,8 @@ export const SAVED_VIEW_DEFINITIONS: Record<SavedViewScreen, SavedViewDefinition
     params: {
       status: PLEDGE_STATUSES,
       proof: ["all", "pending"],
+      owner: OWNER_FILTERS,
+      ownerUser: UUID,
       pageSize: PIPELINE_PAGE_SIZES,
     },
   },
