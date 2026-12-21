@@ -123,6 +123,7 @@ import { Route as ApiAdminSetupHealthRouteImport } from './routes/api/admin/setu
 import { Route as ApiAdminSetupHistoryRouteImport } from './routes/api/admin/setup-history'
 import { Route as ApiAdminSupportersRouteImport } from './routes/api/admin/supporters'
 import { Route as ApiAdminTaskOverviewRouteImport } from './routes/api/admin/task-overview'
+import { Route as ApiAdminTeamCoverageRouteImport } from './routes/api/admin/team-coverage'
 import { Route as ApiAdoptionApplicationsRouteImport } from './routes/api/adoption/applications'
 import { Route as ApiDocumentsAssetIdRouteImport } from './routes/api/documents/$assetId'
 import { Route as ApiHelpSearchGapRouteImport } from './routes/api/help/search-gap'
@@ -914,6 +915,11 @@ const ApiAdminSupportersRoute = ApiAdminSupportersRouteImport.update({
 const ApiAdminTaskOverviewRoute = ApiAdminTaskOverviewRouteImport.update({
   id: '/api/admin/task-overview',
   path: '/api/admin/task-overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminTeamCoverageRoute = ApiAdminTeamCoverageRouteImport.update({
+  id: '/api/admin/team-coverage',
+  path: '/api/admin/team-coverage',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdoptionApplicationsRoute = ApiAdoptionApplicationsRouteImport.update({
@@ -2211,6 +2217,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
+  '/api/admin/team-coverage': typeof ApiAdminTeamCoverageRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
   '/api/documents/$assetId': typeof ApiDocumentsAssetIdRoute
   '/api/help/search-gap': typeof ApiHelpSearchGapRoute
@@ -2532,6 +2539,7 @@ export interface FileRoutesByTo {
   '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
+  '/api/admin/team-coverage': typeof ApiAdminTeamCoverageRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
   '/api/documents/$assetId': typeof ApiDocumentsAssetIdRoute
   '/api/help/search-gap': typeof ApiHelpSearchGapRoute
@@ -2855,6 +2863,7 @@ export interface FileRoutesById {
   '/api/admin/setup-history': typeof ApiAdminSetupHistoryRoute
   '/api/admin/supporters': typeof ApiAdminSupportersRouteWithChildren
   '/api/admin/task-overview': typeof ApiAdminTaskOverviewRoute
+  '/api/admin/team-coverage': typeof ApiAdminTeamCoverageRoute
   '/api/adoption/applications': typeof ApiAdoptionApplicationsRouteWithChildren
   '/api/documents/$assetId': typeof ApiDocumentsAssetIdRoute
   '/api/help/search-gap': typeof ApiHelpSearchGapRoute
@@ -3179,6 +3188,7 @@ export interface FileRouteTypes {
     | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
+    | '/api/admin/team-coverage'
     | '/api/adoption/applications'
     | '/api/documents/$assetId'
     | '/api/help/search-gap'
@@ -3500,6 +3510,7 @@ export interface FileRouteTypes {
     | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
+    | '/api/admin/team-coverage'
     | '/api/adoption/applications'
     | '/api/documents/$assetId'
     | '/api/help/search-gap'
@@ -3822,6 +3833,7 @@ export interface FileRouteTypes {
     | '/api/admin/setup-history'
     | '/api/admin/supporters'
     | '/api/admin/task-overview'
+    | '/api/admin/team-coverage'
     | '/api/adoption/applications'
     | '/api/documents/$assetId'
     | '/api/help/search-gap'
@@ -4115,6 +4127,7 @@ export interface RootRouteChildren {
   ApiAdminSetupHistoryRoute: typeof ApiAdminSetupHistoryRoute
   ApiAdminSupportersRoute: typeof ApiAdminSupportersRouteWithChildren
   ApiAdminTaskOverviewRoute: typeof ApiAdminTaskOverviewRoute
+  ApiAdminTeamCoverageRoute: typeof ApiAdminTeamCoverageRoute
   ApiAdoptionApplicationsRoute: typeof ApiAdoptionApplicationsRouteWithChildren
   ApiDocumentsAssetIdRoute: typeof ApiDocumentsAssetIdRoute
   ApiHelpSearchGapRoute: typeof ApiHelpSearchGapRoute
@@ -5028,6 +5041,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/task-overview'
       fullPath: '/api/admin/task-overview'
       preLoaderRoute: typeof ApiAdminTaskOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/team-coverage': {
+      id: '/api/admin/team-coverage'
+      path: '/api/admin/team-coverage'
+      fullPath: '/api/admin/team-coverage'
+      preLoaderRoute: typeof ApiAdminTeamCoverageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/adoption/applications': {
@@ -7384,6 +7404,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminSetupHistoryRoute: ApiAdminSetupHistoryRoute,
   ApiAdminSupportersRoute: ApiAdminSupportersRouteWithChildren,
   ApiAdminTaskOverviewRoute: ApiAdminTaskOverviewRoute,
+  ApiAdminTeamCoverageRoute: ApiAdminTeamCoverageRoute,
   ApiAdoptionApplicationsRoute: ApiAdoptionApplicationsRouteWithChildren,
   ApiDocumentsAssetIdRoute: ApiDocumentsAssetIdRoute,
   ApiHelpSearchGapRoute: ApiHelpSearchGapRoute,

@@ -12,6 +12,9 @@ import { STAT_UNAVAILABLE } from "../LoadFailure";
 import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusPill } from "../StatusBadge";
 import { TablePager } from "../TablePager";
+import { OwnerFilterSelect } from "../operations/OwnerFilterSelect";
+import { ownerFilterCopy } from "../operations/ownerFilterCopy";
+import { useCoverageOwners } from "../operations/useCoverageOwners";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
@@ -52,18 +55,22 @@ export function PledgeReviewLane() {
   const copy = pageCopy.pledgeReview;
   const lane = useAdminCopy(pledgeLaneCopy);
   const format = useAdminCopy(sponsorshipFormatCopy);
+  const ownerCopy = useAdminCopy(ownerFilterCopy);
   const listState = useListQueryState({
     key: "sponsorship-pledges",
     initialFilters: {
       status: "all" as PledgeStatus | "all",
       proof: "all" as PledgeFilters["proof"],
+      owner: "all" as const,
+      ownerUser: "",
       pageSize: 25 as PledgeFilters["pageSize"],
     },
     routeState: PLEDGE_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
-  const { status, proof, pageSize } = filters;
+  const { status, proof, owner, ownerUser, pageSize } = filters;
   const identity = useQuery(adminIdentityQueryOptions());
+  const coverageOwners = useCoverageOwners(identity.data?.admin, "sponsorship");
   const canAssign = identity.data?.admin.role === "staff" || identity.data?.admin.role === "admin";
   const reviewTrigger = useRef<HTMLElement | null>(null);
   const [selectedPledgeId, setSelectedPledgeId] = useState<string | null>(null);
@@ -71,7 +78,7 @@ export function PledgeReviewLane() {
   const [selectedScope, setSelectedScope] = useState("");
   const [selectionBusy, setSelectionBusy] = useState(false);
   const [selectionError, setSelectionError] = useState<SelectionError | null>(null);
-  const filterKey = JSON.stringify([query, status, proof]);
+  const filterKey = JSON.stringify([query, status, proof, owner, ownerUser]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
   const selectionScope = useRef({ filterKey, generation: 0 });
   if (selectionScope.current.filterKey !== filterKey)
@@ -98,10 +105,12 @@ export function PledgeReviewLane() {
         q: query,
         status: status === "all" ? "" : status,
         proof: proof === "all" ? "" : proof,
+        owner: owner === "all" ? "" : owner,
+        ownerUser: owner === "user" ? ownerUser : "",
         page,
         pageSize,
       }),
-    [page, pageSize, proof, query, status],
+    [owner, ownerUser, page, pageSize, proof, query, status],
   );
 
   const { data, error, isLoading, isFetching, refetch } = useQuery<PledgeListResponse, Error>({
@@ -158,6 +167,8 @@ export function PledgeReviewLane() {
           q: query,
           status: "needs_followup",
           proof: proof === "all" ? "" : proof,
+          owner: owner === "all" ? "" : owner,
+          ownerUser: owner === "user" ? ownerUser : "",
           page: nextPage,
           pageSize: limit,
         });
@@ -311,7 +322,7 @@ export function PledgeReviewLane() {
   return (
     <div className="space-y-5">
       <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="grid gap-3 p-4 lg:grid-cols-[minmax(260px,1fr)_220px_220px]">
+        <div className="grid gap-3 p-4 lg:grid-cols-[minmax(240px,1fr)_200px_180px_200px]">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
@@ -351,6 +362,23 @@ export function PledgeReviewLane() {
               <SelectItem value="pending">{lane.pendingProofs}</SelectItem>
             </SelectContent>
           </Select>
+          <OwnerFilterSelect
+            label={ownerCopy.label}
+            value={owner === "user" ? ownerUser : owner}
+            onChange={(value) => {
+              if (value === "all" || value === "unassigned") {
+                changeFilter({ owner: value, ownerUser: "" });
+              } else {
+                changeFilter({ owner: "user", ownerUser: value });
+              }
+            }}
+            owners={coverageOwners}
+            allLabel={ownerCopy.allOwners}
+            includeUnassigned
+            unassignedLabel={ownerCopy.unassigned}
+            fallbackLabel={ownerCopy.selectedOwner}
+            className="h-9"
+          />
         </div>
       </section>
       <SavedFilterControls
@@ -367,6 +395,8 @@ export function PledgeReviewLane() {
             PLEDGE_ROUTE.read(new URLSearchParams(preset), {
               status: "all",
               proof: "all",
+              owner: "all",
+              ownerUser: "",
               pageSize: 25,
             }).filters,
           );

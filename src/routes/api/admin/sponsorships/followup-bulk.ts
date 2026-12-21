@@ -29,6 +29,13 @@ export type SponsorshipFollowupBulkOperation = {
   }>;
 };
 
+const handoffSourceSchema = z
+  .object({
+    owners: z.array(z.string().uuid()).max(1000),
+    includeUnassigned: z.boolean(),
+  })
+  .strict()
+  .refine((source) => source.includeUnassigned || source.owners.length > 0);
 const commandSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("preview"),
@@ -40,6 +47,14 @@ const commandSchema = z.discriminatedUnion("action", [
     assigneeUserId: z.string().uuid(),
     filterHash: z.string().regex(/^[0-9a-f]{64}$/),
   }),
+  z
+    .object({
+      action: z.literal("handoff_preview"),
+      source: handoffSourceSchema,
+      assigneeUserId: z.string().uuid(),
+      filterHash: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .strict(),
   z.object({ action: z.literal("apply"), operationId: z.string().uuid() }),
 ]);
 
@@ -48,6 +63,13 @@ type Dependencies = {
   preview: (
     actor: string,
     ids: string[],
+    assigneeUserId: string,
+    filterHash: string,
+  ) => Promise<SponsorshipFollowupBulkOperation>;
+  handoffPreview?: (
+    actor: string,
+    sourceOwners: string[],
+    includeUnassigned: boolean,
     assigneeUserId: string,
     filterHash: string,
   ) => Promise<SponsorshipFollowupBulkOperation>;
@@ -77,6 +99,24 @@ export function createSponsorshipFollowupBulkHandler(deps: Dependencies) {
           { headers },
         );
       }
+      if (command.action === "handoff_preview") {
+        if (!deps.handoffPreview) {
+          return Response.json(
+            { error: "Bulk operation temporarily unavailable" },
+            { status: 503, headers },
+          );
+        }
+        return Response.json(
+          await deps.handoffPreview(
+            actor,
+            command.source.owners,
+            command.source.includeUnassigned,
+            command.assigneeUserId,
+            command.filterHash,
+          ),
+          { headers },
+        );
+      }
       const operation = await deps.read(actor, command.operationId);
       for (const item of operation.items.filter((row) => row.status === "pending").slice(0, 25)) {
         await deps.applyItem(actor, command.operationId, item.entityId);
@@ -96,6 +136,11 @@ export function createSponsorshipFollowupBulkHandler(deps: Dependencies) {
         return Response.json({ error: "Invalid bulk request" }, { status: 400, headers });
       if (code === "P0001")
         return Response.json({ error: "Preview expired" }, { status: 409, headers });
+      if (code === "P0002")
+        return Response.json(
+          { error: "No records match this handoff source" },
+          { status: 409, headers },
+        );
       console.error("Sponsorship follow-up bulk request failed");
       return Response.json(
         { error: "Bulk operation temporarily unavailable" },
@@ -123,6 +168,14 @@ function liveHandler(request: Request) {
       rpc("create_sponsorship_followup_bulk_preview", {
         p_actor: actor,
         p_ids: ids,
+        p_assignee: assigneeUserId,
+        p_filter_hash: filterHash,
+      }),
+    handoffPreview: (actor, sourceOwners, includeUnassigned, assigneeUserId, filterHash) =>
+      rpc("create_sponsorship_followup_handoff_preview", {
+        p_actor: actor,
+        p_source_owners: sourceOwners,
+        p_include_unassigned: includeUnassigned,
         p_assignee: assigneeUserId,
         p_filter_hash: filterHash,
       }),

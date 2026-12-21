@@ -46,6 +46,27 @@ describe("saved view presets", () => {
     ).toBe("owner=unassigned&overdue=true");
     expect(
       sanitizeSavedViewPreset(
+        "adoption-cases",
+        "owner=user&ownerUser=00000000-0000-4000-8000-000000000001&overdue=true&q=private",
+      ),
+    ).toBe("owner=user&ownerUser=00000000-0000-4000-8000-000000000001&overdue=true");
+    expect(
+      sanitizeSavedViewPreset("adoption-cases", "owner=user&ownerUser=not-a-uuid&overdue=true"),
+    ).toBe("owner=user&overdue=true");
+    expect(
+      sanitizeSavedViewPreset(
+        "supporters",
+        "owner=user&ownerUser=00000000-0000-4000-8000-000000000001&q=private",
+      ),
+    ).toBe("owner=user&ownerUser=00000000-0000-4000-8000-000000000001");
+    expect(
+      sanitizeSavedViewPreset(
+        "sponsorship-pledges",
+        "status=needs_followup&owner=unassigned&q=private",
+      ),
+    ).toBe("status=needs_followup&owner=unassigned");
+    expect(
+      sanitizeSavedViewPreset(
         "coordinator-animals",
         "status=available&positionId=not-a-uuid&type=cat&groupBy=position",
       ),

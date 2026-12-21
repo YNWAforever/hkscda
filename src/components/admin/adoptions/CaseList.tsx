@@ -24,6 +24,9 @@ import { LoadFailure, STAT_UNAVAILABLE } from "../LoadFailure";
 import { SavedFilterControls } from "../SavedFilterControls";
 import { StatusBadge } from "../StatusBadge";
 import { TablePager } from "../TablePager";
+import { OwnerFilterSelect } from "../operations/OwnerFilterSelect";
+import { ownerFilterCopy } from "../operations/ownerFilterCopy";
+import { useCoverageOwners } from "../operations/useCoverageOwners";
 import { coordinatorStatusesQuery } from "./coordinatorStatusesQuery";
 import { fetchCoordinatorJson } from "./api";
 import {
@@ -81,16 +84,18 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
   const copy = pageCopy.caseList;
   const selection = useAdminCopy(caseSelectionCopy);
   const format = useAdminCopy(adoptionFormatCopy);
+  const ownerCopy = useAdminCopy(ownerFilterCopy);
   const listState = useListQueryState<CaseFilters>({
     key: "adoption-cases",
     initialFilters: CASE_FILTER_DEFAULTS,
     routeState: CASE_ROUTE,
   });
   const { query, page, setPage, filters, changeFilter } = listState;
-  const { statusId, animalType, openOnly, pageSize, owner, overdue } = filters;
+  const { statusId, animalType, openOnly, pageSize, owner, ownerUser, overdue } = filters;
   const identity = useQuery(adminIdentityQueryOptions());
   const isAdmin = identity.data?.admin.role === "admin";
   const actor = identity.data?.admin.authUserId;
+  const coverageOwners = useCoverageOwners(identity.data?.admin, "adoption");
   const [assigning, setAssigning] = useState<{
     item: AdoptionCaseSummary;
     actor: string;
@@ -120,6 +125,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
     openOnly,
     minAgeDays,
     owner,
+    ownerUser,
     overdue,
   ]);
   const effectiveSelectedIds = selectedScope === filterKey ? selectedIds : [];
@@ -152,6 +158,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
       buildCaseListSearchParams({
         q: query,
         owner,
+        ownerUser: owner === "user" ? ownerUser : "",
         overdue,
         statusId: statusId === "all" ? "" : statusId,
         animalType: animalType === "all" ? "" : animalType,
@@ -159,7 +166,7 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         page,
         pageSize,
       }),
-    [animalType, openOnly, page, pageSize, query, statusId, owner, overdue],
+    [animalType, openOnly, page, pageSize, query, statusId, owner, ownerUser, overdue],
   );
 
   const { data, error, isLoading, isFetching, refetch } = useQuery<CaseListResponse, Error>({
@@ -440,32 +447,51 @@ export function CaseList({ bulkInitiallyOpen = false }: { bulkInitiallyOpen?: bo
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label={selection.owner}>
-        {(["all", "unassigned", "mine"] as const).map((scope) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label={selection.owner}>
+          {(["all", "unassigned", "mine"] as const).map((scope) => (
+            <Button
+              key={scope}
+              type="button"
+              variant={scope === owner ? "default" : "outline"}
+              aria-pressed={owner === scope}
+              onClick={() => {
+                setNotice("");
+                changeFilter({ owner: scope, ownerUser: "" });
+              }}
+            >
+              {selection[scope]}
+            </Button>
+          ))}
           <Button
-            key={scope}
             type="button"
-            variant={scope === owner ? "default" : "outline"}
-            aria-pressed={owner === scope}
+            variant={overdue ? "default" : "outline"}
+            aria-pressed={overdue}
             onClick={() => {
               setNotice("");
-              changeFilter({ owner: scope });
+              changeFilter({ overdue: !overdue });
             }}
           >
-            {selection[scope]}
+            {selection.overdue}
           </Button>
-        ))}
-        <Button
-          type="button"
-          variant={overdue ? "default" : "outline"}
-          aria-pressed={overdue}
-          onClick={() => {
+        </div>
+        <OwnerFilterSelect
+          label={ownerCopy.label}
+          value={owner === "user" ? ownerUser : "__any"}
+          onChange={(value) => {
             setNotice("");
-            changeFilter({ overdue: !overdue });
+            if (value === "__any") {
+              if (owner === "user") changeFilter({ owner: "all", ownerUser: "" });
+              return;
+            }
+            changeFilter({ owner: "user", ownerUser: value });
           }}
-        >
-          {selection.overdue}
-        </Button>
+          owners={coverageOwners}
+          allLabel={ownerCopy.allOwners}
+          emptyOption={{ value: "__any", label: ownerCopy.specificOwner }}
+          fallbackLabel={ownerCopy.selectedOwner}
+          className="h-11 w-56"
+        />
       </div>
       <SavedFilterControls
         screen="adoption-cases"

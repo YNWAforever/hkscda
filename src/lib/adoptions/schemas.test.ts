@@ -61,11 +61,20 @@ describe("adoption coordinator schemas", () => {
   test("normalizes case search defaults", () => {
     expect(caseSearchSchema.parse({ q: " Ada ", page: "0", pageSize: "500" })).toEqual({
       q: "Ada",
+      owner: undefined,
+      ownerUser: undefined,
       animalType: undefined,
       openOnly: false,
       page: 1,
       pageSize: 25,
     });
+  });
+
+  test("accepts an allowlisted owner filter and requires the owner when filtering by one", () => {
+    const ownerUser = "11111111-2222-4333-8444-555555555555";
+    expect(caseSearchSchema.parse({ owner: "user", ownerUser }).ownerUser).toBe(ownerUser);
+    expect(caseSearchSchema.safeParse({ owner: "user" }).success).toBe(false);
+    expect(caseSearchSchema.safeParse({ owner: "someone-else" }).success).toBe(false);
   });
 
   test("parses open-only search filters safely", () => {

@@ -339,6 +339,9 @@ jobs:
       - name: Run reviewed volunteer shift transaction test
         run: docker exec -i supabase_db_hkscda psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/volunteer_reviewed_shift.sql
 
+      - name: Run team coverage and guided handoff transaction test
+        run: docker exec -i supabase_db_hkscda psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/team_coverage_and_handoff.sql
+
       - name: Run Task11 finance callback transaction tests
         run: bun test --timeout 15000 src/lib/donations/financeCallbackForward.database.test.ts
         env:

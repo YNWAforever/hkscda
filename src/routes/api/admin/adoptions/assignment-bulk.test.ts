@@ -136,3 +136,80 @@ test("adoption assignment bulk rejects malformed and oversized JSON without muta
   }
   expect(mutations).toBe(0);
 });
+
+test("adoption handoff preview maps the source, refuses an empty source and reports no matches", async () => {
+  const calls: unknown[][] = [];
+  const status = "55555555-5555-4555-8555-555555555555";
+  const operation = (): AdoptionAssignmentBulkOperation => ({
+    operationId: op,
+    assigneeUserId: assignee,
+    statusId: status,
+    minAgeDays: 0,
+    filterHash: "a".repeat(64),
+    createdAt: "2026-12-21",
+    expiresAt: "2099-12-21",
+    state: "queued",
+    items: [],
+  });
+  const handle = createAdoptionAssignmentBulkHandler({
+    authorize: async () => actor,
+    preview: async () => {
+      throw new Error("unexpected");
+    },
+    read: async () => operation(),
+    applyItem: async () => {
+      throw new Error("unexpected");
+    },
+    handoffPreview: async (...args) => {
+      calls.push(args);
+      return operation();
+    },
+  });
+  const post = (source: unknown) =>
+    handle(
+      new Request(url, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "handoff_preview",
+          source,
+          assigneeUserId: assignee,
+          statusId: status,
+          minAgeDays: 0,
+          filterHash: "a".repeat(64),
+        }),
+      }),
+    );
+  expect((await post({ owners: [], includeUnassigned: false })).status).toBe(400);
+  expect(calls).toEqual([]);
+  const ok = await post({ owners: [actor], includeUnassigned: true });
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get("cache-control")).toBe("no-store");
+  expect(calls).toEqual([[actor, [actor], true, assignee, status, 0, "a".repeat(64)]]);
+
+  const missing = createAdoptionAssignmentBulkHandler({
+    authorize: async () => actor,
+    preview: async () => operation(),
+    read: async () => operation(),
+    applyItem: async () => ({ entityId: ids[0]!, status: "succeeded", reasonCode: null }),
+    handoffPreview: async () => {
+      throw Object.assign(new Error("No records match this handoff source"), { code: "P0002" });
+    },
+  });
+  expect(
+    (
+      await missing(
+        new Request(url, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "handoff_preview",
+            source: { owners: [actor], includeUnassigned: false },
+            assigneeUserId: assignee,
+            statusId: status,
+            minAgeDays: 0,
+            filterHash: "a".repeat(64),
+          }),
+        }),
+      )
+    ).status,
+  ).toBe(409);
+});

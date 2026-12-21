@@ -1997,6 +1997,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
           if (input.openOnly) query = query.is("closed_at", null);
           if (input.owner === "unassigned") query = query.is("assigned_to", null);
           if (input.owner === "mine") query = query.eq("assigned_to", input.ownerUserId!);
+          if (input.owner === "user") query = query.eq("assigned_to", input.ownerUser!);
           if (input.overdue)
             query = query.is("overdue.completed_at", null).lt("overdue.due_at", asOf);
           if (input.q) {
@@ -2044,6 +2045,7 @@ export function createSupabaseAdoptionCoordinatorRepository(
       if (input.openOnly) query = query.is("closed_at", null);
       if (input.owner === "unassigned") query = query.is("assigned_to", null);
       if (input.owner === "mine") query = query.eq("assigned_to", input.ownerUserId!);
+      if (input.owner === "user") query = query.eq("assigned_to", input.ownerUser!);
       if (input.overdue)
         query = query.is("overdue.completed_at", null).lt("overdue.due_at", clock().toISOString());
       if (input.q) {

@@ -107,19 +107,37 @@ const supporterSearchObject = z.object({
   receiptNeeded: booleanSearch,
   purpose: z.enum(donationPurposes).optional(),
   includeDeleted: booleanSearch,
+  owner: z.enum(["unassigned", "user"]).optional(),
+  ownerUser: z.string().uuid().optional(),
 });
 
-export const supporterSearchSchema = supporterSearchObject.transform((value) => ({
-  ...value,
-  includeDeleted: value.includeDeleted ?? false,
-}));
+function normalizeOwnerFilter<T extends { owner?: "unassigned" | "user"; ownerUser?: string }>(
+  value: T,
+  ctx: z.RefinementCtx,
+): T {
+  if (value.owner === "user") {
+    if (!value.ownerUser) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownerUser"],
+        message: "An owner is required for the owner filter",
+      });
+    }
+    return value;
+  }
+  const next = { ...value };
+  delete next.ownerUser;
+  return next;
+}
+
+export const supporterSearchSchema = supporterSearchObject
+  .transform((value) => ({ ...value, includeDeleted: value.includeDeleted ?? false }))
+  .transform((value, ctx) => normalizeOwnerFilter(value, ctx));
 
 export const exportSearchSchema = supporterSearchObject
   .omit({ page: true, pageSize: true })
-  .transform((value) => ({
-    ...value,
-    includeDeleted: value.includeDeleted ?? false,
-  }));
+  .transform((value) => ({ ...value, includeDeleted: value.includeDeleted ?? false }))
+  .transform((value, ctx) => normalizeOwnerFilter(value, ctx));
 
 export const supporterInputSchema = z.object({
   name: z.string().trim().min(1).max(120),

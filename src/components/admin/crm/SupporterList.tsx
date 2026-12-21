@@ -41,6 +41,9 @@ import { contactFormatCopy, supporterAssignmentCopy, tagBulkCopy } from "./bulkC
 import { CrmTagBulkPanel } from "./CrmTagBulkPanel";
 import { CrmAssignmentBulkPanel } from "./CrmAssignmentBulkPanel";
 import { CrmContactFormatPreviewPanel } from "./CrmContactFormatPreviewPanel";
+import { OwnerFilterSelect } from "../operations/OwnerFilterSelect";
+import { ownerFilterCopy } from "../operations/ownerFilterCopy";
+import { useCoverageOwners } from "../operations/useCoverageOwners";
 
 type SupporterListResponse = {
   supporters: SupporterSummary[];
@@ -50,17 +53,33 @@ type SupporterListResponse = {
 /** Keep the cause so a visible selection error follows the active language. */
 type SelectionError = { code: "too_many" } | { code: "lock_failed"; cause: unknown };
 
-type SupporterFilters = { roleFilter: SupporterRole | "all" };
+type SupporterFilters = {
+  roleFilter: SupporterRole | "all";
+  owner: "all" | "unassigned" | "user";
+  ownerUser: string;
+};
+
+const OWNER_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SUPPORTER_ROUTE: ListRouteState<SupporterFilters> = {
   key: "supporters",
   read(params) {
     const role = params.get("role");
+    const owner = params.get("owner");
+    const ownerUser = params.get("ownerUser");
+    const ownerFilter: SupporterFilters["owner"] =
+      owner === "user" && ownerUser && OWNER_USER_ID.test(ownerUser)
+        ? "user"
+        : owner === "unassigned"
+          ? "unassigned"
+          : "all";
     return {
       filters: {
         roleFilter: supporterRoles.includes(role as SupporterRole)
           ? (role as SupporterRole)
           : "all",
+        owner: ownerFilter,
+        ownerUser: ownerFilter === "user" ? (ownerUser ?? "") : "",
       },
       page: parseListPage(params.get("page")),
     };
@@ -68,6 +87,10 @@ const SUPPORTER_ROUTE: ListRouteState<SupporterFilters> = {
   write(params, filters, page) {
     if (filters.roleFilter === "all") params.delete("role");
     else params.set("role", filters.roleFilter);
+    if (filters.owner === "all") params.delete("owner");
+    else params.set("owner", filters.owner);
+    if (filters.owner === "user" && filters.ownerUser) params.set("ownerUser", filters.ownerUser);
+    else params.delete("ownerUser");
     if (page === 1) params.delete("page");
     else params.set("page", String(page));
   },
@@ -83,18 +106,25 @@ export function SupporterList() {
   const assignmentBulk = useAdminCopy(supporterAssignmentCopy);
   const formatBulk = useAdminCopy(contactFormatCopy);
   const format = useAdminCopy(crmFormatCopy);
+  const ownerCopy = useAdminCopy(ownerFilterCopy);
   const listState = useListQueryState({
     key: "supporters",
-    initialFilters: { roleFilter: "all" as SupporterRole | "all" },
+    initialFilters: {
+      roleFilter: "all" as SupporterRole | "all",
+      owner: "all" as const,
+      ownerUser: "",
+    },
     routeState: SUPPORTER_ROUTE,
   });
   const { page, setPage, query, filters, changeFilter } = listState;
   const roleFilter = filters.roleFilter;
+  const { owner, ownerUser } = filters;
+  const coverageOwners = useCoverageOwners(identity?.admin, "supporter");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedScope, setSelectedScope] = useState("");
   const [selectionError, setSelectionError] = useState<SelectionError | null>(null);
   const [bulkAction, setBulkAction] = useState("tag");
-  const selectionScope = JSON.stringify([query, roleFilter]);
+  const selectionScope = JSON.stringify([query, roleFilter, owner, ownerUser]);
   const effectiveSelectedIds = selectedScope === selectionScope ? selectedIds : [];
   const { selectionBusy, collectSelection } = useBulkSelectionRequest(selectionScope);
   useEffect(() => {
@@ -105,13 +135,19 @@ export function SupporterList() {
   const search = new URLSearchParams({ page: String(page), pageSize: "25" });
   if (query) search.set("q", query);
   if (roleFilter !== "all") search.set("role", roleFilter);
+  if (owner !== "all") search.set("owner", owner);
+  if (owner === "user" && ownerUser) search.set("ownerUser", ownerUser);
   const roleLabels = copy.roleLabels as Record<SupporterRole, string>;
   const detailSearch = {
     ...(roleFilter !== "all" ? { role: roleFilter } : {}),
+    ...(owner !== "all" ? { owner } : {}),
+    ...(owner === "user" && ownerUser ? { ownerUser } : {}),
     ...(page > 1 ? { page } : {}),
   };
   const listParams = new URLSearchParams();
   if (roleFilter !== "all") listParams.set("role", roleFilter);
+  if (owner !== "all") listParams.set("owner", owner);
+  if (owner === "user" && ownerUser) listParams.set("ownerUser", ownerUser);
   if (page > 1) listParams.set("page", String(page));
   const listHref = recordListHref(
     "supporters",
@@ -384,6 +420,23 @@ export function SupporterList() {
             ))}
           </SelectContent>
         </Select>
+        <OwnerFilterSelect
+          label={ownerCopy.label}
+          value={owner === "user" ? ownerUser : owner}
+          onChange={(value) => {
+            if (value === "all" || value === "unassigned") {
+              changeFilter({ owner: value, ownerUser: "" });
+            } else {
+              changeFilter({ owner: "user", ownerUser: value });
+            }
+          }}
+          owners={coverageOwners}
+          allLabel={ownerCopy.allOwners}
+          includeUnassigned
+          unassignedLabel={ownerCopy.unassigned}
+          fallbackLabel={ownerCopy.selectedOwner}
+          className="sm:w-56"
+        />
       </div>
       <SavedFilterControls
         screen="supporters"
@@ -398,6 +451,8 @@ export function SupporterList() {
           changeFilter(
             SUPPORTER_ROUTE.read(new URLSearchParams(preset), {
               roleFilter: "all",
+              owner: "all",
+              ownerUser: "",
             }).filters,
           );
         }}

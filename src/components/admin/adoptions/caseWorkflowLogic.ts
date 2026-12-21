@@ -5,7 +5,8 @@ import type {
 } from "../../../lib/adoptions/types";
 
 export type CaseListFilters = {
-  owner?: "all" | "mine" | "unassigned";
+  owner?: "all" | "mine" | "unassigned" | "user";
+  ownerUser?: string;
   overdue?: boolean;
   q?: string;
   statusId?: string;
@@ -52,7 +53,12 @@ export function buildCaseListSearchParams(filters: CaseListFilters) {
   if (statusId) params.set("statusId", statusId);
   if (animalType && animalType !== "all") params.set("animalType", animalType);
   if (filters.openOnly) params.set("openOnly", "true");
-  if (filters.owner && filters.owner !== "all") params.set("owner", filters.owner);
+  if (filters.owner === "user" && trimmed(filters.ownerUser)) {
+    params.set("owner", "user");
+    params.set("ownerUser", trimmed(filters.ownerUser));
+  } else if (filters.owner && filters.owner !== "all" && filters.owner !== "user") {
+    params.set("owner", filters.owner);
+  }
   if (filters.overdue) params.set("overdue", "true");
   params.set("page", String(normalizedPositiveInteger(filters.page, 1)));
   params.set("pageSize", String(normalizedPositiveInteger(filters.pageSize, 25)));
