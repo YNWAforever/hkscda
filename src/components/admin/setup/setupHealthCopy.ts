@@ -31,6 +31,7 @@ export type SetupHealthCopy = {
   sections: Record<SetupHealthSectionId, string>;
   checks: Record<SetupHealthConfigCheckId, { label: string; guidance: string }>;
   owners: Record<SetupHealthCheckId, string>;
+  guides: Record<SetupHealthCheckId, SetupHealthGuide>;
   needsAttention: {
     heading: string;
     description: string;
@@ -38,6 +39,7 @@ export type SetupHealthCopy = {
     emptyDetail: string;
     ownerLabel: string;
     unavailableNote: string;
+    guideSummary: string;
   };
   information: { heading: string };
   healthy: { summary: (count: number) => string };
@@ -48,6 +50,9 @@ export type SetupHealthCopy = {
   actions: {
     open: string;
     openLabel: (label: string) => string;
+    recheck: string;
+    rechecking: string;
+    rechecked: string;
   };
   settings: {
     heading: string;
@@ -85,6 +90,19 @@ export type SetupHealthCopy = {
       volunteerPolicy: (reference: string) => string;
     };
   };
+};
+
+export type SetupHealthGuideOverride = {
+  steps: readonly string[];
+  note?: string;
+  owner?: string;
+};
+
+export type SetupHealthGuide = {
+  steps: readonly string[];
+  note?: string;
+  owner?: string;
+  byRole?: Partial<Record<AdminRole, SetupHealthGuideOverride>>;
 };
 
 export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
@@ -143,12 +161,12 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     owners: {
       animal_missing_photo: "職員或管理員",
       media_failed: "職員或管理員",
-      adoption_unassigned: "職員或管理員",
+      adoption_unassigned: "管理員（分派）",
       followup_overdue: "職員或管理員",
       payment_pending: "司庫或管理員",
       delivery_attention: "司庫或管理員",
-      sponsorship_proof_pending: "司庫或管理員",
-      sponsorship_followup: "司庫或管理員",
+      sponsorship_proof_pending: "職員或管理員",
+      sponsorship_followup: "職員或管理員",
       content_drafts: "職員或管理員",
       content_expired: "職員或管理員",
       volunteer_pending: "職員或管理員",
@@ -156,7 +174,182 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       adoption_statuses: "管理員",
       volunteer_policy: "管理員",
       volunteer_generation: "管理員",
-      volunteer_job: "職員或管理員",
+      volunteer_job: "管理員",
+    },
+    guides: {
+      animal_missing_photo: {
+        steps: [
+          "開啟待補相片隊列。",
+          "上載相片並儲存為草稿，或標記為沒有公開相片。",
+          "如要公開新相片，先預覽再發布版本。",
+        ],
+        note: "上載相片不會自動發布動物。",
+      },
+      media_failed: {
+        steps: [
+          "開啟公開媒體修復紀錄。",
+          "先修正根本原因，再填寫已修復原因及重試理由。",
+          "提交重試前確認提示沒有版本衝突。",
+        ],
+        note: "系統不會自動更改已發布內容。",
+      },
+      adoption_unassigned: {
+        steps: [
+          "開啟未分派個案。",
+          "在最新個案上使用分派個案，選擇協調員。",
+          "查看下一步指引，確認新負責人已接手。",
+        ],
+        note: "只有管理員可以分派個案。",
+        byRole: {
+          staff: {
+            steps: [
+              "開啟未分派個案。",
+              "查看個案資料及跟進備註。",
+              "請管理員分派或改派負責人，然後再繼續處理。",
+            ],
+            note: "只有管理員可以分派個案。",
+          },
+        },
+      },
+      followup_overdue: {
+        steps: [
+          "開啟逾期跟進。",
+          "聯絡申請人後標記完成，或改期至將來的日期。",
+          "確認新的截止日期已顯示。",
+        ],
+      },
+      payment_pending: {
+        steps: [
+          "開啟待確認手動收款。",
+          "核對銀行紀錄或收款證據及參考編號。",
+          "確認無誤後才確認付款；資料不符時先查看記錄。",
+        ],
+        note: "確認付款會更改財務紀錄。",
+      },
+      delivery_attention: {
+        steps: [
+          "開啟收款工具中的送遞工作清單。",
+          "檢查收據及確認電郵的服務狀態。",
+          "修正設定或資料後再重試送遞。",
+        ],
+        note: "重試前先確認收款已正確記錄。",
+      },
+      sponsorship_proof_pending: {
+        steps: [
+          "開啟待核實助養憑證。",
+          "查看憑證及承諾資料，確認付款參考和金額。",
+          "批核或拒絕前填寫所需備註／原因。",
+        ],
+        note: "開啟憑證不代表已批核。",
+        byRole: {
+          treasurer: {
+            steps: [
+              "開啟待核實助養憑證。",
+              "查看憑證及承諾的付款資料。",
+              "你可在此查閱財務資料；請職員或管理員批核或拒絕憑證。",
+            ],
+            note: "開啟憑證不代表已批核。",
+          },
+        },
+      },
+      sponsorship_followup: {
+        steps: [
+          "開啟助養待跟進承諾。",
+          "查看承諾狀態、付款及動物配對需要。",
+          "指派跟進人或完成配對後再覆核。",
+        ],
+        byRole: {
+          treasurer: {
+            steps: [
+              "開啟助養待跟進承諾。",
+              "查看承諾狀態、付款及動物配對需要。",
+              "請職員或管理員指派跟進人或完成配對；財務資料仍可在此查閱。",
+            ],
+          },
+        },
+      },
+      content_drafts: {
+        steps: [
+          "開啟待審內容草稿。",
+          "更新內容；儲存只會保留草稿。",
+          "發布或封存後，草稿才會離開待審隊列。",
+        ],
+      },
+      content_expired: {
+        steps: [
+          "開啟已過期內容隊列。",
+          "選擇更新內容、更改發布日期或封存。",
+          "確認變更已從隊列移除或按新日期生效。",
+        ],
+        note: "已發布內容會即時受更新或封存影響。",
+      },
+      volunteer_pending: {
+        steps: [
+          "開啟待審批義工報名。",
+          "查看規則評估及名額。",
+          "核准、加入候補或拒絕；系統會重新檢查名額。",
+        ],
+        note: "核准或拒絕會影響服務紀錄及通知。",
+      },
+      payment_methods: {
+        steps: [
+          "開啟付款方式設定。",
+          "新增或更新公開付款方式，並完成所需發布步驟。",
+          "返回設定與檢查重新檢查公開付款方式。",
+        ],
+        note: "只有已發布並公開的方式會出現在捐款頁。",
+        byRole: {
+          staff: {
+            steps: [
+              "開啟付款方式設定，查看現有付款方式。",
+              "你可準備或提交付款方式草稿；發布或退回已提交的方式須由司庫或管理員進行。",
+              "請司庫或管理員完成發布，然後返回設定與檢查重新檢查。",
+            ],
+            note: "只有已發布並公開的方式會出現在捐款頁。",
+          },
+        },
+      },
+      adoption_statuses: {
+        steps: [
+          "開啟狀態設定。",
+          "確認至少一個領養個案狀態已啟用，並按需要新增狀態。",
+          "返回設定與檢查重新檢查。",
+        ],
+        note: "更改狀態會影響現有個案流程選項；請先核對類別及排序。",
+      },
+      volunteer_policy: {
+        steps: [
+          "開啟義工政策設定，核對適用的生效政策。",
+          "如政策未生效，先檢視草稿及日期，再按既定審批流程發布版本。",
+          "返回設定與檢查重新檢查。",
+        ],
+        note: "設定與檢查只會讀取狀態，不會開啟自動產生更次；自動產生保持關閉，發布個別場次須另行決定。",
+      },
+      volunteer_generation: {
+        steps: [
+          "檢視現時設定即可，此項為唯讀資訊。",
+          "不要在此頁開啟自動產生或發布場次。",
+          "任何義工場次或政策改動必須另行審批。",
+        ],
+        note: "自動產生保持關閉，試驗場次不會由此頁發布。",
+      },
+      volunteer_job: {
+        steps: [
+          "開啟義工營運中心查看背景工作狀態。",
+          "查看最近成功或失敗紀錄及錯誤。",
+          "修正原因後才按需要重試；如有未完成工作，先核對是否已執行。",
+        ],
+        byRole: {
+          staff: {
+            steps: [
+              "開啟義工營運中心查看背景工作狀態。",
+              "查看最近成功或失敗紀錄及錯誤詳情。",
+              "請管理員修正原因並按需要重試；如有未完成工作，先核對是否已執行。",
+            ],
+            owner: "管理員（職員可回報）",
+          },
+        },
+      },
     },
     needsAttention: {
       heading: "需要處理",
@@ -165,6 +358,7 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       emptyDetail: "其他正常檢查已收起，可在下方查看。",
       ownerLabel: "建議負責",
       unavailableNote: "暫時未能讀取這項檢查，請稍後再試，或開啟相關頁面核對。",
+      guideSummary: "處理步驟",
     },
     information: { heading: "資訊" },
     healthy: { summary: (count) => `其他 ${count} 項檢查正常` },
@@ -175,6 +369,9 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     actions: {
       open: "開啟",
       openLabel: (label) => `開啟：${label}`,
+      recheck: "重新檢查",
+      rechecking: "正在檢查…",
+      rechecked: "檢查已更新。",
     },
     settings: {
       heading: "所有設定",
@@ -332,12 +529,12 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     owners: {
       animal_missing_photo: "Staff or admin",
       media_failed: "Staff or admin",
-      adoption_unassigned: "Staff or admin",
+      adoption_unassigned: "Admin (assignment)",
       followup_overdue: "Staff or admin",
       payment_pending: "Treasurer or admin",
       delivery_attention: "Treasurer or admin",
-      sponsorship_proof_pending: "Treasurer or admin",
-      sponsorship_followup: "Treasurer or admin",
+      sponsorship_proof_pending: "Staff or admin",
+      sponsorship_followup: "Staff or admin",
       content_drafts: "Staff or admin",
       content_expired: "Staff or admin",
       volunteer_pending: "Staff or admin",
@@ -345,7 +542,182 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       adoption_statuses: "Admin",
       volunteer_policy: "Admin",
       volunteer_generation: "Admin",
-      volunteer_job: "Staff or admin",
+      volunteer_job: "Admin",
+    },
+    guides: {
+      animal_missing_photo: {
+        steps: [
+          "Open the missing photos queue.",
+          "Upload a photo and save it as a draft, or mark the animal as having no public photo.",
+          "If the new photo should be public, preview it and publish the version.",
+        ],
+        note: "Uploading a photo never publishes the animal automatically.",
+      },
+      media_failed: {
+        steps: [
+          "Open the public media repair records.",
+          "Fix the cause first, then record what you fixed and the retry reason.",
+          "Check for a version conflict before submitting the retry.",
+        ],
+        note: "Published content is never changed automatically.",
+      },
+      adoption_unassigned: {
+        steps: [
+          "Open unassigned cases.",
+          "Use Assign case on the latest case and choose a coordinator.",
+          "Read the next-step guidance and confirm the new owner has taken over.",
+        ],
+        note: "Only an administrator can assign a case.",
+        byRole: {
+          staff: {
+            steps: [
+              "Open unassigned cases.",
+              "Review the case details and follow-up notes.",
+              "Ask an administrator to assign or reassign an owner before work continues.",
+            ],
+            note: "Only an administrator can assign a case.",
+          },
+        },
+      },
+      followup_overdue: {
+        steps: [
+          "Open overdue follow-ups.",
+          "After contacting the applicant, mark it complete or reschedule it to a future date.",
+          "Confirm the new due date is shown.",
+        ],
+      },
+      payment_pending: {
+        steps: [
+          "Open manual payments awaiting confirmation.",
+          "Match the bank record or payment evidence and reference.",
+          "Confirm only after verifying; if details differ, inspect the records first.",
+        ],
+        note: "Confirming a payment changes financial records.",
+      },
+      delivery_attention: {
+        steps: [
+          "Open the delivery worklist in payment tools.",
+          "Check the receipt and acknowledgement email service status.",
+          "Fix the settings or details before retrying delivery.",
+        ],
+        note: "Confirm the payment is recorded correctly before retrying.",
+      },
+      sponsorship_proof_pending: {
+        steps: [
+          "Open sponsorship proofs awaiting verification.",
+          "Review the proof and pledge details, including the payment reference and amount.",
+          "Add the required note or reason before approving or rejecting.",
+        ],
+        note: "Opening a proof does not approve it.",
+        byRole: {
+          treasurer: {
+            steps: [
+              "Open sponsorship proofs awaiting verification.",
+              "Review the proof and the pledge's payment details.",
+              "Use this page for finance context; ask an administrator or staff member to approve or reject the proof.",
+            ],
+            note: "Opening a proof does not approve it.",
+          },
+        },
+      },
+      sponsorship_followup: {
+        steps: [
+          "Open sponsorship pledges needing follow-up.",
+          "Check the pledge status, payments and animal matching needs.",
+          "Assign a follow-up owner or complete matching, then review again.",
+        ],
+        byRole: {
+          treasurer: {
+            steps: [
+              "Open sponsorship pledges needing follow-up.",
+              "Check the pledge status, payments and animal matching needs.",
+              "Ask an administrator or staff member to assign a follow-up owner or complete matching; finance details remain available to review.",
+            ],
+          },
+        },
+      },
+      content_drafts: {
+        steps: [
+          "Open drafts awaiting review.",
+          "Update the content; saving keeps it as a draft.",
+          "Only publishing or archiving removes it from the draft queue.",
+        ],
+      },
+      content_expired: {
+        steps: [
+          "Open the expired content queue.",
+          "Choose to update the content, change its publication dates or archive it.",
+          "Confirm the change left the queue or now follows the new dates.",
+        ],
+        note: "Published content changes as soon as you update or archive it.",
+      },
+      volunteer_pending: {
+        steps: [
+          "Open volunteer registrations awaiting approval.",
+          "Review the rule assessment and available places.",
+          "Approve, waitlist or reject; capacity is rechecked on submit.",
+        ],
+        note: "Approving or rejecting affects service records and notifications.",
+      },
+      payment_methods: {
+        steps: [
+          "Open payment method settings.",
+          "Add or update a public payment method and complete its publication step.",
+          "Return to Setup and checks to recheck the public payment methods.",
+        ],
+        note: "Only published methods marked public appear on the donation page.",
+        byRole: {
+          staff: {
+            steps: [
+              "Open payment method settings and review the current methods.",
+              "You can prepare or submit draft changes; publishing or returning a submitted method needs a treasurer or administrator.",
+              "Ask a treasurer or administrator to complete publication, then return to Setup and checks to recheck.",
+            ],
+            note: "Only published methods marked public appear on the donation page.",
+          },
+        },
+      },
+      adoption_statuses: {
+        steps: [
+          "Open status settings.",
+          "Confirm at least one adoption case status is active, adding one if needed.",
+          "Return to Setup and checks to recheck.",
+        ],
+        note: "Status changes affect workflow choices on existing cases; check category and order first.",
+      },
+      volunteer_policy: {
+        steps: [
+          "Open volunteer policy settings and review the effective approved policy.",
+          "If no policy is effective, inspect the draft and dates first, then publish a version only through the approved review flow.",
+          "Return to Setup and checks to recheck.",
+        ],
+        note: "Setup only reads status and never turns on automatic generation. Keep generation off and treat publishing individual shifts as a separate decision.",
+      },
+      volunteer_generation: {
+        steps: [
+          "Review the current setting here; this check is read-only.",
+          "Do not turn on automatic generation or publish shifts from Setup.",
+          "Any volunteer session or policy change needs separate approval.",
+        ],
+        note: "Automatic generation stays off and the pilot shift is not published from this page.",
+      },
+      volunteer_job: {
+        steps: [
+          "Open the volunteer operations workspace to check background job status.",
+          "Review the latest success or failure record and any error.",
+          "Fix the cause before retrying; if work may already have run, verify first.",
+        ],
+        byRole: {
+          staff: {
+            steps: [
+              "Open the volunteer operations workspace to check background job status.",
+              "Review the latest success or failure record and note the error details.",
+              "Ask an administrator to fix the cause and retry; if work may already have run, verify first.",
+            ],
+            owner: "Admin (staff can report)",
+          },
+        },
+      },
     },
     needsAttention: {
       heading: "Needs attention",
@@ -355,6 +727,7 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
       ownerLabel: "Suggested owner",
       unavailableNote:
         "This check could not be read. Try again later or open the related page to verify.",
+      guideSummary: "Repair steps",
     },
     information: { heading: "Information" },
     healthy: { summary: (count) => (count === 1 ? "1 healthy check" : `${count} healthy checks`) },
@@ -365,6 +738,9 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
     actions: {
       open: "Open",
       openLabel: (label) => `Open ${label}`,
+      recheck: "Recheck",
+      rechecking: "Checking…",
+      rechecked: "Checks refreshed.",
     },
     settings: {
       heading: "All settings",

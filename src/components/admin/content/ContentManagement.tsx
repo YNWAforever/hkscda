@@ -14,6 +14,11 @@ import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import { parseListPage, useListQueryState } from "../../../lib/admin/useListQueryState";
+import {
+  recordListHref,
+  rememberRecordListSelection,
+  useRecordListActor,
+} from "../../../lib/admin/recordListContext";
 import { useAdminLanguage } from "../adminI18n";
 import { ActiveFilterChips, type ActiveFilterChip } from "../ActiveFilterChips";
 import { ContentBulkTable } from "./ContentBulkTable";
@@ -27,6 +32,7 @@ import {
   CONTENT_ROUTE,
   DEFAULT_FILTERS,
   contentListSearch,
+  contentSearchQuery,
   contentTypeOptions,
   contentStatusOptions,
   parseContentListSearch,
@@ -99,6 +105,7 @@ function ContentManagementRuntime() {
   const queryClient = useQueryClient();
   const identity = useQuery(adminIdentityQueryOptions());
   const savedFilterActorId = identity.data?.admin.authUserId;
+  const recordListActorId = useRecordListActor();
   const listState = useListQueryState({
     key: "admin-content",
     initialFilters: DEFAULT_FILTERS,
@@ -180,6 +187,7 @@ function ContentManagementRuntime() {
       }
       listKey={search}
       returnSearch={returnSearch}
+      recordListActorId={recordListActorId}
       onSaved={() => {
         for (const key of [
           "admin-content",
@@ -247,6 +255,7 @@ type ContentManagementViewProps = {
   review?: ReactNode;
   listKey?: string;
   returnSearch?: ContentListSearch;
+  recordListActorId?: string | null;
   onSaved?: () => void;
   data?: ContentListResponse;
   loading: boolean;
@@ -288,6 +297,7 @@ function ContentManagementView({
   review,
   listKey,
   returnSearch,
+  recordListActorId,
   onSaved,
   data,
   loading,
@@ -328,6 +338,24 @@ function ContentManagementView({
   const common = useAdminCopy(contentCommonCopy);
   const { language } = useAdminLanguage();
   const rows = data?.content ?? [];
+  const listHref = recordListHref(
+    "content",
+    `/admin/content${contentSearchQuery(returnSearch ?? {})}`,
+  );
+  const rowIdsKey = rows.map((row) => row.id).join("\u0000");
+  const rememberRecordOpen = useCallback(
+    (recordId: string) => {
+      if (!listHref || !recordListActorId || fetching || loading) return;
+      rememberRecordListSelection(
+        "content",
+        recordListActorId,
+        listHref,
+        rowIdsKey ? rowIdsKey.split("\u0000") : [],
+        recordId,
+      );
+    },
+    [fetching, listHref, loading, recordListActorId, rowIdsKey],
+  );
   const [bulkBusy, setBulkBusy] = useState(false);
   // A rejected query leaves `data` (and so `rows`) empty, and a summary computed from an
   // empty array would read as real zeros -- not a signal that nothing could be loaded.
@@ -424,6 +452,7 @@ function ContentManagementView({
           to="/admin/content/$id"
           params={{ id: item.id }}
           search={returnSearch}
+          onClick={() => rememberRecordOpen(item.id)}
           className="inline-flex min-h-11 items-center gap-2 break-words rounded-sm font-semibold text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:underline"
         >
           <span className="break-words">{item.title}</span>
@@ -437,7 +466,7 @@ function ContentManagementView({
         </Link>
       );
     },
-    [copy.table.edit, returnSearch],
+    [copy.table.edit, rememberRecordOpen, returnSearch],
   );
   const columns = useMemo<DataTableColumn<ContentSummary>[]>(
     () => [

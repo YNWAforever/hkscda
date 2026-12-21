@@ -85,6 +85,12 @@ import { LinkedRecordPicker } from "./LinkedRecordPicker";
 import { NotificationDraftPanel } from "./NotificationDraftPanel";
 import { SocialCopyPanel, type SocialCopyPatch } from "./SocialCopyPanel";
 import { useBreadcrumbRecordName } from "../adminBreadcrumbRecord";
+import {
+  advanceRecordListSelection,
+  readRecordListReturn,
+  recordLinkFromList,
+  recordListHref,
+} from "../../../lib/admin/recordListContext";
 import { DestinationHeading } from "../DestinationHeading";
 import { LoadFailure } from "../LoadFailure";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
@@ -94,6 +100,7 @@ import { useLeaveConfirm } from "../useLeaveConfirm";
 
 import {
   contentBacklogHrefs,
+  contentSearchQuery,
   isContentTimingReview,
   timingReviewTargets,
   type ContentListSearch,
@@ -107,6 +114,7 @@ type ContentEditorProps = {
   focusSource?: boolean;
   reviewTarget?: string;
   returnSearch?: ContentListSearch;
+  recordListActorId?: string | null;
   initialContent?: ContentDetail;
 };
 
@@ -211,6 +219,7 @@ export function ContentEditor({
   contentId,
   initialContent,
   returnSearch,
+  recordListActorId,
   focusSource,
   reviewTarget,
 }: ContentEditorProps) {
@@ -223,6 +232,19 @@ export function ContentEditor({
   const fromDraftBacklog = returnSearch?.backlog === "draft";
   const fromBacklog = returnSearch?.backlog === "content" || fromDraftBacklog;
   const backlogLinks = contentBacklogHrefs(returnSearch ?? {});
+  const isOrdinaryListOrigin = !fromBacklog && !fromTimingQueue;
+  const explicitListHref =
+    recordListHref("content", `/admin/content${contentSearchQuery(returnSearch ?? {})}`) ??
+    "/admin/content";
+  const listReturn = isOrdinaryListOrigin
+    ? readRecordListReturn("content", recordListActorId, contentId, explicitListHref)
+    : null;
+  const nextRecordHref = listReturn?.nextId
+    ? recordLinkFromList(listReturn.href, `/admin/content/${encodeURIComponent(listReturn.nextId)}`)
+    : undefined;
+  const listBackHref = isOrdinaryListOrigin
+    ? (listReturn?.href ?? explicitListHref)
+    : backlogLinks.filteredHref;
   const backLabel = fromDraftBacklog
     ? copy.backToDrafts
     : fromBacklog
@@ -293,6 +315,9 @@ export function ContentEditor({
     backHref?: string;
     at: number;
   } | null>(null);
+  useEffect(() => {
+    if (hasDirty) setCompletion(null);
+  }, [hasDirty]);
 
   const [validationIssues, setValidationIssues] = useState<PublishValidationIssue[]>([]);
   const [pendingPublishedMedia, setPendingPublishedMedia] = useState(0);
@@ -309,7 +334,7 @@ export function ContentEditor({
   useEffect(() => {
     setUpdateDraftNotice(null);
     setCompletion(null);
-  }, [contentId]);
+  }, [contentId, recordListActorId]);
 
   const contentQuery = useQuery({
     queryKey: ["admin-content-detail", contentId, historyPage],
@@ -429,6 +454,14 @@ export function ContentEditor({
           search: returnSearch,
         });
       }
+      if (isOrdinaryListOrigin) {
+        setCompletion({
+          message: copy.recordSaved,
+          nextHref: nextRecordHref,
+          backHref: listBackHref,
+          at: Date.now(),
+        });
+      }
     },
   });
 
@@ -469,14 +502,12 @@ export function ContentEditor({
       setPendingPublishedMedia(data.content.mediaPending ?? 0);
       void queryClient.invalidateQueries({ queryKey: ["admin-content-detail", contentId] });
       void queryClient.invalidateQueries({ queryKey: ["admin-content"] });
-      if (fromDraftBacklog) {
-        setCompletion({
-          message: copy.published,
-          nextHref: backlogLinks.focusHref,
-          backHref: backlogLinks.filteredHref,
-          at: Date.now(),
-        });
-      }
+      setCompletion({
+        message: copy.published,
+        nextHref: fromDraftBacklog ? backlogLinks.focusHref : nextRecordHref,
+        backHref: fromDraftBacklog ? backlogLinks.filteredHref : listBackHref,
+        at: Date.now(),
+      });
     },
     onError: (error) => {
       if (error instanceof PublishValidationError) setValidationIssues(error.issues);
@@ -851,11 +882,11 @@ export function ContentEditor({
             const archived = await runOperation("archive", () => archiveContent.mutateAsync())
               .then(() => true)
               .catch(() => false);
-            if (archived && fromBacklog) {
+            if (archived) {
               setCompletion({
                 message: copy.archived,
-                nextHref: backlogLinks.focusHref,
-                backHref: backlogLinks.filteredHref,
+                nextHref: fromBacklog ? backlogLinks.focusHref : nextRecordHref,
+                backHref: fromBacklog ? backlogLinks.filteredHref : listBackHref,
                 at: Date.now(),
               });
             }
@@ -948,10 +979,35 @@ export function ContentEditor({
 
       {completion && (
         <FocusCompletion
+          variant={isOrdinaryListOrigin ? "record" : "queue"}
           message={completion.message}
           focusKey={completion.at}
-          nextHref={completion.nextHref}
-          backHref={completion.backHref}
+          onNext={
+            isOrdinaryListOrigin && !hasDirty && !editorActionPending && completion.nextHref
+              ? () => {
+                  if (listReturn?.nextId)
+                    advanceRecordListSelection(
+                      "content",
+                      recordListActorId,
+                      contentId,
+                      listReturn.nextId,
+                    );
+                  const target = completion.nextHref;
+                  setCompletion(null);
+                  if (target) void navigate({ href: target });
+                }
+              : undefined
+          }
+          nextHref={isOrdinaryListOrigin ? undefined : completion.nextHref}
+          onBack={
+            isOrdinaryListOrigin && !hasDirty && !editorActionPending
+              ? () => {
+                  setCompletion(null);
+                  void navigate({ href: completion.backHref ?? listBackHref });
+                }
+              : undefined
+          }
+          backHref={isOrdinaryListOrigin ? undefined : completion.backHref}
         />
       )}
 

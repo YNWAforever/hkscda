@@ -110,7 +110,7 @@ export function breadcrumbTrail(
       ? undefined
       : (options.groupTo ?? group?.entryTo ?? groupDefault?.to ?? item.to);
 
-  // The content hub's Pages and Library directories live under the content item without
+  // The content hub's Pages, Library and Site content directories live under the content item without
   // competing with the promotional-content list that the item itself opens.
   const contentHubTab =
     item.id === "content"
@@ -118,7 +118,9 @@ export function breadcrumbTrail(
         ? "pages"
         : path === "/admin/content/library"
           ? "library"
-          : null
+          : path === "/admin/content/site"
+            ? "site"
+            : null
       : null;
   if (contentHubTab) {
     const trail: BreadcrumbCrumb[] = [

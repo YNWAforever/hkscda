@@ -1,7 +1,14 @@
 import { animalDisplayReference } from "../../lib/animals/adminSearch";
 import { animalListCopy } from "./animalListCopy";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { FocusCompletion } from "./FocusCompletion";
 import { RecordMoreActions } from "./RecordMoreActions";
+import {
+  advanceRecordListSelection,
+  readRecordListReturn,
+  recordLinkFromList,
+  recordListHref,
+} from "../../lib/admin/recordListContext";
 import {
   chooseDraftValue,
   mergeAnimalDraft,
@@ -21,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { PublishBar, type PublishRequest } from "./content/PublishBar";
 import { ContentReviewPanel } from "./content/ContentReview";
 import { reviewCopy } from "./content/reviewCopy";
-import type { AnimalEditorSearch } from "../../lib/animals/adminListState";
+import { animalEditorListHref, type AnimalEditorSearch } from "../../lib/animals/adminListState";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -99,6 +106,7 @@ interface AnimalFormProps {
   existing?: Animal;
   returnSearch?: AnimalEditorSearch;
   requestedPanel?: string;
+  recordListActorId?: string | null;
 }
 
 type PublishedVersion = { id: string; revision: number };
@@ -168,7 +176,12 @@ function editorSnapshot(body: DraftBody) {
 // The edit route remounts the form after its first save. Retain only this navigation's
 // local thumbnails until the canonical draft read has matched their private paths.
 let createdDraft: { id: string; files: Map<string, File> } | undefined;
-export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFormProps) {
+export function AnimalForm({
+  existing,
+  returnSearch,
+  requestedPanel,
+  recordListActorId,
+}: AnimalFormProps) {
   const section = returnSearch?.section;
   const navigate = useNavigate();
   const { copy, language } = useAdminLanguage();
@@ -224,11 +237,16 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
   }, []);
   const [savedImage, setSavedImage] = useState(existing?.image_url ?? null);
   const [savedDraftImage, setSavedDraftImage] = useState<string | null>(null);
+  const [completion, setCompletion] = useState<{ message: string; at: number } | null>(null);
+  useEffect(() => {
+    setCompletion(null);
+  }, [existing?.id, recordListActorId]);
   const [mainFocal, setMainFocal] = useState(() => ({
     x: clampAnimalFocal(existing?.image_focal_x ?? 50),
     y: clampAnimalFocal(existing?.image_focal_y ?? 50),
   }));
   const markDirty = () => {
+    setCompletion(null);
     editVersion.current += 1;
     invalidatePreview();
   };
@@ -243,14 +261,20 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
     tone: "error" | "status" | "warning";
     text: string;
   } | null>(created ? { tone: "status", text: formCopy.draft.saved } : null);
-  const setError = useCallback(
-    (text: string | null) => setMessage(text === null ? null : { tone: "error", text }),
-    [],
-  );
-  const setNotice = useCallback((text: string) => setMessage({ tone: "status", text }), []);
+  const setError = useCallback((text: string | null) => {
+    setCompletion(null);
+    setMessage(text === null ? null : { tone: "error", text });
+  }, []);
+  const setNotice = useCallback((text: string) => {
+    setCompletion(null);
+    setMessage({ tone: "status", text });
+  }, []);
   // Not a failure: the save was refused because another editor moved the draft, and the
   // editor has already re-read it. The local edits are intact, so the next save can succeed.
-  const setWarning = useCallback((text: string) => setMessage({ tone: "warning", text }), []);
+  const setWarning = useCallback((text: string) => {
+    setCompletion(null);
+    setMessage({ tone: "warning", text });
+  }, []);
   const [draftLoad, setDraftLoad] = useState<"loading" | "ready" | "failed">(
     existing ? "loading" : "ready",
   );
@@ -308,6 +332,21 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
   };
   const dirty =
     !!reconciliation || !sameDraftValue(localSnapshot, editorSnapshot(baseline.current));
+  const listSection = section ?? existing?.type ?? "cat";
+  const fallbackListHref = `/admin?section=${encodeURIComponent(listSection)}`;
+  const expectedListHref =
+    recordListHref("animals", animalEditorListHref({ ...returnSearch, section: listSection })) ??
+    fallbackListHref;
+  const listReturn = existing
+    ? readRecordListReturn("animals", recordListActorId, existing.id, expectedListHref)
+    : null;
+  const listBackHref = listReturn?.href ?? expectedListHref;
+  const nextRecordHref = listReturn?.nextId
+    ? recordLinkFromList(
+        listReturn.href,
+        `/admin/animals/${encodeURIComponent(listReturn.nextId)}/edit`,
+      )
+    : undefined;
   const published =
     liveState === "published" && versions.some((version) => version.revision === draftRevision);
   const blockedReview =
@@ -673,7 +712,12 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
         ignoreBlocker: true,
       });
     }
-    setNotice(formCopy.draft.saved);
+    if (existing) {
+      setMessage(null);
+      setCompletion({ message: formCopy.draft.saved, at: Date.now() });
+    } else {
+      setNotice(formCopy.draft.saved);
+    }
     setSaving(false);
     return;
   }
@@ -724,6 +768,7 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
     setPublishStale(false);
     // "Draft saved; the public information has not changed" stops being true once this succeeds.
     setMessage(null);
+    setCompletion(null);
     invalidatePreview();
     try {
       const result = await fetchAdminJson<{ version_id: string; media_pending?: boolean }>(
@@ -745,6 +790,12 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
       ]);
       setLiveState("published");
       setPublishMediaPending(Boolean(result.media_pending));
+      setCompletion({
+        message: result.media_pending
+          ? formCopy.publish.recordPublishedMediaPending
+          : formCopy.publish.recordPublished,
+        at: Date.now(),
+      });
     } catch (error) {
       if (
         error instanceof AdminApiError &&
@@ -786,6 +837,7 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
   }
 
   async function unpublish() {
+    setError(null);
     invalidatePreview();
     setPublishing(true);
     try {
@@ -812,7 +864,7 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
       invalidatePreview();
       setPublishMediaPending(false);
       setPublishError(null);
-      setNotice(formCopy.editor.hidden);
+      setCompletion({ message: formCopy.editor.hidden, at: Date.now() });
     } catch (error) {
       if (!(error instanceof AdminApiError && error.status === 409))
         throw new Error(formCopy.editor.hideFailed);
@@ -845,7 +897,7 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
         applyEditorSnapshot(merged);
       }
       if (latest.animal?.publication_state === "unpublished") {
-        setNotice(formCopy.editor.hidden);
+        setCompletion({ message: formCopy.editor.hidden, at: Date.now() });
         return;
       }
       throw new Error(formCopy.editor.hideChanged(revision));
@@ -1019,6 +1071,37 @@ export function AnimalForm({ existing, returnSearch, requestedPanel }: AnimalFor
         reason="none"
         onConfirm={unpublish}
       />
+      {completion && (
+        <FocusCompletion
+          variant="record"
+          message={completion.message}
+          focusKey={completion.at}
+          onNext={
+            nextRecordHref && !dirty && !saving && !publishing
+              ? () => {
+                  if (existing && listReturn?.nextId)
+                    advanceRecordListSelection(
+                      "animals",
+                      recordListActorId,
+                      existing.id,
+                      listReturn.nextId,
+                    );
+                  setCompletion(null);
+                  void navigate({ href: nextRecordHref });
+                }
+              : undefined
+          }
+          onBack={
+            !dirty && !saving && !publishing
+              ? () => {
+                  setCompletion(null);
+                  void navigate({ href: listBackHref });
+                }
+              : undefined
+          }
+          className="max-w-6xl"
+        />
+      )}
       <div className="grid max-w-6xl items-start gap-5 pb-32 xl:grid-cols-[minmax(0,1fr)_340px] xl:pb-0">
         <div className="min-w-0 space-y-4">
           {/* Where staff look after saving or publishing: the state of the record, at the top. */}

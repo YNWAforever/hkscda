@@ -30,16 +30,28 @@ describe("admin contextual page help", () => {
     );
     expect(
       resolveAdminPageHelpKey({ pathname: "/admin/payment-methods", activeGroupId: "system" }),
-    ).toBe("payments");
+    ).toBe("payment-methods");
     expect(
       resolveAdminPageHelpKey({ pathname: "/admin/coordinator/statuses", activeGroupId: "system" }),
-    ).toBe("adoptions");
+    ).toBe("adoption-statuses");
     expect(
       resolveAdminPageHelpKey({
         pathname: "/admin/volunteers/settings",
         activeGroupId: "volunteers",
       }),
-    ).toBe("volunteers");
+    ).toBe("volunteer-policy");
+    expect(
+      resolveAdminPageHelpKey({ pathname: "/admin/sponsorships", activeGroupId: "donations" }),
+    ).toBe("sponsorship-proofs");
+    expect(
+      resolveAdminPageHelpKey({
+        pathname: "/admin/animals/animal-1/edit",
+        activeGroupId: "animals",
+      }),
+    ).toBe("animal-editor");
+    expect(
+      resolveAdminPageHelpKey({ pathname: "/admin/content/content-1", activeGroupId: "promotion" }),
+    ).toBe("content-editor");
     expect(resolveAdminPageHelpKey({ pathname: "/admin/faq", activeGroupId: "promotion" })).toBe(
       "content",
     );
@@ -72,5 +84,36 @@ describe("admin contextual page help", () => {
     expect(markup).toContain("如何使用此頁");
     expect(markup).toContain("主要操作");
     expect(renderAdminInEnglish(<AdminPageHelp helpKey={null} />)).toBe("");
+  });
+
+  test("shows the role scope and related Setup check when available", () => {
+    const allowed = renderAdminInEnglish(
+      <AdminPageHelp helpKey="payment-methods" role="treasurer" />,
+    );
+    expect(allowed).toContain("With your role, you can use the main action on this page.");
+    expect(allowed).toContain('href="/admin/setup#setup-check-payment_methods"');
+
+    const readOnly = renderAdminInEnglish(<AdminPageHelp helpKey="payment-methods" role="staff" />);
+    expect(readOnly).toContain(
+      "You can prepare and submit draft payment-method changes; publishing or returning a submitted method needs a treasurer or administrator.",
+    );
+  });
+
+  test("only links to Setup checks visible to the current role", () => {
+    const staffPayments = renderAdminInEnglish(<AdminPageHelp helpKey="payments" role="staff" />);
+    expect(staffPayments).toContain(
+      "You can review payment records; confirming or reconciling payments needs a treasurer or administrator.",
+    );
+    expect(staffPayments).not.toContain("/admin/setup#setup-check-");
+
+    const treasurerPayments = renderAdminInEnglish(
+      <AdminPageHelp helpKey="payments" role="treasurer" />,
+    );
+    expect(treasurerPayments).toContain('href="/admin/setup#setup-check-payment_pending"');
+
+    const staffContent = renderAdminInEnglish(<AdminPageHelp helpKey="content" role="staff" />);
+    expect(staffContent).not.toContain("/admin/setup#setup-check-");
+    const adminContent = renderAdminInEnglish(<AdminPageHelp helpKey="content" role="admin" />);
+    expect(adminContent).toContain('href="/admin/setup#setup-check-content_expired"');
   });
 });

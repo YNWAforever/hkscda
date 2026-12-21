@@ -12,8 +12,12 @@ export type FocusCompletionProps = {
   detail?: string;
   nextHref?: string;
   onNext?: () => void;
+  nextLabel?: string;
   nextTargetId?: string;
   backHref?: string;
+  onBack?: () => void;
+  backLabel?: string;
+  variant?: "queue" | "record";
   viewHref?: string;
   viewLabel?: string;
   className?: string;
@@ -29,8 +33,12 @@ export function FocusCompletion({
   detail,
   nextHref,
   onNext,
+  nextLabel,
   nextTargetId = FOCUS_CURRENT_ITEM_ID,
   backHref,
+  onBack,
+  backLabel,
+  variant = "queue",
   viewHref,
   viewLabel,
   className,
@@ -38,6 +46,9 @@ export function FocusCompletion({
 }: FocusCompletionProps) {
   const copy = useSharedAdminCopy(focusCompletionCopy);
   const resultRef = useRef<HTMLElement>(null);
+  const resolvedNextLabel = nextLabel ?? (variant === "record" ? copy.nextRecord : copy.nextItem);
+  const resolvedBackLabel =
+    backLabel ?? (variant === "record" ? copy.backToRecordList : copy.backToQueue);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => resultRef.current?.focus());
@@ -67,22 +78,26 @@ export function FocusCompletion({
         {message}
       </p>
       {detail && <p className="text-sm text-[var(--color-text-muted)]">{detail}</p>}
-      {(onNext || nextHref || backHref || viewHref) && (
+      {(onNext || nextHref || onBack || backHref || viewHref) && (
         <div className="flex flex-wrap items-center gap-2">
           {onNext ? (
             <Button type="button" onClick={focusNextItem}>
-              {copy.nextItem}
+              {resolvedNextLabel}
             </Button>
           ) : nextHref ? (
             <Button asChild>
-              <a href={nextHref}>{copy.nextItem}</a>
+              <a href={nextHref}>{resolvedNextLabel}</a>
             </Button>
           ) : null}
-          {backHref && (
-            <Button asChild variant="outline">
-              <a href={backHref}>{copy.backToQueue}</a>
+          {onBack ? (
+            <Button type="button" variant="outline" onClick={onBack}>
+              {resolvedBackLabel}
             </Button>
-          )}
+          ) : backHref ? (
+            <Button asChild variant="outline">
+              <a href={backHref}>{resolvedBackLabel}</a>
+            </Button>
+          ) : null}
           {viewHref && (
             <a
               href={viewHref}

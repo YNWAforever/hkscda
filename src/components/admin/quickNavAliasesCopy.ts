@@ -9,6 +9,7 @@ export type QuickNavPageAliasId =
   | "content-pages"
   | "content-library"
   | "content-review"
+  | "content-site"
   | "task-overview"
   | "operations";
 export type QuickNavSettingsAliasId = SettingsDestinationId | "setup";
@@ -61,6 +62,7 @@ export const quickNavAliasesCopy = defineAdminCopy<QuickNavAliasesCopy>({
       "content-pages": ["頁面", "網站頁面", "所有頁面"],
       "content-library": ["文件與媒體", "媒體", "文件"],
       "content-review": ["內容審核", "內容審閱", "審核佇列", "過期內容", "內容草稿"],
+      "content-site": ["網站內容", "關於頁面", "常見問題", "知識庫", "管治", "伙伴標誌"],
     },
     settings: {
       setup: ["設定", "檢查", "健康檢查", "設定與檢查"],
@@ -119,6 +121,14 @@ export const quickNavAliasesCopy = defineAdminCopy<QuickNavAliasesCopy>({
       sponsor: ["sponsorship animals", "sponsor animals"],
       "content-pages": ["pages", "site pages", "all pages"],
       "content-library": ["library", "documents", "media"],
+      "content-site": [
+        "site content",
+        "about pages",
+        "faq",
+        "knowledge",
+        "governance",
+        "partner logos",
+      ],
       "content-review": [
         "review queue",
         "content review",

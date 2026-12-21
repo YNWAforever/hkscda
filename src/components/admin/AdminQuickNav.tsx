@@ -18,6 +18,7 @@ import {
   type AdminStatus,
 } from "../../lib/admin/access";
 import { fetchAdminJson } from "../../lib/admin/http";
+import { clearRecordListSelections } from "../../lib/admin/recordListContext";
 import {
   QUICK_NAV_SEARCH_MIN_LENGTH,
   type QuickNavRecordHit,
@@ -350,6 +351,19 @@ export function AdminQuickNav({
             showWhenEmpty: true,
           },
           {
+            id: "content-site",
+            label: contentCopy.tabs.site,
+            meta: copy.navGroups.promotion,
+            to: "/admin/content/site",
+            section: "review",
+            keywords: [
+              ...(aliases.pages["content-site"] ?? []),
+              copy.navGroups.promotion,
+              sectionHeading.review,
+            ],
+            showWhenEmpty: true,
+          },
+          {
             id: "content-review",
             label: contentCopy.tabs.review,
             meta: copy.navGroups.promotion,
@@ -527,6 +541,7 @@ export function AdminQuickNav({
 
   function openEntry(entry: QuickNavEntry | undefined) {
     if (!entry) return;
+    if (entry.id.startsWith("record:")) clearRecordListSelections();
     if (
       admin &&
       !entry.id.startsWith("task:") &&

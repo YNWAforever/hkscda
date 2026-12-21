@@ -10,18 +10,30 @@ describe("content workspace tabs", () => {
   test("defaults pages, editors and the promotional content list to Pages", () => {
     expect(getContentWorkspaceTab("/admin/content")).toBe("pages");
     expect(getContentWorkspaceTab("/admin/content/pages")).toBe("pages");
-    expect(getContentWorkspaceTab("/admin/content/adoption")).toBe("pages");
     expect(getContentWorkspaceTab("/admin/content/new")).toBe("pages");
-    expect(getContentWorkspaceTab("/admin/governance")).toBe("pages");
-    expect(getContentWorkspaceTab("/admin/faq")).toBe("pages");
   });
 
-  test("maps documents, annual reports and partner logos to Library", () => {
+  test("maps documents and annual reports to Library", () => {
     expect(getContentWorkspaceTab("/admin/content/library")).toBe("library");
     expect(getContentWorkspaceTab("/admin/content/library/")).toBe("library");
     expect(getContentWorkspaceTab("/admin/content/documents")).toBe("library");
     expect(getContentWorkspaceTab("/admin/content/annual-reports")).toBe("library");
-    expect(getContentWorkspaceTab("/admin/site/partner-logos")).toBe("library");
+  });
+
+  test("maps site information and settings pages to Site content", () => {
+    for (const path of [
+      "/admin/content/site",
+      "/admin/faq",
+      "/admin/content/adoption",
+      "/admin/content/adoption-guides",
+      "/admin/content/adoption-impact",
+      "/admin/content/knowledge",
+      "/admin/governance",
+      "/admin/content/about",
+      "/admin/site/partner-logos",
+    ]) {
+      expect(getContentWorkspaceTab(path), path).toBe("site");
+    }
   });
 
   test("marks the review tab for expired and scheduled publication queues only", () => {
@@ -32,6 +44,9 @@ describe("content workspace tabs", () => {
     );
     expect(getContentWorkspaceTab("/admin/content", "?quality=all")).toBe("pages");
     expect(getContentWorkspaceTab("/admin/content/pages", "?quality=expired")).toBe("pages");
+    expect(getContentWorkspaceTab("/admin/content/content-1", "?quality=expired")).toBe("review");
+    expect(getContentWorkspaceTab("/admin/content/content-1", "?backlog=draft")).toBe("review");
+    expect(getContentWorkspaceTab("/admin/content", "?status=draft&backlog=draft")).toBe("review");
   });
 });
 

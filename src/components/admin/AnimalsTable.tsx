@@ -6,6 +6,7 @@ import { fetchAdminJson } from "../../lib/admin/session";
 import { publicAgePresentation } from "../../lib/animals/publicAge";
 import { animalDisplayReference, isArchivedAnimal } from "../../lib/animals/adminSearch";
 import {
+  animalEditorListHref,
   getAnimalListPage,
   updateAnimalListFilters,
   animalListStatuses,
@@ -14,6 +15,11 @@ import {
   type AnimalListState,
   type AnimalEditorSearch,
 } from "../../lib/animals/adminListState";
+import {
+  recordListHref,
+  rememberRecordListSelection,
+  useRecordListActor,
+} from "../../lib/admin/recordListContext";
 import { needsSpeciesVerification } from "../../lib/animals/adminCatalogue";
 import { useAnimalSearch } from "../../lib/animals/useAnimalSearch";
 import {
@@ -115,6 +121,7 @@ export function AnimalsTable({
 }: AnimalsTableProps) {
   const { copy, language } = useAdminLanguage();
   const text = useAdminCopy(animalListCopy);
+  const recordListActorId = useRecordListActor();
   const search = useAnimalSearch(state, onStateChange);
   const changeFilters = (filters: Partial<Omit<AnimalListState, "page">>) =>
     search.reset(updateAnimalListFilters(state, filters));
@@ -151,6 +158,14 @@ export function AnimalsTable({
           pageCount: Math.max(1, Math.ceil(serverTotal / 20)),
         };
   const filtered = list.filtered;
+  const listHref = editorSearch?.section
+    ? recordListHref("animals", animalEditorListHref(editorSearch))
+    : null;
+  const rowIds = list.rows.map((animal) => animal.id);
+  function rememberRecordOpen(animalId: string) {
+    if (!listHref || resultsState.kind !== "ready") return;
+    rememberRecordListSelection("animals", recordListActorId, listHref, rowIds, animalId);
+  }
   // Species must be cat or dog. These still carry the legacy 'sponsor'
   // placeholder and need a human to say which -- it cannot be derived, and
   // guessing from a name is exactly the incorrect matching the plan forbids.
@@ -266,6 +281,7 @@ export function AnimalsTable({
           params={{ id: animal.id }}
           search={editorSearch}
           hash={reason ? target : undefined}
+          onClick={() => rememberRecordOpen(animal.id)}
           className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-panel)] hover:underline"
         >
           {reason ? text.attention.actions[reason] : copy.common.edit}

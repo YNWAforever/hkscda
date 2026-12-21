@@ -36,6 +36,7 @@ mock.module("react", () => ({
     return [state[i] as T, () => {}];
   },
   useEffect: () => {},
+  useRef: <T,>(initial: T) => ({ current: initial }),
 }));
 
 let language: "zh" | "en" = "en";

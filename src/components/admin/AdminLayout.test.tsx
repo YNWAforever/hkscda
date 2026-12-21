@@ -181,16 +181,23 @@ describe("AdminLayout", () => {
       expect(sponsorship).toContain("Sponsorship payments and matching");
     });
 
-    test("shows the three content hub tabs instead of the page-manager list", () => {
+    test("shows the four content hub tabs instead of the page-manager list", () => {
       role = "admin";
       pathname = "/admin/content/pages";
       const markup = renderAdminInEnglish(layout("content"));
       expectNoChineseText(markup, { allow: [TOGGLE_WORD] });
-      for (const text of ["Workspace navigation", "Pages", "Library", "Review queue"]) {
+      for (const text of [
+        "Workspace navigation",
+        "Pages",
+        "Library",
+        "Review queue",
+        "Site content",
+      ]) {
         expect(markup, text).toContain(text);
       }
       expect(markup).toContain('href="/admin/content/pages"');
       expect(markup).toContain('href="/admin/content/library"');
+      expect(markup).toContain('href="/admin/content/site"');
       expect(markup).toContain('href="/admin/content"');
       expect(markup).not.toContain("Adoption information");
       expect(markup).not.toContain("Maintain website content");
@@ -375,6 +382,7 @@ describe("AdminQuickNav", () => {
       "Pages",
       "Library",
       "Review queue",
+      "Site content",
       "Adoption information",
       "Home page partner logos",
       "Access management",
@@ -383,6 +391,7 @@ describe("AdminQuickNav", () => {
     }
     expect(markup).toContain('href="/admin/content/pages"');
     expect(markup).toContain('href="/admin/content/library"');
+    expect(markup).toContain('href="/admin/content/site"');
     expect(markup).toContain('href="/admin/content/adoption"');
     expect(markup).toContain('href="/admin/site/partner-logos"');
   });

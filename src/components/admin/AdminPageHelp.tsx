@@ -1,17 +1,21 @@
 import { CircleHelp } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
-import type { AdminPageHelpKey } from "./adminPageHelpKey";
+import type { AdminRole } from "../../lib/admin/access";
+import { setupCheckVisibleToRole } from "../../lib/admin/setupHealth";
+import { PAGE_HELP_ACTORS, PAGE_HELP_SETUP_CHECK, type AdminPageHelpKey } from "./adminPageHelpKey";
 import { adminPageHelpCopy } from "./adminPageHelpCopy";
 import { useAdminCopy } from "./i18n/copy";
 
 export function AdminPageHelp({
   helpKey,
+  role,
   onOpenStartHere,
   openingStartHere = false,
   startHereError = false,
 }: {
   helpKey: AdminPageHelpKey | null;
+  role?: AdminRole | null;
   onOpenStartHere?: () => void;
   openingStartHere?: boolean;
   startHereError?: boolean;
@@ -26,6 +30,20 @@ export function AdminPageHelp({
 
   if (!helpKey) return null;
   const help = copy.entries[helpKey];
+  const actorCanUseMainAction = role ? PAGE_HELP_ACTORS[helpKey].includes(role) : null;
+  const roleNote =
+    role && help.roleOverrides?.[role]
+      ? help.roleOverrides[role]
+      : actorCanUseMainAction === null
+        ? null
+        : actorCanUseMainAction
+          ? copy.roleAllowed
+          : copy.roleReadOnly;
+  const mappedSetupCheck = PAGE_HELP_SETUP_CHECK[helpKey];
+  const setupCheckId =
+    mappedSetupCheck && role && setupCheckVisibleToRole(mappedSetupCheck, role)
+      ? mappedSetupCheck
+      : null;
 
   function closeOnEscape(event: ReactKeyboardEvent<HTMLDetailsElement>) {
     if (event.key !== "Escape" || !event.currentTarget.open) return;
@@ -65,6 +83,19 @@ export function AdminPageHelp({
             <dd className="mt-0.5 text-[var(--color-panel)]">{help.sideEffect}</dd>
           </div>
         </dl>
+        {roleNote ? (
+          <p className="mt-3 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
+            {roleNote}
+          </p>
+        ) : null}
+        {setupCheckId ? (
+          <a
+            href={`/admin/setup#setup-check-${setupCheckId}`}
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          >
+            {copy.setupLink}
+          </a>
+        ) : null}
         {onOpenStartHere ? (
           <div className="mt-3 border-t border-[var(--color-border)] pt-3">
             <button
