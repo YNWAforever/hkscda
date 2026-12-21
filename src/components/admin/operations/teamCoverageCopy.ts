@@ -4,6 +4,8 @@ import { pluralCount } from "../i18n/format";
 export const teamCoverageCopy = defineAdminCopy({
   zh: {
     heading: "團隊覆蓋",
+    clearHeading: "團隊覆蓋沒有缺口",
+    clearDetail: "沒有未分派個案、逾期工作或停用帳戶遺留項目。",
     description: "查看未分派、逾期及停在停用帳戶的工作；只顯示數量，開啟隊列才查看紀錄。",
     loading: "正在載入團隊覆蓋…",
     unavailable: "未能讀取團隊覆蓋；你的個人工作不受影響。",
@@ -107,6 +109,8 @@ export const teamCoverageCopy = defineAdminCopy({
   },
   en: {
     heading: "Team coverage",
+    clearHeading: "Team coverage clear",
+    clearDetail: "No unassigned cases, overdue work, or records left with a disabled account.",
     description:
       "See work that is unassigned, overdue, or left with a disabled account. Counts only; open a queue to see the records.",
     loading: "Loading team coverage…",

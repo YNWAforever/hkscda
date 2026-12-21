@@ -36,6 +36,8 @@ test("task overview includes the signed-in actor's personal work when available"
     role: "staff" as const,
     myCases: { state: "ready" as const, count: 1, items: [] },
     myFollowups: { state: "ready" as const, count: 0, items: [] },
+    deferredFollowups: { state: "ready" as const, count: 0, items: [] },
+    returnedFollowups: { state: "ready" as const, count: 0, items: [] },
     urgentFollowups: { state: "ready" as const, count: 0, items: [] },
     waitingOnMe: { state: "ready" as const, count: 0, items: [] },
     activityTrail: { state: "ready" as const, count: 0, items: [] },

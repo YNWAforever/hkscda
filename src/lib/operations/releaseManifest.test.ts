@@ -9,7 +9,7 @@ test("release manifest covers every new public table, RPC, and additive column a
   const columns = releaseManifest
     .filter((item) => item.kind === "column")
     .map((item) => `${item.table}.${item.name}`);
-  expect(tables).toHaveLength(32);
+  expect(tables).toHaveLength(33);
   expect(functions.length).toBeGreaterThanOrEqual(83);
   expect(columns).toContain("public_status_token.submission_fingerprint");
   expect(columns).toContain("dog_friendly_estates.version");
@@ -96,9 +96,12 @@ test("release manifest covers every new public table, RPC, and additive column a
   expect(tables).toContain("finance_bank_match_item");
   expect(tables).toContain("admin_catchup_state");
   expect(tables).toContain("admin_onboarding_state");
+  expect(tables).toContain("admin_work_deferral");
   expect(tables).toContain("donation_import_batch");
   expect(tables).toContain("donation_import_row");
   expect(functions).toContain("update_admin_onboarding_state");
+  expect(functions).toContain("set_admin_work_deferral");
+  expect(functions).toContain("admin_personal_assigned_followups");
   const bankItem = releaseManifest.find(
     (item) => item.kind === "table" && item.name === "finance_bank_match_item",
   );

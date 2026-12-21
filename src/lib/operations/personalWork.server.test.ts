@@ -14,12 +14,14 @@ type Row = Record<string, unknown>;
 function fakeClient(
   tables: Record<string, Row[]>,
   rpcResults: Record<string, unknown | ((args: Record<string, unknown>) => unknown)> = {},
+  rpcErrors: Record<string, { code?: string; message: string }> = {},
 ) {
   const queriedTables: string[] = [];
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const client = {
     rpc(name: string, args: Record<string, unknown> = {}) {
       rpcCalls.push({ name, args });
+      if (rpcErrors[name]) return Promise.resolve({ data: null, error: rpcErrors[name] });
       const value = rpcResults[name];
       const data = typeof value === "function" ? value(args) : (value ?? null);
       return Promise.resolve({ data, error: null });
@@ -248,6 +250,54 @@ function fixtureRpc() {
     { action: "custom.event", count: 1 },
   ];
   return {
+    admin_personal_assigned_followups: (args: Record<string, unknown>) => {
+      if (args.p_actor === "treasurer-auth-id") throw new Error("Treasurer must not call this RPC");
+      return {
+        activeCount: 2,
+        activeItems: [
+          {
+            id: "task-mine-urgent",
+            caseId: "case-1",
+            title: "Mine urgent",
+            dueAt: "2026-12-18T01:00:00Z",
+            priority: "urgent",
+            deferrable: false,
+          },
+          {
+            id: "task-mine-auth-id",
+            caseId: "case-2",
+            title: "Mine normal",
+            dueAt: null,
+            priority: "normal",
+            deferrable: true,
+          },
+        ],
+        deferredCount: 1,
+        deferredItems: [
+          {
+            id: "task-deferred",
+            caseId: "case-1",
+            title: "Deferred check",
+            dueAt: null,
+            priority: "low",
+            deferredUntil: "2026-12-20T01:00:00Z",
+          },
+        ],
+        returnedCount: 1,
+        returnedItems: [
+          {
+            id: "task-returned",
+            caseId: null,
+            title: null,
+            dueAt: null,
+            priority: null,
+            deferredUntil: "2026-12-18T01:00:00Z",
+            returnedAt: "2026-12-18T00:00:00Z",
+            returnReason: "reassigned",
+          },
+        ],
+      };
+    },
     admin_waiting_on_me: (args: Record<string, unknown>) =>
       args.p_actor === "treasurer-auth-id"
         ? { role: "treasurer", count: 1, items: treasurerItems }
@@ -298,6 +348,17 @@ test("classifies audit actions and summarizes completed today", () => {
     total: 2500,
     categories: [{ key: "finance", count: 2500 }],
   });
+  expect(
+    summarizeCompletedActionCounts([
+      { action: "admin_work_deferral.set", count: 2 },
+      { action: "admin_work_deferral.cleared", count: 1 },
+      { action: "payment.reconcile", count: 1 },
+    ]),
+  ).toEqual({
+    state: "ready",
+    total: 1,
+    categories: [{ key: "finance", count: 1 }],
+  });
 });
 
 test("loads my cases, my follow-ups, urgent work and today's audit summary", async () => {
@@ -319,6 +380,17 @@ test("loads my cases, my follow-ups, urgent work and today's audit summary", asy
       "task-mine-urgent",
       "task-mine-auth-id",
     ]);
+  }
+  expect(result.deferredFollowups).toMatchObject({ state: "ready", count: 1 });
+  if (result.deferredFollowups.state === "ready") {
+    expect(result.deferredFollowups.items[0]).toMatchObject({
+      id: "task-deferred",
+      deferredUntil: "2026-12-20T01:00:00Z",
+    });
+  }
+  expect(result.returnedFollowups).toMatchObject({ state: "ready", count: 1 });
+  if (result.returnedFollowups.state === "ready") {
+    expect(result.returnedFollowups.items[0]?.returnReason).toBe("reassigned");
   }
   expect(result.urgentFollowups).toMatchObject({ state: "ready", count: 2 });
   if (result.urgentFollowups.state === "ready") {
@@ -352,10 +424,42 @@ test("loads my cases, my follow-ups, urgent work and today's audit summary", asy
   }
   expect(rpcCalls.map((call) => call.name)).toContain("admin_waiting_on_me");
   expect(rpcCalls.map((call) => call.name)).toContain("admin_my_activity");
+  expect(rpcCalls.map((call) => call.name)).toContain("admin_personal_assigned_followups");
+});
+
+test("a deferral read failure falls back to un-deferred assigned work and keeps urgent work", async () => {
+  const { client } = fakeClient(fixtureTables(), fixtureRpc(), {
+    admin_personal_assigned_followups: { code: "XX000", message: "read failed" },
+  });
+  const load = createSupabasePersonalWorkLoader(client, () => new Date("2026-12-18T04:00:00Z"));
+  const result = await load(ACTOR);
+  expect(result.myFollowups).toMatchObject({ state: "ready", count: 2 });
+  expect(result.deferredFollowups).toEqual({ state: "unavailable" });
+  expect(result.returnedFollowups).toEqual({ state: "unavailable" });
+  expect(result.urgentFollowups).toMatchObject({ state: "ready", count: 2 });
+});
+
+test("a malformed deferral payload also fails open without hiding assigned follow-ups", async () => {
+  const { client } = fakeClient(fixtureTables(), {
+    ...fixtureRpc(),
+    admin_personal_assigned_followups: {
+      activeCount: 99,
+      activeItems: [],
+      deferredCount: 0,
+      deferredItems: [],
+      returnedCount: 0,
+      returnedItems: [],
+    },
+  });
+  const load = createSupabasePersonalWorkLoader(client, () => new Date("2026-12-18T04:00:00Z"));
+  const result = await load(ACTOR);
+  expect(result.myFollowups).toMatchObject({ state: "ready", count: 2 });
+  expect(result.deferredFollowups).toEqual({ state: "unavailable" });
+  expect(result.urgentFollowups).toMatchObject({ state: "ready", count: 2 });
 });
 
 test("treasurers get role-relevant empty personal work without adoption queries", async () => {
-  const { client, queriedTables } = fakeClient(fixtureTables(), fixtureRpc());
+  const { client, queriedTables, rpcCalls } = fakeClient(fixtureTables(), fixtureRpc());
   const load = createSupabasePersonalWorkLoader(client, () => new Date("2026-12-18T04:00:00Z"));
   const result = await load({
     ...ACTOR,
@@ -367,6 +471,8 @@ test("treasurers get role-relevant empty personal work without adoption queries"
     role: "treasurer",
     myCases: { state: "ready", count: 0, items: [] },
     myFollowups: { state: "ready", count: 0, items: [] },
+    deferredFollowups: { state: "ready", count: 0, items: [] },
+    returnedFollowups: { state: "ready", count: 0, items: [] },
     urgentFollowups: { state: "ready", count: 0, items: [] },
   });
   expect(result.completedToday).toMatchObject({ state: "ready", total: 7 });
@@ -377,12 +483,15 @@ test("treasurers get role-relevant empty personal work without adoption queries"
   expect(queriedTables).not.toContain("adoption_case");
   expect(queriedTables).not.toContain("adoption_followup");
   expect(queriedTables).not.toContain("audit_log");
+  expect(rpcCalls.map((call) => call.name)).not.toContain("admin_personal_assigned_followups");
 });
 
 test("unavailable personal overview never reports a real zero", () => {
   const result = unavailablePersonalWork("admin");
   expect(result.myCases).toEqual({ state: "unavailable" });
   expect(result.myFollowups).toEqual({ state: "unavailable" });
+  expect(result.deferredFollowups).toEqual({ state: "unavailable" });
+  expect(result.returnedFollowups).toEqual({ state: "unavailable" });
   expect(result.urgentFollowups).toEqual({ state: "unavailable" });
   expect(result.waitingOnMe).toEqual({ state: "unavailable" });
   expect(result.activityTrail).toEqual({ state: "unavailable" });

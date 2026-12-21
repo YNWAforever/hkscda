@@ -2,9 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 
+import type { AdminRole } from "../../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { readBacklogProgress, type BacklogProgress } from "../../../lib/operations/backlogProgress";
-import { unavailablePersonalWork } from "../../../lib/operations/personalWork.server";
+import {
+  unavailablePersonalWork,
+  type PersonalWorkOverview,
+} from "../../../lib/operations/personalWork.server";
 import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { taskCardTextFor } from "../../../lib/operations/taskCardText";
 import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigation";
@@ -17,6 +21,7 @@ import { PinnedViewsSection } from "../PinnedViewsSection";
 import { operationsCopy } from "./copy";
 import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
 import { TeamCoverageSection } from "./TeamCoverage";
+import { useWorkDeferralController } from "./WorkDeferral";
 import { AdminCatchUpCard } from "./AdminCatchUpCard";
 import { StartHereCard } from "../onboarding/StartHereCard";
 import { hasNoOpenTasks, orderTaskCards } from "./taskOverviewState";
@@ -176,7 +181,8 @@ export function TaskOverview() {
         ))}
       </nav>
       <PinnedViewsSection role={admin.role} actorId={admin.authUserId} />
-      <PersonalWorkOverviewView
+      <PersonalWorkPanel
+        actorId={admin.authUserId}
         role={admin.role}
         data={query.data?.personal ?? unavailablePersonalWork(admin.role)}
         cards={query.data?.cards ?? []}
@@ -184,6 +190,34 @@ export function TaskOverview() {
       />
       <TeamCoverageSection admin={admin} />
     </>
+  );
+}
+
+function PersonalWorkPanel({
+  actorId,
+  role,
+  data,
+  cards,
+  progress,
+}: {
+  actorId: string;
+  role: AdminRole;
+  data: PersonalWorkOverview;
+  cards: readonly TaskCard[];
+  progress: BacklogProgress | null;
+}) {
+  const deferrals = useWorkDeferralController(
+    actorId,
+    data.returnedFollowups ?? { state: "ready", count: 0, items: [] },
+  );
+  return (
+    <PersonalWorkOverviewView
+      role={role}
+      data={data}
+      cards={cards}
+      progress={progress}
+      deferrals={deferrals}
+    />
   );
 }
 

@@ -21,6 +21,8 @@ export const activityCopy = defineAdminCopy({
       "animal.update": "更新動物資料",
       "volunteer_profile.update": "更新義工資料",
       "admin_user.update": "更新管理員權限",
+      "admin_work_deferral.set": "延後今日提醒",
+      "admin_work_deferral.cleared": "恢復今日提醒",
     },
   },
   en: {
@@ -43,6 +45,8 @@ export const activityCopy = defineAdminCopy({
       "animal.update": "Updated animal details",
       "volunteer_profile.update": "Updated volunteer details",
       "admin_user.update": "Updated admin access",
+      "admin_work_deferral.set": "Deferred a Today reminder",
+      "admin_work_deferral.cleared": "Restored a Today reminder",
     },
   },
 });

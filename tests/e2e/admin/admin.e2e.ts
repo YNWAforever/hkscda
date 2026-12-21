@@ -8514,6 +8514,462 @@ describe("catch-up since last visit", () => {
   );
 });
 
+describe("sprint 15 focused today and safe defer", () => {
+  const NOW = new Date();
+  const NOW_ISO = NOW.toISOString();
+  const CASE_ID = "44444444-4444-4444-8444-444444444441";
+  const ITEM_MAIN = "55555555-5555-4555-8555-555555555551";
+  const ITEM_HIGH = "55555555-5555-4555-8555-555555555552";
+  const ITEM_URGENT = "55555555-5555-4555-8555-555555555553";
+  const ITEM_RETURNED = "55555555-5555-4555-8555-555555555554";
+
+  type FixtureRole = "admin" | "staff" | "treasurer";
+  type DeferralWrite = {
+    p_actor?: unknown;
+    p_item?: unknown;
+    p_until?: unknown;
+    p_reason?: unknown;
+  };
+
+  function jsonRows(rows: unknown[]) {
+    return Response.json(rows, {
+      headers: {
+        "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0",
+      },
+    });
+  }
+
+  function configureSprint15Fixture(options: {
+    role: FixtureRole;
+    returnedNotice?: boolean;
+    seedDeferred?: boolean;
+  }) {
+    const account = ACCOUNTS[options.role]!;
+    const writes: DeferralWrite[] = [];
+    const deferrals = new Map<string, { until: string; reason: string }>();
+    let returnedRemaining = options.returnedNotice === true;
+    if (options.seedDeferred) {
+      deferrals.set(ITEM_MAIN, {
+        until: new Date(NOW.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+        reason: "Seeded reminder",
+      });
+    }
+
+    const allItems = [
+      {
+        id: ITEM_MAIN,
+        caseId: CASE_ID,
+        title: "Home check reminder",
+        dueAt: null as string | null,
+        priority: "normal" as const,
+        deferrable: true,
+      },
+      {
+        id: ITEM_HIGH,
+        caseId: CASE_ID,
+        title: "Priority follow-up",
+        dueAt: null as string | null,
+        priority: "high" as const,
+        deferrable: false,
+      },
+      {
+        id: ITEM_URGENT,
+        caseId: CASE_ID,
+        title: "Urgent call",
+        dueAt: new Date(NOW.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+        priority: "urgent" as const,
+        deferrable: false,
+      },
+    ];
+
+    const owners = [
+      {
+        ownerId: account.id,
+        email: account.email,
+        role: options.role,
+        accountState: "active",
+        count: 1,
+        overdueCount: options.role === "treasurer" ? null : 0,
+        oldestAt: NOW_ISO,
+      },
+    ];
+    const domains: Array<Record<string, unknown>> = [];
+    if (options.role === "admin" || options.role === "staff") {
+      domains.push({
+        domain: "adoption",
+        handoffAllowed: options.role === "admin",
+        totalOpenCount: 5,
+        unassignedCount: 0,
+        overdueCount: 0,
+        inactiveAssignedCount: 0,
+        oldestOpenAt: NOW_ISO,
+        oldestUnassignedAt: null,
+        oldestOverdueDueAt: null,
+        oldestInactiveAt: null,
+        owners,
+      });
+    }
+    if (options.role === "admin" || options.role === "treasurer") {
+      domains.push({
+        domain: "supporter",
+        handoffAllowed: true,
+        totalCount: 2504,
+        unassignedCount: 2504,
+        inactiveAssignedCount: 0,
+        oldestUnassignedAt: NOW_ISO,
+        oldestInactiveAt: null,
+        owners: [],
+      });
+    }
+    domains.push({
+      domain: "sponsorship",
+      handoffAllowed: options.role !== "treasurer",
+      totalOpenCount: 1,
+      unassignedCount: 0,
+      inactiveAssignedCount: 0,
+      oldestOpenAt: NOW_ISO,
+      oldestUnassignedAt: null,
+      oldestInactiveAt: null,
+      owners: options.role === "treasurer" ? [] : owners,
+    });
+
+    fake.respond("/rest/v1/rpc/admin_task_overview_v2", () =>
+      Response.json(
+        [
+          "adoption_unassigned",
+          "payment_pending",
+          "volunteer_pending",
+          "followup_overdue",
+          "animal_missing_photo",
+          "content_drafts",
+          "content_expired",
+          "media_failed",
+          "delivery_attention",
+          "sponsorship_proof_pending",
+          "sponsorship_followup",
+        ].map((key) => ({ task_key: key, item_count: 0, oldest_at: null, previews: [] })),
+      ),
+    );
+    fake.respond("/rest/v1/rpc/admin_waiting_on_me", () =>
+      Response.json({ role: options.role, count: 0, items: [] }),
+    );
+    fake.respond("/rest/v1/rpc/admin_my_activity", () =>
+      Response.json({
+        items: [
+          {
+            id: "audit-1",
+            action: "adoption_case.status_change",
+            entity: "adoption_case",
+            entityId: CASE_ID,
+            occurredAt: NOW_ISO,
+            caseId: CASE_ID,
+          },
+          {
+            id: "audit-2",
+            action: "payment.reconcile",
+            entity: "payment",
+            entityId: "66666666-6666-4666-8666-666666666661",
+            occurredAt: NOW_ISO,
+            caseId: null,
+          },
+        ],
+        completedToday: [
+          { action: "adoption_case.status_change", count: 2 },
+          { action: "payment.reconcile", count: 1 },
+        ],
+      }),
+    );
+    fake.respond("/rest/v1/rpc/admin_team_coverage", () =>
+      Response.json({ generatedAt: NOW_ISO, domains }),
+    );
+    fake.respond("/rest/v1/coordinator_status", () => jsonRows([{ id: "followup-open" }]));
+    fake.respond("/rest/v1/adoption_followup", (request) =>
+      request.method === "GET"
+        ? jsonRows([
+            {
+              id: ITEM_URGENT,
+              adoption_case_id: CASE_ID,
+              title: "Urgent call",
+              due_at: new Date(NOW.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+              priority: "urgent",
+            },
+          ])
+        : jsonRows([]),
+    );
+    fake.respond("/rest/v1/rpc/admin_personal_assigned_followups", async (request) => {
+      const args = (await request.json()) as { p_actor?: string };
+      if (args.p_actor !== account.id) {
+        return Response.json({ message: "denied", code: "42501" }, { status: 403 });
+      }
+      const active = allItems.filter((item) => !deferrals.has(item.id));
+      const deferred = allItems
+        .filter((item) => deferrals.has(item.id))
+        .map((item) => ({
+          ...item,
+          deferredUntil: deferrals.get(item.id)!.until,
+        }));
+      const returned = returnedRemaining
+        ? [
+            {
+              id: ITEM_RETURNED,
+              caseId: null,
+              title: null,
+              dueAt: null,
+              priority: null,
+              deferredUntil: new Date(NOW.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+              returnedAt: NOW_ISO,
+              returnReason: "reassigned",
+            },
+          ]
+        : [];
+      return Response.json({
+        activeCount: active.length,
+        activeItems: active,
+        deferredCount: deferred.length,
+        deferredItems: deferred,
+        returnedCount: returned.length,
+        returnedItems: returned,
+      });
+    });
+    fake.respond("/rest/v1/rpc/set_admin_work_deferral", async (request) => {
+      const args = (await request.json()) as DeferralWrite;
+      writes.push(args);
+      if (args.p_actor !== account.id) {
+        return Response.json({ message: "denied", code: "42501" }, { status: 403 });
+      }
+      const item = String(args.p_item ?? "");
+      if (args.p_until === null || args.p_until === undefined) {
+        const cleared = deferrals.delete(item) || (item === ITEM_RETURNED && returnedRemaining);
+        if (item === ITEM_RETURNED) returnedRemaining = false;
+        return Response.json({ itemId: item, deferred: false, cleared });
+      }
+      deferrals.set(item, {
+        until: String(args.p_until),
+        reason: String(args.p_reason ?? ""),
+      });
+      return Response.json({
+        itemId: item,
+        deferred: true,
+        deferredUntil: args.p_until,
+      });
+    });
+    return { writes, account };
+  }
+
+  function useLanguage(language: "en" | "zh") {
+    return page.addInitScript((value: string) => {
+      localStorage.setItem("hkscda-admin-language", value);
+    }, language);
+  }
+
+  async function assertNoHorizontalOverflow() {
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
+
+  test(
+    "admin previews focused Today in Chinese and safely defers then restores a reminder",
+    async () => {
+      const fixture = configureSprint15Fixture({ role: "admin" });
+      await useLanguage("zh");
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "下一步", exact: true }).waitFor();
+
+      // 15A: one urgent item, collapsed clear coverage and one activity disclosure.
+      const myWork = page.locator("section[aria-labelledby='my-work-heading']");
+      await myWork.getByRole("heading", { name: "我的工作", exact: true }).waitFor();
+      expect(await myWork.getByText("Urgent call", { exact: true }).count()).toBe(0);
+      expect(await page.getByText("Urgent call", { exact: true }).count()).toBe(2);
+      const coverageSummary = page.getByText("團隊覆蓋沒有缺口", { exact: true });
+      await coverageSummary.waitFor();
+      const firstQueueLink = page
+        .getByRole("link", { name: "開啟 admin@e2e.test 的隊列", exact: true })
+        .first();
+      expect(await firstQueueLink.isVisible()).toBe(false);
+      await coverageSummary.click();
+      await firstQueueLink.waitFor({ state: "visible" });
+      const todayActivity = page.locator("#recent-activity");
+      expect(await todayActivity.count()).toBe(1);
+      await page.getByRole("heading", { name: "今日活動", exact: true }).waitFor();
+      const activitySummary = page.getByText("近期活動（2）", { exact: true });
+      await activitySummary.waitFor();
+      await activitySummary.click();
+      await page.getByText("更新個案階段", { exact: true }).waitFor();
+
+      // 15B: keyboard opens the dialog, Escape returns focus, then submit and restore.
+      const trigger = page.getByRole("button", {
+        name: "延後提醒：Home check reminder",
+        exact: true,
+      });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "延後今日提醒", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("heading", { name: "延後今日提醒", exact: true })
+        .waitFor({ state: "hidden" });
+      expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true);
+
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("延後原因（必填）").fill("等候領養者回覆");
+      await dialog.getByRole("button", { name: "延後提醒", exact: true }).click();
+      const completion = page.getByRole("region", { name: "完成結果" });
+      await completion.waitFor();
+      await completion.getByText(/已延後提醒至/).waitFor();
+      expect(
+        await page
+          .getByRole("button", { name: "延後提醒：Home check reminder", exact: true })
+          .count(),
+      ).toBe(0);
+      const deferredSummary = page.getByText("已延後的提醒（1）", { exact: true });
+      await deferredSummary.waitFor();
+      await deferredSummary.click();
+      await page
+        .locator("details")
+        .filter({ hasText: "已延後的提醒（1）" })
+        .getByRole("button", { name: "立即恢復", exact: true })
+        .click();
+      await completion.getByText(/已恢復「Home check reminder」的提醒/).waitFor();
+      await trigger.waitFor();
+
+      expect(fixture.writes).toHaveLength(2);
+      expect(fixture.writes[0]?.p_actor).toBe(fixture.account.id);
+      expect(fixture.writes[0]?.p_reason).toBe("等候領養者回覆");
+      expect(String(fixture.writes[0]?.p_until)).toContain("T09:00:00+08:00");
+      expect(fixture.writes[1]?.p_until).toBe(null);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin sees returned reminders once and dismisses them at 390 px in English",
+    async () => {
+      const fixture = configureSprint15Fixture({
+        role: "admin",
+        returnedNotice: true,
+        seedDeferred: true,
+      });
+      await useLanguage("en");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "Next step", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Team coverage clear", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Today's activity", exact: true }).waitFor();
+      const notice = page.getByText("A deferred reminder returned: the follow-up was reassigned", {
+        exact: true,
+      });
+      await notice.waitFor();
+      await assertNoHorizontalOverflow();
+
+      await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+      await notice.waitFor({ state: "hidden" });
+      expect(fixture.writes[0]?.p_until).toBe(null);
+      await assertNoHorizontalOverflow();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff defers and restores their own follow-up using the keyboard in Chinese",
+    async () => {
+      const fixture = configureSprint15Fixture({ role: "staff" });
+      await useLanguage("zh");
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      const trigger = page.getByRole("button", {
+        name: "延後提醒：Home check reminder",
+        exact: true,
+      });
+      await trigger.waitFor();
+      expect(
+        await page
+          .getByRole("button", { name: "延後提醒：Priority follow-up", exact: true })
+          .count(),
+      ).toBe(0);
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "1 日後", exact: true }).click();
+      await dialog.getByLabel("延後原因（必填）").fill("等候回覆");
+      await dialog.getByRole("button", { name: "延後提醒", exact: true }).click();
+      const completion = page.getByRole("region", { name: "完成結果" });
+      await completion.waitFor();
+      await completion.getByRole("button", { name: "立即恢復", exact: true }).click();
+      await completion.getByText(/已恢復「Home check reminder」的提醒/).waitFor();
+      await trigger.waitFor();
+      expect(fixture.writes).toHaveLength(2);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees focused Today at 390 px in English with keyboard focus return",
+    async () => {
+      configureSprint15Fixture({ role: "staff" });
+      await useLanguage("en");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "Next step", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "My work", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Team coverage clear", exact: true }).waitFor();
+      const trigger = page.getByRole("button", {
+        name: "Defer reminder: Home check reminder",
+        exact: true,
+      });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Defer this reminder", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("heading", { name: "Defer this reminder", exact: true })
+        .waitFor({ state: "hidden" });
+      expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true);
+      await assertNoHorizontalOverflow();
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer sees role work without adoption deferral controls in Chinese",
+    async () => {
+      configureSprint15Fixture({ role: "treasurer" });
+      await useLanguage("zh");
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "下一步", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "團隊覆蓋沒有缺口", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "今日活動", exact: true }).waitFor();
+      expect(await page.getByRole("heading", { name: "我的工作", exact: true }).count()).toBe(0);
+      expect(await page.getByRole("button", { name: /延後提醒/ }).count()).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer sees the simplified dashboard at 390 px in English",
+    async () => {
+      configureSprint15Fixture({ role: "treasurer" });
+      await useLanguage("en");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByRole("heading", { name: "Next step", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Team coverage clear", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Today's activity", exact: true }).waitFor();
+      expect(await page.getByRole("heading", { name: "My work", exact: true }).count()).toBe(0);
+      expect(await page.getByRole("button", { name: /Defer reminder/ }).count()).toBe(0);
+      await assertNoHorizontalOverflow();
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("sprint 11 onboarding, role access and setup history", () => {
   function userRow(id: string, authUserId: string, email: string, role: string) {
     const stamp = "2026-12-01T00:00:00.000Z";

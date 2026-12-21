@@ -4,6 +4,7 @@ export const personalWorkCopy = defineAdminCopy({
   zh: {
     myWork: "我的工作",
     myWorkEmpty: "目前沒有指派給你的個案或跟進。",
+    myWorkAllShown: "已分派給你的項目已在上方顯示。",
     myWorkSummary: (cases: number, followups: number) => `${cases} 個案 · ${followups} 項跟進`,
     actionContinueCase: "繼續處理個案",
     actionWorkFollowup: "處理跟進",
@@ -61,6 +62,7 @@ export const personalWorkCopy = defineAdminCopy({
     urgentFollowups: "緊急或高優先跟進",
     openWorkspace: "開啟工作區",
     completedToday: "今日已完成",
+    todayActivity: "今日活動",
     completedTotal: (count: number) => `今日已記錄 ${count} 項完成動作。`,
     completedEmpty: "今日尚未記錄完成動作。",
     completedUnavailable: "未能讀取今日完成紀錄。",
@@ -73,6 +75,7 @@ export const personalWorkCopy = defineAdminCopy({
       other: "其他",
     },
     recentActivity: "近期活動",
+    recentActivityCount: (count: number) => `近期活動（${count}）`,
     activityEmpty: "近期沒有你記錄的活動。",
     activityUnavailable: "未能讀取近期活動。",
     activityOpen: "開啟紀錄",
@@ -105,6 +108,7 @@ export const personalWorkCopy = defineAdminCopy({
   en: {
     myWork: "My work",
     myWorkEmpty: "No cases or follow-ups are assigned to you right now.",
+    myWorkAllShown: "Everything assigned to you is already shown above.",
     myWorkSummary: (cases: number, followups: number) =>
       `${cases} ${cases === 1 ? "case" : "cases"} · ${followups} ${followups === 1 ? "follow-up" : "follow-ups"}`,
     actionContinueCase: "Continue case",
@@ -165,6 +169,7 @@ export const personalWorkCopy = defineAdminCopy({
     urgentFollowups: "Urgent or high-priority follow-ups",
     openWorkspace: "Open workspace",
     completedToday: "Completed today",
+    todayActivity: "Today's activity",
     completedTotal: (count: number) =>
       count === 1
         ? "1 completed action recorded today."
@@ -180,6 +185,7 @@ export const personalWorkCopy = defineAdminCopy({
       other: "Other",
     },
     recentActivity: "Recent activity",
+    recentActivityCount: (count: number) => `Recent activity (${count})`,
     activityEmpty: "No recent activity recorded by you.",
     activityUnavailable: "Could not read recent activity.",
     activityOpen: "Open record",

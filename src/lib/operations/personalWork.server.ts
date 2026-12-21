@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole } from "../admin/access";
+import {
+  DEFERRAL_RETURN_REASONS,
+  isFollowupDeferrable,
+  type DeferralReturnReason,
+} from "./followupDeferral";
 
 export type PersonalWorkActor = {
   role: AdminRole;
@@ -22,7 +27,23 @@ export type PersonalFollowupItem = {
   title: string;
   dueAt: string | null;
   priority: string | null;
+  canDefer?: boolean;
   href: string;
+};
+
+export type PersonalDeferredFollowupItem = PersonalFollowupItem & {
+  deferredUntil: string;
+};
+
+export type PersonalReturnedFollowupItem = {
+  id: string;
+  caseId: string | null;
+  title: string | null;
+  dueAt: string | null;
+  priority: string | null;
+  deferredUntil: string;
+  returnedAt: string | null;
+  returnReason: DeferralReturnReason;
 };
 
 export type PersonalWaitingKind =
@@ -75,6 +96,8 @@ export type PersonalWorkOverview = {
   role: AdminRole;
   myCases: PersonalCollection<PersonalCaseItem>;
   myFollowups: PersonalCollection<PersonalFollowupItem>;
+  deferredFollowups: PersonalCollection<PersonalDeferredFollowupItem>;
+  returnedFollowups: PersonalCollection<PersonalReturnedFollowupItem>;
   urgentFollowups: PersonalCollection<PersonalFollowupItem>;
   waitingOnMe: PersonalCollection<PersonalWaitingItem>;
   activityTrail: PersonalCollection<PersonalActivityItem>;
@@ -132,6 +155,10 @@ const CATEGORY_PREFIXES: Array<[CompletedTodayCategory, readonly string[]]> = [
   ["access", ["admin_user.", "admin_access.", "admin_invite."]],
 ];
 
+function isWorkCompletionAction(action: string) {
+  return !action.startsWith("admin_work_deferral.");
+}
+
 export function completedActionCategory(action: string): CompletedTodayCategory {
   const normalized = action.toLowerCase();
   return (
@@ -143,7 +170,8 @@ export function completedActionCategory(action: string): CompletedTodayCategory 
 
 export function summarizeCompletedActions(actions: readonly string[]): CompletedToday {
   const counts = new Map<CompletedTodayCategory, number>();
-  for (const action of actions) {
+  const workActions = actions.filter(isWorkCompletionAction);
+  for (const action of workActions) {
     const key = completedActionCategory(action);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
@@ -157,7 +185,7 @@ export function summarizeCompletedActions(actions: readonly string[]): Completed
   ];
   return {
     state: "ready",
-    total: actions.length,
+    total: workActions.length,
     categories: order
       .filter((key) => (counts.get(key) ?? 0) > 0)
       .map((key) => ({ key, count: counts.get(key)! })),
@@ -171,6 +199,7 @@ export function summarizeCompletedActionCounts(
   let total = 0;
   for (const row of rows) {
     if (!Number.isSafeInteger(row.count) || row.count < 0) continue;
+    if (!isWorkCompletionAction(row.action)) continue;
     total += row.count;
     const key = completedActionCategory(row.action);
     counts.set(key, (counts.get(key) ?? 0) + row.count);
@@ -197,6 +226,8 @@ export function unavailablePersonalWork(role: AdminRole): PersonalWorkOverview {
     role,
     myCases: { state: "unavailable" },
     myFollowups: { state: "unavailable" },
+    deferredFollowups: { state: "unavailable" },
+    returnedFollowups: { state: "unavailable" },
     urgentFollowups: { state: "unavailable" },
     waitingOnMe: { state: "unavailable" },
     activityTrail: { state: "unavailable" },
@@ -212,9 +243,147 @@ function caseHref(caseId: string) {
   return `/admin/applications/${encodeURIComponent(caseId)}?workflow=case`;
 }
 
+function followupHref(caseId: string | null) {
+  return caseId ? caseHref(caseId) : "/admin/coordinator/tasks";
+}
+
+function isBoundedText(value: unknown, maxLength = 1000): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+}
+
+function isNullableText(value: unknown, maxLength = 1000): value is string | null {
+  return value === null || isBoundedText(value, maxLength);
+}
+
+function isNullableDate(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function parseFollowupItem(
+  raw: unknown,
+  options: { deferred?: boolean; deferrable?: boolean } = {},
+): (PersonalFollowupItem & { deferredUntil?: string }) | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  if (
+    !isBoundedText(row.id, 200) ||
+    !isNullableText(row.caseId, 200) ||
+    !isBoundedText(row.title, 1000) ||
+    !isNullableDate(row.dueAt) ||
+    !isNullableText(row.priority, 40)
+  ) {
+    return null;
+  }
+  if (options.deferrable && typeof row.deferrable !== "boolean") return null;
+  if (options.deferred && !isBoundedText(row.deferredUntil, 80)) return null;
+  return {
+    id: row.id,
+    caseId: row.caseId,
+    title: row.title,
+    dueAt: row.dueAt,
+    priority: row.priority,
+    ...(options.deferrable ? { canDefer: row.deferrable as boolean } : {}),
+    ...(options.deferred ? { deferredUntil: row.deferredUntil as string } : {}),
+    href: followupHref(row.caseId),
+  };
+}
+
+function parseReturnedFollowup(raw: unknown): PersonalReturnedFollowupItem | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  if (
+    !isBoundedText(row.id, 200) ||
+    !isNullableText(row.caseId, 200) ||
+    !isNullableText(row.title, 1000) ||
+    !isNullableDate(row.dueAt) ||
+    !isNullableText(row.priority, 40) ||
+    !isBoundedText(row.deferredUntil, 80) ||
+    !isNullableDate(row.returnedAt) ||
+    typeof row.returnReason !== "string" ||
+    !DEFERRAL_RETURN_REASONS.includes(row.returnReason as DeferralReturnReason)
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    caseId: row.caseId,
+    title: row.title,
+    dueAt: row.dueAt,
+    priority: row.priority,
+    deferredUntil: row.deferredUntil,
+    returnedAt: row.returnedAt,
+    returnReason: row.returnReason as DeferralReturnReason,
+  };
+}
+
+type AssignedDeferredCollections = {
+  myFollowups: PersonalCollection<PersonalFollowupItem>;
+  deferredFollowups: PersonalCollection<PersonalDeferredFollowupItem>;
+  returnedFollowups: PersonalCollection<PersonalReturnedFollowupItem>;
+};
+
+function parseAssignedDeferredResult(raw: unknown): AssignedDeferredCollections {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Invalid assigned follow-up response");
+  }
+  const data = raw as Record<string, unknown>;
+  if (
+    !isCount(data.activeCount) ||
+    !isCount(data.deferredCount) ||
+    !isCount(data.returnedCount) ||
+    !Array.isArray(data.activeItems) ||
+    !Array.isArray(data.deferredItems) ||
+    !Array.isArray(data.returnedItems) ||
+    data.activeItems.length > 10 ||
+    data.deferredItems.length > 500 ||
+    data.returnedItems.length > 500 ||
+    data.activeCount < data.activeItems.length ||
+    data.deferredCount < data.deferredItems.length ||
+    data.returnedCount < data.returnedItems.length ||
+    (data.activeCount > 0 && data.activeItems.length === 0) ||
+    (data.deferredCount > 0 && data.deferredItems.length === 0) ||
+    (data.returnedCount > 0 && data.returnedItems.length === 0)
+  ) {
+    throw new Error("Invalid assigned follow-up response");
+  }
+  const activeItems = data.activeItems.map((item) => parseFollowupItem(item, { deferrable: true }));
+  const deferredItems = data.deferredItems.map((item) =>
+    parseFollowupItem(item, { deferred: true }),
+  );
+  const returnedItems = data.returnedItems.map(parseReturnedFollowup);
+  if (
+    activeItems.some((item) => item === null) ||
+    deferredItems.some((item) => item === null) ||
+    returnedItems.some((item) => item === null)
+  ) {
+    throw new Error("Invalid assigned follow-up response");
+  }
+  return {
+    myFollowups: {
+      state: "ready",
+      count: data.activeCount,
+      items: activeItems as PersonalFollowupItem[],
+    },
+    deferredFollowups: {
+      state: "ready",
+      count: data.deferredCount,
+      items: deferredItems as PersonalDeferredFollowupItem[],
+    },
+    returnedFollowups: {
+      state: "ready",
+      count: data.returnedCount,
+      items: returnedItems as PersonalReturnedFollowupItem[],
+    },
+  };
+}
+
 export function createSupabasePersonalWorkLoader(
   client: SupabaseClient,
-  _now: () => Date = () => new Date(),
+  now: () => Date = () => new Date(),
 ): PersonalWorkLoader {
   async function loadMyCases(
     actor: PersonalWorkActor,
@@ -276,6 +445,7 @@ export function createSupabasePersonalWorkLoader(
         title: row.title,
         dueAt: row.due_at,
         priority: row.priority,
+        canDefer: isFollowupDeferrable({ priority: row.priority, dueAt: row.due_at }, now()),
         href: row.adoption_case_id ? caseHref(row.adoption_case_id) : "/admin/coordinator/tasks",
       })),
     };
@@ -310,12 +480,13 @@ export function createSupabasePersonalWorkLoader(
         title: row.title,
         dueAt: row.due_at,
         priority: row.priority,
+        canDefer: isFollowupDeferrable({ priority: row.priority, dueAt: row.due_at }, now()),
         href: row.adoption_case_id ? caseHref(row.adoption_case_id) : "/admin/coordinator/tasks",
       })),
     };
   }
 
-  async function loadFollowups(actor: PersonalWorkActor) {
+  async function loadOpenFollowupStatusIds() {
     const { data, error } = await client
       .from("coordinator_status")
       .select("id")
@@ -324,20 +495,56 @@ export function createSupabasePersonalWorkLoader(
       .eq("is_final", false)
       .eq("is_closing", false);
     if (error) throw error;
-    const openStatusIds = ((data ?? []) as Array<{ id: string }>)
-      .map((row) => row.id)
-      .filter(Boolean);
-    if (openStatusIds.length === 0) {
-      return {
-        myFollowups: emptyReady<PersonalFollowupItem>(),
-        urgentFollowups: emptyReady<PersonalFollowupItem>(),
-      };
-    }
-    const [myFollowups, urgentFollowups] = await Promise.all([
-      loadAssignedFollowups(actor, openStatusIds),
-      loadUrgentFollowups(openStatusIds),
-    ]);
-    return { myFollowups, urgentFollowups };
+    return ((data ?? []) as Array<{ id: string }>).map((row) => row.id).filter(Boolean);
+  }
+
+  async function loadAssignedDeferredFollowups(
+    actor: PersonalWorkActor,
+  ): Promise<AssignedDeferredCollections> {
+    const { data, error } = await client.rpc("admin_personal_assigned_followups", {
+      p_actor: actor.authUserId,
+      p_limit: 3,
+    });
+    if (error) throw error;
+    return parseAssignedDeferredResult(data);
+  }
+
+  async function loadFollowups(actor: PersonalWorkActor) {
+    // Urgent work and the deferral read are independent. A deferral failure falls back to the
+    // un-deferred assigned query so no work can be hidden by a missing reminder optimization.
+    const openStatusIdsPromise = loadOpenFollowupStatusIds().catch(() => null);
+    const urgentPromise = openStatusIdsPromise
+      .then((openStatusIds) => {
+        if (openStatusIds === null) return { state: "unavailable" } as const;
+        if (openStatusIds.length === 0) return emptyReady<PersonalFollowupItem>();
+        return loadUrgentFollowups(openStatusIds);
+      })
+      .catch(() => ({ state: "unavailable" }) as const);
+    const assignedPromise = loadAssignedDeferredFollowups(actor).catch(
+      async (): Promise<AssignedDeferredCollections> => {
+        const openStatusIds = await openStatusIdsPromise;
+        if (!openStatusIds) {
+          return {
+            myFollowups: { state: "unavailable" },
+            deferredFollowups: { state: "unavailable" },
+            returnedFollowups: { state: "unavailable" },
+          };
+        }
+        const myFollowups =
+          openStatusIds.length > 0
+            ? await loadAssignedFollowups(actor, openStatusIds).catch(
+                () => ({ state: "unavailable" }) as const,
+              )
+            : emptyReady<PersonalFollowupItem>();
+        return {
+          myFollowups,
+          deferredFollowups: { state: "unavailable" },
+          returnedFollowups: { state: "unavailable" },
+        };
+      },
+    );
+    const [assigned, urgentFollowups] = await Promise.all([assignedPromise, urgentPromise]);
+    return { ...assigned, urgentFollowups };
   }
 
   async function loadWaiting(
@@ -455,11 +662,15 @@ export function createSupabasePersonalWorkLoader(
             () =>
               ({
                 myFollowups: { state: "unavailable" },
+                deferredFollowups: { state: "unavailable" },
+                returnedFollowups: { state: "unavailable" },
                 urgentFollowups: { state: "unavailable" },
               }) as const,
           )
         : Promise.resolve({
             myFollowups: emptyReady<PersonalFollowupItem>(),
+            deferredFollowups: emptyReady<PersonalDeferredFollowupItem>(),
+            returnedFollowups: emptyReady<PersonalReturnedFollowupItem>(),
             urgentFollowups: emptyReady<PersonalFollowupItem>(),
           }),
       loadWaiting(actor).catch(() => ({ state: "unavailable" }) as const),
@@ -475,6 +686,8 @@ export function createSupabasePersonalWorkLoader(
       role: actor.role,
       myCases,
       myFollowups: followups.myFollowups,
+      deferredFollowups: followups.deferredFollowups,
+      returnedFollowups: followups.returnedFollowups,
       urgentFollowups: followups.urgentFollowups,
       waitingOnMe,
       activityTrail: activity.activityTrail,
