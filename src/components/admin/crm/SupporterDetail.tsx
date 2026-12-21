@@ -1,9 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FileCheck, FileX } from "lucide-react";
 
 import { adminErrorMessage } from "../../../lib/admin/session";
+import {
+  advanceRecordListSelection,
+  readRecordListReturn,
+  recordLinkFromList,
+  recordListHref,
+} from "../../../lib/admin/recordListContext";
 import {
   supporterRoles,
   type SupporterDetail as SupporterDetailData,
@@ -11,6 +17,7 @@ import {
 } from "../../../lib/crm/types";
 import { Button } from "../../ui/button";
 import { ConfirmActionDialog } from "../ConfirmActionDialog";
+import { FocusCompletion } from "../FocusCompletion";
 import { requiredReasonDialog } from "../confirmActionState";
 import { voidReceiptRequest, type VoidReceiptRequest } from "../donations/paymentsReconcileLogic";
 import { sendReceiptVoid } from "../donations/receiptVoid";
@@ -39,9 +46,11 @@ import { SupporterTimeline } from "./SupporterTimeline";
 
 type SupporterDetailProps = {
   supporterId: string;
+  recordListActorId?: string | null;
 };
 
-export function SupporterDetail({ supporterId }: SupporterDetailProps) {
+export function SupporterDetail({ supporterId, recordListActorId }: SupporterDetailProps) {
+  const navigate = useNavigate();
   const returnSearch = useMemo(() => {
     const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
     const role = params.get("role");
@@ -57,6 +66,7 @@ export function SupporterDetail({ supporterId }: SupporterDetailProps) {
   const format = useAdminCopy(crmFormatCopy);
   const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>("all");
   const [voidTarget, setVoidTarget] = useState<{ id: string; receiptNo: string } | null>(null);
+  const [completion, setCompletion] = useState<{ message: string; at: number } | null>(null);
   const queryClient = useQueryClient();
   const { data, error, isLoading, refetch } = useQuery({
     queryKey: ["crm-supporter", supporterId],
@@ -87,6 +97,30 @@ export function SupporterDetail({ supporterId }: SupporterDetailProps) {
   });
 
   useBreadcrumbRecordName(data?.name);
+  const fallbackParams = new URLSearchParams();
+  if (returnSearch.role) fallbackParams.set("role", returnSearch.role);
+  if (returnSearch.page) fallbackParams.set("page", String(returnSearch.page));
+  const expectedListHref =
+    recordListHref(
+      "supporters",
+      `/admin/supporters${fallbackParams.size ? `?${fallbackParams}` : ""}`,
+    ) ?? "/admin/supporters";
+  const listReturn = readRecordListReturn(
+    "supporters",
+    recordListActorId,
+    supporterId,
+    expectedListHref,
+  );
+  const listBackHref = listReturn?.href ?? expectedListHref;
+  const nextRecordHref = listReturn?.nextId
+    ? recordLinkFromList(
+        listReturn.href,
+        `/admin/supporters/${encodeURIComponent(listReturn.nextId)}`,
+      )
+    : undefined;
+  useEffect(() => {
+    setCompletion(null);
+  }, [recordListActorId, supporterId]);
 
   if (isLoading) {
     return (
@@ -137,15 +171,50 @@ export function SupporterDetail({ supporterId }: SupporterDetailProps) {
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">
-          <SupporterFormDialog mode="edit" supporter={data} />
+          <SupporterFormDialog
+            mode="edit"
+            supporter={data}
+            onSaved={() => setCompletion({ message: copy.recordSaved, at: Date.now() })}
+          />
           {/* The gift RPC refuses a soft-deleted supporter (BUG-50), so do not offer it. */}
           {!data.deletedAt && (
             <RecordMoreActions label={copy.moreActions}>
-              <ManualDonationDialog supporterId={supporterId} triggerVariant="outline" />
+              <ManualDonationDialog
+                supporterId={supporterId}
+                triggerVariant="outline"
+                onSaved={() => setCompletion({ message: copy.donationSaved, at: Date.now() })}
+              />
             </RecordMoreActions>
           )}
         </div>
       </div>
+
+      {completion && (
+        <FocusCompletion
+          variant="record"
+          message={completion.message}
+          focusKey={completion.at}
+          onNext={
+            nextRecordHref
+              ? () => {
+                  if (listReturn?.nextId)
+                    advanceRecordListSelection(
+                      "supporters",
+                      recordListActorId,
+                      supporterId,
+                      listReturn.nextId,
+                    );
+                  setCompletion(null);
+                  void navigate({ href: nextRecordHref });
+                }
+              : undefined
+          }
+          onBack={() => {
+            setCompletion(null);
+            void navigate({ href: listBackHref });
+          }}
+        />
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
         <SupporterProfileSidebar supporter={data} language={language} roleLabels={roleLabels} />

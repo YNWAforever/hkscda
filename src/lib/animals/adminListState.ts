@@ -87,6 +87,22 @@ export function animalEditorSearch(search: Record<string, unknown>): AnimalEdito
   };
 }
 
+/** Canonical list URL for the current animal editor filters, shared by the list and editor. */
+export function animalEditorListHref(search: AnimalEditorSearch | undefined): string {
+  const params = new URLSearchParams();
+  if (search?.section) params.set("section", search.section);
+  if (search?.q) params.set("q", search.q);
+  if (search?.status && search.status !== "all") params.set("status", search.status);
+  if (search?.archived) params.set("archived", "true");
+  if (search?.missingPhoto) params.set("missingPhoto", "true");
+  if (search?.combined) params.set("combined", "true");
+  if (search?.backlog) params.set("backlog", search.backlog);
+  if (search?.attention) params.set("attention", search.attention);
+  if (search?.page && search.page > 1) params.set("page", String(search.page));
+  const query = params.toString();
+  return `/admin${query ? `?${query}` : ""}`;
+}
+
 export type AnimalTabMemory = Partial<Record<AdminAnimalSection, AnimalListState>>;
 export function rememberAnimalTab(
   memory: AnimalTabMemory,

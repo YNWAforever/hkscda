@@ -6,8 +6,10 @@ import { canRoleAccessAdminArea } from "../../../lib/admin/access";
 import { fetchAdminJson } from "../../../lib/admin/http";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import { useAdminPageCopy } from "../adminPageCopy";
+import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
+import type { AdminNavItemId } from "../adminNav";
 import { contentWorkspaceCopy } from "./contentWorkspaceCopy";
 
 type HubItemKey =
@@ -25,6 +27,9 @@ type HubItemKey =
 
 const PAGE_ITEMS: readonly { key: HubItemKey; to: string; governanceOnly?: boolean }[] = [
   { key: "content", to: "/admin/content" },
+];
+
+const SITE_ITEMS: readonly { key: HubItemKey; to: string; governanceOnly?: boolean }[] = [
   { key: "adoption", to: "/admin/content/adoption" },
   { key: "adoptionGuides", to: "/admin/content/adoption-guides" },
   { key: "adoptionImpact", to: "/admin/content/adoption-impact" },
@@ -32,17 +37,28 @@ const PAGE_ITEMS: readonly { key: HubItemKey; to: string; governanceOnly?: boole
   { key: "faq", to: "/admin/faq" },
   { key: "knowledge", to: "/admin/content/knowledge" },
   { key: "governance", to: "/admin/governance", governanceOnly: true },
+  { key: "partnerLogos", to: "/admin/site/partner-logos" },
 ];
 
 const LIBRARY_ITEMS: readonly { key: HubItemKey; to: string }[] = [
   { key: "documents", to: "/admin/content/documents" },
   { key: "annualReports", to: "/admin/content/annual-reports" },
-  { key: "partnerLogos", to: "/admin/site/partner-logos" },
 ];
 
-function ContentHub({ kind }: { kind: "pages" | "library" }) {
+const HUB_NAV_ITEM_IDS: Partial<Record<HubItemKey, AdminNavItemId>> = {
+  content: "content",
+  adoption: "adoption-information",
+  about: "about-pages",
+  faq: "faq",
+  knowledge: "knowledge",
+  governance: "governance",
+  partnerLogos: "partner-logos",
+};
+
+function ContentHub({ kind }: { kind: "pages" | "library" | "site" }) {
   const copy = useAdminCopy(contentWorkspaceCopy);
   const { pageCopy } = useAdminPageCopy();
+  const { copy: commonCopy } = useAdminLanguage();
   const identity = useQuery(adminIdentityQueryOptions());
   const summaryQuery = useQuery({
     queryKey: ["content-workspace-summary"],
@@ -70,17 +86,27 @@ function ContentHub({ kind }: { kind: "pages" | "library" }) {
   const items =
     kind === "pages"
       ? PAGE_ITEMS.filter((item) => !item.governanceOnly || canGovernance)
-      : LIBRARY_ITEMS;
+      : kind === "site"
+        ? SITE_ITEMS.filter((item) => !item.governanceOnly || canGovernance)
+        : LIBRARY_ITEMS;
+  const title =
+    kind === "pages"
+      ? copy.hub.pagesTitle
+      : kind === "site"
+        ? copy.hub.siteTitle
+        : copy.hub.libraryTitle;
+  const intro =
+    kind === "pages"
+      ? copy.hub.pagesIntro
+      : kind === "site"
+        ? copy.hub.siteIntro
+        : copy.hub.libraryIntro;
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-2xl font-bold text-[var(--color-panel)]">
-          {kind === "pages" ? copy.hub.pagesTitle : copy.hub.libraryTitle}
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
-          {kind === "pages" ? copy.hub.pagesIntro : copy.hub.libraryIntro}
-        </p>
+        <h1 className="text-2xl font-bold text-[var(--color-panel)]">{title}</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">{intro}</p>
       </div>
       <section aria-labelledby="content-review-summary" className="space-y-2">
         <h2
@@ -152,6 +178,8 @@ function ContentHub({ kind }: { kind: "pages" | "library" }) {
       <div className="grid gap-3 md:grid-cols-2">
         {items.map((item) => {
           const text = copy.hub.items[item.key];
+          const navItemId = HUB_NAV_ITEM_IDS[item.key];
+          const label = navItemId ? commonCopy.navItems[navItemId] : text.label;
           return (
             <Link
               key={item.key}
@@ -159,7 +187,7 @@ function ContentHub({ kind }: { kind: "pages" | "library" }) {
               className="group flex min-h-28 flex-col justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             >
               <div>
-                <h2 className="text-base font-semibold text-[var(--color-panel)]">{text.label}</h2>
+                <h2 className="text-base font-semibold text-[var(--color-panel)]">{label}</h2>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">{text.description}</p>
               </div>
               <span className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--color-primary)]">
@@ -180,4 +208,8 @@ export function ContentPagesHub() {
 
 export function ContentLibraryHub() {
   return <ContentHub kind="library" />;
+}
+
+export function ContentSiteHub() {
+  return <ContentHub kind="site" />;
 }

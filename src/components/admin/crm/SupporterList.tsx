@@ -8,6 +8,11 @@ import { Search } from "lucide-react";
 
 import { supporterRoles, type SupporterRole, type SupporterSummary } from "../../../lib/crm/types";
 import { adminIdentityQueryOptions } from "../../../lib/admin/pageAccess";
+import {
+  recordListHref,
+  rememberRecordListSelection,
+  verifiedRecordListActor,
+} from "../../../lib/admin/recordListContext";
 import { adminErrorMessage } from "../../../lib/admin/session";
 import {
   addSupporterSelection,
@@ -105,6 +110,13 @@ export function SupporterList() {
     ...(roleFilter !== "all" ? { role: roleFilter } : {}),
     ...(page > 1 ? { page } : {}),
   };
+  const listParams = new URLSearchParams();
+  if (roleFilter !== "all") listParams.set("role", roleFilter);
+  if (page > 1) listParams.set("page", String(page));
+  const listHref = recordListHref(
+    "supporters",
+    `/admin/supporters${listParams.size ? `?${listParams}` : ""}`,
+  );
   const canAssignFollowup =
     !identityError &&
     identity?.admin.status === "active" &&
@@ -150,6 +162,17 @@ export function SupporterList() {
   });
 
   const visibleData = error ? undefined : data;
+  const recordListActorId = verifiedRecordListActor(identity ?? undefined, liveActor ?? null);
+  function rememberRecordOpen(supporterId: string) {
+    if (!listHref || !visibleData || isFetching || listState.isDebouncing) return;
+    rememberRecordListSelection(
+      "supporters",
+      recordListActorId,
+      listHref,
+      visibleData.supporters.map((supporter) => supporter.id),
+      supporterId,
+    );
+  }
   const selectionDisabled =
     selectionBusy || isFetching || listState.isDebouncing || !listState.hydrated || !visibleData;
   function addSelected(ids: string[]) {
@@ -213,6 +236,7 @@ export function SupporterList() {
             to="/admin/supporters/$id"
             params={{ id: s.id }}
             search={detailSearch}
+            onClick={() => rememberRecordOpen(s.id)}
             className="font-semibold text-[var(--color-primary)] hover:underline"
           >
             {s.name}
@@ -259,6 +283,7 @@ export function SupporterList() {
           to="/admin/supporters/$id"
           params={{ id: s.id }}
           search={detailSearch}
+          onClick={() => rememberRecordOpen(s.id)}
           className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-2)]"
         >
           {pageCopy.common.open}
@@ -283,6 +308,7 @@ export function SupporterList() {
               to="/admin/supporters/$id"
               params={{ id: s.id }}
               search={detailSearch}
+              onClick={() => rememberRecordOpen(s.id)}
               className="font-semibold text-[var(--color-primary)] hover:underline"
             >
               {s.name}
@@ -307,6 +333,7 @@ export function SupporterList() {
             to="/admin/supporters/$id"
             params={{ id: s.id }}
             search={detailSearch}
+            onClick={() => rememberRecordOpen(s.id)}
             className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-panel)] hover:bg-[var(--color-surface-2)]"
           >
             {pageCopy.common.open}

@@ -147,6 +147,107 @@ describe("Setup Health page", () => {
     expect(markup).toContain("All settings");
   });
 
+  test("shows repair steps and a Recheck control on attention cards", () => {
+    const markup = renderAdminInEnglish(
+      <SetupHealthContent
+        checks={checks}
+        role="admin"
+        checkedAt={null}
+        onRecheck={() => undefined}
+      />,
+    );
+    expect(markup).toContain("Repair steps");
+    expect(markup).toContain("Recheck");
+    expect(markup).toContain("After contacting the applicant, mark it complete");
+    expect(markup).toContain("Open the expired content queue.");
+  });
+
+  test("the volunteer policy guide keeps generation off and the pilot unpublished", () => {
+    const markup = renderAdminInEnglish(
+      <SetupHealthContent
+        checks={[
+          {
+            id: "volunteer_policy",
+            section: "volunteers",
+            state: "attention",
+            href: "/admin/volunteers/settings",
+          },
+        ]}
+        role="admin"
+        checkedAt={null}
+      />,
+    );
+    expect(markup).toContain("Setup only reads status and never turns on automatic generation.");
+    expect(markup).toContain("Keep generation off");
+    expect(markup).toContain("publishing individual shifts as a separate decision");
+  });
+
+  test("staff and treasurer guides describe only the actions their roles can take", () => {
+    const staff = renderAdminInEnglish(
+      <SetupHealthContent
+        checks={[
+          {
+            id: "adoption_unassigned",
+            section: "adoptions",
+            state: "attention",
+            href: "/admin/applications?owner=unassigned&backlog=case",
+            value: 2,
+          },
+          {
+            id: "payment_methods",
+            section: "payments",
+            state: "attention",
+            href: "/admin/payment-methods",
+          },
+          {
+            id: "volunteer_job",
+            section: "volunteers",
+            state: "attention",
+            href: "/admin/volunteers",
+          },
+        ]}
+        role="staff"
+        checkedAt={null}
+      />,
+    );
+    expect(staff).toContain("Ask an administrator to assign or reassign an owner");
+    expect(staff).not.toContain("Use Assign case on the latest case");
+    expect(staff).toContain("You can prepare or submit draft changes");
+    expect(staff).toContain(
+      "publishing or returning a submitted method needs a treasurer or administrator",
+    );
+    expect(staff).toContain("Ask an administrator to fix the cause and retry");
+    expect(staff).toContain("Admin (staff can report)");
+
+    const treasurer = renderAdminInEnglish(
+      <SetupHealthContent
+        checks={[
+          {
+            id: "sponsorship_proof_pending",
+            section: "payments",
+            state: "attention",
+            href: "/admin/sponsorships?proof=pending",
+            value: 1,
+          },
+          {
+            id: "sponsorship_followup",
+            section: "payments",
+            state: "attention",
+            href: "/admin/sponsorships?status=needs_followup",
+            value: 1,
+          },
+        ]}
+        role="treasurer"
+        checkedAt={null}
+      />,
+    );
+    expect(treasurer).toContain(
+      "ask an administrator or staff member to approve or reject the proof",
+    );
+    expect(treasurer).toContain("Ask an administrator or staff member to assign a follow-up owner");
+    expect(treasurer).toContain("Suggested owner:");
+  });
+
   test("shows only settings destinations the current role can open", () => {
     const staff = renderAdminInEnglish(
       <SetupHealthContent checks={[]} role="staff" checkedAt={null} />,

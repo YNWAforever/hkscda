@@ -142,6 +142,8 @@ export const animalFormCopy = defineAdminCopy({
       reviewRequired: "此已儲存版本尚未通過來源審核。請在上方「來源審核」核准此版本，然後再發布。",
       unconfirmed: "未能確認發布結果。請重試發布；不會建立重複版本。",
       noPhotoWarning: "此版本沒有主相片或已批准的相片，公開頁面只會顯示預設圖示。",
+      recordPublished: "版本已發布。",
+      recordPublishedMediaPending: "版本已發布，相片仍在處理中。",
     },
     gallery: {
       legend: "相片集及審核資料",
@@ -315,6 +317,8 @@ export const animalFormCopy = defineAdminCopy({
         "Could not confirm the publish result. Publish again; this will not create a duplicate version.",
       noPhotoWarning:
         "This version has no main photo or approved photo, so the public page will show a placeholder.",
+      recordPublished: "Version published.",
+      recordPublishedMediaPending: "Version published; photos are still being processed.",
     },
     gallery: {
       legend: "Photo gallery and review details",

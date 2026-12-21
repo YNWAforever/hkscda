@@ -22,6 +22,7 @@ export const editorCopy = defineAdminCopy({
     archive: "封存",
     published: "內容已發布。",
     archived: "內容已封存。",
+    recordSaved: "草稿已儲存。",
     moreActions: "更多操作",
     archiveConfirm: (title: string) => `確定封存「${title}」？封存後將不再於公開頁面顯示。`,
     leaveConfirm: "離開會捨棄未儲存的內容，確定離開？",
@@ -232,6 +233,7 @@ export const editorCopy = defineAdminCopy({
     archive: "Archive",
     published: "Content published.",
     archived: "Content archived.",
+    recordSaved: "Draft saved.",
     moreActions: "More actions",
     archiveConfirm: (title: string) =>
       `Archive "${title}"? It will no longer appear on the public pages.`,

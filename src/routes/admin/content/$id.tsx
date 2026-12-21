@@ -4,6 +4,7 @@ import { CONTENT_SOURCE_FIELD_ID } from "../../../components/admin/content/conte
 import { AdminLayout } from "../../../components/admin/AdminLayout";
 import { ContentEditor } from "../../../components/admin/content/ContentEditor";
 import { requireAdminPageAccess } from "../../../lib/admin/pageAccess";
+import { useRecordListActor } from "../../../lib/admin/recordListContext";
 
 export const Route = createFileRoute("/admin/content/$id")({
   ssr: false,
@@ -17,6 +18,7 @@ function AdminContentEditorPage() {
   const { id } = Route.useParams();
   const search = Route.useSearch();
   const target = useLocation({ select: (location) => location.hash });
+  const recordListActorId = useRecordListActor();
 
   return (
     <AdminLayout activeSection="content">
@@ -24,6 +26,7 @@ function AdminContentEditorPage() {
         key={id}
         contentId={id}
         returnSearch={search}
+        recordListActorId={recordListActorId}
         focusSource={target === CONTENT_SOURCE_FIELD_ID}
         reviewTarget={target}
       />

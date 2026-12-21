@@ -6,6 +6,7 @@ import { requireAdminPageAccess } from "../../../lib/admin/pageAccess";
 import type { Animal } from "../../../types/animal";
 import { EditAnimalContent } from "./-editAnimalContent";
 import { animalEditorSearch } from "../../../lib/animals/adminListState";
+import { useRecordListActor } from "../../../lib/admin/recordListContext";
 
 export const Route = createFileRoute("/admin/animals/$id/edit")({
   ssr: false,
@@ -20,6 +21,7 @@ function EditAnimalPage() {
   const { id } = Route.useParams();
   const returnSearch = Route.useSearch();
   const requestedPanel = useRouterState({ select: (state) => state.location.hash });
+  const recordListActorId = useRecordListActor();
 
   const {
     data: animal,
@@ -44,6 +46,7 @@ function EditAnimalPage() {
     >
       <EditAnimalContent
         returnSearch={returnSearch}
+        recordListActorId={recordListActorId}
         requestedPanel={requestedPanel}
         animal={animal}
         isLoading={isLoading}

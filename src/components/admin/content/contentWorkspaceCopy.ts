@@ -6,12 +6,15 @@ export const contentWorkspaceCopy = defineAdminCopy({
       pages: "頁面",
       library: "文件與媒體",
       review: "待處理",
+      site: "網站內容",
     },
     hub: {
       pagesTitle: "頁面",
-      pagesIntro: "管理公開網站的推廣內容、領養資訊及介紹頁面。",
+      pagesIntro: "管理公開網站的推廣內容，例如故事、活動、慈善市集及報告文章。",
       libraryTitle: "文件與媒體",
-      libraryIntro: "管理可供下載的文件、年度報告及首頁伙伴標誌。",
+      libraryIntro: "管理可供下載的文件及年度報告。",
+      siteTitle: "網站內容",
+      siteIntro: "管理公開網站的介紹、領養資訊、常見問題、知識庫、團隊及伙伴資料。",
       open: "開啟",
       items: {
         content: {
@@ -74,12 +77,17 @@ export const contentWorkspaceCopy = defineAdminCopy({
       pages: "Pages",
       library: "Library",
       review: "Review queue",
+      site: "Site content",
     },
     hub: {
       pagesTitle: "Pages",
-      pagesIntro: "Manage public pages, adoption information and promotional content.",
+      pagesIntro:
+        "Manage public promotional content such as stories, events, charity markets and report articles.",
       libraryTitle: "Documents and media",
-      libraryIntro: "Manage downloadable documents, annual reports and home page partner logos.",
+      libraryIntro: "Manage downloadable documents and annual reports.",
+      siteTitle: "Site content",
+      siteIntro:
+        "Manage public about pages, adoption information, FAQ, knowledge, governance and partner content.",
       open: "Open",
       items: {
         content: {

@@ -417,6 +417,7 @@ function AdminLayoutShell({ children, activeSection, recordName }: AdminLayoutPr
                 />
                 <AdminPageHelp
                   helpKey={pageHelpKey}
+                  role={adminRole}
                   onOpenStartHere={adminRole ? handleOpenStartHere : undefined}
                   openingStartHere={onboarding.reopen.isPending}
                   startHereError={onboarding.reopen.isError}

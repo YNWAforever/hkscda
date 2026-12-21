@@ -13,9 +13,11 @@ export function EditAnimalContent({
   error,
   onRetry,
   requestedPanel,
+  recordListActorId,
 }: {
   animal?: Animal | null;
   returnSearch?: AnimalEditorSearch;
+  recordListActorId?: string | null;
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -59,6 +61,7 @@ export function EditAnimalContent({
         existing={animal}
         returnSearch={returnSearch}
         requestedPanel={requestedPanel}
+        recordListActorId={recordListActorId}
       />
     </div>
   );

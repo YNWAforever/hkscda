@@ -562,6 +562,779 @@ describe("adoption figures CSV import", () => {
   );
 });
 
+describe("sprint 13 guided setup and record return", () => {
+  const setupChecksForRole = (role: "admin" | "staff" | "treasurer") => {
+    if (role === "admin") {
+      return [
+        {
+          id: "adoption_unassigned",
+          section: "adoptions",
+          state: "attention",
+          href: "/admin/applications?owner=unassigned&backlog=case",
+          value: 2,
+        },
+        {
+          id: "payment_methods",
+          section: "payments",
+          state: "attention",
+          href: "/admin/payment-methods",
+        },
+        {
+          id: "volunteer_policy",
+          section: "volunteers",
+          state: "attention",
+          href: "/admin/volunteers/settings",
+        },
+        {
+          id: "volunteer_job",
+          section: "volunteers",
+          state: "attention",
+          href: "/admin/volunteers",
+        },
+        {
+          id: "volunteer_generation",
+          section: "volunteers",
+          state: "info",
+          href: "/admin/volunteers/settings",
+          value: 0,
+        },
+      ];
+    }
+    if (role === "staff") {
+      return [
+        {
+          id: "adoption_unassigned",
+          section: "adoptions",
+          state: "attention",
+          href: "/admin/applications?owner=unassigned&backlog=case",
+          value: 2,
+        },
+        {
+          id: "payment_methods",
+          section: "payments",
+          state: "attention",
+          href: "/admin/payment-methods",
+        },
+        {
+          id: "volunteer_job",
+          section: "volunteers",
+          state: "attention",
+          href: "/admin/volunteers",
+        },
+      ];
+    }
+    return [
+      {
+        id: "sponsorship_proof_pending",
+        section: "payments",
+        state: "attention",
+        href: "/admin/sponsorships?proof=pending",
+        value: 1,
+      },
+      {
+        id: "sponsorship_followup",
+        section: "payments",
+        state: "attention",
+        href: "/admin/sponsorships?status=needs_followup",
+        value: 1,
+      },
+      {
+        id: "payment_methods",
+        section: "payments",
+        state: "attention",
+        href: "/admin/payment-methods",
+      },
+    ];
+  };
+
+  const guideExpectations = {
+    admin: {
+      zhCheckId: "adoption_unassigned",
+      zhGuide: "在最新個案上使用分派個案",
+      enCheckId: "adoption_unassigned",
+      enGuide: "Use Assign case on the latest case",
+      guideOwner: "Admin (assignment)",
+    },
+    staff: {
+      zhCheckId: "adoption_unassigned",
+      zhGuide: "請管理員分派或改派負責人",
+      enCheckId: "volunteer_job",
+      enGuide: "Ask an administrator to fix the cause and retry",
+      guideOwner: "Admin (staff can report)",
+    },
+    treasurer: {
+      zhCheckId: "sponsorship_proof_pending",
+      zhGuide: "請職員或管理員批核或拒絕憑證",
+      enCheckId: "sponsorship_proof_pending",
+      enGuide: "ask an administrator or staff member to approve or reject the proof",
+      guideOwner: "Staff or admin",
+    },
+  } as const;
+
+  for (const role of ["admin", "staff", "treasurer"] as const) {
+    test(
+      `${role} gets role-accurate Setup guides, keyboard recheck and page help in both languages`,
+      async () => {
+        const expectations = guideExpectations[role];
+        const healthMethods: string[] = [];
+        const mutationCalls: string[] = [];
+        let rechecked = false;
+        let recordingMutations = false;
+        await page.route("**/api/admin/onboarding", (route) =>
+          route.fulfill({
+            json: {
+              role,
+              isNewAccount: false,
+              started: false,
+              completedStepIds: [],
+              dismissed: false,
+              allCompleted: false,
+            },
+          }),
+        );
+        await page.route("**/api/admin/setup-history", (route) =>
+          route.fulfill({
+            json: {
+              items: [],
+              checkedAt: new Date().toISOString(),
+              complete: true,
+              unavailableSources: [],
+            },
+          }),
+        );
+        await page.route("**/api/admin/setup-health", (route) => {
+          healthMethods.push(route.request().method());
+          if (route.request().method() !== "GET") {
+            return route.fulfill({ status: 405, json: { error: "read only" } });
+          }
+          return route.fulfill({
+            json: {
+              checks: rechecked ? [] : setupChecksForRole(role),
+              checkedAt: new Date().toISOString(),
+            },
+          });
+        });
+        await page.route("**/api/admin/payment-methods?*", (route) =>
+          route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } }),
+        );
+        page.on("request", (request) => {
+          const url = new URL(request.url());
+          if (
+            recordingMutations &&
+            url.pathname.startsWith("/api/admin/") &&
+            !url.pathname.startsWith("/api/admin/session/") &&
+            !["GET", "HEAD", "OPTIONS"].includes(request.method())
+          ) {
+            mutationCalls.push(`${request.method()} ${url.pathname}`);
+          }
+        });
+
+        await page.setViewportSize({ width: 1280, height: 850 });
+        await signIn(`${role}@e2e.test`);
+        await page.waitForURL(SIGN_IN_LANDING);
+        if (role === "admin") {
+          await page.goto(`${APP}/admin/setup#setup-check-payment_methods`);
+          await page.locator("#setup-check-payment_methods").waitFor();
+          await page.waitForFunction(
+            () => document.activeElement?.id === "setup-check-payment_methods",
+          );
+        } else {
+          await page.goto(`${APP}/admin/setup`);
+        }
+        await page.getByRole("heading", { level: 1, name: "設定與檢查" }).waitFor();
+        await page.getByRole("heading", { name: "需要處理", exact: true }).waitFor();
+
+        recordingMutations = true;
+        const zhCard = page.locator(`#setup-check-${expectations.zhCheckId}`);
+        await zhCard.waitFor();
+        const zhGuideSummary = zhCard.locator("details summary").first();
+        await zhGuideSummary.focus();
+        await page.keyboard.press("Enter");
+        await zhCard.locator("details[open]").waitFor();
+        expect(await zhCard.innerText()).toContain(expectations.zhGuide);
+        if (role === "staff") {
+          await page.locator("#setup-check-payment_methods details summary").first().click();
+          await page.locator("#setup-check-payment_methods details[open]").waitFor();
+          await page.locator("#setup-check-volunteer_job details summary").first().click();
+          await page.locator("#setup-check-volunteer_job details[open]").waitFor();
+          expect(await page.locator("#setup-check-payment_methods").innerText()).toContain(
+            "你可準備或提交付款方式草稿",
+          );
+          expect(await page.locator("#setup-check-volunteer_job").innerText()).toContain(
+            "管理員（職員可回報）",
+          );
+        }
+        if (role === "treasurer") {
+          await page.locator("#setup-check-sponsorship_followup details summary").first().click();
+          await page.locator("#setup-check-sponsorship_followup details[open]").waitFor();
+          expect(await page.locator("#setup-check-sponsorship_followup").innerText()).toContain(
+            "請職員或管理員指派跟進人或完成配對",
+          );
+        }
+        if (role === "admin") {
+          await page.locator("#setup-check-volunteer_policy details summary").first().click();
+          await page.locator("#setup-check-volunteer_policy details[open]").waitFor();
+          expect(await page.locator("#setup-check-volunteer_policy").innerText()).toContain(
+            "自動產生保持關閉",
+          );
+          expect(await page.locator("#setup-check-volunteer_generation").innerText()).toContain(
+            "已關閉",
+          );
+          expect(await page.getByRole("button", { name: /自動產生|發布場次/ }).count()).toBe(0);
+        }
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => localStorage.setItem("hkscda-admin-language", "en"));
+        await page.reload();
+        await page.getByRole("heading", { level: 1, name: "Setup and checks" }).waitFor();
+        await page.getByRole("heading", { name: "Needs attention", exact: true }).waitFor();
+        const enCard = page.locator(`#setup-check-${expectations.enCheckId}`);
+        await enCard.waitFor();
+        await enCard.locator("details summary").first().focus();
+        await page.keyboard.press("Enter");
+        await enCard.locator("details[open]").waitFor();
+        expect(await enCard.innerText()).toContain(expectations.enGuide);
+        expect(await enCard.innerText()).toContain(expectations.guideOwner);
+
+        const methodsCard = page.locator("#setup-check-payment_methods");
+        rechecked = true;
+        await methodsCard.getByRole("button", { name: "Recheck", exact: true }).click();
+        await page.getByText("Checks refreshed.", { exact: true }).waitFor();
+        await page.getByText("Nothing needs attention right now", { exact: true }).waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === "setup-attention-heading");
+        expect(healthMethods.every((method) => method === "GET")).toBe(true);
+        expect(healthMethods.length >= 3).toBe(true);
+        expect(mutationCalls).toEqual([]);
+        const zhWidths = await page.evaluate(() => ({
+          document: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+        }));
+        expect(zhWidths.document).toBeLessThanOrEqual(zhWidths.viewport + 1);
+
+        await page.goto(`${APP}/admin/payment-methods`);
+        const helpTrigger = page.getByText("How this page works", { exact: true });
+        await helpTrigger.waitFor();
+        await helpTrigger.focus();
+        await page.keyboard.press("Enter");
+        await page.getByText("How to use this page", { exact: true }).waitFor();
+        if (role === "staff") {
+          await page
+            .getByText("You can prepare and submit draft payment-method changes", {
+              exact: false,
+            })
+            .waitFor();
+        } else {
+          await page
+            .getByText("With your role, you can use the main action on this page.", {
+              exact: true,
+            })
+            .waitFor();
+        }
+        expect(
+          await page
+            .getByRole("link", { name: "Open the related check in Setup and checks", exact: true })
+            .getAttribute("href"),
+        ).toBe("/admin/setup#setup-check-payment_methods");
+        await page.keyboard.press("Escape");
+        await page.getByText("How to use this page", { exact: true }).waitFor({ state: "hidden" });
+        expect(await helpTrigger.evaluate((element) => document.activeElement === element)).toBe(
+          true,
+        );
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+
+  test(
+    "admin sees every Site content destination and QuickNav entry",
+    async () => {
+      await page.route("**/api/admin/content-review?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: {
+            items: [],
+            total: 0,
+            summary: { published: 0, drafts: 0, rescueStories: 0 },
+          },
+        }),
+      );
+      await page.route("**/api/admin/quick-nav/search?*", (route) => route.fulfill({ json: [] }));
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/site`);
+      await page.getByRole("heading", { level: 1, name: "Site content" }).waitFor();
+      const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation" });
+      expect(
+        await workspaceNav
+          .getByRole("link", { name: "Site content", exact: true })
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      for (const href of [
+        "/admin/content/adoption",
+        "/admin/content/adoption-guides",
+        "/admin/content/adoption-impact",
+        "/admin/content/about",
+        "/admin/faq",
+        "/admin/content/knowledge",
+        "/admin/governance",
+        "/admin/site/partner-logos",
+      ]) {
+        expect(await page.locator(`main a[href="${href}"]`).count(), href).toBe(1);
+      }
+      await page.keyboard.press("Control+K");
+      const quickNav = page.getByRole("dialog");
+      await quickNav.waitFor();
+      await quickNav.getByRole("searchbox").fill("site content");
+      await quickNav.getByRole("link", { name: "Site content", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await quickNav.waitFor({ state: "hidden" });
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff sees Site content without governance at phone width",
+    async () => {
+      await page.route("**/api/admin/content-review?*", (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: {
+            items: [],
+            total: 0,
+            summary: { published: 0, drafts: 0, rescueStories: 0 },
+          },
+        }),
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "zh"));
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content/site`);
+      await page.getByRole("heading", { level: 1, name: "網站內容" }).waitFor();
+      expect(
+        await page
+          .locator('nav a[aria-current="page"]')
+          .filter({ hasText: "網站內容" })
+          .first()
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(0);
+      const widths = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+      expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer has no Content QuickNav entry and cannot open Site content",
+    async () => {
+      await page.route("**/api/admin/quick-nav/search?*", (route) => route.fulfill({ json: [] }));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.locator('button[aria-label="Quick jump"]:visible').click();
+      const financeQuickNav = page.getByRole("dialog");
+      await financeQuickNav.waitFor();
+      await financeQuickNav.getByRole("searchbox").fill("site content");
+      await financeQuickNav
+        .getByText("No matching tasks, pages, settings or records", { exact: true })
+        .waitFor();
+      expect(await financeQuickNav.locator('a[href="/admin/content/site"]').count()).toBe(0);
+      await page.keyboard.press("Escape");
+      await financeQuickNav.waitFor({ state: "hidden" });
+      await page.goto(`${APP}/admin/content/site`);
+      await page.waitForURL(/\/admin\/access-denied/);
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "staff saves content from a filtered list, gets next and back, and loses continuation while dirty",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const firstId = crypto.randomUUID();
+      const secondId = crypto.randomUUID();
+      const detail = (id: string, title: string) => ({
+        id,
+        slug: `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-fixture`,
+        type: "event",
+        title,
+        subtitle: null,
+        status: "draft",
+        version: 1,
+        contentClass: "verified",
+        summary: "Fixture summary",
+        body: "Fixture body",
+        coverMediaId: null,
+        coverImageUrl: null,
+        publishedAt: null,
+        ctaLabel: null,
+        ctaUrl: null,
+        seoTitle: null,
+        seoDescription: null,
+        ogTitle: null,
+        ogDescription: null,
+        storyProfile: null,
+        latestPublicUpdate: null,
+        links: [],
+        media: [],
+        updates: [],
+        socialCopies: [],
+        notificationDrafts: [],
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      });
+      const first = detail(firstId, "First fixture draft");
+      const second = detail(secondId, "Second fixture draft");
+      const summaries = [first, second].map((item) => ({
+        id: item.id,
+        slug: item.slug,
+        type: item.type,
+        title: item.title,
+        status: item.status,
+        publishedAt: null,
+        storyProfile: null,
+        latestPublicUpdate: null,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      }));
+      await page.route("**/api/admin/content?*", (route) =>
+        route.fulfill({
+          json: {
+            items: summaries,
+            total: summaries.length,
+            summary: { published: 0, drafts: summaries.length, rescueStories: 0 },
+          },
+        }),
+      );
+      for (const item of [first, second]) {
+        let current = { ...item };
+        await page.route(`**/api/admin/content/${item.id}**`, async (route) => {
+          const pathname = new URL(route.request().url()).pathname;
+          if (pathname.endsWith("/revisions")) {
+            return route.fulfill({ json: { revisions: [], nextBeforeVersion: null } });
+          }
+          if (route.request().method() === "PATCH") {
+            const body = route.request().postDataJSON() as Record<string, unknown>;
+            current = {
+              ...current,
+              ...(typeof body.title === "string" ? { title: body.title } : {}),
+              version: current.version + 1,
+            };
+            return route.fulfill({ json: { content: current } });
+          }
+          return route.fulfill({ json: { content: current } });
+        });
+      }
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/content?type=event&status=draft&page=2`);
+      await page.locator(`a[href*="/admin/content/${firstId}"]`).first().click();
+      await page.waitForURL((url) => url.pathname === `/admin/content/${firstId}`);
+      const titleInput = page.locator("#content-panel-basic input").first();
+      await titleInput.waitFor();
+      expect(await titleInput.inputValue()).toBe("First fixture draft");
+      await titleInput.fill("First saved content");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("Draft saved.", { exact: true }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Completion result",
+      );
+      const next = page.getByRole("button", { name: "Next item in this list", exact: true });
+      await next.waitFor();
+      await page.getByRole("button", { name: "Back to filtered list", exact: true }).waitFor();
+
+      await titleInput.fill("Unsaved second edit");
+      await completion.waitFor({ state: "hidden" });
+      expect(
+        await page.getByRole("button", { name: "Next item in this list", exact: true }).count(),
+      ).toBe(0);
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await completion.waitFor();
+      const nextAgain = page.getByRole("button", {
+        name: "Next item in this list",
+        exact: true,
+      });
+      await nextAgain.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === `/admin/content/${secondId}`);
+      expect(new URL(page.url()).searchParams.get("type")).toBe("event");
+      expect(new URL(page.url()).searchParams.get("status")).toBe("draft");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.locator("#content-panel-basic input").first().waitFor();
+      expect(await page.locator("#content-panel-basic input").first().inputValue()).toBe(
+        "Second fixture draft",
+      );
+      await page.locator("#content-panel-basic input").first().fill("Second saved content");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await completion.waitFor();
+      expect(
+        await page.getByRole("button", { name: "Next item in this list", exact: true }).count(),
+      ).toBe(0);
+      const back = page.getByRole("button", { name: "Back to filtered list", exact: true });
+      await back.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === "/admin/content");
+      expect(new URL(page.url()).searchParams.get("type")).toBe("event");
+      expect(new URL(page.url()).searchParams.get("status")).toBe("draft");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.locator(`a[href*="/admin/content/${firstId}"]`).first().waitFor();
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "admin saves an animal from a filtered list and returns with the same filters",
+    async () => {
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const fixtureAnimal = (name: string) => ({
+        id: crypto.randomUUID(),
+        type: "cat",
+        name,
+        name_en: name,
+        gender: "female",
+        age: "2 years",
+        age_en: "2 years",
+        description: null,
+        description_en: null,
+        notes: null,
+        notes_en: null,
+        public_profile: null,
+        status: "available",
+        adoption_eligible: true,
+        sponsorship_eligible: false,
+        retired_at: null,
+        publication_state: "published",
+        image_url: null,
+        gallery: [],
+        created_at: "2026-10-01T03:00:00+08:00",
+        updated_at: "2026-10-01T03:00:00+08:00",
+        code: "C-001",
+      });
+      const first = fixtureAnimal("First Fixture Cat");
+      const second = fixtureAnimal("Second Fixture Cat");
+      await page.route("**/api/admin/animals/list?*", (route) =>
+        route.fulfill({ json: { animals: [first, second], total: 2, page: 2 } }),
+      );
+      await page.route("**/api/admin/animals/publication/", (route) => {
+        const command = route.request().postDataJSON() as {
+          kind?: string;
+          animal_id?: string;
+        };
+        if (command.kind === "read") {
+          const animal = command.animal_id === first.id ? first : second;
+          return route.fulfill({ json: { animal, draft: null, versions: [] } });
+        }
+        return route.fulfill({ json: { kind: "saved", revision: 2 } });
+      });
+      await signIn("admin@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin?section=cat&status=available&page=2`);
+      const firstLink = page.locator(`a[href*="/admin/animals/${first.id}/edit"]`).first();
+      await firstLink.waitFor();
+      await firstLink.click();
+      await page.waitForURL((url) => url.pathname === `/admin/animals/${first.id}/edit`);
+      const nameInput = page.locator("input[name=name]");
+      await nameInput.waitFor();
+      expect(await nameInput.inputValue()).toBe("First Fixture Cat");
+      await nameInput.fill("First Saved Cat");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page
+        .getByText(
+          "Draft saved. Preview it before publishing; the public information has not changed.",
+          { exact: true },
+        )
+        .waitFor();
+      const next = page.getByRole("button", { name: "Next item in this list", exact: true });
+      await next.waitFor();
+      await next.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === `/admin/animals/${second.id}/edit`);
+      expect(new URL(page.url()).searchParams.get("section")).toBe("cat");
+      expect(new URL(page.url()).searchParams.get("status")).toBe("available");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.locator("input[name=name]").waitFor();
+      expect(await page.locator("input[name=name]").inputValue()).toBe("Second Fixture Cat");
+      await page.locator("input[name=name]").fill("Second Saved Cat");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await completion.waitFor();
+      expect(
+        await page.getByRole("button", { name: "Next item in this list", exact: true }).count(),
+      ).toBe(0);
+      const back = page.getByRole("button", { name: "Back to filtered list", exact: true });
+      await back.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === "/admin");
+      expect(new URL(page.url()).searchParams.get("section")).toBe("cat");
+      expect(new URL(page.url()).searchParams.get("status")).toBe("available");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.locator(`a[href*="/admin/animals/${first.id}/edit"]`).first().waitFor();
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "treasurer saves a supporter and acknowledges a manual donation without stealing dialog focus",
+    async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("hkscda-admin-language", "en"));
+      const supporter = (id: string, name: string) => ({
+        id,
+        name,
+        email: `${id}@example.test`,
+        phone: null,
+        language: "zh-HK",
+        tags: [],
+        roles: ["donor"],
+        deletedAt: null,
+        source: "admin_manual",
+        createdAt: "2026-06-01T10:00:00Z",
+        updatedAt: "2026-10-01T02:30:00Z",
+        editVersion: 1,
+        lastGiftAt: null,
+        lastGiftAmountCents: null,
+        lifetimeAmountCents: 0,
+        donationCount: 0,
+        receiptNeeded: false,
+        emailConsent: null,
+        whatsappConsent: null,
+        donations: [],
+        payments: [],
+        receipts: [],
+        consents: [],
+        messages: [],
+        auditLogs: [],
+        volunteer: { registrations: [] },
+        adoption: { profiles: [], cases: [], followups: [], successfulAdoptions: [] },
+        timeline: [],
+      });
+      const first = supporter("sup-1", "First Fixture Supporter");
+      const second = supporter("sup-2", "Second Fixture Supporter");
+      const summaries = [first, second].map((item) => ({
+        id: item.id,
+        name: item.name,
+        email: item.email,
+        phone: item.phone,
+        language: item.language,
+        tags: item.tags,
+        roles: item.roles,
+        deletedAt: null,
+        lastGiftAt: null,
+        lastGiftAmountCents: null,
+        lifetimeAmountCents: 0,
+        donationCount: 0,
+        receiptNeeded: false,
+        emailConsent: null,
+        whatsappConsent: null,
+      }));
+      await page.route("**/api/admin/supporters?*", (route) =>
+        route.fulfill({ json: { supporters: summaries, total: summaries.length } }),
+      );
+      await page.route("**/api/admin/supporters/sup-1", (route) =>
+        route.fulfill({
+          json: {
+            supporter: {
+              ...first,
+              phone: route.request().method() === "PATCH" ? "98765432" : first.phone,
+            },
+          },
+        }),
+      );
+      await page.route("**/api/admin/supporters/sup-2", (route) =>
+        route.fulfill({ json: { supporter: second } }),
+      );
+      await page.route("**/api/admin/donations/manual", (route) =>
+        route.fulfill({
+          json: {
+            donationId: "donation-fixture",
+            deliveryJobId: null,
+            deliveryStatus: "not_required",
+          },
+        }),
+      );
+      await signIn("treasurer@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.goto(`${APP}/admin/supporters?role=donor&page=2`);
+      await page.locator('a[href*="/admin/supporters/sup-1"]').first().click();
+      await page.waitForURL((url) => url.pathname === "/admin/supporters/sup-1");
+      await page.getByRole("heading", { name: "First Fixture Supporter", exact: true }).waitFor();
+
+      await page.getByText("More actions", { exact: true }).click();
+      await page.getByRole("button", { name: "Manual donation", exact: true }).click();
+      const donationDialog = page.getByRole("dialog");
+      await donationDialog.waitFor();
+      await donationDialog.locator("#manual-donation-amount").fill("100");
+      await donationDialog
+        .getByRole("button", { name: "Save manual donation", exact: true })
+        .click();
+      await donationDialog.getByText("Donation recorded", { exact: true }).waitFor();
+      expect(await page.getByRole("region", { name: "Completion result" }).count()).toBe(0);
+      expect(await page.getByText("Manual donation recorded.", { exact: true }).count()).toBe(0);
+      await donationDialog
+        .getByRole("status")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await donationDialog.waitFor({ state: "hidden" });
+      const completion = page.getByRole("region", { name: "Completion result" });
+      await completion.waitFor();
+      await page.getByText("Manual donation recorded.", { exact: true }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Completion result",
+      );
+      const next = page.getByRole("button", { name: "Next item in this list", exact: true });
+      await next.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === "/admin/supporters/sup-2");
+      expect(new URL(page.url()).searchParams.get("role")).toBe("donor");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.getByRole("heading", { name: "Second Fixture Supporter", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Edit supporter", exact: true }).click();
+      const editDialog = page.getByRole("dialog");
+      await editDialog.waitFor();
+      await editDialog.locator("#supporter-phone").waitFor();
+      await editDialog.locator("#supporter-phone").fill("98765432");
+      await editDialog.getByRole("button", { name: "Save supporter", exact: true }).click();
+      await editDialog.waitFor({ state: "hidden" });
+      await page.getByText("Supporter details saved.", { exact: true }).waitFor();
+      expect(
+        await page.getByRole("button", { name: "Next item in this list", exact: true }).count(),
+      ).toBe(0);
+      const back = page.getByRole("button", { name: "Back to filtered list", exact: true });
+      await back.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === "/admin/supporters");
+      expect(new URL(page.url()).searchParams.get("role")).toBe("donor");
+      expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+      await page.locator('a[href*="/admin/supporters/sup-1"]').first().waitFor();
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("workspace consolidation and keyboard navigation", () => {
   const activeText = () => page.evaluate(() => (document.activeElement?.textContent ?? "").trim());
 
@@ -716,6 +1489,10 @@ describe("workspace consolidation and keyboard navigation", () => {
       await page.goto(`${APP}/admin/content/pages`);
       await page.getByRole("heading", { name: "頁面", level: 1 }).waitFor();
       expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(0);
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(0);
+      await page.goto(`${APP}/admin/content/site`);
+      await page.getByRole("heading", { name: "網站內容", level: 1 }).waitFor();
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(0);
       expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
 
       await page.goto(`${APP}/admin/payments`);
@@ -798,9 +1575,10 @@ describe("workspace consolidation and keyboard navigation", () => {
         "頁面",
         "文件與媒體",
         "待處理",
+        "網站內容",
       ]);
-      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
-      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(0);
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(0);
       expect(await page.locator('main a[href="/admin/content/documents"]').count()).toBe(0);
 
       await nav.getByRole("link", { name: "頁面", exact: true }).focus();
@@ -811,7 +1589,7 @@ describe("workspace consolidation and keyboard navigation", () => {
       await page.getByRole("heading", { name: "文件與媒體", level: 1 }).waitFor();
       expect(await page.locator('main a[href="/admin/content/documents"]').count()).toBe(1);
       expect(await page.locator('main a[href="/admin/content/annual-reports"]').count()).toBe(1);
-      expect(await page.locator('main a[href="/admin/site/partner-logos"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/site/partner-logos"]').count()).toBe(0);
 
       await nav.getByRole("link", { name: "文件與媒體", exact: true }).focus();
       await page.keyboard.press("Tab");
@@ -823,7 +1601,17 @@ describe("workspace consolidation and keyboard navigation", () => {
         await nav.getByRole("link", { name: "待處理", exact: true }).getAttribute("aria-current"),
       ).toBe("page");
       expect(await page.getByText("沒有符合條件的內容。", { exact: true }).count()).toBe(1);
-      expect(await nav.getByRole("link").count()).toBe(3);
+      expect(await nav.getByRole("link").count()).toBe(4);
+      await nav.getByRole("link", { name: "待處理", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      expect(await activeText()).toBe("網站內容");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/admin\/content\/site$/);
+      await page.getByRole("heading", { name: "網站內容", level: 1 }).waitFor();
+      expect(await page.locator('main a[href="/admin/content/adoption"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/governance"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/site/partner-logos"]').count()).toBe(1);
+      expect(await page.locator('main a[href="/admin/content/documents"]').count()).toBe(0);
       expect(
         await page
           .getByRole("navigation", { name: "後台主要導覽", exact: true })

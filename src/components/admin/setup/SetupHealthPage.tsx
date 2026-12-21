@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AdminRole } from "../../../lib/admin/access";
 import { adminIdentityQueryOptions } from "../../../lib/admin/identity";
 import {
   groupSetupHealthChecks,
+  isSetupHealthCheckId,
   isSetupHealthTaskCheckId,
   SETUP_HEALTH_SECTION_ORDER,
   type SetupHealthCheck,
@@ -20,6 +21,7 @@ import { StatusPill, type StatusTone } from "../StatusBadge";
 import { useAdminLanguage } from "../adminI18n";
 import { useAdminCopy } from "../i18n/copy";
 import { formatAdminDateTime, formatAdminNumber } from "../i18n/format";
+import { Button } from "../../ui/button";
 import { volunteerWorkspaceCopy } from "../volunteerWorkspaceCopy";
 import { SETTINGS_GROUP_ORDER, settingsDestinationsForRole } from "./settingsCatalog";
 import { setupHealthCopy, type SetupHealthCopy } from "./setupHealthCopy";
@@ -51,19 +53,38 @@ function checkValue(
   return null;
 }
 
+function roleGuide(id: SetupHealthCheckId, role: AdminRole, copy: SetupHealthCopy) {
+  const guide = copy.guides[id];
+  const override = guide.byRole?.[role];
+  return override ? { ...guide, ...override } : guide;
+}
+
 export function SetupHealthContent({
   checks,
   role,
   checkedAt,
+  onRecheck,
+  rechecking = false,
 }: {
   checks: SetupHealthCheck[];
   role: AdminRole;
   checkedAt: string | null;
+  onRecheck?: (checkId?: SetupHealthCheckId) => void | Promise<void>;
+  rechecking?: boolean;
 }) {
   const { copy: commonCopy, language } = useAdminLanguage();
   const copy = useAdminCopy(setupHealthCopy);
   const volunteerCopy = useAdminCopy(volunteerWorkspaceCopy);
   const settingsSearchId = useId();
+  const handledHash = useRef<string | null>(null);
+  const attentionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [hashEvent, setHashEvent] = useState(0);
+  const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
+  const [recheckFocus, setRecheckFocus] = useState<{
+    id: SetupHealthCheckId;
+    seq: number;
+  } | null>(null);
+  const [localRechecking, setLocalRechecking] = useState<SetupHealthCheckId | null>(null);
   const [settingsQuery, setSettingsQuery] = useState("");
   const destinations = settingsDestinationsForRole(role);
   const groups = groupSetupHealthChecks(checks);
@@ -96,15 +117,75 @@ export function SetupHealthContent({
       )
     : destinationRows;
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHashChange = () => setHashEvent((value) => value + 1);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const match = /^#setup-check-([a-z0-9_]+)$/.exec(window.location.hash);
+    if (!match || !isSetupHealthCheckId(match[1]!)) return;
+    if (handledHash.current === window.location.hash) return;
+    const targetId = `setup-check-${match[1]}`;
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    handledHash.current = window.location.hash;
+    let details = target.closest("details");
+    while (details) {
+      details.open = true;
+      details = details.parentElement?.closest("details") ?? null;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [checks, hashEvent]);
+
+  useEffect(() => {
+    if (!recheckFocus) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`setup-check-${recheckFocus.id}`);
+      const visible =
+        target && !target.closest("details:not([open])") && target.getClientRects().length > 0;
+      if (visible) target.focus({ preventScroll: true });
+      else attentionHeadingRef.current?.focus({ preventScroll: true });
+      setRecheckFocus(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [recheckFocus, checks]);
+
+  async function runRecheck(checkId: SetupHealthCheckId) {
+    if (!onRecheck || localRechecking) return;
+    setRecheckNotice(null);
+    setLocalRechecking(checkId);
+    try {
+      await onRecheck(checkId);
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      setRecheckNotice(copy.actions.rechecked);
+      setRecheckFocus((current) => ({ id: checkId, seq: (current?.seq ?? 0) + 1 }));
+    } finally {
+      setLocalRechecking(null);
+    }
+  }
+
   function renderNeedsAttentionCard(check: SetupHealthCheck) {
     const text = checkCopy(check.id, language, copy);
     const value = checkValue(check, language, copy);
+    const guide = roleGuide(check.id, role, copy);
+    const owner = guide.owner ?? copy.owners[check.id];
     const unavailable = check.state === "unavailable";
+    const busy = rechecking || localRechecking !== null;
     return (
       <article
         key={check.id}
+        id={`setup-check-${check.id}`}
+        tabIndex={-1}
         className={cn(
-          "rounded-lg border p-4",
+          "rounded-lg border p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           unavailable
             ? "border-[var(--color-error)] bg-[var(--color-warning-highlight)]"
             : "border-[var(--color-warning)] bg-[var(--color-warning-highlight)]",
@@ -137,16 +218,42 @@ export function SetupHealthContent({
             <span className="font-semibold text-[var(--color-panel)]">
               {copy.needsAttention.ownerLabel}:
             </span>{" "}
-            {copy.owners[check.id]}
+            {owner}
           </p>
-          <a
-            href={check.href}
-            aria-label={copy.actions.openLabel(text.label)}
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          >
-            {copy.actions.open}
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            {onRecheck ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void runRecheck(check.id)}
+              >
+                {busy ? copy.actions.rechecking : copy.actions.recheck}
+              </Button>
+            ) : null}
+            <a
+              href={check.href}
+              aria-label={copy.actions.openLabel(text.label)}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--color-primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              {copy.actions.open}
+            </a>
+          </div>
         </div>
+        <details className="mt-3 border-t border-[var(--color-border)] pt-2 text-sm">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
+            {copy.needsAttention.guideSummary}
+          </summary>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-[var(--color-panel)]">
+            {guide.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          {guide.note ? (
+            <p className="mt-2 text-xs text-[var(--color-text-muted)]">{guide.note}</p>
+          ) : null}
+        </details>
       </article>
     );
   }
@@ -154,8 +261,14 @@ export function SetupHealthContent({
   function renderCompactCheckRow(check: SetupHealthCheck, showOwner: boolean) {
     const text = checkCopy(check.id, language, copy);
     const value = checkValue(check, language, copy);
+    const owner = roleGuide(check.id, role, copy).owner ?? copy.owners[check.id];
     return (
-      <li key={check.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+      <li
+        key={check.id}
+        id={`setup-check-${check.id}`}
+        tabIndex={-1}
+        className="flex flex-wrap items-start justify-between gap-3 p-4 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-primary)]"
+      >
         <div className="min-w-0 flex-1">
           <h4 className="text-sm font-semibold text-[var(--color-panel)]">{text.label}</h4>
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">{text.guidance}</p>
@@ -164,7 +277,7 @@ export function SetupHealthContent({
               <span className="font-semibold text-[var(--color-panel)]">
                 {copy.needsAttention.ownerLabel}:
               </span>{" "}
-              {copy.owners[check.id]}
+              {owner}
             </p>
           ) : null}
         </div>
@@ -193,6 +306,8 @@ export function SetupHealthContent({
         <header className="space-y-1">
           <h2
             id="setup-attention-heading"
+            ref={attentionHeadingRef}
+            tabIndex={-1}
             className="text-lg font-semibold text-[var(--color-panel)]"
           >
             {copy.needsAttention.heading}
@@ -200,6 +315,11 @@ export function SetupHealthContent({
           <p className="text-sm text-[var(--color-text-muted)]">
             {copy.needsAttention.description}
           </p>
+          {recheckNotice ? (
+            <p role="status" className="text-sm font-medium text-[var(--color-success)]">
+              {recheckNotice}
+            </p>
+          ) : null}
         </header>
         {needsAttention.length === 0 ? (
           <div
@@ -392,6 +512,8 @@ export function SetupHealthPage() {
         checks={query.data?.checks ?? []}
         role={admin.role}
         checkedAt={query.data?.checkedAt ?? null}
+        onRecheck={() => query.refetch().then(() => undefined)}
+        rechecking={query.isFetching}
       />
     );
   }

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Edit, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   supporterRoles,
@@ -23,8 +23,8 @@ import { supporterFormCopy } from "./formCopy";
 import { supporterProfileCopy } from "./profileCopy";
 
 type SupporterFormDialogProps =
-  | { mode: "create" }
-  | { mode: "edit"; supporter: SupporterDetail | SupporterSummary };
+  | { mode: "create"; onSaved?: () => void }
+  | { mode: "edit"; supporter: SupporterDetail | SupporterSummary; onSaved?: () => void };
 
 type Draft = {
   name: string;
@@ -74,6 +74,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
   const [loading, setLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const pendingSaved = useRef(false);
   const ready = open && loadedId === (supporterId ?? "create") && !loading && !loadError;
   const dirty = ready && JSON.stringify(draft) !== JSON.stringify(baseline);
   const roleLabels = copy.roleLabels as Record<SupporterRole, string>;
@@ -172,6 +173,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
         queryClient.invalidateQueries({ queryKey: ["crm-supporter", props.supporter.id] });
       }
       setDiscardPrompt(false);
+      pendingSaved.current = Boolean(props.onSaved);
       setOpen(false);
     },
   });
@@ -181,6 +183,7 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
       mutation.reset();
       setDiscardPrompt(false);
       setLoadedId(null);
+      pendingSaved.current = false;
       setOpen(true);
       return;
     }
@@ -214,7 +217,15 @@ export function SupporterFormDialog(props: SupporterFormDialogProps) {
           {props.mode === "edit" ? copy.editSupporter : copy.newSupporter}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={shared.close}>
+      <DialogContent
+        closeLabel={shared.close}
+        onCloseAutoFocus={(event) => {
+          if (!pendingSaved.current) return;
+          event.preventDefault();
+          pendingSaved.current = false;
+          props.onSaved?.();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {props.mode === "edit" ? copy.editSupporter : copy.newSupporter}

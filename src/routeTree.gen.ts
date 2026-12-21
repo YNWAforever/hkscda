@@ -73,6 +73,7 @@ import { Route as AdminContentKnowledgeRouteImport } from './routes/admin/conten
 import { Route as AdminContentLibraryRouteImport } from './routes/admin/content/library'
 import { Route as AdminContentNewRouteImport } from './routes/admin/content/new'
 import { Route as AdminContentPagesRouteImport } from './routes/admin/content/pages'
+import { Route as AdminContentSiteRouteImport } from './routes/admin/content/site'
 import { Route as AdminCoordinatorAdoptersRouteImport } from './routes/admin/coordinator/adopters'
 import { Route as AdminCoordinatorAnimalsRouteImport } from './routes/admin/coordinator/animals'
 import { Route as AdminCoordinatorInboxRouteImport } from './routes/admin/coordinator/inbox'
@@ -651,6 +652,11 @@ const AdminContentNewRoute = AdminContentNewRouteImport.update({
 const AdminContentPagesRoute = AdminContentPagesRouteImport.update({
   id: '/pages',
   path: '/pages',
+  getParentRoute: () => AdminContentRoute,
+} as any)
+const AdminContentSiteRoute = AdminContentSiteRouteImport.update({
+  id: '/site',
+  path: '/site',
   getParentRoute: () => AdminContentRoute,
 } as any)
 const AdminCoordinatorAdoptersRoute =
@@ -2155,6 +2161,7 @@ export interface FileRoutesByFullPath {
   '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/content/pages': typeof AdminContentPagesRoute
+  '/admin/content/site': typeof AdminContentSiteRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -2475,6 +2482,7 @@ export interface FileRoutesByTo {
   '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/content/pages': typeof AdminContentPagesRoute
+  '/admin/content/site': typeof AdminContentSiteRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -2797,6 +2805,7 @@ export interface FileRoutesById {
   '/admin/content/library': typeof AdminContentLibraryRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/content/pages': typeof AdminContentPagesRoute
+  '/admin/content/site': typeof AdminContentSiteRoute
   '/admin/coordinator/adopters': typeof AdminCoordinatorAdoptersRouteWithChildren
   '/admin/coordinator/animals': typeof AdminCoordinatorAnimalsRoute
   '/admin/coordinator/inbox': typeof AdminCoordinatorInboxRoute
@@ -3120,6 +3129,7 @@ export interface FileRouteTypes {
     | '/admin/content/library'
     | '/admin/content/new'
     | '/admin/content/pages'
+    | '/admin/content/site'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -3440,6 +3450,7 @@ export interface FileRouteTypes {
     | '/admin/content/library'
     | '/admin/content/new'
     | '/admin/content/pages'
+    | '/admin/content/site'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -3761,6 +3772,7 @@ export interface FileRouteTypes {
     | '/admin/content/library'
     | '/admin/content/new'
     | '/admin/content/pages'
+    | '/admin/content/site'
     | '/admin/coordinator/adopters'
     | '/admin/coordinator/animals'
     | '/admin/coordinator/inbox'
@@ -4666,6 +4678,13 @@ declare module '@tanstack/react-router' {
       path: '/pages'
       fullPath: '/admin/content/pages'
       preLoaderRoute: typeof AdminContentPagesRouteImport
+      parentRoute: typeof AdminContentRoute
+    }
+    '/admin/content/site': {
+      id: '/admin/content/site'
+      path: '/site'
+      fullPath: '/admin/content/site'
+      preLoaderRoute: typeof AdminContentSiteRouteImport
       parentRoute: typeof AdminContentRoute
     }
     '/admin/coordinator/adopters': {
@@ -6509,6 +6528,7 @@ interface AdminContentRouteChildren {
   AdminContentLibraryRoute: typeof AdminContentLibraryRoute
   AdminContentNewRoute: typeof AdminContentNewRoute
   AdminContentPagesRoute: typeof AdminContentPagesRoute
+  AdminContentSiteRoute: typeof AdminContentSiteRoute
 }
 
 const AdminContentRouteChildren: AdminContentRouteChildren = {
@@ -6524,6 +6544,7 @@ const AdminContentRouteChildren: AdminContentRouteChildren = {
   AdminContentLibraryRoute: AdminContentLibraryRoute,
   AdminContentNewRoute: AdminContentNewRoute,
   AdminContentPagesRoute: AdminContentPagesRoute,
+  AdminContentSiteRoute: AdminContentSiteRoute,
 }
 
 const AdminContentRouteWithChildren = AdminContentRoute._addFileChildren(

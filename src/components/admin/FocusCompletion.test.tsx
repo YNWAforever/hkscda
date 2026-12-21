@@ -37,3 +37,27 @@ test("completion bar uses Traditional Chinese labels", () => {
   expect(markup).toContain("隊列中的下一項");
   expect(markup).toContain("返回篩選清單");
 });
+
+test("record completions can use list wording and router-safe back actions", () => {
+  const markup = renderAdminInEnglish(
+    <FocusCompletion
+      message="Draft saved."
+      onNext={() => undefined}
+      nextLabel="Next item in this list"
+      onBack={() => undefined}
+      backLabel="Back to filtered list"
+    />,
+  );
+  expect(markup).toContain("Next item in this list");
+  expect(markup).toContain("Back to filtered list");
+  expect(markup).toContain("<button");
+  expect(markup).not.toContain("<a");
+});
+
+test("completion can omit its live status when another status announces the result", () => {
+  const markup = renderAdminInEnglish(
+    <FocusCompletion message="Version published." announce={false} onBack={() => undefined} />,
+  );
+  expect(markup).toContain("Version published.");
+  expect(markup).not.toContain('role="status"');
+});

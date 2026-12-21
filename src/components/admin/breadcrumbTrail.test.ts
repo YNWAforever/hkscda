@@ -167,6 +167,10 @@ describe("breadcrumbTrail", () => {
     const library = breadcrumbTrail("/admin/content/library", "zh");
     expect(library.map((crumb) => crumb.label)).toEqual(["網站內容", "文件與媒體"]);
     expect(library.at(-1)?.to).toBeUndefined();
+
+    const site = breadcrumbTrail("/admin/content/site", "en");
+    expect(site.map((crumb) => crumb.label)).toEqual(["Website content", "Site content"]);
+    expect(site.at(-1)?.to).toBeUndefined();
   });
 
   describe("long names", () => {

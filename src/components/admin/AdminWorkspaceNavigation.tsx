@@ -195,6 +195,7 @@ function ContentWorkspaceNav({ pathname }: { pathname: string }) {
     { id: "pages", label: copy.tabs.pages },
     { id: "library", label: copy.tabs.library },
     { id: "review", label: copy.tabs.review },
+    { id: "site", label: copy.tabs.site },
   ];
   return (
     <nav aria-label={customCopy.layout.workspaceNavigation} className="mt-3">
@@ -220,6 +221,18 @@ function ContentWorkspaceNav({ pathname }: { pathname: string }) {
               <Link
                 key={tab.id}
                 to="/admin/content/library"
+                aria-current={current}
+                className={className}
+              >
+                {tab.label}
+              </Link>
+            );
+          }
+          if (tab.id === "site") {
+            return (
+              <Link
+                key={tab.id}
+                to="/admin/content/site"
                 aria-current={current}
                 className={className}
               >

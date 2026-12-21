@@ -26,6 +26,7 @@ import { ManualGiftOutcome, type GiftDeliveryStatus } from "./ManualGiftOutcome"
 type ManualDonationDialogProps = {
   supporterId: string;
   triggerVariant?: "default" | "outline";
+  onSaved?: () => void;
 };
 
 function amountToCents(amountHkd: string) {
@@ -35,6 +36,7 @@ function amountToCents(amountHkd: string) {
 export function ManualDonationDialog({
   supporterId,
   triggerVariant = "default",
+  onSaved,
 }: ManualDonationDialogProps) {
   const { language } = useAdminPageCopy();
   const copy = useAdminCopy(manualDonationCopy);
@@ -42,6 +44,8 @@ export function ManualDonationDialog({
   const labels = useAdminCopy(crmLabelCopy);
   const queryClient = useQueryClient();
   const requestId = useRef(crypto.randomUUID());
+  const savedNotified = useRef(false);
+  const pendingSaved = useRef(false);
   const [open, setOpen] = useState(false);
   const [recorded, setRecorded] = useState<{
     donationId: string;
@@ -68,6 +72,12 @@ export function ManualDonationDialog({
     setBankReference("");
     setReceiptRequested(true);
     requestId.current = crypto.randomUUID();
+  }
+
+  function markSavedForClose(result: typeof recorded) {
+    if (!result || savedNotified.current || !onSaved) return;
+    savedNotified.current = true;
+    pendingSaved.current = true;
   }
 
   const mutation = useMutation({
@@ -115,6 +125,8 @@ export function ManualDonationDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || mutation.isPending) return;
+    savedNotified.current = false;
+    pendingSaved.current = false;
     mutation.mutate();
   }
 
@@ -123,7 +135,15 @@ export function ManualDonationDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (!nextOpen) mutation.reset();
+        if (!nextOpen) {
+          markSavedForClose(recorded);
+          if (recorded) {
+            setRecorded(null);
+            resetForm();
+            retry.reset();
+          }
+          mutation.reset();
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -132,7 +152,15 @@ export function ManualDonationDialog({
           {copy.title}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={shared.close}>
+      <DialogContent
+        closeLabel={shared.close}
+        onCloseAutoFocus={(event) => {
+          if (!pendingSaved.current) return;
+          event.preventDefault();
+          pendingSaved.current = false;
+          onSaved?.();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
         </DialogHeader>
@@ -144,6 +172,7 @@ export function ManualDonationDialog({
             error={retry.error}
             onRetry={() => retry.mutate()}
             onDone={() => {
+              markSavedForClose(recorded);
               setRecorded(null);
               resetForm();
               mutation.reset();
