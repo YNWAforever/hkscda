@@ -6,6 +6,7 @@ import type { TaskCard } from "../../../lib/operations/taskOverview.server";
 import { expectNoChineseInCopy, renderAdminInChinese, renderAdminInEnglish } from "../i18n/testing";
 import { personalWorkCopy } from "./personalWorkCopy";
 import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
+import type { WorkDeferralController } from "./WorkDeferral";
 
 const cards: TaskCard[] = [
   {
@@ -51,11 +52,18 @@ const personal: PersonalWorkOverview = {
         createdAt: "2026-12-17T08:00:00Z",
         href: "/admin/applications/case-1?workflow=case",
       },
+      {
+        id: "case-2",
+        applicantName: "Second applicant",
+        animalType: "dog",
+        createdAt: "2026-12-18T08:00:00Z",
+        href: "/admin/applications/case-2?workflow=case",
+      },
     ],
   },
   myFollowups: {
     state: "ready",
-    count: 1,
+    count: 2,
     items: [
       {
         id: "task-1",
@@ -63,10 +71,36 @@ const personal: PersonalWorkOverview = {
         title: "Call applicant",
         dueAt: "2026-12-18T01:00:00Z",
         priority: "urgent",
+        canDefer: false,
         href: "/admin/applications/case-1?workflow=case",
+      },
+      {
+        id: "task-2",
+        caseId: "case-2",
+        title: "Send home check",
+        dueAt: null,
+        priority: "normal",
+        canDefer: true,
+        href: "/admin/applications/case-2?workflow=case",
       },
     ],
   },
+  deferredFollowups: {
+    state: "ready",
+    count: 1,
+    items: [
+      {
+        id: "task-3",
+        caseId: "case-1",
+        title: "Check medication",
+        dueAt: "2026-12-22T01:00:00Z",
+        priority: "low",
+        href: "/admin/applications/case-1?workflow=case",
+        deferredUntil: "2026-12-21T01:00:00Z",
+      },
+    ],
+  },
+  returnedFollowups: { state: "ready", count: 0, items: [] },
   urgentFollowups: {
     state: "ready",
     count: 1,
@@ -151,10 +185,11 @@ test("shows one prioritized work queue, compact my work, completed today and res
     <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,
   );
   expect(markup).toContain("My work");
-  expect(markup).toContain("2 cases · 1 follow-up");
-  expect(markup).toContain("Fixture applicant");
+  expect(markup).toContain("2 cases · 2 follow-ups");
+  expect(markup).toContain("Second applicant");
   expect(markup).toContain('href="/admin/applications/case-1?workflow=case"');
-  expect(markup).toContain("Call applicant");
+  expect((markup.match(/Call applicant/g) ?? []).length).toBe(1);
+  expect(markup).toContain("Send home check");
   expect(markup).toContain("Continue case");
   expect(markup).toContain("Work on follow-up");
   expect(markup).toContain("Priority work");
@@ -174,7 +209,11 @@ test("shows one prioritized work queue, compact my work, completed today and res
   expect(markup).toContain("3 completed actions recorded today.");
   expect(markup).toContain("Adoption: 2");
   expect(markup).toContain("Finance and sponsorship: 1");
-  expect(markup).toContain("Recent activity");
+  expect(markup).toContain("Today&#x27;s activity");
+  expect(markup).toContain("Recent activity (2)");
+  expect(markup).toContain('id="recent-activity"');
+  expect(markup).toContain("Deferred reminders (1)");
+  expect(markup).toContain("Check medication");
   expect(markup).toContain("Saved assessment and updated stage");
   expect(markup).toContain("custom event");
   expect(markup).toContain("Continue reviewing");
@@ -229,7 +268,7 @@ test("treasurer sees role queues without adoption personal work or resume link",
   expect(markup).toContain("Priority work");
   expect(markup).toContain("Do now");
   expect(markup).toContain("Sponsorships needing follow-up");
-  expect(markup).toContain("Completed today");
+  expect(markup).toContain("Today&#x27;s activity");
   expect(markup).toContain("Confirm a pending payment");
   expect(markup).toContain("Manual · HK$1,250.00");
   expect(markup).not.toContain("Other queues you can clear one at a time");
@@ -270,8 +309,104 @@ test("renders Traditional Chinese labels", () => {
   expect(markup).toContain("我的工作");
   expect(markup).toContain("優先工作");
   expect(markup).toContain("立即處理");
-  expect(markup).toContain("今日已完成");
+  expect(markup).toContain("今日活動");
   expect(markup).toContain("繼續審閱");
+});
+
+const deferralController = (
+  overrides: Partial<WorkDeferralController> = {},
+): WorkDeferralController => ({
+  dialogItem: null,
+  completion: null,
+  announcedReturns: [],
+  submitting: false,
+  completionError: null,
+  openDialog: () => {},
+  closeDialog: () => {},
+  submitDefer: async () => {},
+  restore: async () => true,
+  dismissCompletion: () => {},
+  dismissReturn: async () => true,
+  ...overrides,
+});
+
+test("offers Defer only on eligible rows in My work", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="staff"
+      data={{
+        ...personal,
+        myFollowups: {
+          state: "ready",
+          count: 3,
+          items: [
+            ...(personal.myFollowups.state === "ready" ? personal.myFollowups.items : []),
+            {
+              id: "task-high",
+              caseId: "case-1",
+              title: "High priority task",
+              dueAt: null,
+              priority: "high",
+              canDefer: false,
+              href: "/admin/applications/case-1?workflow=case",
+            },
+          ],
+        },
+      }}
+      cards={cards}
+      progress={progress}
+      deferrals={deferralController()}
+    />,
+  );
+  expect(markup).toContain('aria-label="Defer reminder: Send home check"');
+  expect(markup).not.toContain('aria-label="Defer reminder: Call applicant"');
+  expect(markup).not.toContain('aria-label="Defer reminder: High priority task"');
+});
+
+test("shows deferral completion and auto-return notices with the reason", () => {
+  const deferred = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="staff"
+      data={personal}
+      cards={cards}
+      progress={progress}
+      deferrals={deferralController({
+        completion: {
+          kind: "deferred",
+          itemId: "task-2",
+          title: "Send home check",
+          deferredUntil: "2026-12-24T01:00:00Z",
+        },
+      })}
+    />,
+  );
+  expect(deferred).toContain("Reminder deferred until 24 Dec 2026 (Thu) 09:00");
+  expect(deferred).toContain("Restore now");
+  expect(deferred).toContain("Back to Today");
+
+  const returned = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="staff"
+      data={personal}
+      cards={cards}
+      progress={progress}
+      deferrals={deferralController({
+        announcedReturns: [
+          {
+            id: "task-returned",
+            caseId: null,
+            title: null,
+            dueAt: null,
+            priority: null,
+            deferredUntil: "2026-12-21T01:00:00Z",
+            returnedAt: "2026-12-18T01:00:00Z",
+            returnReason: "reassigned",
+          },
+        ],
+      })}
+    />,
+  );
+  expect(returned).toContain("A deferred reminder returned: the follow-up was reassigned");
 });
 
 test("treasurer sees the payment focus link and manual-payment resume link", () => {

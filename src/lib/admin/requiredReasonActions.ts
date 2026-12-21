@@ -21,7 +21,8 @@ export type RequiredReasonId =
   | "adoption_case.close"
   | "volunteer_activity.bulk_cancel"
   | "volunteer_runtime_job.retry"
-  | "successful_adoption.return";
+  | "successful_adoption.return"
+  | "admin_work_deferral.set";
 
 /**
  * A request the server checks the reason on. `path` is the API path with each path parameter
@@ -54,6 +55,12 @@ export type RequiredReasonAction = {
 };
 
 export const REQUIRED_REASON_ACTIONS: readonly RequiredReasonAction[] = [
+  {
+    id: "admin_work_deferral.set",
+    kind: "inline",
+    ui: ["operations/WorkDeferral.tsx"],
+    routes: [{ method: "POST", path: "/api/admin/work-deferral" }],
+  },
   {
     id: "volunteer_runtime_job.retry",
     kind: "dialog",

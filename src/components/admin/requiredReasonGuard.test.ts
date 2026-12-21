@@ -63,6 +63,7 @@ const EXPECTED_IDS: readonly RequiredReasonId[] = [
   "volunteer_runtime_job.retry",
   // BUG-33: recording an adoption return.
   "successful_adoption.return",
+  "admin_work_deferral.set",
 ];
 
 function escapeRegExp(text: string): string {
@@ -529,8 +530,8 @@ function uiProblems(action: RequiredReasonAction): string[] {
 describe("required-reason registry", () => {
   test("(c) the registry holds exactly the expected IDs, once each", () => {
     const ids = REQUIRED_REASON_ACTIONS.map((action) => action.id);
-    // 16 since BUG-33 added successful_adoption.return.
-    expect(ids).toHaveLength(16);
+    // 17 since Sprint 15B added admin_work_deferral.set.
+    expect(ids).toHaveLength(17);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual([...EXPECTED_IDS].sort());
   });
@@ -1022,9 +1023,9 @@ describe("M14: an inline marker must sit at its reason field", () => {
 });
 
 describe("guard is not vacuous", () => {
-  // 16 since BUG-33 added successful_adoption.return.
-  test("the registry has the 16 IDs and the tests directory is readable", () => {
-    expect(REQUIRED_REASON_ACTIONS).toHaveLength(16);
+  // 17 since Sprint 15B added admin_work_deferral.set.
+  test("the registry has the 17 IDs and the tests directory is readable", () => {
+    expect(REQUIRED_REASON_ACTIONS).toHaveLength(17);
     expect(walkTests("src").length).toBeGreaterThan(100);
   });
 

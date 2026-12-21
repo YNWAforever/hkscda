@@ -83,6 +83,66 @@ const adminCoverage: TeamCoverage = {
   ],
 };
 
+const clearCoverage: TeamCoverage = {
+  generatedAt: "2026-12-21T02:00:00.000Z",
+  domains: [
+    {
+      domain: "adoption",
+      handoffAllowed: true,
+      totalOpenCount: 5,
+      unassignedCount: 0,
+      overdueCount: 0,
+      inactiveAssignedCount: 0,
+      oldestOpenAt: "2026-12-01T00:00:00.000Z",
+      oldestUnassignedAt: null,
+      oldestOverdueDueAt: null,
+      oldestInactiveAt: null,
+      owners: [
+        {
+          ownerId: ownerTwo,
+          email: "active.staff@example.test",
+          role: "staff",
+          accountState: "active",
+          count: 5,
+          overdueCount: 0,
+          oldestAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    },
+    {
+      domain: "supporter",
+      handoffAllowed: true,
+      totalCount: 2504,
+      unassignedCount: 2504,
+      inactiveAssignedCount: 0,
+      oldestUnassignedAt: "2025-01-01T00:00:00.000Z",
+      oldestInactiveAt: null,
+      owners: [],
+    },
+    {
+      domain: "sponsorship",
+      handoffAllowed: true,
+      totalOpenCount: 2,
+      unassignedCount: 0,
+      inactiveAssignedCount: 0,
+      oldestOpenAt: "2026-12-10T00:00:00.000Z",
+      oldestUnassignedAt: null,
+      oldestInactiveAt: null,
+      owners: [
+        {
+          ownerId: ownerThree,
+          email: "active.owner@example.test",
+          role: "staff",
+          accountState: "active",
+          count: 2,
+          overdueCount: null,
+          oldestAt: "2026-12-10T00:00:00.000Z",
+        },
+      ],
+    },
+  ],
+};
+
 describe("team coverage view", () => {
   test("shows counts-only coverage, exact filtered links and handoff entries in Chinese", () => {
     const markup = renderAdminInChinese(
@@ -154,5 +214,33 @@ describe("team coverage view", () => {
     expect(markup).not.toContain("重新分派停用帳戶");
     expect(markup).toContain("個案分派及移交由管理員處理");
     expect(markup).toContain("跟進負責人由職員或管理員移交");
+  });
+
+  test("collapses to one clear line when only informational supporter counts remain", () => {
+    const zh = renderAdminInChinese(
+      <TeamCoverageView coverage={clearCoverage} onHandoff={() => {}} />,
+    );
+    expect(zh).toContain("<details");
+    expect(zh).not.toContain("<details open");
+    expect(zh).toContain("團隊覆蓋沒有缺口");
+    expect(zh).toContain("未指派：2504");
+    expect(zh).toContain('href="/admin/supporters?owner=unassigned"');
+
+    const en = renderAdminInEnglish(
+      <TeamCoverageView coverage={clearCoverage} onHandoff={() => {}} />,
+    );
+    expectNoChineseText(en);
+    expect(en).toContain("Team coverage clear");
+    expect(en).toContain("Unassigned: 2504");
+    expect(en).not.toContain("<details open");
+  });
+
+  test("keeps domain cards expanded when a real gap exists", () => {
+    const markup = renderAdminInEnglish(
+      <TeamCoverageView coverage={adminCoverage} onHandoff={() => {}} />,
+    );
+    expect(markup).not.toContain("<details");
+    expect(markup).toContain("Team coverage");
+    expect(markup).toContain("Unassigned: 2");
   });
 });

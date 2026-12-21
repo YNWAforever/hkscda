@@ -83,6 +83,14 @@ const RPC_FIXTURES: Record<string, unknown> = {
   get_media_repair_backlog: { pending: 0, claimed: 0, failed: 0, oldestAgeSeconds: 0, items: [] },
   admin_waiting_on_me: { role: "staff", count: 0, items: [] },
   admin_my_activity: { items: [], completedToday: [] },
+  admin_personal_assigned_followups: {
+    activeCount: 0,
+    activeItems: [],
+    deferredCount: 0,
+    deferredItems: [],
+    returnedCount: 0,
+    returnedItems: [],
+  },
 };
 
 type Override = (request: Request) => Response | Promise<Response>;

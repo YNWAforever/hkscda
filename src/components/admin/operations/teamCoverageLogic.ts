@@ -93,6 +93,25 @@ export function coverageDomain(
   return coverage?.domains.find((entry) => entry.domain === domain);
 }
 
+/**
+ * Whether a domain needs management attention. Unassigned supporter records are informational
+ * assignment distribution, not urgent workload, so they do not expand the Today page on their own.
+ */
+export function coverageDomainHasGap(domain: CoverageDomain) {
+  if (domain.inactiveAssignedCount > 0) return true;
+  if (domain.domain === "adoption") {
+    return domain.unassignedCount > 0 || domain.overdueCount > 0;
+  }
+  if (domain.domain === "sponsorship") return domain.unassignedCount > 0;
+  return false;
+}
+
+export function isCoverageClear(coverage: TeamCoverage) {
+  return (
+    coverage.domains.length > 0 && coverage.domains.every((domain) => !coverageDomainHasGap(domain))
+  );
+}
+
 export function coverageOwnerLabel(
   owners: readonly CoverageOwner[],
   ownerId: string,

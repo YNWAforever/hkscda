@@ -21,6 +21,7 @@ import {
   coverageDomain,
   coverageQueueHref,
   inactiveHandoffSource,
+  isCoverageClear,
   nextCoverageGap,
   type CoverageGap,
   type HandoffSource,
@@ -184,176 +185,104 @@ export function TeamCoverageView({
   ) => void;
 }) {
   const copy = useAdminCopy(teamCoverageCopy);
-  return (
-    <section aria-labelledby="team-coverage-heading" className="space-y-3">
-      <div>
-        <h2 id="team-coverage-heading" className="text-xl font-semibold text-[var(--color-panel)]">
-          {copy.heading}
-        </h2>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.description}</p>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        {coverage.domains.map((domain) => {
-          const inactiveSource = inactiveHandoffSource(domain);
-          if (domain.domain === "adoption") {
-            const domainCopy = copy.domains.adoption;
-            const unassignedHref = coverageQueueHref("adoption", { owner: "unassigned" });
-            const overdueHref = coverageQueueHref("adoption", { overdue: true });
-            return (
-              <DomainFrame
-                key="adoption"
-                domainKey="adoption"
-                title={domainCopy.label}
-                description={domainCopy.description}
-                owners={domain.owners}
-                handoffAllowed={domain.handoffAllowed}
-                allowOverdue
-                readOnly={domain.handoffAllowed ? undefined : domainCopy.readOnly}
-                onHandoff={onHandoff}
-                stats={
-                  <>
-                    <li className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-panel)]">
-                      {domainCopy.openCases(domain.totalOpenCount)}
-                    </li>
-                    <li>
-                      <a
-                        href={unassignedHref}
-                        onClick={() => clearDashboardQueueSearch(unassignedHref)}
-                        className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-primary-highlight)] px-2.5 text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                      >
-                        {domainCopy.unassigned(domain.unassignedCount)}
-                      </a>
-                    </li>
-                    <li>
-                      <a
-                        href={overdueHref}
-                        onClick={() => clearDashboardQueueSearch(overdueHref)}
-                        className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-warning-highlight)] px-2.5 text-[var(--color-warning)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                      >
-                        {domainCopy.overdue(domain.overdueCount)}
-                      </a>
-                    </li>
-                    {domain.inactiveAssignedCount > 0 ? (
-                      <li className="rounded-full bg-[var(--color-warning-highlight)] px-2.5 py-1 text-[var(--color-warning)]">
-                        {domainCopy.needsReassignment(domain.inactiveAssignedCount)}
-                      </li>
-                    ) : null}
-                  </>
-                }
-                footer={
-                  <>
-                    {domain.handoffAllowed && domain.unassignedCount > 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-9"
-                        onClick={(event) =>
-                          onHandoff("adoption", { kind: "unassigned" }, event.currentTarget)
-                        }
-                      >
-                        {domainCopy.assignUnassigned}
-                      </Button>
-                    ) : null}
-                    {domain.handoffAllowed && inactiveSource ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-9"
-                        onClick={(event) =>
-                          onHandoff("adoption", inactiveSource, event.currentTarget)
-                        }
-                      >
-                        {domainCopy.handoffInactive(domain.inactiveAssignedCount)}
-                      </Button>
-                    ) : null}
-                  </>
-                }
-              />
-            );
-          }
-          if (domain.domain === "supporter") {
-            const domainCopy = copy.domains.supporter;
-            const unassignedHref = coverageQueueHref("supporter", { owner: "unassigned" });
-            return (
-              <DomainFrame
-                key="supporter"
-                domainKey="supporter"
-                title={domainCopy.label}
-                description={domainCopy.description}
-                informational={domainCopy.informational}
-                owners={domain.owners}
-                handoffAllowed={domain.handoffAllowed}
-                allowOverdue={false}
-                onHandoff={onHandoff}
-                stats={
-                  <>
-                    <li className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-panel)]">
-                      {domainCopy.total(domain.totalCount)}
-                    </li>
-                    <li>
-                      <a
-                        href={unassignedHref}
-                        onClick={() => clearDashboardQueueSearch(unassignedHref)}
-                        className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-primary-highlight)] px-2.5 text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                      >
-                        {domainCopy.unassigned(domain.unassignedCount)}
-                      </a>
-                    </li>
-                    {domain.inactiveAssignedCount > 0 ? (
-                      <li className="rounded-full bg-[var(--color-warning-highlight)] px-2.5 py-1 text-[var(--color-warning)]">
-                        {domainCopy.needsReassignment(domain.inactiveAssignedCount)}
-                      </li>
-                    ) : null}
-                  </>
-                }
-                footer={
-                  <>
-                    {domain.handoffAllowed && domain.unassignedCount > 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-9"
-                        onClick={(event) =>
-                          onHandoff("supporter", { kind: "unassigned" }, event.currentTarget)
-                        }
-                      >
-                        {domainCopy.assignUnassigned}
-                      </Button>
-                    ) : null}
-                    {domain.handoffAllowed && inactiveSource ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-9"
-                        onClick={(event) =>
-                          onHandoff("supporter", inactiveSource, event.currentTarget)
-                        }
-                      >
-                        {domainCopy.handoffInactive(domain.inactiveAssignedCount)}
-                      </Button>
-                    ) : null}
-                  </>
-                }
-              />
-            );
-          }
-          const domainCopy = copy.domains.sponsorship;
-          const unassignedHref = coverageQueueHref("sponsorship", { owner: "unassigned" });
+  const cards = (
+    <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      {coverage.domains.map((domain) => {
+        const inactiveSource = inactiveHandoffSource(domain);
+        if (domain.domain === "adoption") {
+          const domainCopy = copy.domains.adoption;
+          const unassignedHref = coverageQueueHref("adoption", { owner: "unassigned" });
+          const overdueHref = coverageQueueHref("adoption", { overdue: true });
           return (
             <DomainFrame
-              key="sponsorship"
-              domainKey="sponsorship"
+              key="adoption"
+              domainKey="adoption"
               title={domainCopy.label}
               description={domainCopy.description}
               owners={domain.owners}
               handoffAllowed={domain.handoffAllowed}
-              allowOverdue={false}
+              allowOverdue
               readOnly={domain.handoffAllowed ? undefined : domainCopy.readOnly}
               onHandoff={onHandoff}
               stats={
                 <>
                   <li className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-panel)]">
                     {domainCopy.openCases(domain.totalOpenCount)}
+                  </li>
+                  <li>
+                    <a
+                      href={unassignedHref}
+                      onClick={() => clearDashboardQueueSearch(unassignedHref)}
+                      className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-primary-highlight)] px-2.5 text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      {domainCopy.unassigned(domain.unassignedCount)}
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href={overdueHref}
+                      onClick={() => clearDashboardQueueSearch(overdueHref)}
+                      className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-warning-highlight)] px-2.5 text-[var(--color-warning)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      {domainCopy.overdue(domain.overdueCount)}
+                    </a>
+                  </li>
+                  {domain.inactiveAssignedCount > 0 ? (
+                    <li className="rounded-full bg-[var(--color-warning-highlight)] px-2.5 py-1 text-[var(--color-warning)]">
+                      {domainCopy.needsReassignment(domain.inactiveAssignedCount)}
+                    </li>
+                  ) : null}
+                </>
+              }
+              footer={
+                <>
+                  {domain.handoffAllowed && domain.unassignedCount > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-9"
+                      onClick={(event) =>
+                        onHandoff("adoption", { kind: "unassigned" }, event.currentTarget)
+                      }
+                    >
+                      {domainCopy.assignUnassigned}
+                    </Button>
+                  ) : null}
+                  {domain.handoffAllowed && inactiveSource ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-9"
+                      onClick={(event) =>
+                        onHandoff("adoption", inactiveSource, event.currentTarget)
+                      }
+                    >
+                      {domainCopy.handoffInactive(domain.inactiveAssignedCount)}
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
+          );
+        }
+        if (domain.domain === "supporter") {
+          const domainCopy = copy.domains.supporter;
+          const unassignedHref = coverageQueueHref("supporter", { owner: "unassigned" });
+          return (
+            <DomainFrame
+              key="supporter"
+              domainKey="supporter"
+              title={domainCopy.label}
+              description={domainCopy.description}
+              informational={domainCopy.informational}
+              owners={domain.owners}
+              handoffAllowed={domain.handoffAllowed}
+              allowOverdue={false}
+              onHandoff={onHandoff}
+              stats={
+                <>
+                  <li className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-panel)]">
+                    {domainCopy.total(domain.totalCount)}
                   </li>
                   <li>
                     <a
@@ -379,7 +308,7 @@ export function TeamCoverageView({
                       variant="outline"
                       className="min-h-9"
                       onClick={(event) =>
-                        onHandoff("sponsorship", { kind: "unassigned" }, event.currentTarget)
+                        onHandoff("supporter", { kind: "unassigned" }, event.currentTarget)
                       }
                     >
                       {domainCopy.assignUnassigned}
@@ -391,7 +320,7 @@ export function TeamCoverageView({
                       variant="outline"
                       className="min-h-9"
                       onClick={(event) =>
-                        onHandoff("sponsorship", inactiveSource, event.currentTarget)
+                        onHandoff("supporter", inactiveSource, event.currentTarget)
                       }
                     >
                       {domainCopy.handoffInactive(domain.inactiveAssignedCount)}
@@ -401,8 +330,101 @@ export function TeamCoverageView({
               }
             />
           );
-        })}
+        }
+        const domainCopy = copy.domains.sponsorship;
+        const unassignedHref = coverageQueueHref("sponsorship", { owner: "unassigned" });
+        return (
+          <DomainFrame
+            key="sponsorship"
+            domainKey="sponsorship"
+            title={domainCopy.label}
+            description={domainCopy.description}
+            owners={domain.owners}
+            handoffAllowed={domain.handoffAllowed}
+            allowOverdue={false}
+            readOnly={domain.handoffAllowed ? undefined : domainCopy.readOnly}
+            onHandoff={onHandoff}
+            stats={
+              <>
+                <li className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-panel)]">
+                  {domainCopy.openCases(domain.totalOpenCount)}
+                </li>
+                <li>
+                  <a
+                    href={unassignedHref}
+                    onClick={() => clearDashboardQueueSearch(unassignedHref)}
+                    className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-primary-highlight)] px-2.5 text-[var(--color-primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  >
+                    {domainCopy.unassigned(domain.unassignedCount)}
+                  </a>
+                </li>
+                {domain.inactiveAssignedCount > 0 ? (
+                  <li className="rounded-full bg-[var(--color-warning-highlight)] px-2.5 py-1 text-[var(--color-warning)]">
+                    {domainCopy.needsReassignment(domain.inactiveAssignedCount)}
+                  </li>
+                ) : null}
+              </>
+            }
+            footer={
+              <>
+                {domain.handoffAllowed && domain.unassignedCount > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-9"
+                    onClick={(event) =>
+                      onHandoff("sponsorship", { kind: "unassigned" }, event.currentTarget)
+                    }
+                  >
+                    {domainCopy.assignUnassigned}
+                  </Button>
+                ) : null}
+                {domain.handoffAllowed && inactiveSource ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-9"
+                    onClick={(event) =>
+                      onHandoff("sponsorship", inactiveSource, event.currentTarget)
+                    }
+                  >
+                    {domainCopy.handoffInactive(domain.inactiveAssignedCount)}
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
+        );
+      })}
+    </div>
+  );
+  if (isCoverageClear(coverage)) {
+    return (
+      <section aria-labelledby="team-coverage-heading">
+        <details className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
+            <h2
+              id="team-coverage-heading"
+              className="text-base font-semibold text-[var(--color-panel)]"
+            >
+              {copy.clearHeading}
+            </h2>
+            <span className="text-sm text-[var(--color-text-muted)]">{copy.clearDetail}</span>
+          </summary>
+          <div className="mt-3">{cards}</div>
+        </details>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="team-coverage-heading" className="space-y-3">
+      <div>
+        <h2 id="team-coverage-heading" className="text-xl font-semibold text-[var(--color-panel)]">
+          {copy.heading}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copy.description}</p>
       </div>
+      {cards}
     </section>
   );
 }
