@@ -1074,6 +1074,7 @@ export function AnimalForm({
       {completion && (
         <FocusCompletion
           variant="record"
+          announce={!published}
           message={completion.message}
           focusKey={completion.at}
           onNext={

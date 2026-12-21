@@ -53,3 +53,11 @@ test("record completions can use list wording and router-safe back actions", () 
   expect(markup).toContain("<button");
   expect(markup).not.toContain("<a");
 });
+
+test("completion can omit its live status when another status announces the result", () => {
+  const markup = renderAdminInEnglish(
+    <FocusCompletion message="Version published." announce={false} onBack={() => undefined} />,
+  );
+  expect(markup).toContain("Version published.");
+  expect(markup).not.toContain('role="status"');
+});

@@ -18,6 +18,8 @@ export type FocusCompletionProps = {
   onBack?: () => void;
   backLabel?: string;
   variant?: "queue" | "record";
+  /** Set false when another live region on the page already announces the result. */
+  announce?: boolean;
   viewHref?: string;
   viewLabel?: string;
   className?: string;
@@ -39,6 +41,7 @@ export function FocusCompletion({
   onBack,
   backLabel,
   variant = "queue",
+  announce = true,
   viewHref,
   viewLabel,
   className,
@@ -74,7 +77,10 @@ export function FocusCompletion({
         className,
       )}
     >
-      <p role="status" className="text-sm font-semibold text-[var(--color-success)]">
+      <p
+        role={announce ? "status" : undefined}
+        className="text-sm font-semibold text-[var(--color-success)]"
+      >
         {message}
       </p>
       {detail && <p className="text-sm text-[var(--color-text-muted)]">{detail}</p>}
