@@ -1918,6 +1918,9 @@ describe("sprint 13 guided setup and record return", () => {
       ).toBe(0);
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
       await completion.waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Completion result",
+      );
       const nextAgain = page.getByRole("button", {
         name: "Next item in this list",
         exact: true,
