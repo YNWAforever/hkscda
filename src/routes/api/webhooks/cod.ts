@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { getCodConfig, getCodConfigurationDiagnostics } from "../../../lib/donations/config.server";
+import {
+  describeCodKeyMaterial,
+  getCodConfig,
+  getCodConfigurationDiagnostics,
+} from "../../../lib/donations/config.server";
 import {
   CodNotificationError,
   isCodNotificationEnvelope,
@@ -76,6 +80,7 @@ export async function handleCodWebhookRequest(
         ...(diagnostics.inputIsHex !== null ? { inputIsHex: diagnostics.inputIsHex } : {}),
         ...(diagnostics.decodedText !== null ? { decodedText: diagnostics.decodedText } : {}),
         ...(diagnostics.decodedHex !== null ? { decodedHex: diagnostics.decodedHex } : {}),
+        keyMaterial: describeCodKeyMaterial(),
       });
       return new Response("COD notification unavailable", { status: 503 });
     }

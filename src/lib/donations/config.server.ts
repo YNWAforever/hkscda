@@ -1,3 +1,4 @@
+import { createHash, createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 import process from "node:process";
 
 import {
@@ -356,4 +357,161 @@ export function getCodConfigurationDiagnostics(error: unknown): CodConfiguration
 /** Only allowlisted field names may leave a failed configuration check. */
 export function getCodConfigurationErrorField(error: unknown): string | null {
   return getCodConfigurationDiagnostics(error).configurationField;
+}
+
+export type CodKeyMaterialDescription = {
+  state: "missing" | "invalid_base64" | "encoded";
+  inputChars: number | null;
+  decodedBytes: number | null;
+  inputHex: boolean | null;
+  decodedHexText: boolean | null;
+  kind: string | null;
+  rsaBits: number | null;
+  spkiSha256: string | null;
+};
+
+function publicSpkiSha256(key: KeyObject): string | null {
+  try {
+    const publicKey = key.type === "private" ? createPublicKey(key) : key;
+    return createHash("sha256")
+      .update(publicKey.export({ type: "spki", format: "der" }))
+      .digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function describeCodKeyMaterialValue(raw: string | undefined): CodKeyMaterialDescription {
+  const empty: CodKeyMaterialDescription = {
+    state: "missing",
+    inputChars: null,
+    decodedBytes: null,
+    inputHex: null,
+    decodedHexText: null,
+    kind: null,
+    rsaBits: null,
+    spkiSha256: null,
+  };
+  if (!raw?.trim()) return empty;
+  const compact = compactBase64Value(raw);
+  if (!compact) return empty;
+  const inputHex =
+    (compact.length === 32 || compact.length === 64) && /^[0-9a-f]+$/iu.test(compact);
+  const transport = normalisedBase64Transport(raw);
+  if (!transport) return empty;
+
+  let decoded: Buffer;
+  try {
+    decoded = decodeBase64Strict(transport, "COD key material");
+  } catch {
+    return { ...empty, state: "invalid_base64", inputChars: compact.length, inputHex };
+  }
+
+  const base: CodKeyMaterialDescription = {
+    state: "encoded",
+    inputChars: compact.length,
+    decodedBytes: decoded.length,
+    inputHex,
+    decodedHexText: false,
+    kind: "binary",
+    rsaBits: null,
+    spkiSha256: null,
+  };
+  const text = decoded.toString("utf8");
+  const printable = /^[\x20-\x7e]+$/u.test(text);
+  const decodedHexText =
+    printable && (decoded.length === 32 || decoded.length === 64) && /^[0-9a-f]+$/iu.test(text);
+  if (decodedHexText) base.decodedHexText = true;
+
+  if (decoded.length === 16 || decoded.length === 32) {
+    return { ...base, kind: `aes_${decoded.length * 8}_byte_candidate` };
+  }
+
+  const withKey = (kind: string, key: KeyObject): CodKeyMaterialDescription => ({
+    ...base,
+    kind,
+    rsaBits: key.asymmetricKeyDetails?.modulusLength ?? null,
+    spkiSha256: publicSpkiSha256(key),
+  });
+
+  if (/-----BEGIN (?:RSA )?PRIVATE KEY-----/u.test(text)) {
+    try {
+      return withKey("rsa_private_key_pem", createPrivateKey(text));
+    } catch {
+      // Classify below.
+    }
+  }
+  if (/-----BEGIN (?:RSA )?PUBLIC KEY-----/u.test(text)) {
+    try {
+      return withKey("rsa_public_key_pem", createPublicKey(text));
+    } catch {
+      // Classify below.
+    }
+  }
+  if (decoded[0] === 0x30) {
+    try {
+      return withKey(
+        "rsa_public_key_der",
+        createPublicKey({ key: decoded, format: "der", type: "spki" }),
+      );
+    } catch {
+      // Try private key encodings.
+    }
+    try {
+      return withKey(
+        "rsa_private_key_der",
+        createPrivateKey({ key: decoded, format: "der", type: "pkcs8" }),
+      );
+    } catch {
+      // Try PKCS#1.
+    }
+    try {
+      return withKey(
+        "rsa_private_key_der",
+        createPrivateKey({ key: decoded, format: "der", type: "pkcs1" }),
+      );
+    } catch {
+      // Fall through to text/binary classification.
+    }
+  }
+  if (printable) {
+    if (decodedHexText) {
+      return { ...base, kind: `printable_hex_${decoded.length}_chars` };
+    }
+    const inner = normalisedBase64Transport(text);
+    if (inner) {
+      try {
+        const nested = decodeBase64Strict(inner, "COD key material");
+        return {
+          ...base,
+          kind:
+            nested.length === 16 || nested.length === 32
+              ? `nested_aes_${nested.length * 8}_byte_candidate`
+              : "printable_base64_text",
+        };
+      } catch {
+        // Plain printable text.
+      }
+    }
+    return {
+      ...base,
+      kind: inputHex ? `printable_hex_${compact.length}_chars` : "printable_text",
+    };
+  }
+  return base;
+}
+
+/**
+ * Safe operational summary of COD key material: encoding shape, key type/size
+ * and public-key fingerprint only. Never emits environment values or decoded
+ * secret bytes.
+ */
+export function describeCodKeyMaterial(env: NodeJS.ProcessEnv = process.env) {
+  return {
+    COD_AES_SECRET_BASE64: describeCodKeyMaterialValue(env.COD_AES_SECRET_BASE64),
+    COD_PRIVATE_KEY_BASE64: describeCodKeyMaterialValue(env.COD_PRIVATE_KEY_BASE64),
+    COD_NOTIFICATION_PUBLIC_KEY_BASE64: describeCodKeyMaterialValue(
+      env.COD_NOTIFICATION_PUBLIC_KEY_BASE64,
+    ),
+  };
 }
