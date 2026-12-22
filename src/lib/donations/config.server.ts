@@ -202,13 +202,30 @@ function requiredSoepaySetting(name: string) {
   return value;
 }
 
+function soepayEnvironmentValue() {
+  return (
+    process.env.SOEPAY_ENV?.trim()
+      .replace(/^(['"])(.*)\1$/su, "$2")
+      .trim()
+      .toLowerCase() ?? ""
+  );
+}
+
+function isProductionDeployment() {
+  return process.env.VERCEL_ENV?.trim().toLowerCase() === "production";
+}
+
 export function getSoepayConfig(): SoepayConfig {
-  const candidate = requiredSoepaySetting("SOEPAY_ENV")
-    .replace(/^(['"])(.*)\1$/su, "$2")
-    .trim()
-    .toLowerCase();
+  const candidate = soepayEnvironmentValue();
+  if (!candidate) throw new SoepayConfigurationError("SOEPAY_ENV");
   if (candidate !== "demo" && candidate !== "production") {
     throw new SoepayConfigurationError("SOEPAY_ENV", "SOEPAY_ENV must be demo or production");
+  }
+  if (isProductionDeployment() && candidate !== "production") {
+    throw new SoepayConfigurationError(
+      "SOEPAY_ENV",
+      "SOEPAY_ENV must be production in a production deployment",
+    );
   }
   const environment: SoepayEnvironment = candidate;
   return {
@@ -221,7 +238,9 @@ export function getSoepayConfig(): SoepayConfig {
 
 export function getSoepayWebhookSecret(): string | undefined {
   const value = process.env.SOEPAY_WEBHOOK_HASH_KEY?.trim();
-  return value || undefined;
+  if (!value) return undefined;
+  if (isProductionDeployment() && soepayEnvironmentValue() !== "production") return undefined;
+  return value;
 }
 
 export interface CodNotificationConfig {

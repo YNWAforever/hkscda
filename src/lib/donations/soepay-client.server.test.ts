@@ -165,7 +165,7 @@ describe("Soepay API client", () => {
     [{ status: "PENDING", paid: false }, "pending"],
     [{ status: "", paid: false }, "pending"],
     [{ status: "CANCELLED", paid: false }, "failed"],
-    [{ status: "CANCELLED", paid: true }, "failed"],
+    [{ status: "CANCELLED", paid: true }, "paid"],
     [{ status: "EXPIRED", paid: false }, "failed"],
     [{ status: "FAILED", paid: false }, "failed"],
   ] as const)("classifies %p as %s", (order, expected) => {

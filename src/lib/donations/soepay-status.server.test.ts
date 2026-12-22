@@ -124,6 +124,78 @@ describe("pending Soepay status refresh", () => {
     expect(result).toEqual({ kind: "pending", providerStatus: "pending" });
   });
 
+  test.each(["CANCELLED", "EXPIRED", "FAILED"] as const)(
+    "marks a pending payment failed when the provider reports %s",
+    async (status) => {
+      const { client } = statusClient(pendingPayment);
+      const failures: unknown[] = [];
+      let reconciliations = 0;
+      const result = await refreshPendingSoepayDonation({
+        donationId: "donation-test",
+        client: client as never,
+        createClient: () => ({
+          getOrder: async () => ({
+            ...paidOrder,
+            status,
+            paid: false,
+            paidDate: null,
+            totalCents: null,
+            currency: null,
+          }),
+        }),
+        reconcile: async () => {
+          reconciliations += 1;
+        },
+        fail: async (args) => {
+          failures.push(args);
+          return { kind: "failed" as const };
+        },
+      });
+
+      expect(reconciliations).toBe(0);
+      expect(failures[0]).toMatchObject({
+        provider: "soepay",
+        providerRef: "soepay-order-test",
+        providerEventId: `refresh:order:soepay-order-test:${status}:unpaid:`,
+        eventType: `order.${status.toLowerCase()}`,
+        payload: {
+          source: "status_refresh",
+          id: "soepay-order-test",
+          status,
+          paid: false,
+        },
+      });
+      expect(result).toEqual({ kind: "failed", result: { kind: "failed" } });
+    },
+  );
+
+  test("reconciles a paid order even when a stale failed status is present", async () => {
+    const { client } = statusClient(pendingPayment);
+    const reconciled: unknown[] = [];
+    let failures = 0;
+    const result = await refreshPendingSoepayDonation({
+      donationId: "donation-test",
+      client: client as never,
+      createClient: () => ({
+        getOrder: async () => ({ ...paidOrder, status: "CANCELLED", paid: true }),
+      }),
+      reconcile: async (args) => {
+        reconciled.push(args);
+        return { kind: "applied" as const };
+      },
+      fail: async () => {
+        failures += 1;
+      },
+    });
+
+    expect(failures).toBe(0);
+    expect(reconciled[0]).toMatchObject({
+      providerSettlement: { amountCents: 30_000, currency: "HKD" },
+      providerEventId: "refresh:order:soepay-order-test:CANCELLED:paid:2026-12-22T10:00:00Z",
+    });
+    expect(result).toMatchObject({ kind: "reconciled" });
+  });
+
   test("recovers idempotent side effects for an already-succeeded Soepay payment", async () => {
     const { client } = statusClient({ ...pendingPayment, status: "succeeded" });
     const recovered: string[] = [];
