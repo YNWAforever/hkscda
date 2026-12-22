@@ -98,8 +98,8 @@ export function classifySoepayOrder(
   order: Pick<SoepayOrder, "paid" | "status">,
 ): SoepayOrderOutcome {
   const status = order.status.trim().toUpperCase();
-  if (SOEPAY_FAILED_STATUSES.has(status)) return "failed";
   if (order.paid || SOEPAY_PAID_STATUSES.has(status)) return "paid";
+  if (SOEPAY_FAILED_STATUSES.has(status)) return "failed";
   return "pending";
 }
 

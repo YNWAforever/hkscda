@@ -2,7 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { classifySoepayOrder, createSoepayClient, type SoepayOrder } from "./soepay-client.server";
 import { deliverDonationPayment } from "./deliveryJobs.server";
-import { reconcileProviderPayment, type ReconcileProviderArgs } from "./reconcile.server";
+import {
+  failProviderPayment,
+  reconcileProviderPayment,
+  type ReconcileProviderArgs,
+} from "./reconcile.server";
 import { safeSoepayOrderPayload, soepayEventId } from "./soepay-webhook.server";
 
 type SoepayPayment = {
@@ -19,6 +23,7 @@ type RefreshDependencies = {
   client: SupabaseClient;
   createClient?: () => SoepayStatusClient;
   reconcile?: (args: ReconcileProviderArgs) => Promise<unknown>;
+  fail?: (args: ReconcileProviderArgs) => Promise<unknown>;
   recoverSideEffects?: (client: SupabaseClient, paymentId: string) => Promise<unknown>;
 };
 
@@ -27,6 +32,7 @@ export async function refreshPendingSoepayDonation({
   client,
   createClient = () => createSoepayClient(),
   reconcile = reconcileProviderPayment,
+  fail = failProviderPayment,
   recoverSideEffects = deliverDonationPayment,
 }: RefreshDependencies) {
   const { data, error } = await client
@@ -58,6 +64,20 @@ export async function refreshPendingSoepayDonation({
   }
 
   const outcome = classifySoepayOrder(order);
+  const providerEventId = `refresh:${soepayEventId(order)}`;
+  const eventType = `order.${order.status ? order.status.toLowerCase() : outcome}`;
+  const payload = { source: "status_refresh", ...safeSoepayOrderPayload(order) };
+  if (outcome === "failed") {
+    const result = await fail({
+      client,
+      provider: "soepay",
+      providerRef: data.provider_ref,
+      providerEventId,
+      eventType,
+      payload,
+    });
+    return { kind: "failed" as const, result };
+  }
   if (outcome !== "paid") {
     return {
       kind: "pending" as const,
@@ -76,9 +96,9 @@ export async function refreshPendingSoepayDonation({
     client,
     provider: "soepay",
     providerRef: data.provider_ref,
-    providerEventId: `refresh:${soepayEventId(order)}`,
-    eventType: `order.${order.status ? order.status.toLowerCase() : "paid"}`,
-    payload: { source: "status_refresh", ...safeSoepayOrderPayload(order) },
+    providerEventId,
+    eventType,
+    payload,
     providerSettlement: { amountCents: order.totalCents, currency: order.currency },
   });
   return { kind: "reconciled" as const, result };

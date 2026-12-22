@@ -60,6 +60,11 @@ Required server-only variables (never expose them as `VITE_*` variables):
 - `SOEPAY_WEBHOOK_HASH_KEY` — the HMAC-SHA256 key SPECTRA issues for callback
   signatures. Use the UAT key from the vendor integration document for demo only.
 
+Demo mode is allowed only outside production deployments. When Vercel sets
+`VERCEL_ENV=production`, Soepay checkout and callbacks require
+`SOEPAY_ENV=production`; otherwise checkout fails closed and the webhook
+returns `503 soepay_webhook_unconfigured`.
+
 Checkout calls `POST {BASE_URL}ecommerce/order/public/create`, stores the returned
 order ID and hosted-page URL on the payment, then redirects the donor to the HPP.
 The card method leaves the card scheme unforced so the HPP can offer every
