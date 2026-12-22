@@ -1,12 +1,15 @@
 import { defineAdminCopy } from "../i18n/copy";
 
-/** What each payment method code stands for, in English (`PaymentPublicConfigMethod`). */
+/**
+ * Friendly English names for method codes. The stored `stripe` and `alipayhk`
+ * codes power the Soepay credit-card and Alipay checkout paths respectively.
+ */
 const EN_METHOD_NAMES: Record<string, string> = {
-  stripe: "Stripe",
+  stripe: "Credit card (Soepay)",
   payme: "PayMe",
   fps: "FPS",
   paypal: "PayPal",
-  alipayhk: "AlipayHK",
+  alipayhk: "AlipayHK (Soepay)",
 };
 
 /**

@@ -142,10 +142,14 @@ export function createSupabaseDonationRepository(client: SupabaseClient): Donati
 }
 export function createSupabaseDonationStatusRepository(
   client: SupabaseClient,
-  dependencies: Pick<PublicDonationStatusRepository, "refreshPendingCod"> = {},
+  dependencies: Pick<
+    PublicDonationStatusRepository,
+    "refreshPendingCod" | "refreshPendingSoepay"
+  > = {},
 ): PublicDonationStatusRepository {
   return {
     refreshPendingCod: dependencies.refreshPendingCod,
+    refreshPendingSoepay: dependencies.refreshPendingSoepay,
     async findStatus(donationId) {
       const [donationResult, paymentResult] = await Promise.all([
         client

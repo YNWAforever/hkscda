@@ -95,6 +95,43 @@ describe("public donation status", () => {
     });
   });
 
+  test("refreshes pending Soepay only after UUID validation and before reading status", async () => {
+    const calls: string[] = [];
+    const repository = {
+      refreshPendingSoepay: async () => {
+        calls.push("refresh");
+      },
+      findStatus: async () => {
+        calls.push("find");
+        return "succeeded" as const;
+      },
+    };
+
+    await loadPublicDonationStatus({
+      donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
+      repository,
+    });
+    expect(calls).toEqual(["refresh", "find"]);
+
+    calls.length = 0;
+    await loadPublicDonationStatus({ donationId: "invalid", repository });
+    expect(calls).toEqual([]);
+  });
+
+  test("continues with the local status when Soepay refresh is unavailable", async () => {
+    const result = await loadPublicDonationStatus({
+      donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
+      repository: {
+        refreshPendingSoepay: async () => {
+          throw new Error("Soepay unavailable");
+        },
+        findStatus: async () => "pending",
+      },
+    });
+
+    expect(result?.status).toBe("pending");
+  });
+
   test("succeeded payment survives receipt or acknowledgement failure", async () => {
     const result = await loadPublicDonationStatus({
       donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",

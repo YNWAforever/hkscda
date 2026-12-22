@@ -9,6 +9,7 @@ import {
   type OnlinePaymentProvider,
   type PaymentProvider,
 } from "./domain";
+import { SoepayConfigurationError } from "./config.server";
 import { checkoutPurpose } from "./checkoutPolicy";
 import { resolvePaymentInstructions } from "../paymentPublicConfig/instructions";
 import type { CheckoutInstructionAdmission } from "../paymentPublicConfig/types";
@@ -90,16 +91,21 @@ export type DonationRepository = {
 };
 
 export type PaymentProviders = {
-  createStripeCheckout(input: CheckoutProviderInput): Promise<CheckoutProviderResult>;
   createPayPalOrder(input: CheckoutProviderInput): Promise<CheckoutProviderResult>;
-  createCodAlipayHkCheckout(input: CheckoutProviderInput): Promise<CheckoutProviderResult>;
+  createSoepayCheckout(
+    input: CheckoutProviderInput,
+    channel: SoepayCheckoutChannel,
+  ): Promise<CheckoutProviderResult>;
 };
+
+export type SoepayCheckoutChannel = "card" | "alipay";
 
 export type CheckoutProviderInput = {
   donationId: string;
   paymentId: string;
   amountCents: number;
   donorEmail: string;
+  language?: "zh-HK" | "en";
   purpose: DonationRequest["purpose"];
   checkoutExperience: DonationRequest["checkoutExperience"];
 };
@@ -178,6 +184,11 @@ function assertPaymentMatches(
   }
 }
 
+function paymentProviderForMethod(method: DonationMethod): PaymentProvider {
+  if (method === "stripe" || method === "alipayhk") return "soepay";
+  return method;
+}
+
 export async function createDonation({
   input,
   repository,
@@ -245,8 +256,7 @@ export async function createDonation({
     }).filter((row) => row.status === "opt_out"),
   );
 
-  const paymentProvider: PaymentProvider =
-    donationInput.method === "alipayhk" ? "cod" : donationInput.method;
+  const paymentProvider = paymentProviderForMethod(donationInput.method);
   let payment = await repository.findPaymentByIdempotencyKey(requestKey);
   if (!payment) {
     const paymentInput: PaymentInsert = {
@@ -310,7 +320,7 @@ export async function createDonation({
 
   const attempt = await repository.beginCheckoutAttempt(payment.id, now().toISOString());
   if (
-    (onlineProvider === "cod" && !attempt.claimed) ||
+    ((onlineProvider === "cod" || onlineProvider === "soepay") && !attempt.claimed) ||
     now().getTime() - Date.parse(attempt.attemptedAt) > PROVIDER_RETRY_WINDOW_MS
   ) {
     throw new DonationCheckoutRecoveryRequiredError(donation.id);
@@ -320,23 +330,26 @@ export async function createDonation({
     paymentId: payment.id,
     amountCents: donationInput.amountCents,
     donorEmail: donationInput.donor.email,
+    language: donationInput.donor.language,
     purpose: donationInput.purpose,
     checkoutExperience: donationInput.checkoutExperience,
   };
   // The provider call may have succeeded even if its response or our database
   // write fails. Keep the intent/payment and retry using the same provider key.
   let checkout: CheckoutProviderResult;
-  if (donationInput.method === "stripe") {
-    checkout = await providers.createStripeCheckout(checkoutInput);
-  } else if (donationInput.method === "paypal") {
-    checkout = await providers.createPayPalOrder(checkoutInput);
-  } else if (donationInput.method === "alipayhk") {
+  if (donationInput.method === "stripe" || donationInput.method === "alipayhk") {
     try {
-      checkout = await providers.createCodAlipayHkCheckout(checkoutInput);
+      checkout = await providers.createSoepayCheckout(
+        checkoutInput,
+        donationInput.method === "alipayhk" ? "alipay" : "card",
+      );
     } catch (error) {
-      console.error("COD checkout outcome is uncertain", error);
+      if (error instanceof SoepayConfigurationError) throw error;
+      console.error("Soepay checkout outcome is uncertain", error);
       throw new DonationCheckoutRecoveryRequiredError(donation.id);
     }
+  } else if (donationInput.method === "paypal") {
+    checkout = await providers.createPayPalOrder(checkoutInput);
   } else {
     throw new Error("Unsupported online donation method: " + donationInput.method);
   }

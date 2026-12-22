@@ -578,12 +578,11 @@ describe("payment method settings in English", () => {
 
   test("names the method behind each setting in English, and shows its stored code in Chinese", () => {
     const methods = [
-      // A payment method is named as its product is, with nothing added.
-      ["stripe", "Stripe"],
+      ["stripe", "Credit card (Soepay)"],
       ["payme", "PayMe"],
       ["fps", "FPS"],
       ["paypal", "PayPal"],
-      ["alipayhk", "AlipayHK"],
+      ["alipayhk", "AlipayHK (Soepay)"],
     ] as const;
     for (const [code, name] of methods) {
       const configs = [{ ...config, method: code }];

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { SoepayConfigurationError } from "./config.server";
 import { createDonation } from "./service";
 import type { DonationRepository, PaymentProviders } from "./service";
 
@@ -122,18 +123,13 @@ function createFakeRepository(): DonationRepository & {
   };
 }
 const providers: PaymentProviders = {
-  async createStripeCheckout() {
-    return { providerRef: "cs_test_123", url: "https://checkout.stripe.test/session" };
-  },
   async createPayPalOrder() {
     return { providerRef: "paypal_order_123", url: "https://paypal.test/checkout" };
   },
-  async createCodAlipayHkCheckout() {
-    return {
-      providerRef: "cod_order_123",
-      providerOrderRef: "hkscda-order-123",
-      url: "https://cod.test/checkout",
-    };
+  async createSoepayCheckout(_input, channel) {
+    return channel === "alipay"
+      ? { providerRef: "soepay_alipay_order_123", url: "https://soepay.test/alipay" }
+      : { providerRef: "soepay_order_123", url: "https://soepay.test/checkout" };
   },
 };
 
@@ -167,9 +163,9 @@ describe("createDonation", () => {
         repository,
         providers: {
           ...providers,
-          async createStripeCheckout(input) {
+          async createSoepayCheckout(input, channel) {
             providerCalls += 1;
-            return providers.createStripeCheckout(input);
+            return providers.createSoepayCheckout(input, channel);
           },
         },
       }),
@@ -185,9 +181,9 @@ describe("createDonation", () => {
     let checkoutCalls = 0;
     const countingProviders: PaymentProviders = {
       ...providers,
-      async createStripeCheckout(input) {
+      async createSoepayCheckout(input, channel) {
         checkoutCalls += 1;
-        return providers.createStripeCheckout(input);
+        return providers.createSoepayCheckout(input, channel);
       },
     };
 
@@ -208,7 +204,7 @@ describe("createDonation", () => {
     expect(repository.supporterConsents).toHaveLength(1);
   });
 
-  test("keeps the same payment for retry after provider reference persistence fails", async () => {
+  test("keeps the same payment for retry after provider reference persistence fails for an idempotent provider", async () => {
     const repository = createFakeRepository();
     let updateCalls = 0;
     let checkoutCalls = 0;
@@ -218,14 +214,14 @@ describe("createDonation", () => {
     };
     const countingProviders: PaymentProviders = {
       ...providers,
-      async createStripeCheckout(input) {
+      async createPayPalOrder(input) {
         checkoutCalls += 1;
         expect(input.paymentId).toBe("payment-1");
-        return providers.createStripeCheckout(input);
+        return providers.createPayPalOrder(input);
       },
     };
     const args = {
-      input: { ...baseInput, method: "stripe" as const },
+      input: { ...baseInput, method: "paypal" as const },
       repository,
       providers: countingProviders,
     };
@@ -239,6 +235,33 @@ describe("createDonation", () => {
       repository.payments.filter((payment) => "donation_id" in (payment as object)),
     ).toHaveLength(1);
     expect(checkoutCalls).toBe(2);
+  });
+
+  test("does not create a second Soepay order when provider reference persistence fails", async () => {
+    const repository = createFakeRepository();
+    let updateCalls = 0;
+    let checkoutCalls = 0;
+    repository.updatePaymentProviderRef = async () => {
+      updateCalls += 1;
+      if (updateCalls === 1) throw new Error("temporary database outage");
+    };
+    const countingProviders: PaymentProviders = {
+      ...providers,
+      async createSoepayCheckout(input, channel) {
+        checkoutCalls += 1;
+        return providers.createSoepayCheckout(input, channel);
+      },
+    };
+    const args = {
+      input: { ...baseInput, method: "stripe" as const },
+      repository,
+      providers: countingProviders,
+    };
+
+    await expect(createDonation(args)).rejects.toThrow("temporary database outage");
+    await expect(createDonation(args)).rejects.toThrow("Checkout outcome is uncertain");
+    expect(checkoutCalls).toBe(1);
+    expect(repository.donations).toHaveLength(1);
   });
 
   test("rejects a changed request that reuses an existing key", async () => {
@@ -256,17 +279,17 @@ describe("createDonation", () => {
     expect(repository.donations).toHaveLength(1);
   });
 
-  test("stops an uncertain Stripe checkout after the provider retry window", async () => {
+  test("stops an uncertain PayPal checkout after the provider retry window", async () => {
     const repository = createFakeRepository();
     let checkoutCalls = 0;
     const flakyProviders: PaymentProviders = {
       ...providers,
-      async createStripeCheckout() {
+      async createPayPalOrder() {
         checkoutCalls += 1;
         throw new Error("provider response lost");
       },
     };
-    const input = { ...baseInput, method: "stripe" as const };
+    const input = { ...baseInput, method: "paypal" as const };
     await expect(
       createDonation({
         input,
@@ -287,26 +310,47 @@ describe("createDonation", () => {
     expect(checkoutCalls).toBe(1);
   });
 
-  test("never retries an uncertain COD order creation", async () => {
+  test.each(["stripe", "alipayhk"] as const)(
+    "never retries an uncertain Soepay order creation for method %s",
+    async (method) => {
+      const repository = createFakeRepository();
+      let checkoutCalls = 0;
+      const flakyProviders: PaymentProviders = {
+        ...providers,
+        async createSoepayCheckout() {
+          checkoutCalls += 1;
+          throw new Error("provider response lost");
+        },
+      };
+      const args = {
+        input: { ...baseInput, method },
+        repository,
+        providers: flakyProviders,
+      };
+
+      await expect(createDonation(args)).rejects.toThrow("Checkout outcome is uncertain");
+      await expect(createDonation(args)).rejects.toThrow("Checkout outcome is uncertain");
+      expect(checkoutCalls).toBe(1);
+      expect(repository.donations).toHaveLength(1);
+    },
+  );
+
+  test("surfaces a Soepay configuration error instead of an uncertain-checkout error", async () => {
     const repository = createFakeRepository();
-    let checkoutCalls = 0;
     const flakyProviders: PaymentProviders = {
       ...providers,
-      async createCodAlipayHkCheckout() {
-        checkoutCalls += 1;
-        throw new Error("provider response lost");
+      async createSoepayCheckout() {
+        throw new SoepayConfigurationError("SOEPAY_API_TOKEN");
       },
     };
-    const args = {
-      input: { ...baseInput, method: "alipayhk" as const },
-      repository,
-      providers: flakyProviders,
-    };
 
-    await expect(createDonation(args)).rejects.toThrow("Checkout outcome is uncertain");
-    await expect(createDonation(args)).rejects.toThrow("Checkout outcome is uncertain");
-    expect(checkoutCalls).toBe(1);
-    expect(repository.donations).toHaveLength(1);
+    await expect(
+      createDonation({
+        input: { ...baseInput, method: "stripe" as const },
+        repository,
+        providers: flakyProviders,
+      }),
+    ).rejects.toThrow("Missing required environment variable: SOEPAY_API_TOKEN");
   });
   test("manual instructions come from an admitted config snapshot, never a hard-coded account", async () => {
     const repository = Object.assign(createFakeRepository(), {
@@ -416,17 +460,16 @@ describe("createDonation", () => {
   });
   test("stores a custom purpose without exposing it to checkout providers", async () => {
     const repository = createFakeRepository();
-    let checkoutInput: Parameters<PaymentProviders["createStripeCheckout"]>[0] | undefined;
+    let checkoutInput: Parameters<PaymentProviders["createSoepayCheckout"]>[0] | undefined;
+    let checkoutChannel: Parameters<PaymentProviders["createSoepayCheckout"]>[1] | undefined;
     const capturingProviders: PaymentProviders = {
-      async createStripeCheckout(input) {
+      async createSoepayCheckout(input, channel) {
         checkoutInput = input;
-        return { providerRef: "cs_test_123", url: "https://checkout.stripe.test/session" };
+        checkoutChannel = channel;
+        return { providerRef: "soepay_order_123", url: "https://soepay.test/checkout" };
       },
       async createPayPalOrder() {
         return { providerRef: "paypal_order_123", url: "https://paypal.test/checkout" };
-      },
-      async createCodAlipayHkCheckout() {
-        return { providerRef: "cod_order_123", url: "https://cod.test/checkout" };
       },
     };
 
@@ -445,24 +488,25 @@ describe("createDonation", () => {
       purpose: "medical",
       custom_purpose: "個案 A",
     });
-    expect(checkoutInput).toMatchObject({ purpose: "medical" });
+    expect(checkoutInput).toMatchObject({ purpose: "medical", language: "zh-HK" });
+    expect(checkoutChannel).toBe("card");
     expect(checkoutInput).not.toHaveProperty("customPurpose");
   });
 
-  test("keeps the intent and payment when a checkout response is uncertain", async () => {
+  test("keeps the intent and payment when an idempotent checkout response is uncertain", async () => {
     const repository = createFakeRepository();
     let calls = 0;
     const flakyProviders: PaymentProviders = {
       ...providers,
-      async createStripeCheckout(input) {
+      async createPayPalOrder(input) {
         calls += 1;
         if (calls === 1) throw new Error("provider response lost");
         expect(input.paymentId).toBe("payment-1");
-        return providers.createStripeCheckout(input);
+        return providers.createPayPalOrder(input);
       },
     };
     const args = {
-      input: { ...baseInput, method: "stripe" as const },
+      input: { ...baseInput, method: "paypal" as const },
       repository,
       providers: flakyProviders,
     };
@@ -476,7 +520,7 @@ describe("createDonation", () => {
     ).toHaveLength(1);
     expect(calls).toBe(2);
   });
-  test("creates Stripe checkout donations and stores the checkout session id", async () => {
+  test("creates Soepay card checkout donations and stores the order id", async () => {
     const repository = createFakeRepository();
 
     const result = await createDonation({
@@ -499,10 +543,18 @@ describe("createDonation", () => {
     expect(result).toEqual({
       kind: "redirect",
       donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
-      provider: "stripe",
-      url: "https://checkout.stripe.test/session",
+      provider: "soepay",
+      url: "https://soepay.test/checkout",
     });
-    expect(repository.payments).toContainEqual({ id: "payment-1", provider_ref: "cs_test_123" });
+    expect(repository.payments).toContainEqual({
+      id: "payment-1",
+      provider_ref: "soepay_order_123",
+    });
+    expect(
+      repository.payments.filter((payment) => "donation_id" in (payment as object))[0],
+    ).toMatchObject({
+      provider: "soepay",
+    });
     expect(repository.donations[0]).toMatchObject({
       acquisition_source: "contextual-cta",
       acquisition_context: "animal",
@@ -511,27 +563,46 @@ describe("createDonation", () => {
     });
   });
 
-  test("maps AlipayHK to COD and passes the validated checkout experience only to COD", async () => {
+  test("maps the credit-card method to the Soepay card channel", async () => {
     const repository = createFakeRepository();
-    const calls = { stripe: 0, paypal: 0, cod: [] as unknown[] };
-    const instrumentedProviders = {
-      async createStripeCheckout() {
-        calls.stripe += 1;
-        return { providerRef: "cs_test_123", url: "https://checkout.stripe.test/session" };
+    const channels: string[] = [];
+    const instrumentedProviders: PaymentProviders = {
+      ...providers,
+      async createSoepayCheckout(input, channel) {
+        channels.push(channel);
+        return providers.createSoepayCheckout(input, channel);
       },
+    };
+
+    const result = await createDonation({
+      input: { ...baseInput, method: "stripe" as const },
+      repository,
+      providers: instrumentedProviders,
+    });
+
+    expect(channels).toEqual(["card"]);
+    expect(result).toMatchObject({ kind: "redirect", provider: "soepay" });
+  });
+
+  test("maps AlipayHK to Soepay and passes the validated checkout input", async () => {
+    const repository = createFakeRepository();
+    const calls = {
+      paypal: 0,
+      soepay: [] as Array<{
+        input: Parameters<PaymentProviders["createSoepayCheckout"]>[0];
+        channel: Parameters<PaymentProviders["createSoepayCheckout"]>[1];
+      }>,
+    };
+    const instrumentedProviders: PaymentProviders = {
       async createPayPalOrder() {
         calls.paypal += 1;
         return { providerRef: "paypal_order_123", url: "https://paypal.test/checkout" };
       },
-      async createCodAlipayHkCheckout(input: unknown) {
-        calls.cod.push(input);
-        return {
-          providerRef: "cod_order_123",
-          providerOrderRef: "hkscda-order-123",
-          url: "https://cod.test/checkout",
-        };
+      async createSoepayCheckout(input, channel) {
+        calls.soepay.push({ input, channel });
+        return { providerRef: "soepay_alipay_order_123", url: "https://soepay.test/alipay" };
       },
-    } satisfies PaymentProviders;
+    };
 
     const result = await createDonation({
       input: { ...baseInput, method: "alipayhk", checkoutExperience: "wap" },
@@ -542,35 +613,37 @@ describe("createDonation", () => {
 
     expect(repository.payments[0]).toMatchObject({
       donation_id: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
-      provider: "cod",
+      provider: "soepay",
       provider_ref: null,
       amount_cents: 30000,
       status: "pending",
     });
     expect(calls).toEqual({
-      stripe: 0,
       paypal: 0,
-      cod: [
+      soepay: [
         {
-          donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
-          paymentId: "payment-1",
-          amountCents: 30000,
-          donorEmail: "donor@example.com",
-          purpose: "medical",
-          checkoutExperience: "wap",
+          input: {
+            donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
+            paymentId: "payment-1",
+            amountCents: 30000,
+            donorEmail: "donor@example.com",
+            language: "zh-HK",
+            purpose: "medical",
+            checkoutExperience: "wap",
+          },
+          channel: "alipay",
         },
       ],
     });
     expect(result).toEqual({
       kind: "redirect",
       donationId: "f8dce8fa-83f4-4d5f-b0b0-fbc3348efb7a",
-      provider: "cod",
-      url: "https://cod.test/checkout",
+      provider: "soepay",
+      url: "https://soepay.test/alipay",
     });
     expect(repository.payments).toContainEqual({
       id: "payment-1",
-      provider_ref: "cod_order_123",
-      provider_order_ref: "hkscda-order-123",
+      provider_ref: "soepay_alipay_order_123",
     });
   });
 });

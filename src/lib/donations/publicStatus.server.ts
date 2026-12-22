@@ -23,6 +23,7 @@ export type DonationEffectStatuses = {
 
 export type PublicDonationStatusRepository = {
   refreshPendingCod?: (donationId: string) => Promise<unknown>;
+  refreshPendingSoepay?: (donationId: string) => Promise<unknown>;
   findStatus: (donationId: string) => Promise<PublicDonationStatus | null>;
   findEffects?: (
     donationId: string,
@@ -46,11 +47,13 @@ export async function loadPublicDonationStatus({
 }): Promise<PublicDonationStatusResult | null> {
   if (!donationIdSchema.safeParse(donationId).success) return null;
 
-  try {
-    await repository.refreshPendingCod?.(donationId);
-  } catch {
-    // Refresh is best-effort. A provider or database timeout must not invent a
-    // terminal state or hide the last locally committed donation status.
+  for (const refresh of [repository.refreshPendingCod, repository.refreshPendingSoepay]) {
+    try {
+      await refresh?.(donationId);
+    } catch {
+      // Refresh is best-effort. A provider or database timeout must not invent a
+      // terminal state or hide the last locally committed donation status.
+    }
   }
 
   const status = await repository.findStatus(donationId);
