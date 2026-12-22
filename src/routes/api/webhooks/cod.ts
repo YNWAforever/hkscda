@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getCodConfig, getCodConfigurationErrorField } from "../../../lib/donations/config.server";
 import {
   CodNotificationError,
+  isCodNotificationEnvelope,
   processCodNotification,
 } from "../../../lib/donations/cod-webhook.server";
 import { createSupabaseServiceClient } from "../../../lib/donations/supabase.server";
@@ -50,6 +51,9 @@ export async function handleCodWebhookRequest(
   } catch {
     return new Response("Invalid COD notification", { status: 400 });
   }
+  if (!isCodNotificationEnvelope(envelope)) {
+    return new Response("Invalid COD notification", { status: 400 });
+  }
 
   try {
     const processEnvelope =
@@ -62,8 +66,13 @@ export async function handleCodWebhookRequest(
     if (error instanceof CodNotificationError) {
       return new Response("Invalid COD notification", { status: 400 });
     }
+    const configurationField = getCodConfigurationErrorField(error);
+    if (configurationField) {
+      console.error("COD webhook unavailable", { configurationField });
+      return new Response("COD notification unavailable", { status: 503 });
+    }
     console.error("COD notification processing failed", {
-      configurationField: getCodConfigurationErrorField(error),
+      configurationField: null,
     });
     return new Response("COD notification processing failed", { status: 500 });
   }

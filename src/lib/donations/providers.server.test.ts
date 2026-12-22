@@ -5,10 +5,62 @@ import {
   createPayPalOrder,
   stripeCheckoutPaymentMethodTypes,
 } from "./providers.server";
+import { getPayPalConfig, getPayPalWebhookConfigurationErrorField } from "./config.server";
 
 test("keeps Stripe Checkout card-only", () => {
   expect(stripeCheckoutPaymentMethodTypes).toEqual(["card"]);
   expect(stripeCheckoutPaymentMethodTypes).not.toContain("alipay");
+});
+
+test("reports missing or blank PayPal webhook settings without exposing values", () => {
+  expect(getPayPalWebhookConfigurationErrorField({})).toBe("PAYPAL_CLIENT_ID");
+  expect(
+    getPayPalWebhookConfigurationErrorField({
+      PAYPAL_CLIENT_ID: "client-id",
+      PAYPAL_CLIENT_SECRET: "   ",
+      PAYPAL_WEBHOOK_ID: "webhook-id",
+    }),
+  ).toBe("PAYPAL_CLIENT_SECRET");
+  expect(
+    getPayPalWebhookConfigurationErrorField({
+      PAYPAL_CLIENT_ID: " client-id ",
+      PAYPAL_CLIENT_SECRET: " client-secret ",
+      PAYPAL_WEBHOOK_ID: " webhook-id ",
+    }),
+  ).toBeNull();
+});
+
+test("trims PayPal webhook settings before use", () => {
+  const previous = {
+    clientId: process.env.PAYPAL_CLIENT_ID,
+    clientSecret: process.env.PAYPAL_CLIENT_SECRET,
+    webhookId: process.env.PAYPAL_WEBHOOK_ID,
+    apiBase: process.env.PAYPAL_API_BASE,
+  };
+  process.env.PAYPAL_CLIENT_ID = " client-id ";
+  process.env.PAYPAL_CLIENT_SECRET = " client-secret ";
+  process.env.PAYPAL_WEBHOOK_ID = " webhook-id ";
+  process.env.PAYPAL_API_BASE = " https://api-m.paypal.test ";
+  try {
+    expect(getPayPalConfig()).toEqual({
+      clientId: "client-id",
+      clientSecret: "client-secret",
+      apiBase: "https://api-m.paypal.test",
+      webhookId: "webhook-id",
+    });
+    process.env.PAYPAL_WEBHOOK_ID = "   ";
+    expect(getPayPalConfig().webhookId).toBeUndefined();
+  } finally {
+    for (const [key, value] of Object.entries({
+      PAYPAL_CLIENT_ID: previous.clientId,
+      PAYPAL_CLIENT_SECRET: previous.clientSecret,
+      PAYPAL_WEBHOOK_ID: previous.webhookId,
+      PAYPAL_API_BASE: previous.apiBase,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test("sends the stable payment id as PayPal-Request-Id when creating an order", async () => {

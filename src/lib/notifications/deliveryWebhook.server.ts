@@ -37,7 +37,7 @@ export function createDeliveryWebhook(deps: {
   record: (event: DeliveryEvidence) => Promise<unknown>;
 }) {
   return async (request: Request) => {
-    const secret = deps.secret();
+    const secret = deps.secret()?.trim();
     if (!secret) return Response.json({ error: "delivery_webhook_unconfigured" }, { status: 503 });
     const reader = request.body?.getReader();
     if (!reader) return Response.json({ error: "invalid_webhook" }, { status: 400 });

@@ -75,6 +75,15 @@ function parseEnvelope(value: unknown): CodNotificationEnvelope {
   return value as CodNotificationEnvelope;
 }
 
+export function isCodNotificationEnvelope(value: unknown): boolean {
+  try {
+    parseEnvelope(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function parseCodNotificationEnvelope(
   value: unknown,
   config: CodNotificationConfig,

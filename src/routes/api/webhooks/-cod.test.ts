@@ -69,6 +69,28 @@ describe("COD webhook response contract", () => {
     expect(response.status).toBe(500);
     expect(await response.text()).not.toBe("success");
   });
+  test("rejects a malformed envelope before loading configuration", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await handleCodWebhookRequest(
+        new Request("https://hkscda.example/api/webhooks/cod", {
+          method: "POST",
+          body: "{}",
+          headers: { "content-type": "application/json" },
+        }),
+        {
+          enforce: async () => ({ ok: true }) as never,
+          getConfig: () => {
+            throw new Error("must not load config");
+          },
+        },
+      );
+      expect(response.status).toBe(400);
+      expect(log.mock.calls).toEqual([]);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("COD configuration diagnostics", () => {
@@ -95,11 +117,19 @@ describe("COD configuration diagnostics", () => {
           throw new Error("must not run");
         },
       });
-      expect(response.status).toBe(500);
-      expect(await response.text()).toBe("COD notification processing failed");
-      expect(log.mock.calls).toEqual([
-        ["COD notification processing failed", { configurationField: field }],
-      ]);
+      if (field) {
+        expect(response.status).toBe(503);
+        expect(await response.text()).toBe("COD notification unavailable");
+        expect(log.mock.calls).toEqual([
+          ["COD webhook unavailable", { configurationField: field }],
+        ]);
+      } else {
+        expect(response.status).toBe(500);
+        expect(await response.text()).toBe("COD notification processing failed");
+        expect(log.mock.calls).toEqual([
+          ["COD notification processing failed", { configurationField: null }],
+        ]);
+      }
       expect(JSON.stringify(log.mock.calls)).not.toContain("DO_NOT_LOG_THIS");
       expect(databaseCreated).toBe(false);
     } finally {

@@ -15,6 +15,7 @@ import {
 } from "../../../lib/donations/reconcile.server";
 import { createSupabaseServiceClient } from "../../../lib/donations/supabase.server";
 import { readPaymentWebhookBody } from "../../../lib/donations/webhookBody.server";
+import { getPayPalWebhookConfigurationErrorField } from "../../../lib/donations/config.server";
 import { getClientIp, retryAfterSeconds } from "../../../lib/security/rate-limit.server";
 import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 
@@ -34,6 +35,17 @@ type PayPalWebhook = {
     };
   };
 };
+
+export function isPayPalWebhookPayload(value: unknown): value is PayPalWebhook {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.event_type === "string" &&
+    candidate.event_type.trim().length > 0
+  );
+}
 
 type PayPalWebhookDependencies = {
   client: SupabaseClient;
@@ -238,16 +250,37 @@ export const Route = createFileRoute("/api/webhooks/paypal")({
           });
         }
 
-        let payload: PayPalWebhook;
+        let payload: unknown;
         try {
           const body = await readPaymentWebhookBody(request);
           if (body === null) return new Response("PayPal webhook too large", { status: 413 });
-          payload = JSON.parse(body) as PayPalWebhook;
+          payload = JSON.parse(body);
         } catch {
           return new Response("Invalid PayPal webhook body", { status: 400 });
         }
 
-        const verified = await verifyPayPalWebhook(request, payload);
+        if (!isPayPalWebhookPayload(payload)) {
+          return new Response("Invalid PayPal webhook body", { status: 400 });
+        }
+        const configurationField = getPayPalWebhookConfigurationErrorField();
+        if (configurationField) {
+          console.error("PayPal webhook unavailable", { configurationField });
+          return Response.json(
+            { error: "paypal_webhook_unconfigured" },
+            { status: 503, headers: { "cache-control": "no-store" } },
+          );
+        }
+
+        let verified: boolean;
+        try {
+          verified = await verifyPayPalWebhook(request, payload);
+        } catch {
+          console.error("PayPal webhook verification failed");
+          return new Response("PayPal webhook unavailable", {
+            status: 503,
+            headers: { "cache-control": "no-store" },
+          });
+        }
         if (!verified) return new Response("Invalid PayPal webhook signature", { status: 400 });
 
         try {
