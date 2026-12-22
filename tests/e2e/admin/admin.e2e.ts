@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { shortRecordReference } from "../../../src/lib/admin/recordReference";
 import { ACCOUNTS, E2E_PASSWORD, startFakeSupabase, type FakeSupabase } from "./fakeSupabase";
+import { checkSupporterJourney, checkVolunteerJourney } from "./memberJourneys";
 
 /**
  * Admin panel browser flows against the production build, served by the real
@@ -127,6 +128,27 @@ async function signInAsAdminAndOpenDashboard() {
   await page.waitForURL(/\/admin\?section=/);
   await page.getByRole("heading", { level: 1 }).first().waitFor();
 }
+
+describe("member self-service", () => {
+  for (const width of [390, 1280]) {
+    test(
+      `supporter recovers, retries, manages preferences and signs out at ${width}px`,
+      async () => {
+        await checkSupporterJourney(page, fake, APP, width);
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+    test(
+      `volunteer verifies, books, pages through history and cancels at ${width}px`,
+      async () => {
+        await checkVolunteerJourney(page, fake, APP, width);
+        expect(consoleErrors).toEqual([]);
+      },
+      TEST_TIMEOUT,
+    );
+  }
+});
 
 describe("volunteer approval queue and day-of roster", () => {
   for (const role of ["admin", "staff"] as const) {
@@ -5287,19 +5309,29 @@ describe("coordinator navigation and search", () => {
       });
       await page.goto(`${APP}/admin/coordinator/adopters`);
       const input = page.getByRole("textbox", { name: "搜尋領養人" });
+      await input.waitFor();
+      const start = new Date();
+      await page.clock.install({ time: start });
+      await page.clock.pauseAt(new Date(start.getTime() + 10_000));
       const typed = page.waitForResponse(
         (response) => new URL(response.url()).searchParams.get("q") === "kitten",
       );
-      await input.pressSequentially("kitten", { delay: 30 });
+      for (const letter of "kitten") {
+        await input.press(letter);
+        await page.clock.runFor(30);
+      }
+      expect(searches.filter(Boolean)).toEqual([]);
+      await page.clock.runFor(350);
       await typed;
       await input.dispatchEvent("compositionstart");
       await input.fill("香港");
-      await page.waitForTimeout(420);
+      await page.clock.runFor(420);
       expect(searches.filter(Boolean)).toEqual(["kitten"]);
       const committed = page.waitForResponse(
         (response) => new URL(response.url()).searchParams.get("q") === "香港",
       );
       await input.dispatchEvent("compositionend");
+      await page.clock.resume();
       await committed;
       expect(searches.filter(Boolean)).toEqual(["kitten", "香港"]);
       expect(new URL(page.url()).searchParams.has("q")).toBe(false);
@@ -6469,7 +6501,7 @@ const editorName = () => page.locator("input[name=name]");
 describe("animals needs attention", () => {
   for (const role of ["admin", "staff"] as const) {
     test(
-      `${role} can review framing and prepare an animal draft from the queue`,
+      `${role} can use the attention queue to prepare an animal draft`,
       async () => {
         const english = role === "staff";
         await page.setViewportSize({ width: english ? 390 : 1280, height: 850 });
@@ -6480,19 +6512,14 @@ describe("animals needs attention", () => {
         const source = "https://example.invalid/fixture-dog.jpg";
         const animal = editorFixture({ image_url: source, description: "" });
         animal.publicationState = "published";
-        let framing: Record<string, unknown> | null = null;
-        let batchId: string | null = null;
         const listRow = () => ({
           ...editorAnimal(animal),
           needs_photo: false,
-          needs_framing: !framing,
           needs_profile: !animal.body.description,
           needs_publish_review: true,
         });
-        const listResponse = (request: Request) => {
-          const url = new URL(request.url);
-          const framingOnly = url.searchParams.get("needs_framing") === "eq.true";
-          const rows = framingOnly && framing ? [] : [listRow()];
+        const listResponse = () => {
+          const rows = [listRow()];
           return Response.json(rows, {
             headers: { "content-range": rows.length ? "0-0/1" : "*/0" },
           });
@@ -6500,116 +6527,18 @@ describe("animals needs attention", () => {
         fake.respond("/rest/v1/animals", listResponse);
         fake.respond("/rest/v1/animal_admin_attention", listResponse);
         await bindEditorFixture(animal);
-        await page.route("**/api/admin/animals/photo-framing", async (route) => {
-          if (route.request().method() === "GET") {
-            return route.fulfill({
-              json: batchId
-                ? [{ id: batchId, count: 1, createdAt: EDITOR_TIMESTAMP, undoneAt: null }]
-                : [],
-            });
-          }
-          const command = route.request().postDataJSON();
-          if (command.action === "preview") {
-            return route.fulfill({
-              json: command.proposals.map((proposal: object) => ({
-                ...proposal,
-                animal: {
-                  id: animal.id,
-                  name: animal.body.name,
-                  type: "dog",
-                  focalX: 50,
-                  focalY: 50,
-                  framing,
-                  batchId,
-                },
-              })),
-            });
-          }
-          if (command.action === "approve") {
-            expect(command.items[0].animalId).toBe(animal.id);
-            expect(command.items[0].expectedBatchId).toBe(batchId);
-            framing = command.items[0].framing;
-            batchId = command.batchId;
-          } else {
-            expect(command.action).toBe("undo");
-            expect(command.batchId).toBe(batchId);
-            framing = null;
-            batchId = null;
-          }
-          await route.fulfill({ json: { count: 1 } });
-        });
         await signIn(`${role}@e2e.test`);
         await page.waitForURL(SIGN_IN_LANDING);
         await page.goto(`${APP}/admin?section=dog`);
+        expect(
+          await page.getByText(english ? "Bulk photo framing" : "批量置中及縮放").count(),
+        ).toBe(0);
         await page
           .getByRole("button", { name: english ? "Needs attention" : "需要處理", exact: true })
           .click();
         const filter = page.getByLabel(english ? /^Attention filter/ : /^待處理項目/);
-        await filter.selectOption("framing");
-        await page
-          .getByRole("link", { name: english ? "Review photo" : "審閱相片", exact: true })
-          .filter({ visible: true })
-          .click();
-        await page.waitForURL(/#animal-photo-framing$/);
-        const photo = page.locator("#animal-photo-framing");
-        await photo.locator("input[type=file]").setInputFiles({
-          name: "crop.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(
-            JSON.stringify({
-              proposals: [
-                {
-                  source,
-                  review: false,
-                  framing: {
-                    mode: "crop",
-                    sourceWidth: 100,
-                    sourceHeight: 100,
-                    left: 10,
-                    top: 10,
-                    side: 80,
-                  },
-                },
-              ],
-            }),
-          ),
-        });
-        await photo
-          .getByRole("button", { name: english ? "Use suggested crop" : "用建議裁切" })
-          .click();
-        const approvePhoto = english ? "Approve 1 photos" : "批准 1 張相片";
-        await photo.getByRole("button", { name: approvePhoto }).click();
-        await page.getByRole("alertdialog").getByRole("button", { name: approvePhoto }).click();
-        await photo
-          .getByRole("status")
-          .getByText(english ? "Approved 1 photos." : "已批准 1 張相片。", { exact: true })
-          .waitFor();
-        expect(framing).toHaveProperty("mode", "crop");
-        const undo = english ? "Undo batch" : "復原批次";
-        await photo.getByRole("button", { name: undo, exact: true }).click();
-        await page
-          .getByRole("alertdialog")
-          .getByRole("button", { name: undo, exact: true })
-          .click();
-        await photo
-          .getByText(english ? "Restored 1 photos." : "已還原 1 張相片。", { exact: true })
-          .waitFor();
-        expect(framing).toBe(null);
-        await photo
-          .getByRole("button", { name: english ? "Preview full-photo fit" : "預覽完整相片" })
-          .click();
-        await photo
-          .getByRole("button", { name: english ? "Keep current photo" : "保留目前相片" })
-          .click();
-        expect(
-          await photo
-            .getByRole("button", { name: english ? "Approve 0 photos" : "批准 0 張相片" })
-            .isDisabled(),
-        ).toBe(true);
-        await page
-          .getByRole("button", { name: english ? "Back to animals" : "返回動物清單" })
-          .click();
-        expect(await filter.inputValue()).toBe("framing");
+        await filter.waitFor();
+        expect(await filter.locator('option[value="framing"]').count()).toBe(0);
         await filter.selectOption("profile");
         await page
           .getByRole("link", { name: english ? "Add description" : "補寫簡介", exact: true })
@@ -8838,6 +8767,8 @@ describe("sprint 15 focused today and safe defer", () => {
         .click();
       await completion.getByText(/已恢復「Home check reminder」的提醒/).waitFor();
       await trigger.waitFor();
+      await completion.getByRole("button", { name: "返回今日" }).click();
+      await page.locator("#my-work-heading:focus").waitFor();
 
       expect(fixture.writes).toHaveLength(2);
       expect(fixture.writes[0]?.p_actor).toBe(fixture.account.id);
@@ -8906,6 +8837,69 @@ describe("sprint 15 focused today and safe defer", () => {
       await completion.getByText(/已恢復「Home check reminder」的提醒/).waitFor();
       await trigger.waitFor();
       expect(fixture.writes).toHaveLength(2);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "a partial Today refresh can recover without resetting unrelated disclosures",
+    async () => {
+      configureSprint15Fixture({ role: "staff" });
+      await useLanguage("en");
+      await page.setViewportSize({ width: 390, height: 844 });
+      let partial = true;
+      await page.route("**/api/admin/task-overview", async (route) => {
+        const response = await route.fetch();
+        if (!partial) return route.fulfill({ response });
+        const data = await response.json();
+        data.personal.myCases = { state: "unavailable" };
+        await route.fulfill({ response, json: data });
+      });
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      await page.getByText("Could not load your assigned cases.").waitFor();
+      await page.getByText("Home check reminder", { exact: true }).first().waitFor();
+      const activity = page.locator("#recent-activity details");
+      await activity.locator("summary").click();
+      partial = false;
+      await page.getByRole("button", { name: "Retry loading Today" }).click();
+      await page.getByText("Could not load your assigned cases.").waitFor({ state: "hidden" });
+      expect(await activity.evaluate((element) => element.hasAttribute("open"))).toBe(true);
+      await assertNoHorizontalOverflow();
+      expect(consoleErrors).toEqual([]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
+    "an initial Today outage keeps quick actions and coverage available",
+    async () => {
+      configureSprint15Fixture({ role: "staff" });
+      await useLanguage("en");
+      await page.setViewportSize({ width: 390, height: 844 });
+      let unavailable = true;
+      await page.route("**/api/admin/task-overview", (route) =>
+        unavailable
+          ? route.fulfill({ status: 503, json: { message: "Unavailable" } })
+          : route.continue(),
+      );
+      await signIn("staff@e2e.test");
+      await page.waitForURL(SIGN_IN_LANDING);
+      const failure = page.getByRole("alert").filter({ hasText: "Could not load" });
+      await failure.waitFor();
+      await page.getByRole("navigation", { name: "Quick actions" }).waitFor();
+      const coverage = page.getByRole("heading", { name: "Team coverage clear", exact: true });
+      await coverage.waitFor();
+      await coverage.click();
+      const ownerQueue = page.getByRole("link", { name: "Open staff@e2e.test's queue" }).first();
+      await ownerQueue.waitFor();
+      expect(await page.getByRole("heading", { name: "My work", exact: true }).count()).toBe(0);
+      unavailable = false;
+      await failure.getByRole("button", { name: "Retry", exact: true }).click();
+      await page.getByRole("heading", { name: "My work", exact: true }).waitFor();
+      expect(await ownerQueue.isVisible()).toBe(true);
+      await assertNoHorizontalOverflow();
+      expect(consoleErrors).toEqual([]);
     },
     TEST_TIMEOUT,
   );

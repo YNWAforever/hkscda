@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { fetchAdminJson } from "../../../lib/admin/http";
@@ -46,6 +47,7 @@ export type WorkDeferralController = {
   completion: DeferralCompletion | null;
   announcedReturns: PersonalReturnedFollowupItem[];
   submitting: boolean;
+  restoringId?: string | null;
   completionError: string | null;
   openDialog: (item: PersonalFollowupItem) => void;
   closeDialog: () => void;
@@ -117,6 +119,7 @@ export function useWorkDeferralController(
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [announcedReturns, setAnnouncedReturns] = useState<PersonalReturnedFollowupItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const announcedForActor = useRef(actorId);
   const busyRef = useRef(false);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -185,6 +188,9 @@ export function useWorkDeferralController(
   async function restore(item: { id: string; title: string }, context: "completion" | "list") {
     if (busyRef.current) return false;
     busyRef.current = true;
+    setSubmitting(true);
+    setRestoringId(item.id);
+    setCompletionError(null);
     try {
       await fetchAdminJson<WorkDeferralResult>(
         "/api/admin/work-deferral",
@@ -205,12 +211,15 @@ export function useWorkDeferralController(
       return false;
     } finally {
       busyRef.current = false;
+      setRestoringId(null);
+      setSubmitting(false);
     }
   }
 
   async function dismissReturn(itemId: string) {
     if (busyRef.current) return false;
     busyRef.current = true;
+    setSubmitting(true);
     try {
       await fetchAdminJson<WorkDeferralResult>(
         "/api/admin/work-deferral",
@@ -227,6 +236,7 @@ export function useWorkDeferralController(
       return false;
     } finally {
       busyRef.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -235,8 +245,10 @@ export function useWorkDeferralController(
     completion,
     announcedReturns,
     submitting,
+    restoringId,
     completionError,
     openDialog(item) {
+      if (busyRef.current) return;
       if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
         triggerRef.current = document.activeElement;
       }
@@ -258,6 +270,7 @@ export function useWorkDeferralController(
     dismissCompletion() {
       setCompletion(null);
       setCompletionError(null);
+      window.requestAnimationFrame(() => document.getElementById("my-work-heading")?.focus());
     },
     dismissReturn,
   };
@@ -309,16 +322,16 @@ export function DeferReminderDialog({
     >
       <DialogContent
         closeLabel={copy.cancel}
-        className="max-h-[90vh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto p-4 sm:p-6"
+        className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto p-4 [overflow-wrap:anywhere] sm:p-6"
       >
         <DialogHeader>
           <DialogTitle>{copy.dialogTitle}</DialogTitle>
           <DialogDescription>{copy.dialogDescription}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="min-w-0 space-y-4">
           <p className="text-sm font-medium text-[var(--color-panel)]">{item.title}</p>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">{copy.returnDate}</p>
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="text-sm font-medium">{copy.returnDate}</legend>
             <div className="flex flex-wrap gap-2">
               {[
                 [1, copy.presets.oneDay],
@@ -332,6 +345,7 @@ export function DeferReminderDialog({
                     key={days}
                     type="button"
                     size="sm"
+                    className="min-h-11 flex-1"
                     variant={selected ? "default" : "outline"}
                     aria-pressed={selected}
                     disabled={saving}
@@ -347,6 +361,8 @@ export function DeferReminderDialog({
               <input
                 type="date"
                 aria-label={copy.dateLabel}
+                aria-describedby="deferral-date-hint"
+                aria-invalid={!allowed}
                 min={minDate}
                 max={maxDate}
                 required
@@ -356,8 +372,10 @@ export function DeferReminderDialog({
                 className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               />
             </label>
-            <p className="text-xs text-[var(--color-text-muted)]">{copy.dateHint}</p>
-          </div>
+            <p id="deferral-date-hint" className="text-xs text-[var(--color-text-muted)]">
+              {copy.dateHint}
+            </p>
+          </fieldset>
           <div className="space-y-1">
             <label htmlFor="deferral-reason" className="text-sm font-medium">
               {copy.reasonLabel}
@@ -365,6 +383,7 @@ export function DeferReminderDialog({
             {/* required-reason: admin_work_deferral.set */}
             <Textarea
               id="deferral-reason"
+              required
               value={reason}
               maxLength={DEFERRAL_REASON_MAX_LENGTH}
               disabled={saving}
@@ -382,10 +401,16 @@ export function DeferReminderDialog({
             </p>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={saving}
+              onClick={onClose}
+            >
               {copy.cancel}
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" className="min-h-11" disabled={!canSubmit}>
               {saving ? copy.saving : copy.save}
             </Button>
           </DialogFooter>
@@ -398,15 +423,18 @@ export function DeferReminderDialog({
 export function DeferredReminders({
   collection,
   onRestore,
+  busy = false,
+  restoringId,
 }: {
   collection: PersonalCollection<PersonalDeferredFollowupItem>;
   onRestore: (item: PersonalDeferredFollowupItem) => Promise<boolean>;
+  busy?: boolean;
+  restoringId?: string | null;
 }) {
   const copy = useAdminCopy(followupDeferralCopy);
   const personalCopy = useAdminCopy(personalWorkCopy);
   const { pageCopy } = useAdminPageCopy();
   const { language } = useAdminLanguage();
-  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   if (collection.state === "unavailable") {
@@ -419,17 +447,16 @@ export function DeferredReminders({
   if (collection.count === 0) return null;
 
   async function restore(item: PersonalDeferredFollowupItem) {
-    setRestoringId(item.id);
     setError("");
     const ok = await onRestore(item);
     if (!ok) setError(copy.restoreFailed);
-    setRestoringId(null);
   }
 
   return (
-    <details className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[var(--color-panel)]">
+    <details className="group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">
         {copy.deferredHeading(collection.count)}
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
       </summary>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">
@@ -467,7 +494,7 @@ export function DeferredReminders({
                 type="button"
                 variant="outline"
                 className="min-h-11"
-                disabled={restoringId === item.id}
+                disabled={busy}
                 onClick={() => void restore(item)}
               >
                 {restoringId === item.id ? copy.restoring : copy.restoreNow}
@@ -483,9 +510,11 @@ export function DeferredReminders({
 export function ReturnedReminderNotices({
   items,
   onDismiss,
+  busy = false,
 }: {
   items: PersonalReturnedFollowupItem[];
   onDismiss: (itemId: string) => Promise<boolean>;
+  busy?: boolean;
 }) {
   const copy = useAdminCopy(followupDeferralCopy);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
@@ -525,7 +554,8 @@ export function ReturnedReminderNotices({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={dismissingId === item.id}
+                className="min-h-11"
+                disabled={busy}
                 onClick={() => void dismiss(item.id)}
               >
                 {dismissingId === item.id ? copy.dismissing : copy.dismiss}
@@ -553,7 +583,8 @@ export function DeferralCompletionBar({ controller }: { controller: WorkDeferral
         }
         detail={completion.kind === "deferred" ? copy.deferredDetail : copy.restoredDetail}
         focusKey={`${completion.kind}:${completion.itemId}`}
-        nextLabel={copy.restoreNow}
+        nextLabel={controller.restoringId === completion.itemId ? copy.restoring : copy.restoreNow}
+        nextDisabled={controller.submitting}
         onNext={
           completion.kind === "deferred"
             ? () =>

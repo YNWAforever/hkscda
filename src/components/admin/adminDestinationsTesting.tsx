@@ -95,14 +95,16 @@ mock.module("@tanstack/react-query", () => ({
         isSuccess: true,
       };
     }
+    const data =
+      queryState === "empty" && queryKey[0] === "admin-task-overview" ? { cards: [] } : undefined;
     return {
-      data: undefined,
+      data,
       error: queryState === "error" ? new Error("The request failed") : null,
       isError: queryState === "error",
       isLoading: queryState === "loading",
       isPending: queryState === "loading",
       isFetching: false,
-      isSuccess: false,
+      isSuccess: data !== undefined,
       isPlaceholderData: false,
       refetch() {},
     };

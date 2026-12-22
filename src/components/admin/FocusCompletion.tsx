@@ -12,6 +12,7 @@ export type FocusCompletionProps = {
   detail?: string;
   nextHref?: string;
   onNext?: () => void;
+  nextDisabled?: boolean;
   nextLabel?: string;
   nextTargetId?: string;
   backHref?: string;
@@ -35,6 +36,7 @@ export function FocusCompletion({
   detail,
   nextHref,
   onNext,
+  nextDisabled = false,
   nextLabel,
   nextTargetId = FOCUS_CURRENT_ITEM_ID,
   backHref,
@@ -87,7 +89,7 @@ export function FocusCompletion({
       {(onNext || nextHref || onBack || backHref || viewHref) && (
         <div className="flex flex-wrap items-center gap-2">
           {onNext ? (
-            <Button type="button" onClick={focusNextItem}>
+            <Button type="button" disabled={nextDisabled} onClick={focusNextItem}>
               {resolvedNextLabel}
             </Button>
           ) : nextHref ? (

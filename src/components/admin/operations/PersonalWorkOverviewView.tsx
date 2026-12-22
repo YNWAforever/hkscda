@@ -1,3 +1,4 @@
+import { ArrowRight, ChevronDown, RefreshCw } from "lucide-react";
 import type { AdminRole } from "../../../lib/admin/access";
 import {
   BACKLOG_FOR_TASK_KEY,
@@ -5,7 +6,6 @@ import {
   type BacklogProgress,
 } from "../../../lib/operations/backlogProgress";
 import type {
-  PersonalCollection,
   PersonalFollowupItem,
   PersonalWaitingItem,
   PersonalWorkOverview,
@@ -46,12 +46,16 @@ export function PersonalWorkOverviewView({
   cards,
   progress,
   deferrals,
+  onRetry,
+  retrying = false,
 }: {
   role: AdminRole;
   data: PersonalWorkOverview;
   cards: readonly TaskCard[];
   progress: BacklogProgress | null;
   deferrals?: WorkDeferralController;
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const copy = useAdminCopy(personalWorkCopy);
   const activity = useAdminCopy(activityCopy);
@@ -116,7 +120,14 @@ export function PersonalWorkOverviewView({
     (card) => card.metric.state === "ready" && card.metric.count === 0,
   ).length;
   const openQueues = readyCards.length - clearQueues;
-  const hasUnavailableCards = cards.some((card) => card.metric.state === "unavailable");
+  const incomplete =
+    hasUnavailable ||
+    data.activityTrail.state === "unavailable" ||
+    data.completedToday.state === "unavailable" ||
+    (showAdoptionWork &&
+      (!myWorkCounts ||
+        data.deferredFollowups?.state === "unavailable" ||
+        data.returnedFollowups?.state === "unavailable"));
 
   function followupDetails(item: PersonalFollowupItem) {
     const priority = item.priority
@@ -193,14 +204,6 @@ export function PersonalWorkOverviewView({
     return { title, detail: details.filter(Boolean).join(" · ") };
   }
 
-  function collectionState<T>(collection: PersonalCollection<T>) {
-    return collection.state === "ready" ? null : (
-      <p role="alert" className="text-sm text-[var(--color-warning)]">
-        {copy.unavailable}
-      </p>
-    );
-  }
-
   const nextTarget = next
     ? next.kind === "entry"
       ? {
@@ -226,7 +229,11 @@ export function PersonalWorkOverviewView({
   const myWorkSection = showAdoptionWork ? (
     <section aria-labelledby="my-work-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="my-work-heading" className="text-xl font-semibold text-[var(--color-panel)]">
+        <h2
+          id="my-work-heading"
+          tabIndex={-1}
+          className="scroll-mt-24 text-xl font-semibold text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
           {copy.myWork}
         </h2>
         <p className="shrink-0 rounded-full bg-[var(--color-primary-highlight)] px-2.5 py-0.5 text-sm font-bold tabular-nums text-[var(--color-primary)]">
@@ -235,18 +242,23 @@ export function PersonalWorkOverviewView({
             : copy.unavailable}
         </p>
       </div>
-      {collectionState(data.myCases)}
-      {collectionState(data.myFollowups)}
+      {data.myCases.state === "unavailable" && (
+        <p className="text-sm text-[var(--color-warning)]">{copy.casesUnavailable}</p>
+      )}
+      {data.myFollowups.state === "unavailable" && (
+        <p className="text-sm text-[var(--color-warning)]">{copy.followupsUnavailable}</p>
+      )}
       {deferrals ? (
         <ReturnedReminderNotices
           items={deferrals.announcedReturns}
           onDismiss={deferrals.dismissReturn}
+          busy={deferrals.submitting}
         />
       ) : null}
       {deferrals ? <DeferralCompletionBar controller={deferrals} /> : null}
       {myWorkTotal === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">{copy.myWorkEmpty}</p>
-      ) : !hasMyWorkItems ? (
+      ) : myWorkTotal !== null && !hasMyWorkItems ? (
         <p className="text-sm text-[var(--color-text-muted)]">{copy.myWorkAllShown}</p>
       ) : null}
       {hasMyWorkItems ? (
@@ -279,11 +291,11 @@ export function PersonalWorkOverviewView({
             return (
               <li
                 key={`followup:${item.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
               >
                 <a
                   href={item.href}
-                  className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-1 hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="flex min-h-14 min-w-0 basis-full flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 hover:bg-[var(--color-surface-offset)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:flex-1"
                 >
                   <span className="min-w-0">
                     <span className="block font-medium text-[var(--color-panel)]">
@@ -303,6 +315,7 @@ export function PersonalWorkOverviewView({
                     variant="outline"
                     className="min-h-11 shrink-0"
                     aria-label={deferCopy.actionAria(item.title)}
+                    disabled={deferrals.submitting}
                     onClick={() => deferrals.openDialog(item)}
                   >
                     {deferCopy.action}
@@ -331,6 +344,8 @@ export function PersonalWorkOverviewView({
       ) : null}
       <DeferredReminders
         collection={data.deferredFollowups ?? { state: "ready", count: 0, items: [] }}
+        busy={deferrals?.submitting}
+        restoringId={deferrals?.restoringId}
         onRestore={(item) =>
           deferrals
             ? deferrals.restore({ id: item.id, title: item.title }, "list")
@@ -342,59 +357,82 @@ export function PersonalWorkOverviewView({
 
   return (
     <>
-      <div className="space-y-5">
-        {cards.length > 0 && (
-          <section
-            aria-labelledby="clear-today-heading"
-            className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
-          >
-            <h2
-              id="clear-today-heading"
-              className="text-lg font-semibold text-[var(--color-panel)]"
-            >
-              {copy.clearToday}
-            </h2>
-            <p className="text-sm text-[var(--color-panel)]">
-              {copy.clearTodaySummary(openQueues, clearQueues)}
+      <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+        {incomplete && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-highlight)] px-4 py-2">
+            <p role="alert" className="text-sm text-[var(--color-warning)]">
+              {copy.queueUnavailable}
             </p>
-            {readyCards.length > 0 && (
-              <progress
-                className="h-2 w-full max-w-md"
-                value={clearQueues}
-                max={Math.max(1, readyCards.length)}
-                aria-label={copy.clearTodayProgress}
-              />
+            {onRetry && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={retrying}
+                onClick={onRetry}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={retrying ? "motion-safe:animate-spin" : undefined}
+                />
+                {retrying ? copy.reloading : copy.reload}
+              </Button>
             )}
-            {hasUnavailableCards && (
-              <p role="status" className="text-xs text-[var(--color-warning)]">
-                {copy.clearTodayUnavailable}
-              </p>
-            )}
-          </section>
+          </div>
         )}
-        <section aria-labelledby="start-next-heading" className="space-y-3">
+        <section
+          aria-labelledby="start-next-heading"
+          className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+        >
           <h2 id="start-next-heading" className="text-xl font-semibold text-[var(--color-panel)]">
             {copy.startNext}
           </h2>
           {nextTarget ? (
-            <article className="rounded-lg border border-[var(--color-primary)] bg-[var(--color-surface)] p-4">
-              <p className="text-xs text-[var(--color-text-muted)]">{copy.startNextContext}</p>
-              <h3 className="mt-1 text-lg font-semibold text-[var(--color-panel)]">
-                {nextTarget.title}
-              </h3>
-              {nextTarget.detail && (
-                <p className="mt-1 text-sm text-[var(--color-text-muted)]">{nextTarget.detail}</p>
-              )}
+            <article className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="text-lg font-semibold text-[var(--color-panel)]">
+                  {nextTarget.title}
+                </h3>
+                {nextTarget.detail && (
+                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">{nextTarget.detail}</p>
+                )}
+              </div>
               <a
                 href={nextTarget.href}
                 onClick={() => clearDashboardQueueSearch(nextTarget.href)}
-                className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-primary-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-primary-foreground)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 {copy.startNextAction}
+                <ArrowRight size={18} aria-hidden="true" />
               </a>
             </article>
           ) : (
-            <p className="text-sm text-[var(--color-text-muted)]">{copy.startNextEmpty}</p>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              {hasUnavailable ? copy.attentionUnavailable : copy.startNextEmpty}
+            </p>
+          )}
+          {cards.length > 0 && (
+            <section
+              aria-labelledby="clear-today-heading"
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--color-border)] pt-3 text-sm"
+            >
+              <h3 id="clear-today-heading" className="font-semibold text-[var(--color-panel)]">
+                {copy.clearToday}
+              </h3>
+              {readyCards.length > 0 ? (
+                <>
+                  <p>{copy.clearTodaySummary(openQueues, clearQueues)}</p>
+                  <progress
+                    className="h-2 w-full accent-[var(--color-primary)] sm:ml-auto sm:w-40"
+                    value={clearQueues}
+                    max={cards.length}
+                    aria-label={copy.clearTodayProgress}
+                  />
+                </>
+              ) : (
+                <p className="text-[var(--color-warning)]">{copy.unavailable}</p>
+              )}
+            </section>
           )}
         </section>
         {resumeAvailable && progress && (
@@ -422,11 +460,6 @@ export function PersonalWorkOverviewView({
           <h2 id="work-queue-heading" className="text-xl font-semibold text-[var(--color-panel)]">
             {copy.workQueue}
           </h2>
-          {hasUnavailable && (
-            <p role="alert" className="text-sm text-[var(--color-warning)]">
-              {copy.queueUnavailable}
-            </p>
-          )}
           {doNowEntries.length === 0 && otherCards.length === 0 && !hasUnavailable && (
             <p className="text-sm text-[var(--color-text-muted)]">{copy.queueEmpty}</p>
           )}
@@ -674,9 +707,14 @@ export function PersonalWorkOverviewView({
           ) : data.activityTrail.items.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">{copy.activityEmpty}</p>
           ) : (
-            <details className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-[var(--color-panel)]">
+            <details className="group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium text-[var(--color-panel)] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">
                 {copy.recentActivityCount(data.activityTrail.items.length)}
+                <ChevronDown
+                  size={18}
+                  aria-hidden="true"
+                  className="shrink-0 group-open:rotate-180"
+                />
               </summary>
               <ol className="mt-2 divide-y divide-[var(--color-border)]">
                 {data.activityTrail.items.map((item) => {

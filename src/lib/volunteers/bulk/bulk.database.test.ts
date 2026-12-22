@@ -42,6 +42,7 @@ test.skipIf(!enabled)(
   async () => {
     const db = new SQL(url!, { max: 1, prepare: false });
     const actor = crypto.randomUUID();
+    const remainingAdmin = crypto.randomUUID();
     const key = "bulk-" + actor.replaceAll("-", "");
     const day = addHkDays(hkDate(), 40);
     const commandTimings: { action: unknown; operation: unknown; duration_ms: number }[] = [];
@@ -72,6 +73,8 @@ test.skipIf(!enabled)(
     try {
       await db`insert into auth.users(id,email,email_confirmed_at,created_at,updated_at)values(${actor}::uuid,${actor + "@example.invalid"},now(),now(),now())`;
       await db`insert into public.admin_user(auth_user_id,email,role,status)values(${actor}::uuid,${actor + "@example.invalid"},'admin','active')`;
+      await db`insert into auth.users(id,email,email_confirmed_at,created_at,updated_at)values(${remainingAdmin}::uuid,${remainingAdmin + "@example.invalid"},now(),now(),now())`;
+      await db`insert into public.admin_user(auth_user_id,email,role,status)values(${remainingAdmin}::uuid,${remainingAdmin + "@example.invalid"},'admin','active')`;
       const body = structuredClone(initialPolicyCatalogue[0]);
       body.template_key = key;
       body.name = "Synthetic bulk same-title";

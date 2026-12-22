@@ -22,6 +22,7 @@ export const attendanceLabels: Record<string, string> = {
   no_show: "未有出席",
   excused: "已請假",
   pending: "待記錄",
+  not_marked: "尚未核實",
   not_recorded: "尚未核實",
   unknown: "尚未核實",
 };

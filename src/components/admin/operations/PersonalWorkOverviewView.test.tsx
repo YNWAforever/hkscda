@@ -302,6 +302,43 @@ test("unavailable personal sources do not show a real zero", () => {
   expect(markup).not.toContain("Nothing waiting right now.");
 });
 
+test("Today keeps unknown queues in the denominator and offers one retry", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="staff"
+      data={{
+        ...personal,
+        urgentFollowups: { state: "ready", count: 0, items: [] },
+        waitingOnMe: { state: "ready", count: 0, items: [] },
+      }}
+      cards={[cards[2]!, { ...cards[1]!, metric: { state: "unavailable" } }]}
+      progress={null}
+      onRetry={() => {}}
+    />,
+  );
+  expect(markup).toMatch(/<progress[^>]*value="1"[^>]*max="2"/);
+  expect(markup).not.toContain("Nothing is ready to start right now.");
+  expect(markup.match(/Retry loading Today/g)).toHaveLength(1);
+  expect(markup).toContain("Fixture applicant");
+});
+
+test("a personal reminder outage can be retried even when the queue totals are available", () => {
+  const markup = renderAdminInEnglish(
+    <PersonalWorkOverviewView
+      role="staff"
+      data={{ ...personal, deferredFollowups: { state: "unavailable" } }}
+      cards={cards}
+      progress={null}
+      onRetry={() => {}}
+      retrying
+    />,
+  );
+  expect(markup).toContain("Could not read deferred reminders");
+  expect(markup).toContain("Reloading Today");
+  expect(markup).toContain("disabled");
+  expect(markup).toContain("Fixture applicant");
+});
+
 test("renders Traditional Chinese labels", () => {
   const markup = renderAdminInChinese(
     <PersonalWorkOverviewView role="staff" data={personal} cards={cards} progress={progress} />,

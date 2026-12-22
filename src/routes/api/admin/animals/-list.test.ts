@@ -119,15 +119,16 @@ test("a page past the last animal is an empty page with the current total, not a
 
 test("staff attention filters run before pagination and only expose the applicable reasons", async () => {
   animalsResponse = (url) => {
-    expect(url.searchParams.get("needs_framing")).toBe("eq.true");
+    expect(url.searchParams.get("needs_profile")).toBe("eq.true");
+    expect(url.searchParams.get("needs_framing")).toBeNull();
     expect(url.searchParams.get("offset")).toBe("20");
     expect(url.searchParams.get("limit")).toBe("20");
     return Response.json(
-      [{ id: "fixture", needs_photo: false, needs_framing: true, needs_profile: true }],
+      [{ id: "fixture", needs_photo: false, needs_profile: true, needs_publish_review: false }],
       { headers: { "content-range": "20-20/21" } },
     );
   };
-  expect(await getList("section=cat&attention=framing&page=2")).toEqual({
+  expect(await getList("section=cat&attention=profile&page=2")).toEqual({
     status: 200,
     thrown: null,
   });
@@ -135,6 +136,19 @@ test("staff attention filters run before pagination and only expose the applicab
   expect(lastBody).toMatchObject({
     page: 2,
     total: 21,
-    animals: [{ id: "fixture", attention: ["framing", "profile"] }],
+    animals: [{ id: "fixture", attention: ["profile"] }],
   });
+});
+
+test("the removed framing attention filter is ignored by the admin list API", async () => {
+  animalsResponse = (url) => {
+    expect(url.searchParams.get("needs_framing")).toBeNull();
+    return Response.json([], { headers: { "content-range": "*/0" } });
+  };
+  expect(await getList("section=cat&attention=framing")).toEqual({
+    status: 200,
+    thrown: null,
+  });
+  expect(requestedPaths).toContain("/rest/v1/animals");
+  expect(requestedPaths).not.toContain("/rest/v1/animal_admin_attention");
 });

@@ -15,10 +15,12 @@ import { clearDashboardQueueSearch } from "../../../lib/operations/queueNavigati
 import { taskOverviewQueryOptions } from "../../../lib/operations/taskOverviewQuery";
 import { cn } from "../../../lib/utils";
 import { useAdminLanguage } from "../adminI18n";
+import { failureClass } from "../failureClass";
 import { pickAdminCopy } from "../i18n/copy";
 import { LoadFailure } from "../LoadFailure";
 import { PinnedViewsSection } from "../PinnedViewsSection";
 import { operationsCopy } from "./copy";
+import { personalWorkCopy } from "./personalWorkCopy";
 import { PersonalWorkOverviewView } from "./PersonalWorkOverviewView";
 import { TeamCoverageSection } from "./TeamCoverage";
 import { useWorkDeferralController } from "./WorkDeferral";
@@ -142,16 +144,20 @@ export function TaskOverview() {
   }, [actorId, actorRole]);
   if (identity.isPending) return <p role="status">{copy.checkingIdentity}</p>;
   if (!enabled) return <p role="alert">{copy.identityUnconfirmed}</p>;
-  if (query.isLoading) return <p role="status">{copy.loading}</p>;
-  if (query.isError) {
-    return (
-      <LoadFailure
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        retrying={query.isFetching}
-      />
-    );
-  }
+  const retry = () => void query.refetch();
+  const failure = failureClass(query.error);
+  const accessFailed = query.isError && (failure === "session" || failure === "forbidden");
+  const loadFailure = query.isError ? (
+    <LoadFailure
+      error={query.error}
+      onRetry={retry}
+      retrying={query.isFetching}
+      title={
+        query.data && !accessFailed ? pickAdminCopy(personalWorkCopy, language).stale : undefined
+      }
+    />
+  ) : null;
+  if (accessFailed) return loadFailure;
   const actions = pickAdminCopy(operationsCopy, language).shortcuts;
   const links = [
     ...(admin.role === "treasurer"
@@ -181,13 +187,20 @@ export function TaskOverview() {
         ))}
       </nav>
       <PinnedViewsSection role={admin.role} actorId={admin.authUserId} />
-      <PersonalWorkPanel
-        actorId={admin.authUserId}
-        role={admin.role}
-        data={query.data?.personal ?? unavailablePersonalWork(admin.role)}
-        cards={query.data?.cards ?? []}
-        progress={progress}
-      />
+      {query.isLoading && <p role="status">{copy.loading}</p>}
+      {loadFailure}
+      {query.data && (
+        <PersonalWorkPanel
+          key={`${admin.authUserId}:${admin.role}`}
+          actorId={admin.authUserId}
+          role={admin.role}
+          data={query.data.personal ?? unavailablePersonalWork(admin.role)}
+          cards={query.data.cards}
+          progress={progress}
+          onRetry={query.isError ? undefined : retry}
+          retrying={query.isFetching}
+        />
+      )}
       <TeamCoverageSection admin={admin} />
     </>
   );
@@ -199,12 +212,16 @@ function PersonalWorkPanel({
   data,
   cards,
   progress,
+  onRetry,
+  retrying,
 }: {
   actorId: string;
   role: AdminRole;
   data: PersonalWorkOverview;
   cards: readonly TaskCard[];
   progress: BacklogProgress | null;
+  onRetry?: () => void;
+  retrying: boolean;
 }) {
   const deferrals = useWorkDeferralController(
     actorId,
@@ -217,6 +234,8 @@ function PersonalWorkPanel({
       cards={cards}
       progress={progress}
       deferrals={deferrals}
+      onRetry={onRetry}
+      retrying={retrying}
     />
   );
 }

@@ -1,3 +1,6 @@
+import type { PublicDonationStatus } from "../../../lib/donations/publicStatus";
+import type { SponsorshipPledgeStatus } from "../../../lib/sponsorship/schemas";
+
 export type SupporterLanguage = "zh-HK" | "en";
 
 export const recoveryCopy = {
@@ -49,17 +52,35 @@ export const portalCopy = {
   "zh-HK": {
     title: "我的紀錄",
     signOut: "退出",
+    signingOut: "正在退出…",
     loading: "載入中…",
+    retry: "重新載入紀錄",
+    dateUnknown: "日期待確認",
+    statusUnknown: "暫未能顯示狀態",
     empty: "未找到可安全關聯的紀錄。如曾提交申請或付款，請保留原有狀態連結並聯絡職員協助核對。",
     adoption: "領養申請",
     adoptionEntry: (date: string) => `個案建立於 ${date}。詳情請使用原有狀態連結。`,
     adoptionEmpty: "沒有可顯示的領養個案。",
     sponsorship: "助養",
     sponsorshipEmpty: "沒有可顯示的助養紀錄。",
+    sponsorshipStatus: {
+      pending_payment: "等待付款安排",
+      provisional: "正在核實付款證明",
+      active: "助養已確認",
+      needs_followup: "需要跟進",
+      cancelled: "已取消",
+    } satisfies Record<SponsorshipPledgeStatus, string>,
     donations: "捐款與收條",
     donationsEmpty: "沒有可顯示的捐款紀錄。",
+    donationStatus: {
+      pending: "正在確認付款",
+      succeeded: "已收到捐款",
+      failed: "付款未成功",
+      refunded: "已退款",
+    } satisfies Record<PublicDonationStatus, string>,
     receipt: (number: string) => `收條 ${number}`,
     download: "下載收條",
+    downloading: "正在取得收條…",
     preparing: "PDF 準備中，請聯絡職員。",
     preferences: "通訊偏好",
     marketing: "推廣電郵：",
@@ -68,6 +89,8 @@ export const portalCopy = {
     preferenceConsent: "不會因登入而自動加入推廣名單。",
     optIn: "同意接收推廣電郵",
     optOut: "停止接收推廣電郵",
+    saving: "正在儲存通訊偏好…",
+    saved: "已儲存通訊偏好。",
     errors: {
       records: "暫時無法載入紀錄，請稍後再試。",
       receipt: "收條暫時無法下載，請稍後再試或聯絡職員。",
@@ -79,7 +102,11 @@ export const portalCopy = {
   en: {
     title: "My records",
     signOut: "Sign out",
+    signingOut: "Signing out…",
     loading: "Loading…",
+    retry: "Reload records",
+    dateUnknown: "Date unavailable",
+    statusUnknown: "Status unavailable",
     empty:
       "No records could be linked to this email. If you applied or donated before, keep your original status link and contact staff for help.",
     adoption: "Adoption applications",
@@ -88,10 +115,24 @@ export const portalCopy = {
     adoptionEmpty: "There are no adoption applications to display.",
     sponsorship: "Sponsorships",
     sponsorshipEmpty: "There are no sponsorship records to display.",
+    sponsorshipStatus: {
+      pending_payment: "Awaiting payment arrangements",
+      provisional: "Checking payment proof",
+      active: "Sponsorship confirmed",
+      needs_followup: "Follow-up needed",
+      cancelled: "Cancelled",
+    } satisfies Record<SponsorshipPledgeStatus, string>,
     donations: "Donations and receipts",
     donationsEmpty: "There are no donation records to display.",
+    donationStatus: {
+      pending: "Awaiting payment confirmation",
+      succeeded: "Payment received",
+      failed: "Payment failed",
+      refunded: "Refunded",
+    } satisfies Record<PublicDonationStatus, string>,
     receipt: (number: string) => `Receipt ${number}`,
     download: "Download receipt",
+    downloading: "Getting receipt…",
     preparing: "The PDF is being prepared. Please contact staff for help.",
     preferences: "Communication preferences",
     marketing: "Marketing emails: ",
@@ -101,6 +142,8 @@ export const portalCopy = {
     preferenceConsent: "Signing in does not subscribe you to marketing emails.",
     optIn: "Subscribe to marketing emails",
     optOut: "Unsubscribe from marketing emails",
+    saving: "Saving preferences…",
+    saved: "Preferences saved.",
     errors: {
       records: "We could not load your records. Please try again later.",
       receipt: "We could not download the receipt. Please try again later or contact staff.",

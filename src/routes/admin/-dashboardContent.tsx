@@ -15,7 +15,6 @@ import { AnimalsTable } from "../../components/admin/AnimalsTable";
 import { MediaRepairQueue } from "../../components/admin/MediaRepairQueue";
 import { MediaRepairFocus } from "../../components/admin/animals/MediaRepairFocus";
 import { operationsCopy } from "../../components/admin/operations/copy";
-import { AnimalPhotoFramingPanel } from "../../components/admin/AnimalPhotoFramingPanel";
 import { PhotoBacklog } from "../../components/admin/animals/PhotoBacklog";
 import { fetchAdminJson } from "../../lib/admin/http";
 import { AdminHttpError } from "../../lib/admin/session";
@@ -256,7 +255,6 @@ export function AdminDashboardContent({
                   {page.missingPhotoNotice(animalsQuery.data?.total ?? 0)}
                 </p>
               ) : null}
-              {section === "cat" || section === "dog" ? <AnimalPhotoFramingPanel /> : null}
               <AnimalsTable
                 key={section}
                 showAttention={isAnimalSection}

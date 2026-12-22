@@ -260,11 +260,9 @@ export function AnimalsTable({
     const target =
       reason === "photo"
         ? "animal-photo"
-        : reason === "framing"
-          ? "animal-photo-framing"
-          : reason === "profile"
-            ? "animal-description"
-            : "animal-publish-panel";
+        : reason === "profile"
+          ? "animal-description"
+          : "animal-publish-panel";
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {!reason && (
