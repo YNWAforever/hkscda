@@ -24,8 +24,8 @@ export function assertUpstashConfig(config: {
   isProduction: boolean;
 }): void {
   if (!config.isProduction) return;
-  const hasUrl = Boolean(config.url);
-  const hasToken = Boolean(config.token);
+  const hasUrl = Boolean(config.url?.trim());
+  const hasToken = Boolean(config.token?.trim());
   if (hasUrl === hasToken) return;
   throw new Error(
     "Upstash misconfiguration: set BOTH UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, " +
@@ -141,12 +141,27 @@ function warnUpstashDisabledOnce(): void {
 }
 
 let cachedRedis: Redis | null | undefined;
+export const RATE_LIMIT_REQUEST_TIMEOUT_MS = 2_000;
+
+export function createRateLimitRedis(
+  url: string,
+  token: string,
+  { timeoutMs = RATE_LIMIT_REQUEST_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Redis {
+  return new Redis({
+    url,
+    token,
+    retry: { retries: 0 },
+    signal: () => AbortSignal.timeout(timeoutMs),
+  });
+}
+
 function getRedis(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!(url && token)) warnUpstashDisabledOnce();
-  cachedRedis = url && token ? new Redis({ url, token }) : null;
+  cachedRedis = url && token ? createRateLimitRedis(url, token) : null;
   return cachedRedis;
 }
 
@@ -162,10 +177,146 @@ function getLimiter(opts: RateLimitOptions): RateLimiter | null {
       limiter: Ratelimit.slidingWindow(opts.max, opts.window),
       prefix: `rl:${opts.prefix}`,
       analytics: false,
+      timeout: 0,
     });
     limiterCache.set(cacheKey, limiter);
   }
   return limiter;
+}
+
+export type RateLimitFailureKind =
+  | "auth"
+  | "quota"
+  | "timeout"
+  | "network"
+  | "invalid_url"
+  | "upstream"
+  | "unknown";
+
+export type RateLimitFailureDetails = {
+  kind: RateLimitFailureKind;
+  name: string;
+  status?: number;
+  code?: string;
+  causeCode?: string;
+};
+
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function safeIdentifier(value: unknown, fallback: string): string {
+  return typeof value === "string" && /^[a-z0-9_.:-]{1,64}$/iu.test(value) ? value : fallback;
+}
+
+function safeCode(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-z0-9_.:-]{1,64}$/iu.test(value) ? value : undefined;
+}
+
+function causeCodeOf(value: unknown, depth = 0): string | undefined {
+  if (depth > 3) return undefined;
+  const record = recordOf(value);
+  if (!record) return undefined;
+  const errors = Array.isArray(record.errors) ? record.errors : [];
+  for (const nested of errors) {
+    const code = safeCode(recordOf(nested)?.code);
+    if (code) return code;
+  }
+  const direct = safeCode(record.code);
+  if (direct) return direct;
+  return causeCodeOf(record.cause, depth + 1);
+}
+
+export function classifyRateLimitFailure(error: unknown): RateLimitFailureDetails {
+  const record = recordOf(error);
+  const name = safeIdentifier(record?.name, "Error");
+  const status =
+    typeof record?.status === "number" && Number.isInteger(record.status)
+      ? record.status
+      : undefined;
+  const code = safeCode(record?.code);
+  const cause = recordOf(record?.cause);
+  const causeCode = causeCodeOf(record?.cause);
+  const causeName = safeIdentifier(cause?.name, "");
+  const message = typeof record?.message === "string" ? record.message.toLowerCase() : "";
+  let kind: RateLimitFailureKind = "unknown";
+  if (
+    name === "AbortError" ||
+    name === "TimeoutError" ||
+    causeName === "AbortError" ||
+    causeName === "TimeoutError" ||
+    causeCode === "UND_ERR_CONNECT_TIMEOUT" ||
+    causeCode === "UND_ERR_HEADERS_TIMEOUT" ||
+    causeCode === "UND_ERR_BODY_TIMEOUT"
+  ) {
+    kind = "timeout";
+  } else if (causeCode === "ERR_INVALID_URL" || message.includes("invalid url")) {
+    kind = "invalid_url";
+  } else if (
+    status === 401 ||
+    status === 403 ||
+    message.includes("wrongpass") ||
+    message.includes("unauthorized") ||
+    message.includes("invalid or missing auth token")
+  ) {
+    kind = "auth";
+  } else if (status === 429 || message.includes("max requests limit exceeded")) {
+    kind = "quota";
+  } else if (name === "UpstashError" || message.includes("command was:")) {
+    kind = "upstream";
+  } else if (message.includes("fetch failed") || causeCode || causeName === "Error") {
+    kind = "network";
+  }
+  return {
+    kind,
+    name,
+    ...(status === undefined ? {} : { status }),
+    ...(code === undefined ? {} : { code }),
+    ...(causeCode === undefined ? {} : { causeCode }),
+  };
+}
+
+export function summarizeUpstashEndpoint(url?: string): {
+  configured: boolean;
+  https: boolean;
+  hostKind: "absent" | "invalid" | "upstash" | "other";
+  whitespace: boolean;
+  hasPath: boolean;
+  hasPort: boolean;
+} {
+  const raw = url ?? "";
+  if (!raw) {
+    return {
+      configured: false,
+      https: false,
+      hostKind: "absent",
+      whitespace: false,
+      hasPath: false,
+      hasPort: false,
+    };
+  }
+  const whitespace = /\s/u.test(raw);
+  try {
+    const parsed = new URL(raw.trim());
+    const hostname = parsed.hostname.toLowerCase();
+    return {
+      configured: true,
+      https: parsed.protocol === "https:",
+      hostKind: hostname === "upstash.io" || hostname.endsWith(".upstash.io") ? "upstash" : "other",
+      whitespace,
+      hasPath: parsed.pathname !== "/" && parsed.pathname !== "",
+      hasPort: Boolean(parsed.port),
+    };
+  } catch {
+    return {
+      configured: true,
+      https: false,
+      hostKind: "invalid",
+      whitespace,
+      hasPath: false,
+      hasPort: false,
+    };
+  }
 }
 
 /**
@@ -190,8 +341,12 @@ export async function enforceRateLimit(
   try {
     const { success, limit, remaining, reset } = await limiter.limit(identifier);
     return { ok: success, limit, remaining, reset };
-  } catch {
-    console.error("Rate limit check failed", { failClosed: Boolean(failClosed) });
+  } catch (error) {
+    console.error("Rate limit check failed", {
+      failClosed: Boolean(failClosed),
+      ...classifyRateLimitFailure(error),
+      endpoint: summarizeUpstashEndpoint(process.env.UPSTASH_REDIS_REST_URL),
+    });
     return failClosed ? { ok: false, unavailable: true } : { ok: true };
   }
 }

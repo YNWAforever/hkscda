@@ -8746,6 +8746,10 @@ describe("sprint 15 focused today and safe defer", () => {
       await page
         .getByRole("heading", { name: "延後今日提醒", exact: true })
         .waitFor({ state: "hidden" });
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute("aria-label") === "延後提醒：Home check reminder",
+      );
       expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true);
 
       await page.keyboard.press("Enter");
@@ -8755,6 +8759,7 @@ describe("sprint 15 focused today and safe defer", () => {
       const completion = page.getByRole("region", { name: "完成結果" });
       await completion.waitFor();
       await completion.getByText(/已延後提醒至/).waitFor();
+      await trigger.waitFor({ state: "detached" });
       expect(
         await page
           .getByRole("button", { name: "延後提醒：Home check reminder", exact: true })

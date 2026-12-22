@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { createServer } from "node:http";
+import { once } from "node:events";
 
 import {
   assertUpstashConfig,
+  classifyRateLimitFailure,
   clientIpFromHeaders,
+  createRateLimitRedis,
   enforceRateLimit,
   getClientIp,
   retryAfterSeconds,
+  summarizeUpstashEndpoint,
   type RateLimiter,
 } from "./rate-limit.server";
 
@@ -204,5 +209,77 @@ describe("assertUpstashConfig", () => {
     expect(() =>
       assertUpstashConfig({ url: "https://example.upstash.io", token: "", isProduction: true }),
     ).toThrow(/Upstash misconfiguration/);
+  });
+
+  test("treats whitespace-only credentials as absent", () => {
+    expect(() =>
+      assertUpstashConfig({
+        url: "https://example.upstash.io",
+        token: "   ",
+        isProduction: true,
+      }),
+    ).toThrow(/Upstash misconfiguration/);
+  });
+});
+
+describe("Upstash rate-limit resilience", () => {
+  test("makes one attempt and aborts a stalled Upstash request", async () => {
+    let requests = 0;
+    const server = createServer(() => {
+      requests += 1;
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("server address unavailable");
+      const redis = createRateLimitRedis(`http://127.0.0.1:${address.port}`, "synthetic-token", {
+        timeoutMs: 80,
+      });
+      await expect(redis.get("key")).rejects.toBeDefined();
+      expect(requests).toBe(1);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  test("classifies failures using safe metadata without raw credentials or messages", () => {
+    const network = new TypeError("fetch failed");
+    Object.assign(network, {
+      cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+    });
+    expect(classifyRateLimitFailure(network)).toEqual({
+      kind: "network",
+      name: "TypeError",
+      causeCode: "ECONNREFUSED",
+    });
+    const auth = Object.assign(new Error("WRONGPASS invalid or missing auth token"), {
+      name: "UpstashError",
+    });
+    expect(classifyRateLimitFailure(auth)).toEqual({
+      kind: "auth",
+      name: "UpstashError",
+    });
+    const timeout = Object.assign(new Error("private timeout detail"), {
+      name: "TimeoutError",
+    });
+    expect(classifyRateLimitFailure(timeout)).toEqual({
+      kind: "timeout",
+      name: "TimeoutError",
+    });
+  });
+
+  test("summarizes endpoint shape without exposing the endpoint value", () => {
+    expect(summarizeUpstashEndpoint(" https://example.upstash.io/ ")).toEqual({
+      configured: true,
+      https: true,
+      hostKind: "upstash",
+      whitespace: true,
+      hasPath: false,
+      hasPort: false,
+    });
+    expect(summarizeUpstashEndpoint(undefined).hostKind).toBe("absent");
+    expect(summarizeUpstashEndpoint("http://127.0.0.1:8080/redis").hostKind).toBe("other");
   });
 });

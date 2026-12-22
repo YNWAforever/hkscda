@@ -1,4 +1,5 @@
-import { getClientIp, enforceRateLimit } from "../security/rate-limit.server";
+import { getClientIp } from "../security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../security/rateLimitFallback.server";
 import { getAdminUserFromRequest, invalidateAdminIdentityCache } from "./session.server";
 import { createSupabaseServiceClient } from "../supabase.server";
 import {
@@ -163,10 +164,10 @@ export function createLiveAdminSessionBff() {
     },
     invalidateIdentity: () => invalidateAdminIdentityCache(),
     getClientIp,
-    // Same limiter as the public forms, fail-open when Upstash is not configured: an admin
-    // must not be locked out of sign-in because the optional rate limiter is absent.
+    // Same durable limiter as the public forms; local environments without a configured
+    // limiter fail open so an administrator cannot be locked out during development.
     rateLimit: (identifier) =>
-      enforceRateLimit(identifier, {
+      enforceRateLimitWithFallback(identifier, {
         prefix: "admin-session-login",
         max: 10,
         window: "1 m",
