@@ -172,18 +172,21 @@ export function getPayPalConfig() {
   };
 }
 
-export interface CodConfig {
+export interface CodNotificationConfig {
   environment: "sandbox" | "production";
   merchantId: string;
   segmentId: string;
+  notificationPublicKey: ReturnType<typeof parseRsaPublicKey>;
+}
+
+export interface CodConfig extends CodNotificationConfig {
   aesKey: Buffer;
   privateKey: ReturnType<typeof parseRsaPrivateKey>;
-  notificationPublicKey: ReturnType<typeof parseRsaPublicKey>;
   apiBase: "https://aqs-api.sandbox-codpayment.com" | "https://aqs-api.codpayment.com";
   cipherSuite: CodCipherSuite;
 }
 
-export function getCodConfig(): CodConfig {
+function getCodEnvironment(): "sandbox" | "production" {
   const candidate = required("COD_ENV")
     .replace(/^(['"])(.*)\1$/su, "$2")
     .trim()
@@ -191,10 +194,16 @@ export function getCodConfig(): CodConfig {
   if (candidate !== "sandbox" && candidate !== "production") {
     throw new Error("COD_ENV must be sandbox or production");
   }
-  const environment: "sandbox" | "production" = candidate;
+  return candidate;
+}
 
-  const aesKey = decodeCodAesSecret();
-  const privateKeyPem = decodeCodPemEnv("COD_PRIVATE_KEY_BASE64", "COD private key");
+// Inbound notifications are verified with the COD notification public key and
+// matched against merchant/segment identifiers only; outbound COD calls
+// additionally need the merchant AES secret and private key.
+export function getCodWebhookConfig(): CodNotificationConfig {
+  const environment = getCodEnvironment();
+  const merchantId = required("COD_MERCHANT_ID");
+  const segmentId = required("COD_SEGMENT_ID");
   const notificationPublicKeyPem = decodeCodPemEnv(
     "COD_NOTIFICATION_PUBLIC_KEY_BASE64",
     "COD notification public key",
@@ -202,13 +211,23 @@ export function getCodConfig(): CodConfig {
 
   return {
     environment,
-    merchantId: required("COD_MERCHANT_ID"),
-    segmentId: required("COD_SEGMENT_ID"),
+    merchantId,
+    segmentId,
+    notificationPublicKey: parseRsaPublicKey(notificationPublicKeyPem),
+  };
+}
+
+export function getCodConfig(): CodConfig {
+  const notificationConfig = getCodWebhookConfig();
+  const aesKey = decodeCodAesSecret();
+  const privateKeyPem = decodeCodPemEnv("COD_PRIVATE_KEY_BASE64", "COD private key");
+
+  return {
+    ...notificationConfig,
     aesKey,
     privateKey: parseRsaPrivateKey(privateKeyPem),
-    notificationPublicKey: parseRsaPublicKey(notificationPublicKeyPem),
     apiBase:
-      environment === "sandbox"
+      notificationConfig.environment === "sandbox"
         ? "https://aqs-api.sandbox-codpayment.com"
         : "https://aqs-api.codpayment.com",
     cipherSuite: getCodCipherSuite(aesKey),

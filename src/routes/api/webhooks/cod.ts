@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import {
   describeCodKeyMaterial,
-  getCodConfig,
   getCodConfigurationDiagnostics,
+  getCodWebhookConfig,
 } from "../../../lib/donations/config.server";
 import {
   CodNotificationError,
@@ -22,7 +22,7 @@ import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFal
 type HandlerDependencies = {
   enforce?: typeof enforceRateLimit;
   process?: (envelope: unknown) => Promise<unknown>;
-  getConfig?: typeof getCodConfig;
+  getConfig?: typeof getCodWebhookConfig;
   createClient?: typeof createSupabaseServiceClient;
 };
 
@@ -31,7 +31,7 @@ export async function handleCodWebhookRequest(
   {
     enforce = enforceRateLimitWithFallback,
     process,
-    getConfig = getCodConfig,
+    getConfig = getCodWebhookConfig,
     createClient = createSupabaseServiceClient,
   }: HandlerDependencies = {},
 ) {
