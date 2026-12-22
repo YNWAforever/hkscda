@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { parseDelimitedMatrix, detectDelimiter, decodeTextFile, sha256OfBytes } from "./parseFile";
 import { looksLikeWorkbook, parseWorkbookMatrix } from "./parseWorkbook.server";
+import { parseImportFile } from "./previewService.server";
 
 describe("donation import file parsing", () => {
   test("keeps commas inside quoted donor addresses", () => {
@@ -37,23 +38,36 @@ describe("donation import file parsing", () => {
     expect(sha256OfBytes(new TextEncoder().encode("other text"))).not.toBe(sha256OfBytes(bytes));
   });
 
-  test("round-trips a workbook and recognises both container formats", async () => {
-    const XLSX = await import("xlsx");
-    const sheet = XLSX.utils.aoa_to_sheet([
-      ["Time (in UTC)", "Donation", "Currency", "ID", "Donor Name", "Donor Email"],
-      ["2026-10-05 15:51:01", "100.00", "HKD", "recur/1/A", "測試捐款人", "donor@example.invalid"],
-    ]);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, sheet, "Report");
-    const bytes = new Uint8Array(
-      XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer,
-    );
+  for (const bookType of ["xls", "xlsx"] as const) {
+    test(`imports Give Asia .${bookType} with formatted amounts and Chinese names`, async () => {
+      const XLSX = await import("xlsx");
+      const sheet = XLSX.utils.aoa_to_sheet([
+        ["Tax deduction detail"],
+        ["Time (in UTC)", "Donation", "Currency", "ID", "Donor Name", "Donor Email"],
+        ["2026-10-05 15:51:01", 100.5, "HKD", "recur/1/A", "測試捐款人", "donor@example.invalid"],
+      ]);
+      sheet.B3.z = "0.00";
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, sheet, "Report");
+      const bytes = new Uint8Array(
+        XLSX.write(workbook, { type: "array", bookType }) as ArrayBuffer,
+      );
 
-    expect(looksLikeWorkbook(bytes)).toBe(true);
-    const matrix = parseWorkbookMatrix(bytes);
-    expect(matrix[0]?.[0]).toBe("Time (in UTC)");
-    expect(matrix[1]?.[4]).toBe("測試捐款人");
-  });
+      expect(looksLikeWorkbook(bytes)).toBe(true);
+      expect(parseWorkbookMatrix(bytes)[2]?.[1]).toBe("100.50");
+      const { rows } = parseImportFile({ bytes, platform: "give_asia" });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        donorName: "測試捐款人",
+        donorEmail: "donor@example.invalid",
+        amountCents: 10050,
+        currency: "HKD",
+        providerRef: "recur/1/A",
+        donationAt: "2026-10-05T15:51:01.000Z",
+        errors: [],
+      });
+    });
+  }
 
   test("does not mistake text files for workbooks", () => {
     expect(looksLikeWorkbook(new TextEncoder().encode("a,b,c"))).toBe(false);

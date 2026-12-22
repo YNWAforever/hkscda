@@ -21,4 +21,21 @@ describe("HKSCDA brand contract", () => {
     expect(asset.size).toBeGreaterThan(5_000);
     expect(asset.size).toBeLessThan(20_000);
   });
+
+  test("ships a multi-size ICO at the browser fallback path", async () => {
+    expect(brand.logo.faviconSrc).toBe("/favicon.ico");
+    const icon = Buffer.from(await Bun.file(`public${brand.logo.faviconSrc}`).arrayBuffer());
+    expect(icon.readUInt32LE(0)).toBe(0x00010000);
+    const sizes = [16, 32, 48];
+    expect(icon.readUInt16LE(4)).toBe(sizes.length);
+    for (const [index, size] of sizes.entries()) {
+      const entry = 6 + index * 16;
+      expect(icon[entry]).toBe(size);
+      expect(icon[entry + 1]).toBe(size);
+      const length = icon.readUInt32LE(entry + 8);
+      const offset = icon.readUInt32LE(entry + 12);
+      expect(length).toBeGreaterThan(0);
+      expect(offset + length).toBeLessThanOrEqual(icon.length);
+    }
+  });
 });
