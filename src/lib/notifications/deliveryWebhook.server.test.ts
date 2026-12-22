@@ -35,6 +35,18 @@ test("verified event stores minimal immutable delivery evidence without recipien
   });
   expect(JSON.stringify(saved)).not.toContain("private@example.invalid");
 });
+test("trims accidental surrounding whitespace from the configured signing secret", async () => {
+  let saved: unknown;
+  const handler = createDeliveryWebhook({
+    secret: () => `  ${secret}\n`,
+    verify: verifyResendDelivery,
+    record: async (e) => {
+      saved = e;
+    },
+  });
+  expect((await handler(signed())).status).toBe(200);
+  expect(saved).toMatchObject({ eventId: "msg_fixture_delivery", type: "email.delivered" });
+});
 test("tampered and expired signatures cannot reach persistence", async () => {
   let calls = 0;
   const h = createDeliveryWebhook({

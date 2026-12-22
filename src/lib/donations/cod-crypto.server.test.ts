@@ -83,6 +83,21 @@ describe("COD configuration", () => {
     });
   });
 
+  test("normalises COD_ENV casing, quotes and surrounding credential whitespace", () => {
+    setValidCodEnvironment({
+      COD_ENV: ' "Production" ',
+      COD_MERCHANT_ID: " merchant-test ",
+      COD_SEGMENT_ID: " segment-test ",
+    });
+
+    expect(getCodConfig()).toMatchObject({
+      environment: "production",
+      merchantId: "merchant-test",
+      segmentId: "segment-test",
+      apiBase: "https://aqs-api.codpayment.com",
+    });
+  });
+
   test("rejects malformed PEM key material", () => {
     setValidCodEnvironment({
       COD_PRIVATE_KEY_BASE64: Buffer.from("not a PEM", "utf8").toString("base64"),

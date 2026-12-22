@@ -1,13 +1,70 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import * as paypalModule from "./paypal";
 
 import {
   getPayPalOrderId,
   getPayPalReconcileOrderId,
+  isPayPalWebhookPayload,
   shouldCapturePayPalEvent,
   shouldReconcilePayPalEvent,
   handleVerifiedPayPalWebhook,
 } from "./paypal";
+
+test("rejects malformed PayPal webhook bodies before configuration lookup", () => {
+  expect(isPayPalWebhookPayload(null)).toBe(false);
+  expect(isPayPalWebhookPayload({})).toBe(false);
+  expect(isPayPalWebhookPayload({ id: "evt-1", event_type: " " })).toBe(false);
+  expect(isPayPalWebhookPayload({ id: "evt-1", event_type: "PAYMENT.CAPTURE.COMPLETED" })).toBe(
+    true,
+  );
+});
+
+test("a valid-shaped PayPal webhook returns 503 when provider configuration is missing", async () => {
+  const previous = {
+    clientId: process.env.PAYPAL_CLIENT_ID,
+    clientSecret: process.env.PAYPAL_CLIENT_SECRET,
+    webhookId: process.env.PAYPAL_WEBHOOK_ID,
+  };
+  delete process.env.PAYPAL_CLIENT_ID;
+  delete process.env.PAYPAL_CLIENT_SECRET;
+  delete process.env.PAYPAL_WEBHOOK_ID;
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const handler = (
+      paypalModule.Route as unknown as {
+        options: {
+          server?: {
+            handlers?: {
+              POST?: (context: { request: Request }) => Promise<Response>;
+            };
+          };
+        };
+      }
+    ).options.server?.handlers?.POST;
+    expect(handler).toBeDefined();
+    if (!handler) return;
+    const response = await handler({
+      request: new Request("https://hkscda.example/api/webhooks/paypal", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: "WH-TEST", event_type: "PAYMENT.CAPTURE.COMPLETED" }),
+      }),
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "paypal_webhook_unconfigured" });
+    expect(log.mock.calls).toEqual([
+      ["PayPal webhook unavailable", { configurationField: "PAYPAL_CLIENT_ID" }],
+    ]);
+  } finally {
+    log.mockRestore();
+    if (previous.clientId === undefined) delete process.env.PAYPAL_CLIENT_ID;
+    else process.env.PAYPAL_CLIENT_ID = previous.clientId;
+    if (previous.clientSecret === undefined) delete process.env.PAYPAL_CLIENT_SECRET;
+    else process.env.PAYPAL_CLIENT_SECRET = previous.clientSecret;
+    if (previous.webhookId === undefined) delete process.env.PAYPAL_WEBHOOK_ID;
+    else process.env.PAYPAL_WEBHOOK_ID = previous.webhookId;
+  }
+});
 
 describe("PayPal refund recovery", () => {
   test("retries a refund whose provider capture has not reached REFUNDED", async () => {

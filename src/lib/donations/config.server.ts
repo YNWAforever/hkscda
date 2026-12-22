@@ -9,9 +9,21 @@ import {
 } from "./cod-crypto.server";
 
 function required(name: string) {
-  const value = process.env[name];
+  const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
+}
+
+const PAYPAL_WEBHOOK_FIELDS = [
+  "PAYPAL_CLIENT_ID",
+  "PAYPAL_CLIENT_SECRET",
+  "PAYPAL_WEBHOOK_ID",
+] as const;
+
+export function getPayPalWebhookConfigurationErrorField(
+  env: NodeJS.ProcessEnv = process.env,
+): (typeof PAYPAL_WEBHOOK_FIELDS)[number] | null {
+  return PAYPAL_WEBHOOK_FIELDS.find((field) => !env[field]?.trim()) ?? null;
 }
 
 // The receipt bucket name is not a secret. Keep it separate so callers that
@@ -40,8 +52,8 @@ export function getPayPalConfig() {
   return {
     clientId: required("PAYPAL_CLIENT_ID"),
     clientSecret: required("PAYPAL_CLIENT_SECRET"),
-    apiBase: process.env.PAYPAL_API_BASE ?? "https://api-m.sandbox.paypal.com",
-    webhookId: process.env.PAYPAL_WEBHOOK_ID,
+    apiBase: process.env.PAYPAL_API_BASE?.trim() || "https://api-m.sandbox.paypal.com",
+    webhookId: process.env.PAYPAL_WEBHOOK_ID?.trim() || undefined,
   };
 }
 
@@ -57,10 +69,14 @@ export interface CodConfig {
 }
 
 export function getCodConfig(): CodConfig {
-  const environment = required("COD_ENV");
-  if (environment !== "sandbox" && environment !== "production") {
+  const candidate = required("COD_ENV")
+    .replace(/^(['"])(.*)\1$/su, "$2")
+    .trim()
+    .toLowerCase();
+  if (candidate !== "sandbox" && candidate !== "production") {
     throw new Error("COD_ENV must be sandbox or production");
   }
+  const environment: "sandbox" | "production" = candidate;
 
   const aesKey = decodeBase64Strict(required("COD_AES_SECRET_BASE64"), "COD AES secret");
   const privateKeyPem = decodeBase64Strict(
@@ -89,7 +105,7 @@ export function getCodConfig(): CodConfig {
 
 export function getEmailConfig() {
   return {
-    resendApiKey: process.env.RESEND_API_KEY,
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || undefined,
     from: process.env.DONATION_EMAIL_FROM ?? "HKSCDA <noreply@hkscda.com>",
     replyTo: process.env.DONATION_REPLY_TO ?? "info@hkscda.com",
     notificationEmail: process.env.NOTIFICATION_EMAIL ?? "info@hkscda.com",
