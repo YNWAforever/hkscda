@@ -1,5 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
+import { describeCodKeyMaterial } from "../../../lib/donations/config.server";
+
 import { CodNotificationError } from "../../../lib/donations/cod-webhook.server";
 import { handleCodWebhookRequest } from "./cod";
 
@@ -171,7 +173,9 @@ describe("COD configuration diagnostics", () => {
       });
       expect(response.status).toBe(503);
       expect(await response.text()).toBe("COD notification unavailable");
-      expect(log.mock.calls).toEqual([["COD webhook unavailable", expectedLog]]);
+      expect(log.mock.calls).toEqual([
+        ["COD webhook unavailable", { ...expectedLog, keyMaterial: describeCodKeyMaterial() }],
+      ]);
       expect(JSON.stringify(log.mock.calls)).not.toContain("DO_NOT_LOG_THIS");
       expect(databaseCreated).toBe(false);
     } finally {

@@ -1,7 +1,11 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { getCodConfig, getCodConfigurationDiagnostics } from "./config.server";
+import {
+  describeCodKeyMaterial,
+  getCodConfig,
+  getCodConfigurationDiagnostics,
+} from "./config.server";
 import {
   aesCbcDecrypt,
   aesCbcEncrypt,
@@ -245,6 +249,62 @@ describe("COD configuration", () => {
     setValidCodEnvironment({ COD_ENV: "development" });
 
     expect(() => getCodConfig()).toThrow("COD_ENV must be sandbox or production");
+  });
+
+  test("describes COD key material shapes without emitting secrets", () => {
+    const aesKey = Buffer.alloc(16, 0xfb);
+    setValidCodEnvironment({ COD_AES_SECRET_BASE64: aesKey.toString("base64") });
+
+    const described = describeCodKeyMaterial();
+    const spkiSha256 = createHash("sha256")
+      .update(keyPair.publicKey.export({ type: "spki", format: "der" }))
+      .digest("hex");
+    expect(described.COD_AES_SECRET_BASE64).toMatchObject({
+      state: "encoded",
+      inputChars: 24,
+      decodedBytes: 16,
+      kind: "aes_128_byte_candidate",
+    });
+    expect(described.COD_PRIVATE_KEY_BASE64).toMatchObject({
+      state: "encoded",
+      kind: "rsa_private_key_pem",
+      rsaBits: 2048,
+      spkiSha256,
+    });
+    expect(described.COD_NOTIFICATION_PUBLIC_KEY_BASE64).toMatchObject({
+      state: "encoded",
+      kind: "rsa_public_key_pem",
+      rsaBits: 2048,
+      spkiSha256,
+    });
+    expect(JSON.stringify(described)).not.toContain(aesKey.toString("base64"));
+  });
+
+  test("classifies DER public key and opaque binary material", () => {
+    const derSpki = keyPair.publicKey.export({ type: "spki", format: "der" });
+    setValidCodEnvironment({
+      COD_AES_SECRET_BASE64: Buffer.from(derSpki).toString("base64"),
+      COD_PRIVATE_KEY_BASE64: Buffer.alloc(10, 0xff).toString("base64"),
+      COD_NOTIFICATION_PUBLIC_KEY_BASE64: "",
+    });
+
+    const described = describeCodKeyMaterial();
+    expect(described.COD_AES_SECRET_BASE64).toMatchObject({
+      state: "encoded",
+      inputChars: 392,
+      decodedBytes: 294,
+      kind: "rsa_public_key_der",
+      rsaBits: 2048,
+    });
+    expect(described.COD_PRIVATE_KEY_BASE64).toMatchObject({
+      state: "encoded",
+      decodedBytes: 10,
+      kind: "binary",
+    });
+    expect(described.COD_NOTIFICATION_PUBLIC_KEY_BASE64).toMatchObject({
+      state: "missing",
+      kind: null,
+    });
   });
 });
 
