@@ -49,6 +49,27 @@ describe("deployment environment contract", () => {
     expect(runbook).toContain("real sandbox smoke test");
   });
 
+  test("documents the server-only Soepay card and Alipay contract", () => {
+    const example = readFileSync(join(process.cwd(), ".env.example"), "utf8");
+    const runbook = readFileSync(join(process.cwd(), "docs/donations-runbook.md"), "utf8");
+
+    for (const name of [
+      "SOEPAY_ENV",
+      "SOEPAY_API_TOKEN",
+      "SOEPAY_API_USER_ID",
+      "SOEPAY_WEBHOOK_HASH_KEY",
+    ]) {
+      expect(example).toMatch(new RegExp(`^${name}=`, "m"));
+      expect(runbook).toContain(name);
+    }
+
+    expect(example).toMatch(/^SOEPAY_ENV=demo$/m);
+    expect(example).not.toMatch(/^VITE_SOEPAY_/m);
+    expect(runbook).toContain("/api/webhooks/soepay");
+    expect(runbook).toContain("x-soepay-api-token");
+    expect(runbook).toContain("HMAC-SHA256");
+  });
+
   test("documents the public site origin and keeps it aligned with APP_URL", () => {
     const example = readFileSync(join(process.cwd(), ".env.example"), "utf8");
 

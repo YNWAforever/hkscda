@@ -85,7 +85,7 @@ type ManualResult = {
 type RedirectResult = {
   kind: "redirect";
   donationId: string;
-  provider: "stripe" | "paypal" | "cod";
+  provider: "stripe" | "paypal" | "cod" | "soepay";
   url: string;
 };
 

@@ -153,6 +153,7 @@ import { Route as ApiVolunteerRegistrationsRouteImport } from './routes/api/volu
 import { Route as ApiWebhooksCodRouteImport } from './routes/api/webhooks/cod'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksResendRouteImport } from './routes/api/webhooks/resend'
+import { Route as ApiWebhooksSoepayRouteImport } from './routes/api/webhooks/soepay'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as SponsorsStatusTokenRouteImport } from './routes/sponsors_.status.$token'
 import { Route as VolunteerStatusTokenRouteImport } from './routes/volunteer/status.$token'
@@ -1069,6 +1070,11 @@ const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
 const ApiWebhooksResendRoute = ApiWebhooksResendRouteImport.update({
   id: '/api/webhooks/resend',
   path: '/api/webhooks/resend',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksSoepayRoute = ApiWebhooksSoepayRouteImport.update({
+  id: '/api/webhooks/soepay',
+  path: '/api/webhooks/soepay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
@@ -2245,6 +2251,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/cod': typeof ApiWebhooksCodRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend': typeof ApiWebhooksResendRoute
+  '/api/webhooks/soepay': typeof ApiWebhooksSoepayRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/sponsors/status/$token': typeof SponsorsStatusTokenRoute
   '/volunteer/status/$token': typeof VolunteerStatusTokenRoute
@@ -2567,6 +2574,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/cod': typeof ApiWebhooksCodRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend': typeof ApiWebhooksResendRoute
+  '/api/webhooks/soepay': typeof ApiWebhooksSoepayRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/sponsors/status/$token': typeof SponsorsStatusTokenRoute
   '/volunteer/status/$token': typeof VolunteerStatusTokenRoute
@@ -2891,6 +2899,7 @@ export interface FileRoutesById {
   '/api/webhooks/cod': typeof ApiWebhooksCodRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend': typeof ApiWebhooksResendRoute
+  '/api/webhooks/soepay': typeof ApiWebhooksSoepayRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/sponsors_/status/$token': typeof SponsorsStatusTokenRoute
   '/volunteer/status/$token': typeof VolunteerStatusTokenRoute
@@ -3216,6 +3225,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cod'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend'
+    | '/api/webhooks/soepay'
     | '/api/webhooks/stripe'
     | '/sponsors/status/$token'
     | '/volunteer/status/$token'
@@ -3538,6 +3548,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cod'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend'
+    | '/api/webhooks/soepay'
     | '/api/webhooks/stripe'
     | '/sponsors/status/$token'
     | '/volunteer/status/$token'
@@ -3861,6 +3872,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cod'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend'
+    | '/api/webhooks/soepay'
     | '/api/webhooks/stripe'
     | '/sponsors_/status/$token'
     | '/volunteer/status/$token'
@@ -4153,6 +4165,7 @@ export interface RootRouteChildren {
   ApiWebhooksCodRoute: typeof ApiWebhooksCodRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksResendRoute: typeof ApiWebhooksResendRoute
+  ApiWebhooksSoepayRoute: typeof ApiWebhooksSoepayRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   SponsorsStatusTokenRoute: typeof SponsorsStatusTokenRoute
   ApiInternshipsIndexRoute: typeof ApiInternshipsIndexRoute
@@ -5250,6 +5263,13 @@ declare module '@tanstack/react-router' {
       path: '/api/webhooks/resend'
       fullPath: '/api/webhooks/resend'
       preLoaderRoute: typeof ApiWebhooksResendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/soepay': {
+      id: '/api/webhooks/soepay'
+      path: '/api/webhooks/soepay'
+      fullPath: '/api/webhooks/soepay'
+      preLoaderRoute: typeof ApiWebhooksSoepayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/stripe': {
@@ -7430,6 +7450,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWebhooksCodRoute: ApiWebhooksCodRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksResendRoute: ApiWebhooksResendRoute,
+  ApiWebhooksSoepayRoute: ApiWebhooksSoepayRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   SponsorsStatusTokenRoute: SponsorsStatusTokenRoute,
   ApiInternshipsIndexRoute: ApiInternshipsIndexRoute,

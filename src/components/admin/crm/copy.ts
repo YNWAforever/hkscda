@@ -62,14 +62,17 @@ const ZH_METHODS: Record<string, string> = {
   manual: "手動",
   fps: "轉數快",
   payme: "PayMe",
-  stripe: "Stripe",
+  stripe: "信用卡",
+  paypal: "PayPal",
+  alipayhk: "AlipayHK",
 };
 const EN_METHODS: Record<string, string> = {
   manual: "Manual",
   fps: "FPS",
   payme: "PayMe",
-  stripe: "Stripe",
+  stripe: "Credit card",
   paypal: "PayPal",
+  alipayhk: "AlipayHK",
 };
 const ZH_STATUSES: Record<string, string> = {
   pending: "待處理",

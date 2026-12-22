@@ -23,7 +23,15 @@ export function isPaymentSearchTooBroad(error: unknown): boolean {
 }
 
 export const paymentStatuses = ["pending", "succeeded", "failed", "refunded"] as const;
-export const paymentProviders = ["stripe", "paypal", "cod", "fps", "payme", "manual"] as const;
+export const paymentProviders = [
+  "stripe",
+  "paypal",
+  "cod",
+  "soepay",
+  "fps",
+  "payme",
+  "manual",
+] as const;
 export const paymentSorts = ["created_at", "received_at", "amount_cents"] as const;
 export const paymentSortDirections = ["asc", "desc"] as const;
 export const paymentPageSizes = [10, 25, 50, 100] as const;

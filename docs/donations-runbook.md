@@ -42,6 +42,37 @@ deduplicates notifications before reconciliation. A browser return cannot mark
 a donation paid: it remains pending until a verified notification or server-side
 status refresh confirms the transaction.
 
+## Soepay hosted payment page (credit card and Alipay)
+
+Credit-card (`stripe` method code, labelled 信用卡 / Card in payment method
+settings) and AlipayHK (`alipayhk` method code) donations are processed by
+Soepay's Hosted Payment Page (SPECTRA Ecommerce Web API). Card data is entered
+on Soepay's hosted page and never reaches this application. New card and
+Alipay payments store provider `soepay`; the Stripe, PayPal and COD providers
+and webhook routes remain for historical rows.
+
+Required server-only variables (never expose them as `VITE_*` variables):
+
+- `SOEPAY_ENV` — `demo` or `production`; selects the documented API base
+  (`https://api.spectra.team/` for demo, `https://api.soepay.com/` for production).
+- `SOEPAY_API_TOKEN` — the `x-soepay-api-token` header value SPECTRA issues.
+- `SOEPAY_API_USER_ID` — the `x-soepay-api-userid` header value SPECTRA issues.
+- `SOEPAY_WEBHOOK_HASH_KEY` — the HMAC-SHA256 key SPECTRA issues for callback
+  signatures. Use the UAT key from the vendor integration document for demo only.
+
+Checkout calls `POST {BASE_URL}ecommerce/order/public/create`, stores the returned
+order ID and hosted-page URL on the payment, then redirects the donor to the HPP.
+The card method leaves the card scheme unforced so the HPP can offer every
+merchant-enabled card scheme (Visa and Mastercard); the Alipay method forces
+`ALIPAY`. Soepay sends status callbacks to `POST {APP_URL}/api/webhooks/soepay`
+with a Base64 HMAC-SHA256 signature over the raw request body in the `sign`
+header. The route verifies the signature before reconciling a paid order or
+marking a cancelled/expired/failed order as failed. `GET
+/api/donations/{donationId}/status` also refreshes pending Soepay orders through
+`GET {BASE_URL}ecommerce/order/public/info/{orderId}`, so a browser return
+cannot mark a donation paid by itself. The HPP tokenization / "Pay with Token"
+flow is not enabled; only one-time donations are integrated.
+
 ## Supabase
 
 Apply the repository's full ordered migration chain, not only the original

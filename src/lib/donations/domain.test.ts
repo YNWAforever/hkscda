@@ -72,11 +72,20 @@ describe("donation domain", () => {
       "payme",
       "manual",
       "cod",
+      "soepay",
     ] satisfies PaymentProvider[];
-    const onlineProviders = ["stripe", "paypal", "cod"] satisfies OnlinePaymentProvider[];
+    const onlineProviders = ["stripe", "paypal", "cod", "soepay"] satisfies OnlinePaymentProvider[];
 
-    expect(paymentProviders).toEqual(["stripe", "paypal", "fps", "payme", "manual", "cod"]);
-    expect(onlineProviders).toEqual(["stripe", "paypal", "cod"]);
+    expect(paymentProviders).toEqual([
+      "stripe",
+      "paypal",
+      "fps",
+      "payme",
+      "manual",
+      "cod",
+      "soepay",
+    ]);
+    expect(onlineProviders).toEqual(["stripe", "paypal", "cod", "soepay"]);
   });
 
   test("normalizes and bounds an optional custom purpose", () => {

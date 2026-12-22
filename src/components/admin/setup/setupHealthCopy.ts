@@ -453,11 +453,11 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         admin: "管理員",
       },
       paymentMethods: {
-        stripe: "Stripe",
+        stripe: "信用卡（Soepay）",
         payme: "PayMe",
         fps: "FPS",
         paypal: "PayPal",
-        alipayhk: "AlipayHK",
+        alipayhk: "AlipayHK（Soepay）",
       },
       target: {
         paymentMethod: (methodLabel, reference) =>
@@ -828,11 +828,11 @@ export const setupHealthCopy = defineAdminCopy<SetupHealthCopy>({
         admin: "Admin",
       },
       paymentMethods: {
-        stripe: "Stripe",
+        stripe: "Credit card (Soepay)",
         payme: "PayMe",
         fps: "FPS",
         paypal: "PayPal",
-        alipayhk: "AlipayHK",
+        alipayhk: "AlipayHK (Soepay)",
       },
       target: {
         paymentMethod: (methodLabel, reference) =>

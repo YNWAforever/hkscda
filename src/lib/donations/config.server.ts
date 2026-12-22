@@ -172,6 +172,58 @@ export function getPayPalConfig() {
   };
 }
 
+const SOEPAY_API_BASES = {
+  demo: "https://api.spectra.team/",
+  production: "https://api.soepay.com/",
+} as const;
+
+export type SoepayEnvironment = keyof typeof SOEPAY_API_BASES;
+
+export type SoepayConfig = {
+  environment: SoepayEnvironment;
+  apiBase: (typeof SOEPAY_API_BASES)[SoepayEnvironment];
+  apiToken: string;
+  apiUserId: string;
+};
+
+export class SoepayConfigurationError extends Error {
+  constructor(
+    public readonly configurationField: string,
+    message = `Missing required environment variable: ${configurationField}`,
+  ) {
+    super(message);
+    this.name = "SoepayConfigurationError";
+  }
+}
+
+function requiredSoepaySetting(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new SoepayConfigurationError(name);
+  return value;
+}
+
+export function getSoepayConfig(): SoepayConfig {
+  const candidate = requiredSoepaySetting("SOEPAY_ENV")
+    .replace(/^(['"])(.*)\1$/su, "$2")
+    .trim()
+    .toLowerCase();
+  if (candidate !== "demo" && candidate !== "production") {
+    throw new SoepayConfigurationError("SOEPAY_ENV", "SOEPAY_ENV must be demo or production");
+  }
+  const environment: SoepayEnvironment = candidate;
+  return {
+    environment,
+    apiBase: SOEPAY_API_BASES[environment],
+    apiToken: requiredSoepaySetting("SOEPAY_API_TOKEN"),
+    apiUserId: requiredSoepaySetting("SOEPAY_API_USER_ID"),
+  };
+}
+
+export function getSoepayWebhookSecret(): string | undefined {
+  const value = process.env.SOEPAY_WEBHOOK_HASH_KEY?.trim();
+  return value || undefined;
+}
+
 export interface CodNotificationConfig {
   environment: "sandbox" | "production";
   merchantId: string;

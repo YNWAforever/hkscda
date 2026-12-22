@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { loadPublicDonationStatus } from "../../../../lib/donations/publicStatus.server";
 import { refreshPendingCodDonation } from "../../../../lib/donations/cod-status.server";
+import { refreshPendingSoepayDonation } from "../../../../lib/donations/soepay-status.server";
 import {
   createSupabaseDonationStatusRepository,
   createSupabaseServiceClient,
@@ -42,6 +43,7 @@ async function loadDonationStatus({ request, params }: HandlerContext & { reques
       donationId: params.donationId,
       repository: createSupabaseDonationStatusRepository(client, {
         refreshPendingCod: (donationId) => refreshPendingCodDonation({ donationId, client }),
+        refreshPendingSoepay: (donationId) => refreshPendingSoepayDonation({ donationId, client }),
       }),
     });
     if (!result) return jsonNoStore({ error: "Donation not found" }, { status: 404 });

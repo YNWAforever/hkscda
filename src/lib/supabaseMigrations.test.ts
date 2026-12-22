@@ -1903,3 +1903,14 @@ test("CMS editor revision fences refuse a stale expected revision and bump the r
   expect(sql).toContain("revoke all on function public.mutate_admin_content_with_audit");
   expect(sql).toContain("grant execute on function public.mutate_admin_content_with_audit");
 });
+
+describe("Soepay payment provider constraint", () => {
+  test("allows soepay on payments and webhook events without rewriting rows", () => {
+    const sql = readMigration("20261222120000_soepay_payment_provider.sql");
+
+    expect(sql).toContain("drop constraint if exists payment_provider_check");
+    expect(sql).toContain("drop constraint if exists webhook_event_provider_check");
+    expect(sql).toContain("'soepay'");
+    expect(sql).not.toMatch(/\b(delete\s+from|update\s+public\.)/i);
+  });
+});

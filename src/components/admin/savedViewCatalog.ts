@@ -32,7 +32,16 @@ const CONTENT_TYPES = ["all", "rescue_story", "event", "charity_market", "report
 const CONTENT_STATUSES = ["all", "draft", "published", "archived"] as const;
 const CONTENT_DRAFT_STATES = ["draft", "copied", "sent_manually", "dismissed"] as const;
 const PAYMENT_STATUSES = ["all", "pending", "succeeded", "failed", "refunded"] as const;
-const PAYMENT_PROVIDERS = ["all", "stripe", "paypal", "cod", "fps", "payme", "manual"] as const;
+const PAYMENT_PROVIDERS = [
+  "all",
+  "stripe",
+  "paypal",
+  "cod",
+  "soepay",
+  "fps",
+  "payme",
+  "manual",
+] as const;
 const PAYMENT_SORTS = ["created_at", "received_at", "amount_cents"] as const;
 const PAYMENT_DIRECTIONS = ["asc", "desc"] as const;
 const PAYMENT_PAGE_SIZES = ["10", "25", "50", "100"] as const;
