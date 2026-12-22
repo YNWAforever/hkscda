@@ -95,15 +95,67 @@ describe("COD webhook response contract", () => {
 
 describe("COD configuration diagnostics", () => {
   test.each([
-    ["Missing required environment variable: COD_ENV", "COD_ENV"],
-    ["COD_ENV must be sandbox or production", "COD_ENV"],
-    ["Missing required environment variable: COD_MERCHANT_ID", "COD_MERCHANT_ID"],
-    ["Missing required environment variable: COD_SEGMENT_ID", "COD_SEGMENT_ID"],
-    ["COD AES key must be exactly 16 or 32 bytes", "COD_AES_SECRET_BASE64"],
-    ["COD private key must be a valid RSA PEM", "COD_PRIVATE_KEY_BASE64"],
-    ["COD notification public key must be a valid RSA PEM", "COD_NOTIFICATION_PUBLIC_KEY_BASE64"],
-    ["unexpected secret=DO_NOT_LOG_THIS", null],
-  ])("reports only the configuration field for %s", async (message, field) => {
+    [
+      "Missing required environment variable: COD_ENV",
+      { configurationField: "COD_ENV", reason: "missing" },
+    ],
+    [
+      "COD_ENV must be sandbox or production",
+      { configurationField: "COD_ENV", reason: "invalid_environment" },
+    ],
+    [
+      "Missing required environment variable: COD_MERCHANT_ID",
+      { configurationField: "COD_MERCHANT_ID", reason: "missing" },
+    ],
+    [
+      "Missing required environment variable: COD_SEGMENT_ID",
+      { configurationField: "COD_SEGMENT_ID", reason: "missing" },
+    ],
+    [
+      "COD AES secret must be valid base64",
+      { configurationField: "COD_AES_SECRET_BASE64", reason: "invalid_base64" },
+    ],
+    [
+      "COD AES secret must be valid base64 (input 16 chars)",
+      { configurationField: "COD_AES_SECRET_BASE64", reason: "invalid_base64", inputChars: 16 },
+    ],
+    [
+      "COD AES secret must be canonical base64",
+      { configurationField: "COD_AES_SECRET_BASE64", reason: "non_canonical_base64" },
+    ],
+    [
+      "COD AES key must be exactly 16 or 32 bytes",
+      { configurationField: "COD_AES_SECRET_BASE64", reason: "invalid_aes_key_length" },
+    ],
+    [
+      "COD AES key must be exactly 16 or 32 bytes (decoded 24 bytes)",
+      {
+        configurationField: "COD_AES_SECRET_BASE64",
+        reason: "invalid_aes_key_length",
+        decodedBytes: 24,
+      },
+    ],
+    [
+      "COD AES key must be exactly 16 or 32 bytes (decoded 24 bytes, input 32 chars)",
+      {
+        configurationField: "COD_AES_SECRET_BASE64",
+        reason: "invalid_aes_key_length",
+        decodedBytes: 24,
+        inputChars: 32,
+      },
+    ],
+    [
+      "COD private key must be a valid RSA PEM",
+      { configurationField: "COD_PRIVATE_KEY_BASE64", reason: "invalid_private_key_pem" },
+    ],
+    [
+      "COD notification public key must be a valid RSA PEM",
+      {
+        configurationField: "COD_NOTIFICATION_PUBLIC_KEY_BASE64",
+        reason: "invalid_notification_key_pem",
+      },
+    ],
+  ] as const)("reports only allowlisted diagnostics for %s", async (message, expectedLog) => {
     const log = spyOn(console, "error").mockImplementation(() => {});
     let databaseCreated = false;
     try {
@@ -117,19 +169,35 @@ describe("COD configuration diagnostics", () => {
           throw new Error("must not run");
         },
       });
-      if (field) {
-        expect(response.status).toBe(503);
-        expect(await response.text()).toBe("COD notification unavailable");
-        expect(log.mock.calls).toEqual([
-          ["COD webhook unavailable", { configurationField: field }],
-        ]);
-      } else {
-        expect(response.status).toBe(500);
-        expect(await response.text()).toBe("COD notification processing failed");
-        expect(log.mock.calls).toEqual([
-          ["COD notification processing failed", { configurationField: null }],
-        ]);
-      }
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("COD notification unavailable");
+      expect(log.mock.calls).toEqual([["COD webhook unavailable", expectedLog]]);
+      expect(JSON.stringify(log.mock.calls)).not.toContain("DO_NOT_LOG_THIS");
+      expect(databaseCreated).toBe(false);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  test("returns 500 without leaking unexpected errors", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    let databaseCreated = false;
+    try {
+      const response = await handleCodWebhookRequest(request(), {
+        enforce: async () => ({ ok: true }) as never,
+        getConfig: () => {
+          throw new Error("unexpected secret=DO_NOT_LOG_THIS");
+        },
+        createClient: () => {
+          databaseCreated = true;
+          throw new Error("must not run");
+        },
+      });
+      expect(response.status).toBe(500);
+      expect(await response.text()).toBe("COD notification processing failed");
+      expect(log.mock.calls).toEqual([
+        ["COD notification processing failed", { configurationField: null }],
+      ]);
       expect(JSON.stringify(log.mock.calls)).not.toContain("DO_NOT_LOG_THIS");
       expect(databaseCreated).toBe(false);
     } finally {
