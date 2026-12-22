@@ -103,8 +103,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         ...(shouldIncludePublicStyles(resolveHeadPathname(matches, match.pathname))
           ? [{ rel: "stylesheet", href: publicCss }]
           : []),
-        // Icons use the 192px copy: browsers fetch them on every page, and the
-        // 960px primary is ten times the bytes for a tab or home-screen mark.
+        {
+          rel: "icon",
+          type: "image/x-icon",
+          sizes: "16x16 32x32 48x48",
+          href: brand.logo.faviconSrc,
+        },
         { rel: "icon", type: "image/jpeg", sizes: "192x192", href: brand.logo.smallSrc },
         { rel: "apple-touch-icon", href: brand.logo.smallSrc },
       ],

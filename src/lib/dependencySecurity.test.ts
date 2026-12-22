@@ -2,6 +2,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+test("donation imports use SheetJS patched for GHSA-4r6h-8v6p-xvw6 and GHSA-5pgg-2g8v-p4x9", async () => {
+  const { version } = await import("xlsx");
+  expect(Bun.semver.satisfies(version, ">=0.20.2"), `installed xlsx@${version}`).toBe(true);
+});
+
 test("lockfile excludes vulnerable TanStack Start versions (GHSA-qx66-fv34-fjm8)", () => {
   const lockfile = readFileSync(join(process.cwd(), "bun.lock"), "utf8");
   const minimums = {
