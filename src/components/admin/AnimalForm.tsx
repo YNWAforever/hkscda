@@ -17,7 +17,6 @@ import {
   type FieldConflict,
 } from "./animalDraftMerge";
 import { AnimalPhotoPreview } from "./AnimalPhotoPreview";
-import { AnimalPhotoFramingPanel } from "./AnimalPhotoFramingPanel";
 import { clampAnimalFocal } from "./animalPhotoCrop";
 import {
   ANIMAL_GALLERY_LIMIT,
@@ -354,42 +353,24 @@ export function AnimalForm({
   const leaveDialog = useLeaveConfirm({ dirty, consequence: formCopy.leaveConfirm });
   const photoReady = hasPublishablePhoto({ savedImage, savedDraftImage, gallery });
   const profileReady = !!localSnapshot.description?.trim();
-  const framingTarget = useMemo(
-    () =>
-      existing &&
-      !existing.retired_at &&
-      liveState === "published" &&
-      (existing.type === "cat" || existing.type === "dog") &&
-      existing.image_url?.startsWith("https://")
-        ? { id: existing.id, source: existing.image_url }
-        : undefined,
-    [existing, liveState],
-  );
   useEffect(() => {
     if (
       draftLoad !== "ready" ||
       !requestedPanel ||
-      ![
-        "animal-photo",
-        "animal-photo-framing",
-        "animal-description",
-        "animal-publish-panel",
-      ].includes(requestedPanel)
+      !["animal-photo", "animal-description", "animal-publish-panel"].includes(requestedPanel)
     )
       return;
     const frame = window.requestAnimationFrame(() => {
       const panel = document.getElementById(
-        requestedPanel === "animal-photo-framing" && !framingTarget
-          ? "animal-photo"
-          : requestedPanel === "animal-publish-panel" && !draftRevision
-            ? "animal-publish-readiness"
-            : requestedPanel,
+        requestedPanel === "animal-publish-panel" && !draftRevision
+          ? "animal-publish-readiness"
+          : requestedPanel,
       );
       panel?.focus?.({ preventScroll: true });
       panel?.scrollIntoView?.({ block: "center" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [draftLoad, requestedPanel, framingTarget, draftRevision]);
+  }, [draftLoad, requestedPanel, draftRevision]);
 
   const applyBody = useCallback(
     (body: DraftBody) => {
@@ -1895,15 +1876,6 @@ export function AnimalForm({
                   ))}
                 </fieldset>
               ))}
-            </section>
-          )}
-          {framingTarget && (
-            <section id="animal-photo-framing" tabIndex={-1}>
-              <AnimalPhotoFramingPanel
-                key={`${framingTarget.id}:${framingTarget.source}`}
-                target={framingTarget}
-                initiallyOpen={requestedPanel === "animal-photo-framing"}
-              />
             </section>
           )}
           {preview && <SavedVersionPreview body={preview.body} revision={preview.revision} />}

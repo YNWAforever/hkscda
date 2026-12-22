@@ -23,23 +23,19 @@ export function VolunteerSessionBrowser({
   error?: string;
   onRetry: () => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [shelter, setShelter] = useState("all");
-  const [date, setDate] = useState("");
+  const [query, setQuery] = useState(filter?.query ?? "");
+  const [shelter, setShelter] = useState(filter?.shelter ?? "all");
+  const [date, setDate] = useState(filter?.date ?? "");
+  const editing =
+    filter && (filter.query !== query || filter.shelter !== shelter || filter.date !== date);
   useEffect(() => {
+    if (!onFilter || !editing) return;
     const timer = window.setTimeout(() => {
-      if (
-        onFilter &&
-        (filter?.query !== query || filter?.shelter !== shelter || filter?.date !== date)
-      )
-        onFilter({ query, shelter, date, page: 1 });
+      onFilter({ query, shelter, date, page: 1 });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [query, shelter, date, filter, onFilter]);
-  const visible = sessions;
-  const filtered = Boolean(
-    filter?.query.trim() || (filter?.shelter && filter.shelter !== "all") || filter?.date,
-  );
+  }, [query, shelter, date, editing, onFilter]);
+  const filtered = Boolean(query.trim() || shelter !== "all" || date);
   const clearFilters = () => {
     setQuery("");
     setShelter("all");
@@ -51,6 +47,7 @@ export function VolunteerSessionBrowser({
       "cat",
       "dog",
       "adoption",
+      ...(shelter !== "all" ? [shelter] : []),
       ...sessions.flatMap((s) => (s.shelter ? [s.shelter] : [])),
     ]),
   ];
@@ -72,6 +69,7 @@ export function VolunteerSessionBrowser({
           <input
             type="search"
             placeholder="活動名稱或地點"
+            maxLength={120}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -92,6 +90,11 @@ export function VolunteerSessionBrowser({
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
+      {filtered && sessions.length > 0 && (
+        <button type="button" className="volunteer-text-button min-h-11" onClick={clearFilters}>
+          清除篩選
+        </button>
+      )}
       {error ? (
         <div role="alert" className="volunteer-empty">
           <h4>{error}</h4>
@@ -132,84 +135,73 @@ export function VolunteerSessionBrowser({
         </div>
       ) : (
         <>
-          <p className="volunteer-muted">
-            本頁顯示 {visible.length} 個場次 · 名額與資格會在確認時再次核實
+          <p className="volunteer-muted" role="status">
+            本頁顯示 {sessions.length} 個場次 · 名額與資格會在確認時再次核實
           </p>
-          {!visible.length ? (
-            <div className="volunteer-empty">
-              <p>沒有符合篩選條件的場次。</p>
+          <div className="volunteer-session-grid">
+            {sessions.map((s) => (
               <button
-                className="btn-secondary"
-                onClick={() => {
-                  setQuery("");
-                  setShelter("all");
-                  setDate("");
-                }}
+                type="button"
+                className={`volunteer-session-card ${selected === s.id ? "is-selected" : ""}`}
+                key={s.id}
+                data-session-id={s.id}
+                aria-pressed={selected === s.id}
+                onClick={() => onSelect(s.id)}
               >
-                清除篩選
+                <span className="volunteer-card-top">
+                  <span className="volunteer-chip">
+                    {s.shelter ? shelterLabel(s.shelter) : "義工服務"}
+                  </span>
+                  <span className="volunteer-muted">
+                    {s.summary?.window_state === "not_yet_open"
+                      ? "尚未開放"
+                      : s.summary?.window_state === "window_closed"
+                        ? "報名截止"
+                        : s.summary && s.summary.remaining === 0
+                          ? "名額已滿"
+                          : "查看報名詳情"}
+                  </span>
+                </span>
+                <h4>{s.title}</h4>
+                <span className="volunteer-card-line">
+                  <CalendarDays size={17} />
+                  {formatSessionRange(s.starts_at, s.ends_at)}
+                </span>
+                <span className="volunteer-card-line">
+                  <MapPin size={17} />
+                  {s.location || "地點待公布"}
+                </span>
+                <span className="volunteer-card-footer">
+                  <span>
+                    {s.summary
+                      ? `尚餘 ${s.summary.remaining} 位 · 候補 ${s.summary.waitlisted} 人`
+                      : `總名額 ${s.capacity} 位`}
+                  </span>
+                  <ArrowRight size={20} />
+                </span>
               </button>
-            </div>
-          ) : (
-            <div className="volunteer-session-grid">
-              {visible.map((s) => (
-                <button
-                  type="button"
-                  className={`volunteer-session-card ${selected === s.id ? "is-selected" : ""}`}
-                  key={s.id}
-                  data-session-id={s.id}
-                  aria-pressed={selected === s.id}
-                  onClick={() => onSelect(s.id)}
-                >
-                  <span className="volunteer-card-top">
-                    <span className="volunteer-chip">
-                      {s.shelter ? shelterLabel(s.shelter) : "義工服務"}
-                    </span>
-                    <span className="volunteer-muted">
-                      {s.summary?.window_state === "not_yet_open"
-                        ? "尚未開放"
-                        : s.summary?.window_state === "window_closed"
-                          ? "報名截止"
-                          : s.summary && s.summary.remaining === 0
-                            ? "名額已滿"
-                            : "查看報名詳情"}
-                    </span>
-                  </span>
-                  <h4>{s.title}</h4>
-                  <span className="volunteer-card-line">
-                    <CalendarDays size={17} />
-                    {formatSessionRange(s.starts_at, s.ends_at)}
-                  </span>
-                  <span className="volunteer-card-line">
-                    <MapPin size={17} />
-                    {s.location || "地點待公布"}
-                  </span>
-                  <span className="volunteer-card-footer">
-                    <span>
-                      {s.summary
-                        ? `尚餘 ${s.summary.remaining} 位 · 候補 ${s.summary.waitlisted} 人`
-                        : `總名額 ${s.capacity} 位`}
-                    </span>
-                    <ArrowRight size={20} />
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+            ))}
+          </div>
         </>
       )}
-      {onFilter && filter && (
-        <nav aria-label="場次分頁" className="flex gap-3 items-center">
+      {onFilter && filter && (filter.page > 1 || hasMore) && (
+        <nav
+          aria-label="場次分頁"
+          className="mt-4 flex flex-wrap items-center justify-center gap-3"
+        >
           <button
-            className="btn-secondary"
-            disabled={loading || filter.page === 1}
+            type="button"
+            className="btn-secondary min-h-11"
+            disabled={editing || loading || filter.page === 1}
             onClick={() => onFilter({ ...filter, page: filter.page - 1 })}
           >
             上一頁
           </button>
-          <span>第 {filter.page} 頁</span>
+          <span role="status">第 {filter.page} 頁</span>
           <button
-            className="btn-secondary"
-            disabled={loading || !hasMore}
+            type="button"
+            className="btn-secondary min-h-11"
+            disabled={editing || loading || !hasMore}
             onClick={() => onFilter({ ...filter, page: filter.page + 1 })}
           >
             下一頁

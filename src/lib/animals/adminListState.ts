@@ -4,7 +4,7 @@ import type { AdminAnimalSection } from "./adminCatalogue";
 
 export const animalListDefaults = { q: "", archived: false, status: "all" as const, page: 1 };
 export const animalListStatuses = ["all", "available", "adopted", "fostered"] as const;
-export const animalAttentionFilters = ["any", "photo", "framing", "profile", "publish"] as const;
+export const animalAttentionFilters = ["any", "photo", "profile", "publish"] as const;
 type AnimalAttentionFilter = (typeof animalAttentionFilters)[number];
 const adminSections = ["cat", "dog", "sponsor", "applications", "payments"] as const;
 

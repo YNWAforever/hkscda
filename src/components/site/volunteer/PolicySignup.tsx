@@ -10,7 +10,7 @@ import {
   type VolunteerCentreTab,
 } from "./centreModel";
 import { CalendarDays, ClipboardList, HeartHandshake, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BookingResult,
   PolicySession,
@@ -51,7 +51,12 @@ export function PolicySignup({
   const termCache = useRef(new Map<string, { id: string; body: string; published_at: string }>());
   const [terms, setTerms] = useState<{ id: string; body: string; published_at: string }[]>([]);
   const [token, setToken] = useState("");
-  const [me, setMe] = useState<VolunteerMe | null>(null);
+  const [member, setMember] = useState<{ token: string; data: VolunteerMe } | null>(null);
+  const me = member?.token === token ? member.data : null;
+  const [memberError, setMemberError] = useState(false);
+  const [refreshingMember, setRefreshingMember] = useState(false);
+  const memberRequest = useRef<AbortController | null>(null);
+  const activeToken = useRef("");
   const [selected, setSelected] = useState("");
   const [role, setRole] = useState("volunteer");
   const [remarks, setRemarks] = useState("");
@@ -87,15 +92,32 @@ export function PolicySignup({
     terms.find((entry) => entry.id === session?.policy.terms.version_id) ??
     (session?.policy.terms.version_id ? undefined : terms[0]);
   const accepted = acceptedVersion !== null && acceptedVersion === sessionTerms?.id;
-  const refreshMe = async () => {
-    const response = await fetch(
-      `${endpoint}?view=me&${new URLSearchParams({ upcoming_page: String(memberPages.upcoming_page), history_page: String(memberPages.history_page) })}`,
-      {
+  const refreshMe = useCallback(async () => {
+    if (!token || activeToken.current !== token) return;
+    memberRequest.current?.abort();
+    const controller = new AbortController();
+    memberRequest.current = controller;
+    setRefreshingMember(true);
+    setMemberError(false);
+    const params = new URLSearchParams({
+      view: "me",
+      upcoming_page: String(memberPages.upcoming_page),
+      history_page: String(memberPages.history_page),
+    });
+    try {
+      const response = await fetch(`${endpoint}?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
-      },
-    );
-    setMe(await readJson<VolunteerMe>(response));
-  };
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      const data = await readJson<VolunteerMe>(response);
+      if (!controller.signal.aborted && activeToken.current === token) setMember({ token, data });
+    } catch {
+      if (!controller.signal.aborted && activeToken.current === token) setMemberError(true);
+    } finally {
+      if (memberRequest.current === controller) setRefreshingMember(false);
+    }
+  }, [token, memberPages]);
   useEffect(() => {
     let current = true;
     setLoading(true);
@@ -179,19 +201,25 @@ export function PolicySignup({
       .then(({ getSupabaseClient }) => {
         if (cancelled) return;
         const client = getSupabaseClient();
+        let receivedAuthEvent = false;
         void client.auth
           .getSession()
           .then(({ data }) => {
+            if (cancelled || receivedAuthEvent) return;
             setToken(data.session?.access_token ?? "");
             setAuthLoading(false);
           })
           .catch(() => {
+            if (cancelled || receivedAuthEvent) return;
             setAuthLoading(false);
             setError("登入服務暫時未能使用，請重新載入。");
           });
-        const { data } = client.auth.onAuthStateChange((_event, value) =>
-          setToken(value?.access_token ?? ""),
-        );
+        const { data } = client.auth.onAuthStateChange((_event, value) => {
+          if (cancelled) return;
+          receivedAuthEvent = true;
+          setToken(value?.access_token ?? "");
+          setAuthLoading(false);
+        });
         subscription = data.subscription;
       })
       .catch(() => {
@@ -205,24 +233,26 @@ export function PolicySignup({
     };
   }, []);
   useEffect(() => {
-    let current = true;
-    setMe(null);
-    if (token)
-      void fetch(
-        `${endpoint}?view=me&${new URLSearchParams({ upcoming_page: String(memberPages.upcoming_page), history_page: String(memberPages.history_page) })}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      )
-        .then(readJson<VolunteerMe>)
-        .then((value) => {
-          if (current) setMe(value);
-        })
-        .catch((error) => {
-          if (current) setError(error instanceof Error ? error.message : "未能載入身份");
-        });
+    activeToken.current = token;
+    if (!token) {
+      setMember(null);
+      setMemberError(false);
+      setRefreshingMember(false);
+      setMemberPages({ upcoming_page: 1, history_page: 1 });
+      setName("");
+      setBirthDate("");
+      setRemarks("");
+      setAcceptedVersion(null);
+      retry.current = null;
+    }
     return () => {
-      current = false;
+      activeToken.current = "";
     };
-  }, [token, memberPages]);
+  }, [token]);
+  useEffect(() => {
+    void refreshMe();
+    return () => memberRequest.current?.abort();
+  }, [refreshMe]);
   useEffect(() => {
     let current = true;
     setAvailability(null);
@@ -249,8 +279,10 @@ export function PolicySignup({
     setNotice("");
     try {
       await operation();
+      return true;
     } catch (error) {
       setError(error instanceof Error ? error.message : "未能處理，請重試。");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -268,6 +300,8 @@ export function PolicySignup({
         body: JSON.stringify({ command: payload, turnstileToken: challenge || undefined }),
       });
       const result = await readJson<BookingResult>(response);
+      if (activeToken.current !== token) return;
+      retry.current = null;
       setNotice(
         result.kind === "cancelled"
           ? "報名已取消。"
@@ -281,8 +315,12 @@ export function PolicySignup({
                 ? "已確認此場次最新條款。"
                 : "已提交身份資料，請等待職員核實。",
       );
-      await refreshMe();
-      if (result.kind === "booked" || result.kind === "cancelled") setTab("bookings");
+      if (result.kind === "booked" || result.kind === "cancelled") {
+        setTab("bookings");
+        setMemberPages({ upcoming_page: 1, history_page: 1 });
+      } else {
+        await refreshMe();
+      }
       setRefreshEpoch((n) => n + 1);
     } finally {
       setChallenge("");
@@ -365,14 +403,16 @@ export function PolicySignup({
           <div className="volunteer-member-heading">
             <div>
               <p className="eyebrow">歡迎回來</p>
-              <h3>{me?.profile?.display_name ?? "一起開始義工旅程"}</h3>
-              <p>
-                {me?.profile
-                  ? (tierLabels[me.profile.tier] ?? "義工") +
-                    " · " +
-                    (me.profile.status === "active" ? "身份已核實" : "等待職員核實或處理")
-                  : "電郵已驗證 · 義工身份尚待完成"}
-              </p>
+              <h3>{me ? (me.profile?.display_name ?? "一起開始義工旅程") : "我的義工身份"}</h3>
+              {me && (
+                <p>
+                  {me.profile
+                    ? (tierLabels[me.profile.tier] ?? "義工") +
+                      " · " +
+                      (me.profile.status === "active" ? "身份已核實" : "等待職員核實或處理")
+                    : "電郵已驗證 · 義工身份尚待完成"}
+                </p>
+              )}
             </div>
             <button
               className="volunteer-text-button"
@@ -382,7 +422,7 @@ export function PolicySignup({
                   const { getSupabaseClient } = await import("../../../lib/supabase");
                   const { error } = await getSupabaseClient().auth.signOut();
                   if (error) throw error;
-                  setMe(null);
+                  setMember(null);
                   setNotice("");
                   setTab("sessions");
                 })
@@ -391,7 +431,22 @@ export function PolicySignup({
               登出
             </button>
           </div>
-          {!me ? (
+          {memberError ? (
+            <div role="alert" className="volunteer-alert">
+              <p>
+                {me
+                  ? "暫時未能更新義工紀錄。下方顯示上次載入的資料。"
+                  : "暫時未能載入義工身份及預約紀錄。"}
+              </p>
+              <button
+                type="button"
+                className="volunteer-text-button"
+                onClick={() => void refreshMe()}
+              >
+                重新載入義工紀錄
+              </button>
+            </div>
+          ) : !me ? (
             <p role="status">正在確認義工身份…</p>
           ) : !me.profile ? (
             <div className="volunteer-onboarding">
@@ -660,6 +715,8 @@ export function PolicySignup({
                     className={button}
                     disabled={
                       busy ||
+                      memberError ||
+                      refreshingMember ||
                       me?.profile?.status !== "active" ||
                       !accepted ||
                       (!alreadyBooked &&
@@ -694,11 +751,13 @@ export function PolicySignup({
             }
             me={me}
             mode={tab}
-            busy={busy || (turnstileEnabled && !challenge)}
+            busy={busy || memberError}
+            refreshing={refreshingMember}
+            verificationPending={turnstileEnabled && !challenge}
             onCancel={(id) => run(() => command({ action: "cancel", activity_id: id }))}
             onBrowse={() => setTab("sessions")}
           />
-        ) : (
+        ) : memberError ? null : (
           <p role="status">正在載入你的紀錄…</p>
         )}
         {token && (

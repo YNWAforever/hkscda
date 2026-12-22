@@ -8,7 +8,6 @@ export const ANIMAL_ADMIN_SUMMARY_COLUMNS =
   "id,type,name,name_en,gender,age,age_en,status,adoption_eligible,sponsorship_eligible,retired_at,publication_state,image_url,created_at,updated_at,code:public_profile->>code,birthday:public_profile->>birthday";
 const attentionColumns = {
   photo: "needs_photo",
-  framing: "needs_framing",
   profile: "needs_profile",
   publish: "needs_publish_review",
 } as const;
@@ -77,19 +76,11 @@ export function createAnimalAdminList(client: SupabaseClient) {
     >;
     return {
       animals: rows.map(
-        ({
-          code,
-          birthday,
-          needs_photo,
-          needs_framing,
-          needs_profile,
-          needs_publish_review,
-          ...animal
-        }) => ({
+        ({ code, birthday, needs_photo, needs_profile, needs_publish_review, ...animal }) => ({
           ...animal,
           ...(attention && {
             attention: attentionEntries.flatMap(([reason, column]) => {
-              const flags = { needs_photo, needs_framing, needs_profile, needs_publish_review };
+              const flags = { needs_photo, needs_profile, needs_publish_review };
               return flags[column] ? [reason] : [];
             }),
           }),

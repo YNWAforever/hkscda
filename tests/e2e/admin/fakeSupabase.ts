@@ -111,7 +111,7 @@ function tokenFor(account: Account, issued: number, expiresIn: number) {
       session_id: crypto.randomUUID(),
     }),
   );
-  return `${header}.${payload}.e2e-signature`;
+  return `${header}.${payload}.e2e-signature0`;
 }
 
 export function startFakeSupabase(port: number) {
@@ -327,6 +327,7 @@ export function startFakeSupabase(port: number) {
   return {
     url: `http://127.0.0.1:${server.port}`,
     requests,
+    memberSession: () => session(ACCOUNTS.member!),
     /** Answer `path` (optionally `"METHOD path"`) with a custom response until `reset()`. */
     respond(key: string, override: Override) {
       overrides.set(key, override);

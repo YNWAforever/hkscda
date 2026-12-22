@@ -102,7 +102,6 @@ const ADMIN_API_STATIC_SEGMENTS = new Set([
   "payments.csv",
   "people",
   "photo-upload-url",
-  "photo-framing",
   "photos",
   "pipeline",
   "pledges",

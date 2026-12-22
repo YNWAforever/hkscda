@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { photoFramingSchema, photoFramingStyle, photoProposalFileSchema } from "./photoFraming";
+import { photoFramingSchema, photoFramingStyle } from "./photoFraming";
 
 const crop = {
   mode: "crop" as const,
@@ -23,11 +23,7 @@ test("positions the reviewed square inside an unmodified source image", () => {
   expect(photoFramingStyle({ mode: "fit" }).objectFit).toBe("contain");
 });
 
-test("rejects duplicate sources, out-of-bounds crops, and zoom beyond 3×", () => {
+test("rejects out-of-bounds crops and zoom beyond 3×", () => {
   expect(photoFramingSchema.safeParse({ ...crop, left: 301 }).success).toBe(false);
   expect(photoFramingSchema.safeParse({ ...crop, side: 299 }).success).toBe(false);
-  const proposal = { source: "https://fixture.invalid/cat.jpg", framing: crop, review: true };
-  expect(photoProposalFileSchema.safeParse({ proposals: [proposal, proposal] }).success).toBe(
-    false,
-  );
 });

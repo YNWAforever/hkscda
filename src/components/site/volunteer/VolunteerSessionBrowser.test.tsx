@@ -20,6 +20,26 @@ describe("volunteer session empty state", () => {
     const markup = render("cat");
     expect(markup).toContain("沒有符合篩選條件");
     expect(markup).not.toContain("目前未有已發布");
+    expect(markup).toContain('value="cat"');
+  });
+
+  test("returning to the session list preserves the selected filters and page", () => {
+    const markup = renderToStaticMarkup(
+      <VolunteerSessionBrowser
+        sessions={[]}
+        filter={{ query: "walk", shelter: "dog", date: "2027-01-01", page: 2 }}
+        selected=""
+        onFilter={() => {}}
+        onSelect={() => {}}
+        loading={false}
+        onRetry={() => {}}
+      />,
+    );
+    expect(markup).toContain('value="walk"');
+    expect(markup).toContain('value="dog" selected=""');
+    expect(markup).toContain('value="2027-01-01"');
+    expect(markup).toContain("第 2 頁");
+    expect(markup).toContain("清除篩選");
   });
 
   test("an unfiltered empty result offers the approved contact channel without invented dates", () => {

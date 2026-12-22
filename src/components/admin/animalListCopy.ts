@@ -24,11 +24,10 @@ export const animalListCopy = defineAdminCopy({
       all: "所有待處理記錄",
       reasons: {
         photo: "缺少可公開相片",
-        framing: "檢查相片構圖",
         profile: "缺少中文簡介",
         publish: "待審閱發布",
       },
-      actions: { photo: "新增相片", framing: "審閱相片", profile: "補寫簡介", publish: "審閱發布" },
+      actions: { photo: "新增相片", profile: "補寫簡介", publish: "審閱發布" },
       empty: "沒有符合條件的待處理動物。",
       back: "返回動物清單",
       readiness: "發布前檢查",
@@ -114,13 +113,11 @@ export const animalListCopy = defineAdminCopy({
       all: "All issues",
       reasons: {
         photo: "No publishable photo",
-        framing: "Check photo framing",
         profile: "Missing Chinese description",
         publish: "Awaiting publish review",
       },
       actions: {
         photo: "Add photo",
-        framing: "Review photo",
         profile: "Add description",
         publish: "Review draft",
       },
