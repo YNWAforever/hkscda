@@ -15,11 +15,8 @@ import {
 } from "../../../lib/donations/reconcile.server";
 import { createSupabaseServiceClient } from "../../../lib/donations/supabase.server";
 import { readPaymentWebhookBody } from "../../../lib/donations/webhookBody.server";
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 
 type PayPalWebhook = {
   id: string;
@@ -229,7 +226,7 @@ export const Route = createFileRoute("/api/webhooks/paypal")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const limit = await enforceRateLimit(getClientIp(request), {
+        const limit = await enforceRateLimitWithFallback(getClientIp(request), {
           prefix: "wh-paypal",
           max: 100,
           window: "1 m",

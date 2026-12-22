@@ -6,11 +6,8 @@ import {
   createSupabaseDonationStatusRepository,
   createSupabaseServiceClient,
 } from "../../../../lib/donations/supabase.server";
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../../lib/security/rateLimitFallback.server";
 
 type HandlerContext = {
   params: {
@@ -25,7 +22,7 @@ function jsonNoStore(body: unknown, init: ResponseInit = {}) {
 }
 
 async function loadDonationStatus({ request, params }: HandlerContext & { request: Request }) {
-  const limit = await enforceRateLimit(getClientIp(request), {
+  const limit = await enforceRateLimitWithFallback(getClientIp(request), {
     prefix: "donation-status",
     max: 20,
     window: "1 m",

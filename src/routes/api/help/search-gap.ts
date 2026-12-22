@@ -4,7 +4,8 @@ import { createSupabaseServiceClient } from "../../../lib/donations/supabase.ser
 import { createSearchGapBeaconHandler } from "../../../lib/faq/searchGapHttp.server";
 import { createSupabaseSearchGapRepository } from "../../../lib/faq/searchGapRepository.server";
 import { createSearchGapService } from "../../../lib/faq/searchGaps";
-import { enforceRateLimit, getClientIp } from "../../../lib/security/rate-limit.server";
+import { getClientIp } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 
 // Beacon from the public help search when a query found no (or only a weak)
 // answer. Carries only a topic the browser has already sanitised and this route
@@ -12,7 +13,7 @@ import { enforceRateLimit, getClientIp } from "../../../lib/security/rate-limit.
 // Turnstile-verified. See lib/faq/searchGapHttp.server.ts.
 const handleSearchGapBeacon = createSearchGapBeaconHandler({
   rateLimit: (request) =>
-    enforceRateLimit(getClientIp(request), {
+    enforceRateLimitWithFallback(getClientIp(request), {
       prefix: "help-search-gap",
       max: 30,
       window: "1 m",

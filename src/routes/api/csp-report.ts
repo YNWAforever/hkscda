@@ -1,11 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readBoundedText } from "../../lib/http/boundedBody.server";
 
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../lib/security/rateLimitFallback.server";
 
 // Browsers POST here when either CSP policy in lib/security-headers.ts is violated:
 // the enforcing policy (an actually blocked resource) and the Trusted Types
@@ -96,7 +93,7 @@ export const Route = createFileRoute("/api/csp-report")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const limit = await enforceRateLimit(getClientIp(request), {
+        const limit = await enforceRateLimitWithFallback(getClientIp(request), {
           prefix: "csp-report",
           max: 60,
           window: "1 m",

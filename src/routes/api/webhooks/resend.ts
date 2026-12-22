@@ -4,16 +4,13 @@ import {
   verifyResendDelivery,
 } from "../../../lib/notifications/deliveryWebhook.server";
 import { createSupabaseServiceClient } from "../../../lib/donations/supabase.server";
-import {
-  enforceRateLimit,
-  getClientIp,
-  retryAfterSeconds,
-} from "../../../lib/security/rate-limit.server";
+import { getClientIp, retryAfterSeconds } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 export const Route = createFileRoute("/api/webhooks/resend")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const limit = await enforceRateLimit(getClientIp(request), {
+        const limit = await enforceRateLimitWithFallback(getClientIp(request), {
           prefix: "wh-resend",
           max: 100,
           window: "1 m",

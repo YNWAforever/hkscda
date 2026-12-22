@@ -6,7 +6,8 @@ import {
   requireVerifiedVolunteer,
 } from "../../../lib/volunteers/policy/booking.repository.server";
 import { createBookingHandlers } from "../../../lib/volunteers/policy/booking.http.server";
-import { enforceRateLimit, getClientIp } from "../../../lib/security/rate-limit.server";
+import { getClientIp } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 import { verifyTurnstile } from "../../../lib/security/turnstile.server";
 function handlers() {
   const client = createSupabaseServiceClient();
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/api/volunteer/policy")({
     handlers: {
       GET: ({ request }) => handlers().get(request),
       POST: async ({ request }) => {
-        const limit = await enforceRateLimit(getClientIp(request), {
+        const limit = await enforceRateLimitWithFallback(getClientIp(request), {
           prefix: "volunteer-policy",
           max: 30,
           window: "1 m",

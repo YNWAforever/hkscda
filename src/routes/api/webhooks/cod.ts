@@ -12,6 +12,7 @@ import {
   getClientIp,
   retryAfterSeconds,
 } from "../../../lib/security/rate-limit.server";
+import { enforceRateLimitWithFallback } from "../../../lib/security/rateLimitFallback.server";
 
 type HandlerDependencies = {
   enforce?: typeof enforceRateLimit;
@@ -23,7 +24,7 @@ type HandlerDependencies = {
 export async function handleCodWebhookRequest(
   request: Request,
   {
-    enforce = enforceRateLimit,
+    enforce = enforceRateLimitWithFallback,
     process,
     getConfig = getCodConfig,
     createClient = createSupabaseServiceClient,

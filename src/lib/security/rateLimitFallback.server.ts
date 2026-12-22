@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 
 import { createSupabaseServiceClient } from "../donations/supabase.server";
 import { enforceRateLimit, type RateLimitOptions, type RateLimitResult } from "./rate-limit.server";
+import { isProductionRuntime } from "./turnstile.server";
 
 const WINDOW_UNITS_SECONDS = { ms: 0.001, s: 1, m: 60, h: 3600, d: 86400 } as const;
 
 /**
- * The Redis limiter is the primary control: its denial always wins. Only when it reports
- * that it cannot answer does the caller fall back to the shared database counter, so an
- * Upstash outage cannot turn every public form into a 503 (see
- * `20261130145000_public_rate_limit_fallback.sql`).
+ * In production the shared database counter is authoritative so rate limiting does not
+ * depend on an external Redis endpoint. The bounded Redis limiter is the fallback when
+ * the database cannot return a decision. Outside production, keep the lighter Redis-first
+ * behaviour so local and test runs do not require a service-role database connection.
  */
 const SCOPE_PATTERN = /^[a-z0-9_.:-]{1,64}$/u;
 
@@ -55,38 +56,56 @@ async function consumeFallback(input: {
   return data as unknown;
 }
 
+export type RateLimitFallbackDependencies = {
+  upstream?: typeof enforceRateLimit;
+  database?: typeof consumeFallback;
+  isProduction?: boolean;
+  logger?: Pick<Console, "error">;
+};
+
 export async function enforceRateLimitWithFallback(
   identifier: string,
   options: RateLimitOptions,
   {
-    primary = enforceRateLimit,
-    fallback = consumeFallback,
+    upstream = enforceRateLimit,
+    database = consumeFallback,
+    isProduction = isProductionRuntime(),
     logger = console,
-  }: {
-    primary?: typeof enforceRateLimit;
-    fallback?: typeof consumeFallback;
-    logger?: Pick<Console, "error">;
-  } = {},
+  }: RateLimitFallbackDependencies = {},
 ): Promise<RateLimitResult> {
-  const result = await primary(identifier, options);
-  if (!result.unavailable) return result;
-
   const scope = fallbackRateLimitScope(options.prefix);
   const windowSeconds = rateLimitWindowSeconds(options.window);
-  if (!scope || windowSeconds === null) return result;
 
-  try {
-    const decision = readDecision(
-      await fallback({
-        scope,
-        subjectHash: createHash("sha256").update(identifier).digest("hex"),
-        limit: options.max,
-        windowSeconds,
-      }),
-    );
-    if (decision) return decision;
-  } catch {
-    logger.error("Fallback rate limit check failed", { scope });
+  async function databaseDecision(): Promise<RateLimitResult | null> {
+    if (!scope || windowSeconds === null) return null;
+    try {
+      const decision = readDecision(
+        await database({
+          scope,
+          subjectHash: createHash("sha256").update(identifier).digest("hex"),
+          limit: options.max,
+          windowSeconds,
+        }),
+      );
+      if (decision) return decision;
+      logger.error("Database rate limit check returned an invalid decision", { scope });
+    } catch {
+      logger.error("Database rate limit check failed", { scope });
+    }
+    return null;
+  }
+
+  if (isProduction) {
+    const durableDecision = await databaseDecision();
+    if (durableDecision) return durableDecision;
+  }
+
+  const result = await upstream(identifier, options);
+  if (!result.unavailable) return result;
+
+  if (!isProduction) {
+    const fallbackDecision = await databaseDecision();
+    if (fallbackDecision) return fallbackDecision;
   }
   return result;
 }
