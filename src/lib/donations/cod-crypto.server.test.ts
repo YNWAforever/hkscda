@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { getCodConfig } from "./config.server";
+import { getCodConfig, getCodConfigurationDiagnostics } from "./config.server";
 import {
   aesCbcDecrypt,
   aesCbcEncrypt,
@@ -95,6 +95,133 @@ describe("COD configuration", () => {
       merchantId: "merchant-test",
       segmentId: "segment-test",
       apiBase: "https://aqs-api.codpayment.com",
+    });
+  });
+
+  test("normalises Base64 transport artifacts for COD key material", () => {
+    const aesKey = Buffer.alloc(16, 0xfb);
+    const urlSafeAes = aesKey
+      .toString("base64")
+      .replace(/\+/gu, "-")
+      .replace(/\//gu, "_")
+      .replace(/=+$/u, "");
+    const privateKeyBase64 = Buffer.from(privateKeyPem, "utf8").toString("base64");
+    setValidCodEnvironment({
+      COD_AES_SECRET_BASE64: ` "${urlSafeAes}"\n`,
+      COD_PRIVATE_KEY_BASE64: `'${privateKeyBase64.slice(0, 40)}\n${privateKeyBase64.slice(40)}'`,
+      COD_NOTIFICATION_PUBLIC_KEY_BASE64: Buffer.from(publicKeyPem, "utf8").toString("base64"),
+    });
+
+    const config = getCodConfig();
+    expect(config.aesKey).toEqual(aesKey);
+    expect(config.privateKey.asymmetricKeyType).toBe("rsa");
+    expect(config.notificationPublicKey.asymmetricKeyType).toBe("rsa");
+  });
+
+  test("unwraps one nested Base64 layer for COD key material", () => {
+    const aesKey = Buffer.alloc(16, 0xfb);
+    setValidCodEnvironment({
+      COD_AES_SECRET_BASE64: Buffer.from(aesKey.toString("base64"), "utf8").toString("base64"),
+      COD_PRIVATE_KEY_BASE64: Buffer.from(
+        Buffer.from(privateKeyPem, "utf8").toString("base64"),
+        "utf8",
+      ).toString("base64"),
+    });
+
+    const config = getCodConfig();
+    expect(config.aesKey).toEqual(aesKey);
+    expect(config.cipherSuite).toBe("aes-128-cbc-pkcs7-with-rsa-sha256");
+    expect(config.privateKey.asymmetricKeyType).toBe("rsa");
+  });
+
+  test("reports the decoded byte count for an unsupported AES key length", () => {
+    setValidCodEnvironment({
+      COD_AES_SECRET_BASE64: Buffer.alloc(24, 5).toString("base64"),
+    });
+
+    expect(() => getCodConfig()).toThrow(
+      "COD AES key must be exactly 16 or 32 bytes (decoded 24 bytes, input 32 chars)",
+    );
+    let error: unknown;
+    try {
+      getCodConfig();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(getCodConfigurationDiagnostics(error)).toEqual({
+      configurationField: "COD_AES_SECRET_BASE64",
+      reason: "invalid_aes_key_length",
+      decodedBytes: 24,
+      inputChars: 32,
+      inputIsHex: false,
+      decodedText: false,
+      decodedHex: false,
+    });
+  });
+
+  test("reports safe diagnostics for non-Base64 AES material", () => {
+    const malformed = "not base64! and more characters!!";
+    setValidCodEnvironment({ COD_AES_SECRET_BASE64: `"${malformed}"` });
+
+    expect(() => getCodConfig()).toThrow("COD AES secret must be valid base64");
+    let error: unknown;
+    try {
+      getCodConfig();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(getCodConfigurationDiagnostics(error)).toEqual({
+      configurationField: "COD_AES_SECRET_BASE64",
+      reason: "invalid_base64",
+      decodedBytes: null,
+      inputChars: malformed.replace(/\s+/gu, "").length,
+      inputIsHex: false,
+      decodedText: null,
+      decodedHex: null,
+    });
+  });
+
+  test("classifies hex-shaped AES configuration without exposing the value", () => {
+    const hexKey = Array.from({ length: 32 }, (_, index) => (index % 16).toString(16)).join("");
+    setValidCodEnvironment({ COD_AES_SECRET_BASE64: hexKey });
+
+    let error: unknown;
+    try {
+      getCodConfig();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(getCodConfigurationDiagnostics(error)).toEqual({
+      configurationField: "COD_AES_SECRET_BASE64",
+      reason: "invalid_aes_key_length",
+      decodedBytes: 24,
+      inputChars: 32,
+      inputIsHex: true,
+      decodedText: false,
+      decodedHex: false,
+    });
+  });
+
+  test("classifies Base64-wrapped hex text without exposing the value", () => {
+    const hexText = Array.from({ length: 64 }, (_, index) => (index % 16).toString(16)).join("");
+    setValidCodEnvironment({
+      COD_AES_SECRET_BASE64: Buffer.from(hexText, "utf8").toString("base64"),
+    });
+
+    let error: unknown;
+    try {
+      getCodConfig();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(getCodConfigurationDiagnostics(error)).toEqual({
+      configurationField: "COD_AES_SECRET_BASE64",
+      reason: "invalid_aes_key_length",
+      decodedBytes: 64,
+      inputChars: 88,
+      inputIsHex: false,
+      decodedText: true,
+      decodedHex: true,
     });
   });
 

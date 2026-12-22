@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { getCodConfig, getCodConfigurationErrorField } from "../../../lib/donations/config.server";
+import { getCodConfig, getCodConfigurationDiagnostics } from "../../../lib/donations/config.server";
 import {
   CodNotificationError,
   isCodNotificationEnvelope,
@@ -66,9 +66,17 @@ export async function handleCodWebhookRequest(
     if (error instanceof CodNotificationError) {
       return new Response("Invalid COD notification", { status: 400 });
     }
-    const configurationField = getCodConfigurationErrorField(error);
-    if (configurationField) {
-      console.error("COD webhook unavailable", { configurationField });
+    const diagnostics = getCodConfigurationDiagnostics(error);
+    if (diagnostics.configurationField) {
+      console.error("COD webhook unavailable", {
+        configurationField: diagnostics.configurationField,
+        reason: diagnostics.reason,
+        ...(diagnostics.decodedBytes !== null ? { decodedBytes: diagnostics.decodedBytes } : {}),
+        ...(diagnostics.inputChars !== null ? { inputChars: diagnostics.inputChars } : {}),
+        ...(diagnostics.inputIsHex !== null ? { inputIsHex: diagnostics.inputIsHex } : {}),
+        ...(diagnostics.decodedText !== null ? { decodedText: diagnostics.decodedText } : {}),
+        ...(diagnostics.decodedHex !== null ? { decodedHex: diagnostics.decodedHex } : {}),
+      });
       return new Response("COD notification unavailable", { status: 503 });
     }
     console.error("COD notification processing failed", {
