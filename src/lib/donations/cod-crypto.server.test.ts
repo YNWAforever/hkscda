@@ -5,6 +5,7 @@ import {
   describeCodKeyMaterial,
   getCodConfig,
   getCodConfigurationDiagnostics,
+  getCodWebhookConfig,
 } from "./config.server";
 import {
   aesCbcDecrypt,
@@ -85,6 +86,34 @@ describe("COD configuration", () => {
       apiBase: "https://aqs-api.sandbox-codpayment.com",
       cipherSuite: "aes-128-cbc-pkcs7-with-rsa-sha256",
     });
+  });
+
+  test("webhook configuration needs only the notification key and merchant identifiers", () => {
+    setValidCodEnvironment();
+    delete process.env.COD_AES_SECRET_BASE64;
+    delete process.env.COD_PRIVATE_KEY_BASE64;
+
+    expect(getCodWebhookConfig()).toMatchObject({
+      environment: "sandbox",
+      merchantId: "merchant-test",
+      segmentId: "segment-test",
+    });
+    expect(getCodWebhookConfig().notificationPublicKey.asymmetricKeyType).toBe("rsa");
+    expect(() => getCodConfig()).toThrow(
+      "Missing required environment variable: COD_AES_SECRET_BASE64",
+    );
+  });
+
+  test("webhook configuration still requires a valid notification public key", () => {
+    setValidCodEnvironment({ COD_NOTIFICATION_PUBLIC_KEY_BASE64: "" });
+    expect(() => getCodWebhookConfig()).toThrow(
+      "Missing required environment variable: COD_NOTIFICATION_PUBLIC_KEY_BASE64",
+    );
+
+    setValidCodEnvironment({
+      COD_NOTIFICATION_PUBLIC_KEY_BASE64: Buffer.from(privateKeyPem, "utf8").toString("base64"),
+    });
+    expect(() => getCodWebhookConfig()).toThrow("notification public key");
   });
 
   test("normalises COD_ENV casing, quotes and surrounding credential whitespace", () => {
